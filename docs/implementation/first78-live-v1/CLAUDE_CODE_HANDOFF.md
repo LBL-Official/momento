@@ -6,7 +6,7 @@ Posture: shadow only. ARMED=false, EXECUTING=false, PRODUCTION_SUBMISSION=false,
 ## Checkpoints
 | Commit | What |
 |---|---|
-| (see DEVELOPMENT_LEDGER.md "checkpoint") | FIRST78 V1 fixes, tests, deploy-script correction, ESPN mapping + pregame fixes, acceptance records |
+| `e96609d` | FIRST78 V1 fixes, tests, deploy-script correction, ESPN mapping + pregame fixes, acceptance records |
 
 ## Deployed
 Host `i-0f0849d5829476c31`, `us-east-1`. Binary `7e781d532f69…fb1e`, mode `first78_live_v1`, contract `f7cd691b…`.

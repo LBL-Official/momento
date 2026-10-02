@@ -1,0 +1,21 @@
+ESPN summary GET (full request)    n=  30 p50=81.91 p95=152.21 p99=198.83 max=198.83 ms
+ESPN scoreboard GET                n=  20 p50=49.84 p95=100.24 p99=104.68 max=104.68 ms
+Kalshi public events GET           n=  30 p50=38.52 p95=48.61 p99=49.91 max=49.91 ms
+append+fsync 512B (state volume)   n= 300 p50=1.97 p95=2.1 p99=2.25 max=5.99 ms
+ledger received->committed         n= 409 p50=0.0 p95=0.0 p99=0.0 max=0.0 ms
+ledger kinds: {'V1_DISCOVERY': 403, 'V1_SUPERVISOR_START': 6}
+portfolio received->committed      n=1999 p50=0.0 p95=0.0 p99=0.0 max=0.0 ms
+portfolio rows 1999
+queue: ingest_queue 0 outbox_len 0 backpressure None
+--- process
+    PID %CPU   RSS    VSZ     ELAPSED NLWP
+1868790  0.6 17700  20032       01:06    1
+cputime_s=0.4  uptime_s=     66
+               total        used        free      shared  buff/cache   available
+Mem:             412         182          44           8         185         212
+ 00:39:32 up 38 days, 16:15,  0 users,  load average: 0.15, 0.07, 0.01
+/dev/nvme0n1p1  8.0G  3.0G  5.0G  38% /
+MemoryCurrent=15233024
+CPUUsageNSec=1223946000
+TasksCurrent=1
+	

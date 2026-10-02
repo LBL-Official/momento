@@ -99,8 +99,19 @@ impl Reconciler {
         key: &str,
         pages: &mut usize,
     ) -> Result<Vec<Value>, String> {
+        Self::paged_with(&mut |path| Self::get(t, path), base, key, pages)
+    }
+
+    /// Any page failure, a repeated cursor, or too many pages is an error. Never a partial list.
+    fn paged_with(
+        fetch: &mut dyn FnMut(&str) -> Result<Value, String>,
+        base: &str,
+        key: &str,
+        pages: &mut usize,
+    ) -> Result<Vec<Value>, String> {
         let mut out = Vec::new();
         let mut cursor: Option<String> = None;
+        let mut seen = std::collections::BTreeSet::new();
         for _ in 0..40 {
             *pages += 1;
             let path = match &cursor {
@@ -113,16 +124,24 @@ impl Reconciler {
                 }
                 None => base.to_string(),
             };
-            let v = Self::get(t, &path)?;
-            if let Some(arr) = v.get(key).and_then(|a| a.as_array()) {
-                out.extend(arr.iter().cloned());
+            let v = fetch(&path)?;
+            match v.get(key) {
+                Some(a) if a.is_array() => out.extend(a.as_array().unwrap().iter().cloned()),
+                // Kalshi omits or nulls an empty list; anything else is a malformed page.
+                Some(a) if !a.is_null() => return Err(format!("{base}: '{key}' is not a list")),
+                _ => {}
             }
             match v
                 .get("cursor")
                 .and_then(|c| c.as_str())
                 .filter(|c| !c.is_empty())
             {
-                Some(next) => cursor = Some(next.to_string()),
+                Some(next) => {
+                    if !seen.insert(next.to_string()) {
+                        return Err(format!("{base}: pagination cursor repeated"));
+                    }
+                    cursor = Some(next.to_string());
+                }
                 None => return Ok(out),
             }
         }
@@ -326,6 +345,62 @@ impl Reconciler {
 mod tests {
     use super::*;
     use momento_strategy_nba::money_v1::dollar_string_to_centicents;
+
+    fn page(rows: &[u32], cursor: &str) -> Value {
+        serde_json::json!({"fills": rows, "cursor": cursor})
+    }
+
+    #[test]
+    fn pagination_reads_every_page_in_order() {
+        let mut n = 0usize;
+        let mut calls = Vec::new();
+        let mut f = |p: &str| -> Result<Value, String> {
+            calls.push(p.to_string());
+            n += 1;
+            Ok(match n {
+                1 => page(&[1, 2], "c1"),
+                2 => page(&[3], "c2"),
+                _ => page(&[4], ""),
+            })
+        };
+        let mut pages = 0;
+        let rows = Reconciler::paged_with(&mut f, "/x?limit=2", "fills", &mut pages).unwrap();
+        assert_eq!(rows.len(), 4);
+        assert_eq!(pages, 3);
+        assert_eq!(calls[1], "/x?limit=2&cursor=c1");
+    }
+
+    #[test]
+    fn pagination_failure_never_returns_a_partial_list() {
+        let mut n = 0;
+        let mut f = |_: &str| -> Result<Value, String> {
+            n += 1;
+            if n == 2 {
+                Err("HTTP 500".into())
+            } else {
+                Ok(page(&[1], "c"))
+            }
+        };
+        let mut pages = 0;
+        assert!(Reconciler::paged_with(&mut f, "/x", "fills", &mut pages).is_err());
+    }
+
+    #[test]
+    fn repeated_cursor_and_malformed_page_are_errors() {
+        let mut f = |_: &str| -> Result<Value, String> { Ok(page(&[1], "same")) };
+        let mut pages = 0;
+        let e = Reconciler::paged_with(&mut f, "/x", "fills", &mut pages).unwrap_err();
+        assert!(e.contains("cursor repeated"), "{e}");
+        assert_eq!(pages, 2, "stops at the first repeat, not after 40 pages");
+        let mut g = |_: &str| -> Result<Value, String> { Ok(serde_json::json!({"fills": "oops"})) };
+        assert!(Reconciler::paged_with(&mut g, "/x", "fills", &mut 0).is_err());
+        let mut h = |_: &str| -> Result<Value, String> { Ok(serde_json::json!({"fills": null})) };
+        assert!(
+            Reconciler::paged_with(&mut h, "/x", "fills", &mut 0)
+                .unwrap()
+                .is_empty()
+        );
+    }
 
     #[test]
     fn missing_secret_is_unread_not_zero() {

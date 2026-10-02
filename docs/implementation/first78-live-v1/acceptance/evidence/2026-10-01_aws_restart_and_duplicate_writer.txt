@@ -1,0 +1,16 @@
+PRE
+{"bin": "7e781d532f69", "armed": false, "exec": false, "submits": false, "hb": 1790901492, "map_sha": "d296b9d7852a", "map_rows": 16, "verified": 13, "dev_lines": 407, "epochs": 1, "epoch1_start": 5797, "cash": 579782, "clean": true, "espn": {"polled": 8, "applied": 8, "errors": 0}}
+pid=1864452
+--- duplicate writer probe (second instance as momento, must refuse)
+momento-nba-001 fatal: ALREADY_RUNNING: another momento-nba-001 holds the lease
+exit=78
+procs=1
+--- restart
+heartbeat_after_restart_s=5
+espn_resumed_after_s=25
+POST
+{"bin": "7e781d532f69", "armed": false, "exec": false, "submits": false, "hb": 1790901523, "map_sha": "22afdc1f21d4", "map_rows": 16, "verified": 13, "dev_lines": 409, "epochs": 1, "epoch1_start": 5797, "cash": 579782, "clean": true, "espn": {"polled": 8, "applied": 8, "errors": 0}}
+pid=1868790 procs=1 NRestarts=0
+ledger_rows 409 hash_chain_intact True seq_monotonic True
+outbox_files=0 outbox_lines=0
+

@@ -205,6 +205,138 @@
    "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
    "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
    "RUN_TIMESTAMP": "2026-10-01T20:40Z"
+  },
+  {
+   "TEST_ID": "ACC-LADDER-001",
+   "PURPOSE": "each IOC sized from current residual across partial fills, one cent per level",
+   "EVIDENCE_CLASS": "SIMULATED_FILL",
+   "TEST": "strategies/nba/tests/live_v1_exits.rs::ladder_sizes_each_ioc_from_current_residual_and_steps_one_cent",
+   "FORBIDDEN_BEHAVIOR": "IOC from entry size or stale residual",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-LADDER-002",
+   "PURPOSE": "zero fills 25..1 then never below 1c",
+   "EVIDENCE_CLASS": "SIMULATED_FILL",
+   "TEST": "strategies/nba/tests/live_v1_exits.rs::ladder_never_submits_below_one_cent",
+   "FORBIDDEN_BEHAVIOR": "price < 1c",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-LADDER-003",
+   "PURPOSE": "IOC timeout (UNKNOWN) halts progression until snapshot; next size from snapshot",
+   "EVIDENCE_CLASS": "SIMULATED_FILL",
+   "TEST": "strategies/nba/tests/live_v1_exits.rs::ladder_timeout_halts_until_snapshot_then_sizes_from_it",
+   "FORBIDDEN_BEHAVIOR": "blind progression after timeout",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-LADDER-004",
+   "PURPOSE": "ladder stops when flat; no later submit on quote/tick",
+   "EVIDENCE_CLASS": "SIMULATED_FILL",
+   "TEST": "strategies/nba/tests/live_v1_exits.rs::ladder_stops_when_flat",
+   "FORBIDDEN_BEHAVIOR": "submit after flat",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-PROP-001",
+   "PURPOSE": "300 seeds x 250 steps: paired=min(A,B), residual=max(0,A-B), no negative leg, A never exceeds entry, every IOC <= residual at stage time, truthful venue never yields Inconsistent",
+   "EVIDENCE_CLASS": "SIMULATED_FILL",
+   "TEST": "strategies/nba/tests/live_v1_exits.rs::property_conservation_and_exit_never_exceed_residual",
+   "FORBIDDEN_BEHAVIOR": "oversell; phantom A",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-PROP-002",
+   "PURPOSE": "100 seeds: replaying the logged stream converges to identical state; re-delivering all fills changes nothing",
+   "EVIDENCE_CLASS": "SIMULATED_FILL",
+   "TEST": "strategies/nba/tests/live_v1_exits.rs::property_replaying_the_same_stream_converges_to_the_same_state",
+   "FORBIDDEN_BEHAVIOR": "duplicate fill changes economics",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-ACCT-003",
+   "PURPOSE": "pagination: all pages in order; mid-page failure never partial; repeated cursor and malformed page are errors; null list = empty",
+   "EVIDENCE_CLASS": "FIXTURE",
+   "TEST": "apps/nba-001/src/recon.rs::pagination_*",
+   "FORBIDDEN_BEHAVIOR": "silent partial account",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-LEASE-001",
+   "PURPOSE": "second writer refused (ALREADY_RUNNING); reacquirable after release",
+   "EVIDENCE_CLASS": "FIXTURE",
+   "TEST": "apps/nba-001/src/lease.rs::second_writer_is_refused_until_the_first_releases",
+   "FORBIDDEN_BEHAVIOR": "two writers",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-ESPN-002",
+   "PURPOSE": "live MIA@TOR pregame summary parses",
+   "EVIDENCE_CLASS": "RECORDED_REPLAY",
+   "TEST": "apps/nba-001/src/v1/espn.rs::recorded_live_pregame_summary_parses",
+   "FORBIDDEN_BEHAVIOR": "",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-AWS-002",
+   "PURPOSE": "restart: heartbeat 5s, ESPN resumed 25s, 13 mappings persist, epoch 1 + cash converge, ledger chain intact, duplicate writer refused exit 78",
+   "EVIDENCE_CLASS": "LIVE_AUTHENTICATED_READ_ONLY",
+   "TEST": "evidence/2026-10-01_aws_restart_and_duplicate_writer.txt",
+   "FORBIDDEN_BEHAVIOR": "",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
+  },
+  {
+   "TEST_ID": "ACC-AWS-003",
+   "PURPOSE": "SIGKILL: systemd restart in 15s, ESPN resumed 37s, state converged, chain intact, still armed/executing/submits false",
+   "EVIDENCE_CLASS": "LIVE_AUTHENTICATED_READ_ONLY",
+   "TEST": "evidence/2026-10-01_aws_sigkill_recovery.txt",
+   "FORBIDDEN_BEHAVIOR": "",
+   "PASS_FAIL": "PASS",
+   "CODE_SHA": "e96609d+uncommitted",
+   "POLICY_SHA": "7b37b0393ce6e01e1ffc28130c232fc22ef02d2110d7849b19cadbdb2c2ea238",
+   "CONFIG_SHA": "cd3c0dc04c9a1aadea160020fbafe6ee36f7d2d4fe5b4eac1472bfcc864eb950",
+   "RUN_TIMESTAMP": "2026-10-01T23:30Z"
   }
  ]
 }

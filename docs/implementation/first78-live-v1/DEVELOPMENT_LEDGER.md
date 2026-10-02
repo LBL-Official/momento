@@ -25,3 +25,6 @@ Append-only notes. Not an exchange ledger.
 | 2026-10-01 | deploy | binary `7e781d53…fb1e` | `first78_live_v1`, contract `f7cd691b…`, backup `.6b5ed9df.bak`. Deploy script fixed (verify checksums before the V1 contract copy). `momento-live` fingerprint unchanged (inactive). |
 | 2026-10-01 | host | verify | 13 mappings VERIFIED, 3 Oct-20 AMBIGUOUS (not on ESPN yet). ESPN polled 8 / applied 8 / errors 0. armed/executing/submits false. |
 | 2026-10-01 | aws | MLB demo | `momento-demo@mlb-002..005` stopped + disabled (owner). `atp-001` left running. |
+| 2026-10-01 | checkpoint | `e96609d` | FIRST78 V1 fixes, ESPN mapping/pregame fixes, stale-IOC withdrawal, deploy-script fix, acceptance records. `.claude/settings.local.json` builder permissions removed (file deleted; not committed). |
+| 2026-10-01 | accept | tests | +ladder x4, property x2 (seeded, non-vacuous coverage guard), recon pagination x3, lease. 298 pass / 0 fail / 1 ignored. |
+| 2026-10-01 | accept | AWS | clean restart + SIGKILL + duplicate-writer probe on shadow: converged, ledger chain intact. Perf measured (see acceptance/evidence). Recon pagination hardening NOT yet deployed. |

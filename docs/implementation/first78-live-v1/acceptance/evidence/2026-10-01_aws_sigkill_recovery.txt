@@ -1,0 +1,8 @@
+before: pid=1868790 last_ledger=409 8f112e689f1b restart_policy=always
+new_pid=1869121 after 15s procs=1 active=active NRestarts=1
+heartbeat_s=17
+espn_resumed_s=37
+ledger_rows 411 chain_intact True last_kind V1_SUPERVISOR_START
+armed False exec False submits False account {'cash_centicents': 579782, 'clean': True, 'epochs': True} epochs 1 5797 espn {'polled': 8, 'applied': 8, 'errors': 0}
+mappings 16 verified 13
+	
