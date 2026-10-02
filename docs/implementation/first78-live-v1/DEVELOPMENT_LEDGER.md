@@ -28,3 +28,7 @@ Append-only notes. Not an exchange ledger.
 | 2026-10-01 | checkpoint | `e96609d` | FIRST78 V1 fixes, ESPN mapping/pregame fixes, stale-IOC withdrawal, deploy-script fix, acceptance records. `.claude/settings.local.json` builder permissions removed (file deleted; not committed). |
 | 2026-10-01 | accept | tests | +ladder x4, property x2 (seeded, non-vacuous coverage guard), recon pagination x3, lease. 298 pass / 0 fail / 1 ignored. |
 | 2026-10-01 | accept | AWS | clean restart + SIGKILL + duplicate-writer probe on shadow: converged, ledger chain intact. Perf measured (see acceptance/evidence). Recon pagination hardening NOT yet deployed. |
+| 2026-10-02 | accept | durable supervisor | WAL wired into supervisor via `Pipeline` (shadow boundary); torn-tail repair; config-hash check; quarantine in shadow. Found host build kept engine state in memory only. |
+| 2026-10-02 | fix | recovery | crash after CancelSent left a live venue order the engine waited on; recovery now re-issues cancel. Mutation-checked. |
+| 2026-10-02 | fix | polling | 8-game cutoff removed (live/exposed-first rotation). Local smoke polled 13/13 mapped games. |
+| 2026-10-02 | add | ingest/metrics/evidence/alerts/control-room | prioritized bounded queue, monotonic latency hists, SIGNAL/FINAL evidence packages, alert retry, authorization fields (all false). 329 pass / 0 fail / 1 ignored. |

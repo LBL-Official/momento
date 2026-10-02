@@ -8,6 +8,11 @@ Posture: shadow only. ARMED=false, EXECUTING=false, PRODUCTION_SUBMISSION=false,
 |---|---|
 | `e96609d` | FIRST78 V1 fixes, tests, deploy-script correction, ESPN mapping + pregame fixes, acceptance records |
 
+## Current work (2026-10-02)
+`48977f5` is the last commit; the durable-pipeline work (wal/pipeline/ingest/evidence/alerts/runtime) is uncommitted until the
+checkpoint noted in DEVELOPMENT_LEDGER.md. Host still runs `7e781d53…` (in-memory engine). Next: re-add the narrow builder permission
+rule (owner action), build/deploy, remove the rule, verify WAL on host, then open items in PRE_OCT3_ACCEPTANCE_REPORT.md.
+
 ## Deployed
 Host `i-0f0849d5829476c31`, `us-east-1`. Binary `7e781d532f69…fb1e`, mode `first78_live_v1`, contract `f7cd691b…`.
 `momento-live.service` masked. `momento-demo@mlb-002..005` disabled. `momento-demo@atp-001` still running (owner left it).

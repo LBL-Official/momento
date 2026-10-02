@@ -3,9 +3,12 @@
 pub mod alerts;
 pub mod discovery;
 pub mod espn;
+pub mod evidence;
+pub mod ingest;
 pub mod kalshi;
 pub mod mapping;
 pub mod outbox;
+pub mod pipeline;
 pub mod runtime;
 mod wal;
 use momento_strategy_nba::live_v1::{Engine, Input, Policy};

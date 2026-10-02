@@ -2,9 +2,9 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use momento_strategy_nba::live_v1::{Action, Engine, Input, Mapping, Policy, Quote, Sport};
+use momento_strategy_nba::live_v1::{Engine, Input, Mapping, Policy, Quote, Sport};
 use momento_strategy_nba::p5::Manifest;
 use momento_strategy_nba::portfolio_v1::{Incident, Priority};
 use momento_strategy_nba::sizing_epoch::SizingEpochs;
@@ -13,19 +13,23 @@ use sha2::{Digest, Sha256};
 
 use crate::config::Config;
 use crate::journal::write_json_atomic;
-use crate::lease::Lease;
 use crate::ledger::Ledger;
 use crate::public::Public;
 use crate::recon::Reconciler;
-use crate::v1::alerts::{Alert, AlertOutbox};
+use crate::v1::alerts::{Alert, AlertOutbox, JournalSink};
 use crate::v1::discovery::pair_from_event;
 use crate::v1::espn;
+use crate::v1::evidence;
+use crate::v1::ingest::{Caps, Class, IngestQueue, TelemetryQueue};
 use crate::v1::mapping::{self, MappingStatus, PersistedMapping, TeamCatalog};
-use crate::v1::outbox::OrderOutbox;
+use crate::v1::pipeline::{Pipeline, ShadowBoundary};
 use crate::venue;
 
-const INGEST_CAP: usize = 4096;
 const ORDER_CAP: usize = 1024;
+const ESPN_PER_TICK: usize = 24;
+const QUOTES_PER_TICK: usize = 24;
+/// Wall-clock budget for one polling pass; leaves room in the tick for reconciliation.
+const ESPN_TICK_BUDGET: Duration = Duration::from_secs(8);
 const TELEMETRY_CAP: usize = 1024;
 
 #[derive(Clone, Debug, Serialize)]
@@ -36,6 +40,12 @@ pub struct ControlRoom {
     pub executing: bool,
     pub policy_hash: String,
     pub config_hash: String,
+    pub identity: serde_json::Value,
+    pub authorization: serde_json::Value,
+    pub latency: serde_json::Value,
+    pub queue: serde_json::Value,
+    pub durability: serde_json::Value,
+    pub alert_delivery: serde_json::Value,
     pub account: serde_json::Value,
     pub authority: serde_json::Value,
     pub epochs: serde_json::Value,
@@ -72,55 +82,81 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             .unwrap_or_else(|_| std::path::PathBuf::from("config/nba-001.toml")),
     )
     .unwrap_or_default());
-    let _lease = Lease::acquire(state_dir)?;
     // V1 never reads Config.capital / FIRST78_67 reference bankrolls.
     let _ = &cfg.capital;
-    let mut engine = Engine::new(policy, 0)?;
-    restore_epochs(&mut engine, state_dir);
     let mut public = Public::production();
     let mappings = load_explicit_mappings(state_dir);
     let mut exec = Ledger::open(state_dir, "execution.jsonl")?;
     let mut port = Ledger::open(state_dir, "portfolio.jsonl")?;
     let mut dev = Ledger::open(state_dir, "development.jsonl")?;
-    let mut outbox = OrderOutbox::open(&state_dir.join("outbox"), ORDER_CAP)?;
     let mut alerts = AlertOutbox::open(&state_dir.join("alerts"), TELEMETRY_CAP)?;
     let mut recon = Reconciler::from_secret_file(secret);
     let p5 = load_p5(state_dir);
-    let mut ingest: VecDeque<Input> = VecDeque::new();
+    let now0 = crate::engine::now_ms();
+
+    // Durable pipeline: the same path production will use, with the shadow boundary. Everything
+    // the engine decides is committed (fsync) before it is published or acted on.
+    let (mut pipe, wal_recovery) = open_pipeline(state_dir, &policy, &config_hash, now0)?;
+    if let Some(reason) = &wal_recovery {
+        alerts
+            .raise(Alert::new(
+                "wal-quarantined",
+                now0,
+                Priority::P0,
+                "WAL_QUARANTINED_SHADOW_RESTARTED_FRESH",
+                reason,
+            ))
+            .ok();
+    }
+    let mut queue = IngestQueue::new(Caps::default());
+    let mut telemetry = TelemetryQueue::new(256);
+    let mut staged: VecDeque<Input> = VecDeque::new();
     let mut ticks = 0u64;
+    let mut evidence_error: Option<String> = None;
+    let mut evidence_written = 0usize;
     let tick = Duration::from_secs(cfg.tick_seconds.max(5));
+    let binary_sha256 = std::env::current_exe()
+        .ok()
+        .and_then(|exe| std::fs::read(exe).ok())
+        .map(|b| hex(&b))
+        .unwrap_or_else(|| "UNAVAILABLE".into());
     loop {
         ticks += 1;
         let now = crate::engine::now_ms();
-        if ingest.len() >= INGEST_CAP {
-            engine
-                .authority
-                .raise(Incident {
-                    id: "ingest-backpressure".into(),
-                    priority: Priority::P1,
-                    state: momento_strategy_nba::portfolio_v1::PortfolioState::NoNewEntries,
-                    evidence_id: format!("q={}", ingest.len()),
-                    first_seen_ms: now,
-                })
-                .ok();
+        if queue.pressure() {
+            let evidence = format!("q={}", queue.len());
+            let _ = queue.push(
+                Input::Incident {
+                    incident: Incident {
+                        id: "ingest-backpressure".into(),
+                        priority: Priority::P1,
+                        state: momento_strategy_nba::portfolio_v1::PortfolioState::NoNewEntries,
+                        evidence_id: evidence.clone(),
+                        first_seen_ms: now,
+                    },
+                },
+                Instant::now(),
+            );
             alerts
-                .raise(Alert {
-                    id: "ingest-backpressure".into(),
-                    at_ms: now,
-                    priority: Priority::P1,
-                    reason: "INGEST_BACKPRESSURE".into(),
-                    evidence_id: format!("q={}", ingest.len()),
-                    delivered: false,
-                    retries: 0,
-                })
+                .raise(Alert::new(
+                    "ingest-backpressure",
+                    now,
+                    Priority::P1,
+                    "INGEST_BACKPRESSURE",
+                    &evidence,
+                ))
                 .ok();
         }
         if ticks == 1 || ticks % 4 == 0 {
+            let started = Instant::now();
             let report = recon.reconcile(now, format!("recon-{now}"));
+            if report.ok {
+                pipe.metrics.recon_succeeded(started.elapsed());
+            }
             if let Some(snap) = report.snapshot.clone() {
                 if let Ok(eq) = snap.equity() {
                     let equity_cents = u64::try_from(eq / 100).unwrap_or(0);
-                    ingest.push_back(Input::Account {
+                    staged.push_back(Input::Account {
                         clean: report.ok,
                         cash_centicents: snap.cash,
                         equity_cents,
@@ -129,7 +165,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     });
                 }
             } else {
-                ingest.push_back(Input::Account {
+                staged.push_back(Input::Account {
                     clean: false,
                     cash_centicents: 0,
                     equity_cents: 0,
@@ -146,19 +182,19 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "nba-001",
             )?;
         }
-        let espn_obs = poll_espn(&engine, now, &mut ingest);
+        let espn_obs = poll_espn(pipe.engine(), now, ticks, &mut staged);
         if ticks == 1 || ticks % 2 == 0 {
-            refresh_quotes(&mut public, &engine, now, &mut ingest);
+            refresh_quotes(&mut public, pipe.engine(), now, ticks, &mut staged);
         }
         if ticks == 1 || ticks % 20 == 0 {
             let discovered = discover_and_register(
                 &mut public,
-                &mut engine,
+                pipe.engine(),
                 &cfg.series,
                 &mappings,
                 &p5,
                 now,
-                &mut ingest,
+                &mut staged,
                 &state_dir.join("espn_mappings.json"),
             );
             dev.append(
@@ -170,31 +206,58 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "nba-001",
             )?;
         }
-        ingest.push_back(Input::Tick);
-        while let Some(input) = ingest.pop_front() {
-            let actions = engine.apply(now, input)?;
-            persist_epochs(&engine, state_dir)?;
-            for action in actions {
-                exec.append(
-                    now,
-                    "V1_ACTION",
-                    serde_json::to_value(&action).unwrap_or_default(),
-                    &policy_hash,
-                    &config_hash,
-                    "nba-001",
-                )?;
-                match &action {
-                    Action::Submit { order, .. } => {
-                        outbox.enqueue(now, action.clone())?;
-                        outbox.dispatch_blocked(order)?;
-                    }
-                    Action::Cancel { .. } | Action::Block { .. } => {
-                        outbox.enqueue(now, action)?;
-                    }
-                    _ => {}
-                }
-            }
+        staged.push_back(Input::Tick);
+        // Receipt time is taken when the data enters the queue.
+        let exposed: Vec<String> = pipe
+            .engine()
+            .games
+            .iter()
+            .filter(|(_, g)| {
+                g.trade.as_ref().is_some_and(|t| {
+                    t.book.orders.iter().any(|o| !o.is_settled())
+                        || t.book.exposure().original_long > 0
+                })
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        queue.set_exposed(exposed);
+        for input in staged.drain(..) {
+            queue
+                .push(input, Instant::now())
+                .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
         }
+        while let Some((input, recv)) = queue.pop() {
+            pipe.metrics.queue_age.record(recv.elapsed());
+            pipe.feed(now, input, recv)?;
+            persist_epochs(pipe.engine(), state_dir)?;
+        }
+        pipe.reconcile_orders(now)?;
+        for (at, action) in pipe.action_log.drain(..) {
+            exec.append(
+                at,
+                "V1_ACTION",
+                serde_json::to_value(&action).unwrap_or_default(),
+                &policy_hash,
+                &config_hash,
+                "nba-001",
+            )?;
+        }
+        telemetry.push(serde_json::json!({"tick": ticks, "queue": queue.len()}));
+        let _ = telemetry.drain_some(64);
+        let (delivered, failed) = alerts.deliver_pending(&mut JournalSink, now);
+        let ctx = evidence::Context {
+            mode: "FIRST78_LIVE_V1_SHADOW",
+            build_id: option_env!("NBA001_BUILD_ID").unwrap_or("local"),
+            binary_sha256: &binary_sha256,
+            policy_hash: &policy_hash,
+            config_hash: &config_hash,
+            latency: pipe.metrics.snapshot(),
+        };
+        match evidence::write_due(state_dir, pipe.engine(), &ctx) {
+            Ok(w) => evidence_written += w.len(),
+            Err(e) => evidence_error = Some(e),
+        }
+        let engine = pipe.engine();
         let room = ControlRoom {
             mode: "FIRST78_LIVE_V1_SHADOW",
             production_orders_compiled: venue::PRODUCTION_ORDERS_COMPILED,
@@ -202,6 +265,54 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             executing: false,
             policy_hash: policy_hash.clone(),
             config_hash: config_hash.clone(),
+            identity: serde_json::json!({
+                "git_sha": option_env!("NBA001_GIT_SHA").unwrap_or("UNAVAILABLE"),
+                "build_id": option_env!("NBA001_BUILD_ID").unwrap_or("local"),
+                "binary_sha256": binary_sha256,
+                "service_version": env!("CARGO_PKG_VERSION"),
+                "unit": "momento-nba-001.service",
+                "host": std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_else(|_| "UNAVAILABLE".into()),
+                "mode": "FIRST78_LIVE_V1_SHADOW",
+            }),
+            authorization: serde_json::json!({
+                "PRODUCTION_CAPABLE_BUILD": venue::PRODUCTION_ORDERS_COMPILED,
+                "PRODUCTION_ADAPTER_ON_HOST": false,
+                "RUNTIME_AUTHORIZED": false,
+                "ORCHESTRA_AUTHORIZED": false,
+                "ARMED": false,
+                "EXECUTING": false,
+                "note": "all authorization fields are constants in this build; none can be set by config or controls",
+            }),
+            latency: pipe.metrics.snapshot(),
+            queue: serde_json::json!({
+                "depth": queue.len(),
+                "critical": queue.depth(Class::Critical),
+                "risk": queue.depth(Class::Risk),
+                "exposed": queue.depth(Class::Exposed),
+                "market": queue.depth(Class::Market),
+                "accepted": queue.stats.accepted,
+                "coalesced": queue.stats.coalesced,
+                "dropped": queue.stats.dropped,
+                "gaps_injected": queue.stats.gaps_injected,
+                "max_depth": queue.stats.max_depth,
+                "telemetry_dropped": telemetry.dropped,
+            }),
+            durability: serde_json::json!({
+                "wal_seq": pipe.wal.seq(),
+                "wal_healthy": pipe.wal.is_healthy(),
+                "repaired_tail_bytes": pipe.recovery.repaired_tail_bytes,
+                "recovery_requeued_intents": pipe.recovery.requeued_intents,
+                "recovery_reconciled_orders": pipe.recovery.reconciled_orders,
+                "recovery_unknown_left": pipe.recovery.unknown_left,
+                "wal_quarantine": wal_recovery,
+                "evidence_packages_written": evidence_written,
+                "evidence_error": evidence_error,
+            }),
+            alert_delivery: serde_json::json!({
+                "channel": "journald",
+                "delivered_now": delivered,
+                "failed_now": failed,
+            }),
             account: serde_json::json!({
                 "clean": engine.account_clean,
                 "cash_centicents": engine.account_cash_centicents,
@@ -236,20 +347,15 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 || espn_obs.get("polled").and_then(|v| v.as_u64()).unwrap_or(0) > 0,
             reconciled: engine.account_clean,
             deployed: true,
-            healthy: engine.account_clean && ingest.len() < INGEST_CAP,
-            ingest_queue: ingest.len(),
+            healthy: engine.account_clean && pipe.wal.is_healthy() && !queue.pressure(),
+            ingest_queue: queue.len(),
             fractional_fills: "HUNDREDTHS_LEDGER",
-            outbox_len: outbox.len(),
+            outbox_len: pipe.outbox.len(),
             alerts_pending: alerts.pending(),
-            backpressure: None,
+            backpressure: queue.pressure().then(|| "INGEST_NEAR_CAPACITY".to_string()),
         };
         let room_v = serde_json::to_value(&room).map_err(|e| e.to_string())?;
         write_json_atomic(&state_dir.join("v1_control_room.json"), &room_v)?;
-        let binary_sha256 = std::env::current_exe()
-            .ok()
-            .and_then(|exe| std::fs::read(exe).ok())
-            .map(|b| hex(&b))
-            .unwrap_or_else(|| "UNAVAILABLE".into());
         let contract_file_sha = hex(&std::fs::read(&cfg.contract_path).unwrap_or_default());
         write_json_atomic(
             &state_dir.join("status.json"),
@@ -269,7 +375,12 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             dev.append(
                 now,
                 "V1_SUPERVISOR_START",
-                serde_json::json!({"production_orders_compiled": false}),
+                serde_json::json!({
+                    "production_orders_compiled": false,
+                    "wal_seq": pipe.wal.seq(),
+                    "repaired_tail_bytes": pipe.recovery.repaired_tail_bytes,
+                    "wal_quarantine": wal_recovery,
+                }),
                 &policy_hash,
                 &config_hash,
                 "nba-001",
@@ -279,6 +390,79 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             return Ok(());
         }
         std::thread::sleep(tick);
+    }
+}
+
+/// Open the durable pipeline. Replay needs the same starting engine every time, so epochs are
+/// seeded from `wal_genesis.json`, captured when the log is first created. In shadow, a log that
+/// cannot be trusted (hash/policy/config mismatch, divergence) is set aside, never deleted, and the
+/// supervisor restarts fresh with a P0 alert. A lease conflict or any other error always fails.
+fn open_pipeline(
+    state_dir: &Path,
+    policy: &Policy,
+    config_hash: &str,
+    now_ms: i64,
+) -> Result<(Pipeline<ShadowBoundary>, Option<String>), String> {
+    let wal_path = state_dir.join("replay.jsonl");
+    let genesis_path = state_dir.join("wal_genesis.json");
+    let make_engine = |regenerate: bool| -> Result<Engine, String> {
+        let mut e = Engine::new(policy.clone(), 0)?;
+        if regenerate {
+            restore_epochs(&mut e, state_dir);
+            let v = serde_json::to_value(&e.epochs).map_err(|x| x.to_string())?;
+            write_json_atomic(&genesis_path, &v)?;
+        } else if let Ok(bytes) = std::fs::read(&genesis_path) {
+            if let Ok(Some(ep)) = serde_json::from_slice::<Option<SizingEpochs>>(&bytes) {
+                if ep.validate().is_ok() {
+                    e.epochs = Some(ep);
+                }
+            }
+        }
+        Ok(e)
+    };
+    let fresh = !wal_path.exists()
+        || std::fs::metadata(&wal_path)
+            .map(|m| m.len() == 0)
+            .unwrap_or(true);
+    let open = |e: Engine| {
+        Pipeline::open(
+            state_dir,
+            e,
+            config_hash,
+            ShadowBoundary,
+            true,
+            ORDER_CAP,
+            now_ms,
+        )
+    };
+    match open(make_engine(fresh)?) {
+        Ok(p) => Ok((p, None)),
+        Err(e) => {
+            let integrity = ["WAL_INTEGRITY_FAILURE", "REPLAY_DIVERGENCE", "WAL_ROW:"]
+                .iter()
+                .any(|k| e.contains(k));
+            if !integrity || venue::PRODUCTION_ORDERS_COMPILED {
+                return Err(e);
+            }
+            let stamp = now_ms;
+            for name in ["replay.jsonl", "wal_genesis.json"] {
+                let from = state_dir.join(name);
+                if from.exists() {
+                    std::fs::rename(&from, state_dir.join(format!("{name}.quarantined-{stamp}")))
+                        .map_err(|x| x.to_string())?;
+                }
+            }
+            let outbox_dir = state_dir.join("outbox");
+            if outbox_dir.exists() {
+                std::fs::rename(
+                    &outbox_dir,
+                    state_dir.join(format!("outbox.quarantined-{stamp}")),
+                )
+                .map_err(|x| x.to_string())?;
+            }
+            let p = open(make_engine(true)?)?;
+            Ok((p, Some(e)))
+        }
     }
 }
 
@@ -327,13 +511,47 @@ fn restore_epochs(engine: &mut Engine, state_dir: &Path) {
     }
 }
 
-fn poll_espn(engine: &Engine, now: i64, ingest: &mut VecDeque<Input>) -> serde_json::Value {
+/// Games to service this tick. Games that are live or hold exposure are always first; the rest
+/// rotate so no game is starved by sort order. (A fixed 8-game cut-off used to leave the later
+/// half of a slate permanently unpolled.)
+fn service_order(engine: &Engine, ticks: u64, cap: usize) -> Vec<String> {
+    let (mut hot, mut cold): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    for (id, g) in &engine.games {
+        let live = g.sports.as_ref().is_some_and(|s| s.status == "in") || g.trade.is_some();
+        if live {
+            hot.push(id.clone());
+        } else {
+            cold.push(id.clone());
+        }
+    }
+    if !cold.is_empty() {
+        let n = cold.len();
+        cold.rotate_left((ticks as usize).wrapping_mul(cap.max(1)) % n);
+    }
+    hot.extend(cold);
+    hot.truncate(cap);
+    hot
+}
+
+fn poll_espn(
+    engine: &Engine,
+    now: i64,
+    ticks: u64,
+    ingest: &mut VecDeque<Input>,
+) -> serde_json::Value {
     let mut polled = 0u32;
     let mut applied = 0u32;
     let mut season: Vec<serde_json::Value> = Vec::new();
     let mut errors = 0u32;
     let mut skipped_empty = 0u32;
-    for game in engine.games.values() {
+    let started = Instant::now();
+    for id in service_order(engine, ticks, ESPN_PER_TICK) {
+        let Some(game) = engine.games.get(&id) else {
+            continue;
+        };
+        if started.elapsed() > ESPN_TICK_BUDGET {
+            break;
+        }
         if game.mapping.espn_event_id.is_empty() {
             skipped_empty += 1;
             continue;
@@ -359,9 +577,6 @@ fn poll_espn(engine: &Engine, now: i64, ingest: &mut VecDeque<Input>) -> serde_j
             }
             Err(_) => errors += 1,
         }
-        if polled >= 8 {
-            break;
-        }
     }
     serde_json::json!({
         "authority": "ESPN_SPORTS_CLOCK",
@@ -381,10 +596,17 @@ fn refresh_quotes(
     public: &mut crate::public::Public,
     engine: &Engine,
     now: i64,
+    ticks: u64,
     ingest: &mut VecDeque<Input>,
 ) {
-    let mut n = 0u32;
-    for game in engine.games.values() {
+    let started = Instant::now();
+    for id in service_order(engine, ticks, QUOTES_PER_TICK) {
+        let Some(game) = engine.games.get(&id) else {
+            continue;
+        };
+        if started.elapsed() > ESPN_TICK_BUDGET {
+            break;
+        }
         let Ok(ev) = public.event(&game.mapping.event_id, now) else {
             continue;
         };
@@ -405,10 +627,6 @@ fn refresh_quotes(
                     exchange_ms: None,
                 },
             });
-        }
-        n += 1;
-        if n >= 8 {
-            break;
         }
     }
 }
@@ -585,4 +803,167 @@ fn hex(bytes: &[u8]) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use momento_strategy_nba::live_v1::SportsState;
+    use momento_strategy_nba::{BalancePrecision, FeeModel, FeeType};
+
+    fn policy() -> Policy {
+        Policy {
+            quote_max_age_ms: 5000,
+            sports_max_age_ms: 5000,
+            entry_reprice_ms: 1000,
+            emergency_start_cents: Some(25),
+            emergency_floor_cents: Some(1),
+            fee_model: FeeModel::new(
+                FeeType::QuadraticWithMakerFees,
+                1000,
+                BalancePrecision::Cent,
+            ),
+            fee_version: "TEST_ONLY".into(),
+        }
+    }
+
+    fn engine_with(n: usize, live: &[usize]) -> Engine {
+        let mut e = Engine::new(policy(), 0).unwrap();
+        for i in 0..n {
+            let id = format!("g{i:02}");
+            e.apply(
+                1,
+                Input::Register {
+                    mapping: Mapping {
+                        event_id: id.clone(),
+                        sport: Sport::NBA,
+                        tickers: [format!("{id}-A"), format!("{id}-B")],
+                        espn_event_id: format!("{i}"),
+                        espn_team_ids: ["1".into(), "2".into()],
+                        season: "2026-27".into(),
+                        membership_evidence: None,
+                        both_p5: false,
+                        complement_evidence: "fixture".into(),
+                    },
+                },
+            )
+            .unwrap();
+            if live.contains(&i) {
+                e.apply(
+                    1,
+                    Input::Sports {
+                        state: SportsState {
+                            event_id: id,
+                            status: "in".into(),
+                            period: 2,
+                            clock_seconds: 100,
+                            scores: [0, 0],
+                            received_ms: 1,
+                            provider_ms: None,
+                        },
+                    },
+                )
+                .unwrap();
+            }
+        }
+        e
+    }
+
+    #[test]
+    fn rotation_never_starves_a_game_and_live_games_are_always_first() {
+        let e = engine_with(16, &[13]);
+        let mut seen = std::collections::BTreeSet::new();
+        for tick in 1..=4u64 {
+            let order = service_order(&e, tick, 8);
+            assert!(order.len() <= 8);
+            assert_eq!(order[0], "g13", "live game first every tick");
+            seen.extend(order);
+        }
+        assert_eq!(
+            seen.len(),
+            16,
+            "every game serviced within a few ticks: {seen:?}"
+        );
+    }
+
+    fn tmp(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "nba001-rt-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn untrusted_log_is_set_aside_not_deleted_and_a_lease_conflict_never_quarantines() {
+        let dir = tmp("quarantine");
+        let (p, q) = open_pipeline(&dir, &policy(), "cfg-A", 10).unwrap();
+        assert!(q.is_none());
+        drop(p);
+        // seed the log with one committed row, then reopen with a different config hash
+        let (mut p, _) = open_pipeline(&dir, &policy(), "cfg-A", 11).unwrap();
+        p.feed(12, Input::Tick, Instant::now()).unwrap();
+        drop(p);
+        let (p, q) = open_pipeline(&dir, &policy(), "cfg-B", 13).unwrap();
+        assert!(
+            q.as_ref()
+                .is_some_and(|e| e.contains("WAL_INTEGRITY_FAILURE")),
+            "{q:?}"
+        );
+        assert!(
+            std::fs::read_dir(&dir).unwrap().any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with("replay.jsonl.quarantined-")),
+            "old log kept"
+        );
+        assert_eq!(p.wal.seq(), 0, "fresh log");
+        // a second process on the same directory must fail, not quarantine the live one
+        let r = open_pipeline(&dir, &policy(), "cfg-B", 14);
+        assert!(r.err().expect("lease").contains("ALREADY_RUNNING"));
+        drop(p);
+        assert!(!std::fs::read_dir(&dir).unwrap().any(|e| {
+            e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("quarantined-14")
+        }));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn restart_replays_state_and_epochs_from_genesis() {
+        let dir = tmp("genesis");
+        let (mut p, _) = open_pipeline(&dir, &policy(), "cfg-A", 10).unwrap();
+        p.feed(
+            11,
+            Input::Account {
+                clean: true,
+                cash_centicents: 5_797_820,
+                equity_cents: 57_978,
+                snapshot_id: "s1".into(),
+                observed_ms: 11,
+            },
+            Instant::now(),
+        )
+        .unwrap();
+        let before = serde_json::to_value(&p.engine().epochs).unwrap();
+        assert!(before.is_object());
+        drop(p);
+        let (p, q) = open_pipeline(&dir, &policy(), "cfg-A", 20).unwrap();
+        assert!(q.is_none());
+        assert_eq!(
+            serde_json::to_value(&p.engine().epochs).unwrap(),
+            before,
+            "epoch state recovered by replay"
+        );
+        assert_eq!(p.wal.seq(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
