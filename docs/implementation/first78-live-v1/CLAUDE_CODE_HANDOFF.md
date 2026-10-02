@@ -9,8 +9,8 @@ Posture: shadow only. ARMED=false, EXECUTING=false, PRODUCTION_SUBMISSION=false,
 | `e96609d` | FIRST78 V1 fixes, tests, deploy-script correction, ESPN mapping + pregame fixes, acceptance records |
 
 ## Current work (2026-10-02)
-`48977f5` is the last commit; the durable-pipeline work (wal/pipeline/ingest/evidence/alerts/runtime) is uncommitted until the
-checkpoint noted in DEVELOPMENT_LEDGER.md. Host still runs `7e781d53…` (in-memory engine). Next: re-add the narrow builder permission
+`48977f5` was the last pre-pipeline commit; the durable-pipeline checkpoint is `8a2ffe9` (see
+DEVELOPMENT_LEDGER.md). Host still runs `7e781d53…` (in-memory engine). Next: re-add the narrow builder permission
 rule (owner action), build/deploy, remove the rule, verify WAL on host, then open items in PRE_OCT3_ACCEPTANCE_REPORT.md.
 
 ## Deployed

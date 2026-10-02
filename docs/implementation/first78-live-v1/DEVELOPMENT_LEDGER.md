@@ -32,3 +32,4 @@ Append-only notes. Not an exchange ledger.
 | 2026-10-02 | fix | recovery | crash after CancelSent left a live venue order the engine waited on; recovery now re-issues cancel. Mutation-checked. |
 | 2026-10-02 | fix | polling | 8-game cutoff removed (live/exposed-first rotation). Local smoke polled 13/13 mapped games. |
 | 2026-10-02 | add | ingest/metrics/evidence/alerts/control-room | prioritized bounded queue, monotonic latency hists, SIGNAL/FINAL evidence packages, alert retry, authorization fields (all false). 329 pass / 0 fail / 1 ignored. |
+| 2026-10-02 | checkpoint | `8a2ffe9` | durable WAL-backed pipeline, fault injection, ingest, evidence, alerts, polling fix. Not yet deployed. |
