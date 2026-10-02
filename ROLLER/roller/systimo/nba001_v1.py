@@ -70,6 +70,22 @@ def handle_nba001_v1() -> dict[str, Any]:
         "positman": body.get("positman") if isinstance(body, dict) else UNAVAILABLE,
         "orchestra": "QUERY",
         "live_execution": LIVE_EXECUTION,
+        "emergency_ladder": body.get("emergency_ladder")
+        if isinstance(body, dict)
+        else UNAVAILABLE,
+        "owner_blanks": body.get("owner_blanks")
+        if isinstance(body, dict)
+        else UNAVAILABLE,
+        "implemented": body.get("implemented") if isinstance(body, dict) else False,
+        "tested": body.get("tested") if isinstance(body, dict) else False,
+        "connected": body.get("connected") if isinstance(body, dict) else False,
+        "reconciled": body.get("reconciled") if isinstance(body, dict) else False,
+        "deployed": body.get("deployed") if isinstance(body, dict) else False,
+        "healthy": body.get("healthy") if isinstance(body, dict) else False,
+        "espn": body.get("espn") if isinstance(body, dict) else UNAVAILABLE,
+        "fractional_fills": body.get("fractional_fills")
+        if isinstance(body, dict)
+        else UNAVAILABLE,
         "note": "Projection only. Drevo/Positman never change admissions.",
         "completed_at": _now_iso(),
     }

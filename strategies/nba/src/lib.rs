@@ -75,3 +75,4 @@ pub const BATCH_SIZE: u32 = 10;
 pub const BATCH_1_REFERENCE_CENTS: i64 = batch::REFERENCE_INITIAL_CENTS;
 
 pub mod portfolio_v1;
+pub mod quantity;

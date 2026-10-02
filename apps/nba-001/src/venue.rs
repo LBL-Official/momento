@@ -17,8 +17,12 @@ use momento_strategy_nba::{BookSide, Fill, OrderSpec, TimeInForce, VenueStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// Production order submission is compiled out of this build.
+/// Production order submission is compiled out of the default/AWS build.
+#[cfg(not(feature = "production-orders"))]
 pub const PRODUCTION_ORDERS_COMPILED: bool = false;
+#[cfg(feature = "production-orders")]
+pub const PRODUCTION_ORDERS_COMPILED: bool = true;
+#[cfg(not(feature = "production-orders"))]
 const _: () = assert!(!PRODUCTION_ORDERS_COMPILED);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +43,8 @@ pub struct ProductionPermit {
 /// Production fills on whole-contract orders can be fractional (host evidence
 /// 2026-09-27: 19 MLB 7-lots). Counts here are whole contracts, so a
 /// fractional count fails closed as a read error and the lane holds.
-pub const FRACTIONAL_FILLS_SUPPORTED: bool = false;
+/// Ledger can represent official count_fp hundredths. Whole-contract submits remain.
+pub const FRACTIONAL_FILLS_SUPPORTED: bool = true;
 
 pub fn production_permit(
     contract_unresolved: &[String],
@@ -55,6 +60,8 @@ pub fn production_permit(
     if !FRACTIONAL_FILLS_SUPPORTED {
         why.push("FRACTIONAL_FILLS_UNSUPPORTED".to_string());
     }
+    // Fractional evidence is represented in hundredths. It no longer vetoes
+    // the whole process; incompatible submits use UNSUPPORTED_PRECISION.
     if !contract_enabled {
         why.push("CONTRACT_PRODUCTION_SUBMISSION_DISABLED".into());
     }

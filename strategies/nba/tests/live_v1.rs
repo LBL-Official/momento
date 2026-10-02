@@ -6,6 +6,7 @@ fn policy() -> Policy {
         quote_max_age_ms: 5000,
         sports_max_age_ms: 5000,
         entry_reprice_ms: 1000,
+        emergency_start_cents: Some(1),
         emergency_floor_cents: Some(1),
         fee_model: FeeModel::new(
             FeeType::QuadraticWithMakerFees,
@@ -187,5 +188,88 @@ fn gap_and_stale_pregame_cannot_create_a_second_chance() {
     let mut e = ready(2000, Sport::NBA, false);
     e.apply(7000, quote(0, 77, 79, 7000)).unwrap();
     assert!(e.games["game"].first_touch.is_some());
+    assert!(e.games["game"].trade.is_none());
+}
+
+fn submits(a: &[Action]) -> usize {
+    a.iter()
+        .filter(|a| matches!(a, Action::Submit { .. }))
+        .count()
+}
+
+/// §8 exact threshold on integer cents: midpoint 77.5 (155) no, 78.00 (156) yes. No floats.
+#[test]
+fn first78_exact_threshold_77_5_vs_78() {
+    for (bid, ask, enters) in [
+        (77u16, 78u16, false),
+        (76, 79, false),
+        (77, 79, true),
+        (78, 79, true),
+    ] {
+        let mut e = ready(2000, Sport::NBA, false);
+        e.apply(1000, sports("in", 3, 700, 1000)).unwrap();
+        e.apply(1000, quote(1, 20, 22, 1000)).unwrap();
+        let acts = e.apply(1000, quote(0, bid, ask, 1000)).unwrap();
+        assert_eq!(
+            e.games["game"].first_touch.is_some(),
+            enters,
+            "bid={bid} ask={ask}"
+        );
+        assert_eq!(submits(&acts) == 1, enters, "bid={bid} ask={ask}");
+    }
+}
+
+/// §8 climb 72,73,75,77,78: exactly one admission, and a repeat of the same quote adds no order.
+#[test]
+fn first78_climb_admits_once_and_duplicates_are_inert() {
+    let mut e = ready(2000, Sport::NBA, false);
+    e.apply(1000, sports("in", 3, 700, 1000)).unwrap();
+    e.apply(1000, quote(1, 20, 22, 1000)).unwrap();
+    let mut total = 0;
+    for mid in [72u16, 73, 75, 77, 78] {
+        total += submits(&e.apply(1000, quote(0, mid - 1, mid + 1, 1000)).unwrap());
+    }
+    assert_eq!(total, 1);
+    for _ in 0..5 {
+        assert_eq!(submits(&e.apply(1000, quote(0, 77, 79, 1000)).unwrap()), 0);
+    }
+    assert_eq!(e.games["game"].trade.as_ref().unwrap().book.orders.len(), 1);
+}
+
+/// §8 window edges: Q3 start 12:00, 0:00, Q2 end, halftime, Q4 → only Q3 clock<=720 admits.
+#[test]
+fn first78_eligibility_window_edges() {
+    for (status, period, clock, enters) in [
+        ("in", 3u8, 720u16, true),
+        ("in", 3, 0, true),
+        ("in", 3, 721, false),
+        ("in", 2, 1, false),
+        ("halftime", 3, 720, false),
+        ("in", 4, 700, false),
+    ] {
+        let mut e = ready(2000, Sport::NBA, false);
+        e.apply(1000, sports(status, period, clock, 1000)).unwrap();
+        e.apply(1000, quote(1, 20, 22, 1000)).unwrap();
+        let acts = e.apply(1000, quote(0, 77, 79, 1000)).unwrap();
+        assert_eq!(submits(&acts) == 1, enters, "{status} P{period} {clock}");
+    }
+}
+
+/// §8 late attachment: first book seen mid-Q3 already at 81 with no earlier history → no entry.
+#[test]
+fn first78_late_attachment_without_history_never_enters() {
+    let mut e = Engine::new(policy(), 0).unwrap();
+    e.apply(1000, account(2000, 1000)).unwrap();
+    e.apply(
+        1000,
+        Input::Register {
+            mapping: mapping(Sport::NBA, false),
+        },
+    )
+    .unwrap();
+    e.apply(1000, sports("in", 3, 400, 1000)).unwrap();
+    e.apply(1000, quote(1, 18, 20, 1000)).unwrap();
+    let acts = e.apply(1000, quote(0, 80, 82, 1000)).unwrap();
+    assert_eq!(submits(&acts), 0);
     assert!(e.games["game"].trade.is_none());
 }

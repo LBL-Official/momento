@@ -58,6 +58,7 @@ use crate::public::Public;
 /// The NBA order adapter is linked (fixture + demo). Production submission is
 /// a separate compile-time gate: `venue::PRODUCTION_ORDERS_COMPILED`.
 pub const SUBMISSION_ADAPTER_LINKED: bool = true;
+#[cfg(not(feature = "production-orders"))]
 const _: () = assert!(!venue::PRODUCTION_ORDERS_COMPILED);
 /// systemd `RestartPreventExitStatus=78`: stay down on fail-closed exits.
 const EXIT_FAIL_CLOSED: i32 = 78;

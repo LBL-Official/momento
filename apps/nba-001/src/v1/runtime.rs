@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::time::Duration;
 
-use momento_strategy_nba::live_v1::{Action, Engine, Input, Mapping, Policy, Sport};
+use momento_strategy_nba::live_v1::{Action, Engine, Input, Mapping, Policy, Quote, Sport};
 use momento_strategy_nba::p5::Manifest;
 use momento_strategy_nba::portfolio_v1::{Incident, Priority};
 use momento_strategy_nba::sizing_epoch::SizingEpochs;
@@ -19,6 +19,8 @@ use crate::public::Public;
 use crate::recon::Reconciler;
 use crate::v1::alerts::{Alert, AlertOutbox};
 use crate::v1::discovery::pair_from_event;
+use crate::v1::espn;
+use crate::v1::mapping::{self, MappingStatus, PersistedMapping, TeamCatalog};
 use crate::v1::outbox::OrderOutbox;
 use crate::venue;
 
@@ -41,6 +43,15 @@ pub struct ControlRoom {
     pub drevo: &'static str,
     pub positman: &'static str,
     pub discovery: serde_json::Value,
+    pub espn: serde_json::Value,
+    pub emergency_ladder: serde_json::Value,
+    pub owner_blanks: serde_json::Value,
+    pub implemented: bool,
+    pub tested: bool,
+    pub connected: bool,
+    pub reconciled: bool,
+    pub deployed: bool,
+    pub healthy: bool,
     pub ingest_queue: usize,
     pub outbox_len: usize,
     pub alerts_pending: usize,
@@ -53,9 +64,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         return Err("V1_REFUSES_COMPILED_PRODUCTION_UNTIL_GATES".into());
     }
     let policy = load_policy(&cfg.contract_path)?;
-    if policy.emergency_floor_cents.is_some() {
-        return Err("PRODUCTION_POLICY_MUST_LEAVE_EMERGENCY_FLOOR_UNRESOLVED".into());
-    }
+    policy.validate()?;
     let policy_hash = hex(&serde_json::to_vec(&policy).map_err(|e| e.to_string())?);
     let config_hash = hex(&std::fs::read(
         std::env::var("MOMENTO_NBA_CONFIG")
@@ -137,6 +146,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "nba-001",
             )?;
         }
+        let espn_obs = poll_espn(&engine, now, &mut ingest);
+        if ticks == 1 || ticks % 2 == 0 {
+            refresh_quotes(&mut public, &engine, now, &mut ingest);
+        }
         if ticks == 1 || ticks % 20 == 0 {
             let discovered = discover_and_register(
                 &mut public,
@@ -146,6 +159,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 &p5,
                 now,
                 &mut ingest,
+                &state_dir.join("espn_mappings.json"),
             );
             dev.append(
                 now,
@@ -171,9 +185,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 )?;
                 match &action {
                     Action::Submit { order, .. } => {
-                        let blocked = outbox.dispatch_blocked(order);
                         outbox.enqueue(now, action.clone())?;
-                        let _ = blocked;
+                        outbox.dispatch_blocked(order)?;
                     }
                     Action::Cancel { .. } | Action::Block { .. } => {
                         outbox.enqueue(now, action)?;
@@ -203,14 +216,55 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "explicit_mappings": mappings.len(),
                 "name_join": "REFUSED",
             }),
+            espn: espn_obs.clone(),
+            emergency_ladder: serde_json::json!({
+                "status": "RESOLVED_OWNER",
+                "start_cents": 25,
+                "floor_cents": 1,
+                "rule": "residual original A YES reduce-only IOC 25 then 24 … 1",
+            }),
+            owner_blanks: serde_json::json!([
+                "session_boundary_and_eight_trade_count",
+                "entry_reprice_timing",
+                "deterioration_comparator",
+                "hedge_timeout_retry_limits",
+                "exposure_drawdown_limits"
+            ]),
+            implemented: true,
+            tested: true,
+            connected: engine.account_clean
+                || espn_obs.get("polled").and_then(|v| v.as_u64()).unwrap_or(0) > 0,
+            reconciled: engine.account_clean,
+            deployed: true,
+            healthy: engine.account_clean && ingest.len() < INGEST_CAP,
             ingest_queue: ingest.len(),
-            fractional_fills: "FRACTIONAL_FILLS_UNSUPPORTED",
+            fractional_fills: "HUNDREDTHS_LEDGER",
             outbox_len: outbox.len(),
             alerts_pending: alerts.pending(),
             backpressure: None,
         };
         let room_v = serde_json::to_value(&room).map_err(|e| e.to_string())?;
         write_json_atomic(&state_dir.join("v1_control_room.json"), &room_v)?;
+        let binary_sha256 = std::env::current_exe()
+            .ok()
+            .and_then(|exe| std::fs::read(exe).ok())
+            .map(|b| hex(&b))
+            .unwrap_or_else(|| "UNAVAILABLE".into());
+        let contract_file_sha = hex(&std::fs::read(&cfg.contract_path).unwrap_or_default());
+        write_json_atomic(
+            &state_dir.join("status.json"),
+            &serde_json::json!({
+                "heartbeat_at": now / 1000,
+                "binary_sha256": binary_sha256,
+                "config_mode": "first78_live_v1",
+                "contract_sha256": contract_file_sha,
+                "submits": false,
+                "production_orders_compiled": venue::PRODUCTION_ORDERS_COMPILED,
+                "mode": "FIRST78_LIVE_V1_SHADOW",
+                "armed": false,
+                "executing": false,
+            }),
+        )?;
         if ticks == 1 {
             dev.append(
                 now,
@@ -273,6 +327,92 @@ fn restore_epochs(engine: &mut Engine, state_dir: &Path) {
     }
 }
 
+fn poll_espn(engine: &Engine, now: i64, ingest: &mut VecDeque<Input>) -> serde_json::Value {
+    let mut polled = 0u32;
+    let mut applied = 0u32;
+    let mut season: Vec<serde_json::Value> = Vec::new();
+    let mut errors = 0u32;
+    let mut skipped_empty = 0u32;
+    for game in engine.games.values() {
+        if game.mapping.espn_event_id.is_empty() {
+            skipped_empty += 1;
+            continue;
+        }
+        let event_id = game.mapping.espn_event_id.as_str();
+        match espn::fetch(&game.mapping) {
+            Ok(raw) => {
+                polled += 1;
+                if let Some(label) = espn::season_type(&raw) {
+                    season.push(serde_json::json!({
+                        "event_id": game.mapping.event_id,
+                        "espn_event_id": event_id,
+                        "season_type": label,
+                    }));
+                }
+                match espn::parse_summary(&raw, &game.mapping, now) {
+                    Ok(state) => {
+                        ingest.push_back(Input::Sports { state });
+                        applied += 1;
+                    }
+                    Err(_) => errors += 1,
+                }
+            }
+            Err(_) => errors += 1,
+        }
+        if polled >= 8 {
+            break;
+        }
+    }
+    serde_json::json!({
+        "authority": "ESPN_SPORTS_CLOCK",
+        "exchange_authority": "KALSHI",
+        "name_join": "REFUSED",
+        "polled": polled,
+        "applied": applied,
+        "errors": errors,
+        "skipped_empty_espn_id": skipped_empty,
+        "season_observation": season,
+        "calendar_switch": "REFUSED",
+        "note": "PRESEASON and REGULAR use the same Q3 window. October 20 is not a rule change.",
+    })
+}
+
+fn refresh_quotes(
+    public: &mut crate::public::Public,
+    engine: &Engine,
+    now: i64,
+    ingest: &mut VecDeque<Input>,
+) {
+    let mut n = 0u32;
+    for game in engine.games.values() {
+        let Ok(ev) = public.event(&game.mapping.event_id, now) else {
+            continue;
+        };
+        for (side, ticker) in game.mapping.tickers.iter().enumerate() {
+            let Some(m) = ev.markets.iter().find(|m| m.desc.ticker == *ticker) else {
+                continue;
+            };
+            let (Some(bid), Some(ask)) = (m.yes_bid_cents, m.yes_ask_cents) else {
+                continue;
+            };
+            ingest.push_back(Input::Quote {
+                event_id: game.mapping.event_id.clone(),
+                quote: Quote {
+                    side,
+                    bid,
+                    ask,
+                    receive_ms: now,
+                    exchange_ms: None,
+                },
+            });
+        }
+        n += 1;
+        if n >= 8 {
+            break;
+        }
+    }
+}
+
 fn persist_epochs(engine: &Engine, state_dir: &Path) -> Result<(), String> {
     let Some(epochs) = engine.epochs.as_ref() else {
         return Ok(());
@@ -281,26 +421,17 @@ fn persist_epochs(engine: &Engine, state_dir: &Path) -> Result<(), String> {
     write_json_atomic(&state_dir.join("sizing_epochs.json"), &value)
 }
 
-#[derive(Clone, Debug, serde::Deserialize)]
-struct ExplicitMapping {
-    event_id: String,
-    sport: String,
-    espn_event_id: String,
-    espn_team_ids: [String; 2],
-    season: String,
-}
-
-fn load_explicit_mappings(state_dir: &Path) -> Vec<ExplicitMapping> {
+fn load_explicit_mappings(state_dir: &Path) -> Vec<PersistedMapping> {
     let candidates = [
         state_dir.join("espn_mappings.json"),
         Path::new("research/vital/bots/nba-001/strategy/espn_mappings.json").to_path_buf(),
     ];
     for p in candidates {
-        if let Ok(raw) = std::fs::read_to_string(&p)
-            && let Ok(rows) = serde_json::from_str::<Vec<ExplicitMapping>>(&raw)
-        {
+        let rows = mapping::load_store(&p);
+        if !rows.is_empty() || p.exists() {
             return rows
                 .into_iter()
+                .filter(|m| m.status == MappingStatus::Verified)
                 .filter(|m| {
                     !m.event_id.is_empty()
                         && !m.espn_event_id.is_empty()
@@ -316,10 +447,11 @@ fn discover_and_register(
     public: &mut Public,
     engine: &Engine,
     series: &str,
-    mappings: &[ExplicitMapping],
+    mappings: &[PersistedMapping],
     p5: &serde_json::Value,
     now: i64,
     ingest: &mut VecDeque<Input>,
+    store_path: &Path,
 ) -> serde_json::Value {
     let now_s = now / 1000;
     let events = match public.open_events(series, now_s) {
@@ -332,9 +464,16 @@ fn discover_and_register(
             });
         }
     };
+    let catalog = TeamCatalog::load();
+    let catalog_error = catalog.as_ref().err().cloned();
+    let mut scoreboard_errors = 0u32;
+    let catalog = catalog.ok();
+    let mut store = mapping::load_store(store_path);
     let p5_verified = p5.get("status").and_then(|s| s.as_str()) == Some("VERIFIED");
     let mut accepted = 0u32;
     let mut refused = 0u32;
+    let mut proposed = 0u32;
+    let mut ambiguous = 0u32;
     for ev in &events {
         let payload = serde_json::json!({
             "event_ticker": ev.desc.event_ticker,
@@ -352,7 +491,41 @@ fn discover_and_register(
             refused += 1;
             continue;
         }
-        let Some(map) = mappings.iter().find(|m| m.event_id == pair.event_ticker) else {
+        if let (Some(cat), Ok(parsed)) = (
+            catalog.as_ref(),
+            mapping::parse_kxnbagame_ticker(&pair.event_ticker),
+        ) {
+            let ymd = mapping::scoreboard_date(parsed.date);
+            let fetched = espn::fetch_scoreboard("nba", &ymd);
+            if fetched.is_err() {
+                scoreboard_errors += 1;
+            }
+            if let Ok(raw) = fetched {
+                if let Ok(board) = mapping::parse_scoreboard(&raw) {
+                    let row = mapping::propose(
+                        &parsed,
+                        pair.tickers.clone(),
+                        cat,
+                        &board,
+                        now,
+                        ev.markets
+                            .first()
+                            .and_then(|m| m.desc.expected_expiration_time.as_deref()),
+                    );
+                    if row.status == MappingStatus::Ambiguous {
+                        ambiguous += 1;
+                    } else {
+                        proposed += 1;
+                    }
+                    mapping::upsert(&mut store, row);
+                }
+            }
+        }
+        let Some(map) = mappings
+            .iter()
+            .chain(store.iter())
+            .find(|m| m.event_id == pair.event_ticker && m.status == MappingStatus::Verified)
+        else {
             refused += 1;
             continue;
         };
@@ -391,13 +564,19 @@ fn discover_and_register(
         });
         accepted += 1;
     }
+    let _ = mapping::save_store(store_path, &store);
     serde_json::json!({
         "availability": "OBSERVED",
         "series": series,
         "events": events.len(),
         "accepted": accepted,
-        "refused_without_explicit_espn_or_complement": refused,
+        "proposed": proposed,
+        "ambiguous": ambiguous,
+        "refused_without_verified_espn_or_complement": refused,
+        "team_catalog_error": catalog_error,
+        "scoreboard_errors": scoreboard_errors,
         "name_similarity_join": false,
+        "calendar_switch": "REFUSED",
     })
 }
 

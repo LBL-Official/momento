@@ -34,6 +34,10 @@ mkdir -p "$OUT_DIR"
 cp -a "$BIN" "$OUT_DIR/momento-nba-001"
 cp -a config/nba-001.toml "$OUT_DIR/nba-001.toml"
 cp -a research/vital/bots/nba-001/strategy/execution_contract.json "$OUT_DIR/execution_contract.json"
+cp -a research/vital/bots/nba-001/strategy/execution_contract_v1.json "$OUT_DIR/execution_contract_v1.json"
+cp -a research/vital/bots/nba-001/strategy/nba_teams_v1.json "$OUT_DIR/nba_teams_v1.json"
+cp -a research/vital/bots/nba-001/strategy/espn_mappings.json "$OUT_DIR/espn_mappings.json"
+cp -a config/nba-001-first78-live-v1.toml.example "$OUT_DIR/nba-001-first78-live-v1.toml"
 cp -a deploy/momento-nba-001.service deploy/nba001-fetch-secret.sh deploy/nba001-atomic-deploy.sh "$OUT_DIR/"
-(cd "$OUT_DIR" && sha256sum momento-nba-001 nba-001.toml execution_contract.json momento-nba-001.service nba001-fetch-secret.sh nba001-atomic-deploy.sh | tee SHA256)
+(cd "$OUT_DIR" && sha256sum momento-nba-001 nba-001.toml execution_contract.json execution_contract_v1.json nba-001-first78-live-v1.toml momento-nba-001.service nba001-fetch-secret.sh nba001-atomic-deploy.sh | tee SHA256)
 echo "BUILD_OK build_id=$BUILD_ID"

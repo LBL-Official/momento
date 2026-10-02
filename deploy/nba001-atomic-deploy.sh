@@ -8,11 +8,11 @@ set -euo pipefail
 
 BUNDLE="${1:?s3:// prefix holding the nba001 build bundle (ends with /)}"
 EXPECTED="${2:?expected sha256 of momento-nba-001}"
-MODE="${3:?live_data_only | shadow}"
+MODE="${3:?live_data_only | shadow | first78_live_v1}"
 REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 
 case "$MODE" in
-  live_data_only|shadow) ;;
+  live_data_only|shadow|first78_live_v1) ;;
   *) echo "nba001 deploy refuses mode=$MODE (live is not deployable: production orders are compiled out)" >&2; exit 78 ;;
 esac
 
@@ -40,10 +40,16 @@ aws s3 cp "${BUNDLE}SHA256" "$STAGE/SHA256" --region "$REGION" --only-show-error
 for f in $(awk '{print $2}' "$STAGE/SHA256"); do
   aws s3 cp "${BUNDLE}${f}" "$STAGE/$f" --region "$REGION" --only-show-errors
 done
-for f in momento-nba-001 nba-001.toml execution_contract.json momento-nba-001.service nba001-fetch-secret.sh; do
+for f in momento-nba-001 nba-001.toml momento-nba-001.service nba001-fetch-secret.sh; do
   test -f "$STAGE/$f"
 done
+test -f "$STAGE/execution_contract.json"
 (cd "$STAGE" && sha256sum -c SHA256 --quiet)
+if [[ "$MODE" == "first78_live_v1" ]]; then
+  # Verified above as shipped; only then does the V1 contract take the installed name.
+  test -f "$STAGE/execution_contract_v1.json"
+  cp -a "$STAGE/execution_contract_v1.json" "$STAGE/execution_contract.json"
+fi
 test "$(sha256sum "$STAGE/momento-nba-001" | awk '{print $1}')" = "$EXPECTED"
 file "$STAGE/momento-nba-001" | grep -q "ARM aarch64"
 CONTRACT_SHA=$(sha256sum "$STAGE/execution_contract.json" | awk '{print $1}')
@@ -52,9 +58,13 @@ install -d -o momento -g momento -m 0750 "$STATE"
 install -d -o root -g momento -m 0750 "$CONTRACT_DIR"
 install -o root -g root -m 0755 "$STAGE/nba001-fetch-secret.sh" "$FETCH"
 install -o root -g momento -m 0640 "$STAGE/execution_contract.json" "$CONTRACT"
+HOST_TOML="$STAGE/nba-001.toml"
+if [[ "$MODE" == "first78_live_v1" && -f "$STAGE/nba-001-first78-live-v1.toml" ]]; then
+  HOST_TOML="$STAGE/nba-001-first78-live-v1.toml"
+fi
 sed -e "s#^contract_path = .*#contract_path = \"$CONTRACT\"#" \
     -e "s#^mode = .*#mode = \"$MODE\"#" \
-    "$STAGE/nba-001.toml" > "$STAGE/nba-001.host.toml"
+    "$HOST_TOML" > "$STAGE/nba-001.host.toml"
 grep -q "^mode = \"$MODE\"" "$STAGE/nba-001.host.toml"
 grep -q '^enabled = false' "$STAGE/nba-001.host.toml"
 install -o root -g momento -m 0640 "$STAGE/nba-001.host.toml" "$CFG"

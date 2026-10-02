@@ -138,6 +138,7 @@ mod tests {
                 quote_max_age_ms: 1000,
                 sports_max_age_ms: 1000,
                 entry_reprice_ms: 1000,
+                emergency_start_cents: None,
                 emergency_floor_cents: None,
                 fee_model: FeeModel::new(FeeType::Quadratic, 1000, BalancePrecision::Cent),
                 fee_version: "fixture".into(),

@@ -1,0 +1,56 @@
+{
+  "schema": "nba001_mlb_wnba_retirement_v1",
+  "observed_at_utc": "2026-09-30T14:59:45Z",
+  "ssm_command_ids": {
+    "inventory": "b4af818d-cf8f-4c98-ad25-008c4d289a33",
+    "disable": "6e0aaca1-6e26-40b2-8c7b-9744d339c1ea",
+    "mask": "357c03ee-f0dd-4fdd-80d6-59db3949fe96",
+    "restart_proof": "5f96e3af-16a1-4f28-aef4-5753fd8a70d0"
+  },
+  "instance": "i-0f0849d5829476c31",
+  "region": "us-east-1",
+  "aws_account": "895492487332",
+  "vital_aws_control": false,
+  "action": "DISABLE_AND_MASK",
+  "stop": "COMPLETED",
+  "disable": "COMPLETED",
+  "secrets_revoked": false,
+  "signed_get": {
+    "source": "nba-001 V1 recon GET /portfolio/balance + positions + orders",
+    "non_get_sent": false,
+    "position_rows": 0,
+    "resting_orders": 0,
+    "unknown_submissions": 0,
+    "cash_centicents": 579782,
+    "portfolio_value_cents": 0,
+    "equity_centicents": 579782
+  },
+  "units": {
+    "momento-live.service": {
+      "active": false,
+      "unit_file_state": "masked",
+      "retired_unit_backup": "/root/momento-live-retired/momento-live.service"
+    },
+    "momento-nba-001.service": {
+      "active": true,
+      "mode": "first78_live_v1",
+      "production_orders_compiled": false,
+      "submits": false
+    },
+    "momento-demo@": {
+      "active": true,
+      "kalshi_env": "demo",
+      "instances": ["atp-001", "mlb-002", "mlb-003", "mlb-004", "mlb-005"],
+      "notes": [
+        "Kalshi demo environment only. Not the production NBA 001 account.",
+        "Not disabled. Not a production MLB/WNBA writer."
+      ]
+    }
+  },
+  "notes": [
+    "Signed GET was empty of open positions, resting orders, and UNKNOWN before disable.",
+    "Local live-runtime tracker still held historical Building/Settled rows; exchange authority was empty.",
+    "Shared Kalshi production secret was not revoked.",
+    "VITAL_AWS_CONTROL stayed unset. Operator SSM only."
+  ]
+}

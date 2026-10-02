@@ -10,3 +10,18 @@ Append-only notes. Not an exchange ledger.
 | 2026-09-30 | prior main | `39be634355a2fc2f098b9f6ea7802e5631acb8db` | HEAD before the merge. |
 | 2026-09-30 | work | (this increment) | V1 contract, recon, supervisor, exit fixtures, Systimo projection, P5 blocker, reports. Production compiled out. ARMED blocked. |
 | 2026-09-30 | implementation | `2a22a2a2f7797f9d54b6372c6f4f8ccb5379bcc2` | Source under review. **Not deployed.** Host remains `9ef129e1…6789`. |
+| 2026-09-30 | backup | `backup/pre-oct3-completion-2026-09-30` | HEAD `7dcaadc` before October 3 completion work. |
+| 2026-09-30 | owner | emergency 25→01 | Residual-A reduce-only IOC starts at 25¢ and ratchets to 1¢. Encoded in `execution_contract_v1.json`. Not ENABLE_LIVE_TRADING. |
+| 2026-09-30 | host | contract `f7cd691b…` | Named 25→01 V1 contract installed at `/etc/momento/nba-001/execution_contract_v1.json`. |
+| 2026-09-30 | host | `momento-live` | Signed GET clean; `disable --now` + mask. Secrets not revoked. `VITAL_AWS_CONTROL` unset. |
+| 2026-09-30 | deploy | binary `37103bc2…` | ARM64 V1 `nba001-20260930T145400Z` on `momento-nba-001.service`, `mode=first78_live_v1`, production compiled out. |
+| 2026-09-30 | recon | 579782 centicents | Production GET equity `$57.9782`. Owner-stated `$20.00` is not the GET. Not rewritten. |
+| 2026-09-30 | restart | `5f96e3af-…` | Same SHA after `systemctl restart`. Recon returned. Live still masked. |
+| 2026-10-01 | audit | host | Host discovery: 16 KXNBAGAME events, 0 proposals, espn.polled=0. Cause: team catalog read from repo-relative path. Fixed locally. |
+| 2026-10-01 | fix | live_v1.rs | Stale staged emergency IOC now withdrawn when fill evidence changes residual; 2 race tests. |
+| 2026-10-01 | aws | builder | Throwaway builder launched, then terminated with role/profile deleted and source tarball removed; build step denied by permission classifier. Host unchanged. |
+| 2026-10-01 | fix | espn.rs | Scheduled games omit score/period/clock; parser rejected every pregame state, so history could never become complete. `pre` now defaults them to zero (live states still strict). Recorded-replay test from live MIA@TOR payload. |
+| 2026-10-01 | aws | builder x2 | Owner approved builder (rule file installed by owner). Build `nba001-20261001T221104Z` (6b5ed9df…) then `nba001-20261001T221915Z`; builders, role, profile and src tarballs removed each time. |
+| 2026-10-01 | deploy | binary `7e781d53…fb1e` | `first78_live_v1`, contract `f7cd691b…`, backup `.6b5ed9df.bak`. Deploy script fixed (verify checksums before the V1 contract copy). `momento-live` fingerprint unchanged (inactive). |
+| 2026-10-01 | host | verify | 13 mappings VERIFIED, 3 Oct-20 AMBIGUOUS (not on ESPN yet). ESPN polled 8 / applied 8 / errors 0. armed/executing/submits false. |
+| 2026-10-01 | aws | MLB demo | `momento-demo@mlb-002..005` stopped + disabled (owner). `atp-001` left running. |

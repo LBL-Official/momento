@@ -24,6 +24,8 @@ pub fn parse_summary(raw: &Value, m: &Mapping, received_ms: i64) -> Result<Sport
     if competitors.len() != 2 || m.espn_team_ids[0] == m.espn_team_ids[1] {
         return Err("ESPN_TEAMS_AMBIGUOUS".into());
     }
+    // A scheduled game carries no score, period or clock. Only `pre` may default them to zero.
+    let pregame = c.pointer("/status/type/state").and_then(Value::as_str) == Some("pre");
     let mut scores = [0; 2];
     for (i, id) in m.espn_team_ids.iter().enumerate() {
         let matching: Vec<_> = competitors
@@ -33,12 +35,11 @@ pub fn parse_summary(raw: &Value, m: &Mapping, received_ms: i64) -> Result<Sport
         if matching.len() != 1 {
             return Err("ESPN_TEAM_MISMATCH".into());
         }
-        scores[i] = matching[0]
-            .get("score")
-            .and_then(Value::as_str)
-            .ok_or("ESPN_SCORE_MISSING")?
-            .parse()
-            .map_err(|_| "ESPN_SCORE_INVALID")?;
+        scores[i] = match matching[0].get("score").and_then(Value::as_str) {
+            Some(v) => v.parse().map_err(|_| "ESPN_SCORE_INVALID")?,
+            None if pregame => 0,
+            None => return Err("ESPN_SCORE_MISSING".into()),
+        };
     }
     let s = c.get("status").ok_or("ESPN_STATUS_MISSING")?;
     let status = s
@@ -60,16 +61,16 @@ pub fn parse_summary(raw: &Value, m: &Mapping, received_ms: i64) -> Result<Sport
     {
         return Err("ESPN_GAME_NOT_ACTIVE".into());
     }
-    let period = u8::try_from(
-        s.get("period")
-            .and_then(Value::as_u64)
-            .ok_or("ESPN_PERIOD_MISSING")?,
-    )
-    .map_err(|_| "ESPN_PERIOD_INVALID")?;
-    let clock = s
-        .get("displayClock")
-        .and_then(Value::as_str)
-        .ok_or("ESPN_CLOCK_MISSING")?;
+    let period = match s.get("period").and_then(Value::as_u64) {
+        Some(p) => u8::try_from(p).map_err(|_| "ESPN_PERIOD_INVALID")?,
+        None if status == "pre" => 0,
+        None => return Err("ESPN_PERIOD_MISSING".into()),
+    };
+    let clock = match s.get("displayClock").and_then(Value::as_str) {
+        Some(c) => c,
+        None if status == "pre" => "0:00",
+        None => return Err("ESPN_CLOCK_MISSING".into()),
+    };
     let (min, sec) = clock.split_once(':').ok_or("ESPN_CLOCK_INVALID")?;
     let minutes: u16 = min.parse().map_err(|_| "ESPN_CLOCK_INVALID")?;
     let seconds: u16 = sec.parse().map_err(|_| "ESPN_CLOCK_INVALID")?;
@@ -94,6 +95,25 @@ pub fn parse_summary(raw: &Value, m: &Mapping, received_ms: i64) -> Result<Sport
         received_ms,
         provider_ms: None,
     })
+}
+
+/// ESPN season type is observation only. It does not change Q3 eligibility.
+/// 1 = preseason, 2 = regular, 3 = postseason. A calendar date is not a switch.
+pub fn season_type(raw: &Value) -> Option<&'static str> {
+    let n = raw
+        .pointer("/header/season/type")
+        .and_then(|v| v.as_u64())
+        .or_else(|| {
+            raw.pointer("/header/season/type")
+                .and_then(|v| v.as_i64())
+                .map(|i| i as u64)
+        })?;
+    match n {
+        1 => Some("PRESEASON"),
+        2 => Some("REGULAR"),
+        3 => Some("POSTSEASON"),
+        _ => Some("UNKNOWN"),
+    }
 }
 pub fn fetch(m: &Mapping) -> Result<Value, String> {
     if m.espn_event_id.is_empty() || !m.espn_event_id.bytes().all(|b| b.is_ascii_digit()) {
@@ -125,6 +145,36 @@ pub fn fetch(m: &Mapping) -> Result<Value, String> {
     }
     serde_json::from_slice(&bytes).map_err(|e| format!("ESPN_JSON:{e}"))
 }
+
+pub fn fetch_scoreboard(sport: &str, yyyymmdd: &str) -> Result<Value, String> {
+    if sport != "nba" && sport != "mens-college-basketball" {
+        return Err("ESPN_SPORT_REFUSED".into());
+    }
+    if yyyymmdd.len() != 8 || !yyyymmdd.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("ESPN_DATE_INVALID".into());
+    }
+    let url = format!(
+        "https://site.api.espn.com/apis/site/v2/sports/basketball/{sport}/scoreboard?dates={yyyymmdd}"
+    );
+    let response = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(5))
+        .redirects(0)
+        .build()
+        .get(&url)
+        .call()
+        .map_err(|e| format!("ESPN_HTTP:{e}"))?;
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .take(4_194_305)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > 4_194_304 {
+        return Err("ESPN_RESPONSE_TOO_LARGE".into());
+    }
+    serde_json::from_slice(&bytes).map_err(|e| format!("ESPN_JSON:{e}"))
+}
+
 pub fn probe(args: &[String]) -> Result<(), (i32, String)> {
     let run = || -> Result<(), String> {
         if args.len() != 1 {
@@ -172,6 +222,54 @@ mod tests {
         assert_eq!(s.clock_seconds, 605);
         assert_eq!(s.provider_ms, None);
     }
+    #[test]
+    fn preseason_and_regular_are_labels_not_eligibility() {
+        let mut r = raw();
+        r["header"]["season"] = json!({"type": 1});
+        assert_eq!(season_type(&r), Some("PRESEASON"));
+        r["header"]["season"] = json!({"type": 2});
+        assert_eq!(season_type(&r), Some("REGULAR"));
+        let s = parse_summary(&r, &mapping(), 100).unwrap();
+        assert_eq!(s.period, 3);
+        assert!(momento_strategy_nba::live_v1::window(Sport::NBA, &s));
+    }
+
+    #[test]
+    fn scheduled_game_without_score_period_or_clock_is_a_pregame_state() {
+        let mut r = raw();
+        r["header"]["competitions"][0]["status"] =
+            serde_json::json!({"type":{"name":"STATUS_SCHEDULED","state":"pre"}});
+        for t in r["header"]["competitions"][0]["competitors"]
+            .as_array_mut()
+            .unwrap()
+        {
+            t.as_object_mut().unwrap().remove("score");
+        }
+        let s = parse_summary(&r, &mapping(), 100).unwrap();
+        assert_eq!(
+            (s.status.as_str(), s.period, s.clock_seconds, s.scores),
+            ("pre", 0, 0, [0, 0])
+        );
+        // The same omissions are malformed once the game is live.
+        r["header"]["competitions"][0]["status"]["type"]["state"] = "in".into();
+        assert!(parse_summary(&r, &mapping(), 100).is_err());
+    }
+
+    /// RECORDED_REPLAY: live ESPN summary header captured 2026-10-01 for MIA @ TOR (preseason).
+    #[test]
+    fn recorded_live_pregame_summary_parses() {
+        let r: Value = serde_json::from_str(include_str!(
+            "../../tests_data/espn_summary_pre_401902644.json"
+        ))
+        .unwrap();
+        let mut m = mapping();
+        m.espn_event_id = "401902644".into();
+        m.espn_team_ids = ["28".into(), "14".into()];
+        let s = parse_summary(&r, &m, 1).unwrap();
+        assert_eq!((s.status.as_str(), s.period), ("pre", 0));
+        assert_eq!(season_type(&r), Some("PRESEASON"));
+    }
+
     #[test]
     fn mismatches_and_malformed_clock_block() {
         let mut r = raw();

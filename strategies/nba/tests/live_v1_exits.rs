@@ -8,6 +8,7 @@ fn policy(floor: Option<u16>) -> Policy {
         quote_max_age_ms: 5000,
         sports_max_age_ms: 5000,
         entry_reprice_ms: 1000,
+        emergency_start_cents: floor,
         emergency_floor_cents: floor,
         fee_model: FeeModel::new(
             FeeType::QuadraticWithMakerFees,
@@ -492,6 +493,89 @@ fn no_bid_and_zero_collateral_block() {
     );
 }
 
+fn named_ladder() -> Policy {
+    let mut p = policy(Some(1));
+    p.emergency_start_cents = Some(25);
+    p.emergency_floor_cents = Some(1);
+    p
+}
+
+#[test]
+fn owner_named_emergency_ladder_starts_at_25_and_stops_at_1() {
+    assert_eq!(emergency_ioc_cents(25, 1, 0), 25);
+    assert_eq!(emergency_ioc_cents(25, 1, 1), 24);
+    assert_eq!(emergency_ioc_cents(25, 1, 24), 1);
+    assert_eq!(emergency_ioc_cents(25, 1, 25), 1);
+    let mut e = Engine::new(named_ladder(), 0).unwrap();
+    let qty = fill_entry(&mut e, 2000, 1000);
+    assert!(qty >= 1);
+    trigger_hedge(&mut e, 1000);
+    e.apply(1001, quote(1, 37, 39, 1001)).unwrap();
+    assert!(e.games["game"].trade.as_ref().unwrap().emergency);
+    let hedge_id = e.games["game"]
+        .trade
+        .as_ref()
+        .unwrap()
+        .book
+        .orders
+        .iter()
+        .rev()
+        .find(|o| o.spec.role == OrderRole::Hedge && !o.is_settled())
+        .unwrap()
+        .spec
+        .client_order_id
+        .clone();
+    e.apply(
+        1001,
+        Input::Order {
+            event_id: "game".into(),
+            client_order_id: hedge_id,
+            evidence: OrderEvent::LocalRefusal {
+                reason: "fixture_cancel_hedge".into(),
+            },
+        },
+    )
+    .unwrap();
+    let staged_price = |e: &Engine| {
+        e.games["game"]
+            .trade
+            .as_ref()
+            .unwrap()
+            .book
+            .orders
+            .iter()
+            .rev()
+            .find(|o| o.spec.role == OrderRole::Emergency && !o.is_settled())
+            .map(|o| o.spec.price_cents)
+    };
+    assert_eq!(staged_price(&e), Some(25));
+    let id = e.games["game"]
+        .trade
+        .as_ref()
+        .unwrap()
+        .book
+        .orders
+        .iter()
+        .rev()
+        .find(|o| o.spec.role == OrderRole::Emergency && !o.is_settled())
+        .unwrap()
+        .spec
+        .client_order_id
+        .clone();
+    e.apply(
+        1002,
+        Input::Order {
+            event_id: "game".into(),
+            client_order_id: id,
+            evidence: OrderEvent::LocalRefusal {
+                reason: "fixture_ioc_no_fill".into(),
+            },
+        },
+    )
+    .unwrap();
+    assert_eq!(staged_price(&e), Some(24));
+}
+
 #[test]
 fn residual_never_negative_and_paired_is_min() {
     let mut e = Engine::new(policy(None), 0).unwrap();
@@ -500,4 +584,148 @@ fn residual_never_negative_and_paired_is_min() {
     assert_eq!(exp.original_long as u32, qty);
     assert_eq!(exp.opponent_long, 0);
     assert!(exp.unhedged_original >= 0);
+}
+
+// ---- §17 cross-race: late hedge fill after the direct-exit IOC is staged, before it is sent ----
+
+fn order_evt(
+    e: &mut Engine,
+    at: i64,
+    id: &str,
+    evidence: OrderEvent,
+) -> Result<Vec<Action>, String> {
+    e.apply(
+        at,
+        Input::Order {
+            event_id: "game".into(),
+            client_order_id: id.into(),
+            evidence,
+        },
+    )
+}
+
+fn hedge_fill(id: &str, count: u32, at: i64) -> OrderEvent {
+    OrderEvent::Fill(Fill {
+        fill_id: id.into(),
+        count,
+        yes_price_centicents: 3500,
+        is_taker: Some(false),
+        fee_centicents: Some(0),
+        ts: at,
+    })
+}
+
+fn staged_emergency(e: &Engine) -> Option<(String, u32)> {
+    e.games["game"]
+        .trade
+        .as_ref()
+        .unwrap()
+        .book
+        .orders
+        .iter()
+        .rev()
+        .find(|o| o.spec.role == OrderRole::Emergency && !o.is_settled())
+        .map(|o| (o.spec.client_order_id.clone(), o.spec.count))
+}
+
+fn open_hedge(e: &mut Engine, n: u32) -> String {
+    let acts = e.apply(1000, quote(1, 36, 38, 1000)).unwrap();
+    let hedge = acts
+        .iter()
+        .find_map(|a| match a {
+            Action::Submit { order, .. } if order.role == OrderRole::Hedge => Some(order.clone()),
+            _ => None,
+        })
+        .expect("hedge submit");
+    assert_eq!(hedge.count, n);
+    let hid = hedge.client_order_id;
+    order_evt(e, 1000, &hid, OrderEvent::Sending).unwrap();
+    order_evt(
+        e,
+        1000,
+        &hid,
+        OrderEvent::Acked {
+            venue_order_id: "h".into(),
+            fill_count: 0,
+            remaining_count: n,
+        },
+    )
+    .unwrap();
+    hid
+}
+
+/// Consistent ordering: both B fills (3 then 2) are known before the cancel is acknowledged.
+/// The IOC is planned once, from fill evidence: A=n, B=5, residual n-5.
+#[test]
+fn cross_race_fills_before_cancel_ack_sizes_ioc_from_current_residual() {
+    let mut e = Engine::new(named_ladder(), 0).unwrap();
+    let n = fill_entry(&mut e, 200_000, 1000);
+    assert!(
+        n >= 10,
+        "fixture needs a position large enough to split: {n}"
+    );
+    let hid = open_hedge(&mut e, n);
+    order_evt(&mut e, 1001, &hid, hedge_fill("b1", 3, 1001)).unwrap();
+    let acts = e.apply(1002, quote(1, 37, 39, 1002)).unwrap();
+    assert!(acts.iter().any(|a| matches!(a, Action::Cancel { .. })));
+    order_evt(&mut e, 1002, &hid, OrderEvent::CancelSent).unwrap();
+    assert!(
+        staged_emergency(&e).is_none(),
+        "no IOC while a hedge is still unsettled"
+    );
+    order_evt(&mut e, 1003, &hid, hedge_fill("b2", 2, 1003)).unwrap();
+    assert!(staged_emergency(&e).is_none());
+    order_evt(
+        &mut e,
+        1004,
+        &hid,
+        OrderEvent::CancelAcked { reduced_by: n - 5 },
+    )
+    .unwrap();
+    let (_, qty) = staged_emergency(&e).expect("IOC staged");
+    assert_eq!(qty, n - 5);
+    let exp = e.games["game"].trade.as_ref().unwrap().book.exposure();
+    assert_eq!((exp.original_long, exp.opponent_long), (i64::from(n), 5));
+}
+
+/// Adversarial ordering: IOC staged from residual n-3, then a late B fill of 2 that contradicts the
+/// cancel acknowledgement arrives before the IOC is sent. The staged IOC must be withdrawn: it may
+/// never be sent for more than the residual evidence allows, and the ladder step must not advance.
+#[test]
+fn cross_race_late_hedge_fill_after_ioc_staged_withdraws_the_stale_ioc() {
+    let mut e = Engine::new(named_ladder(), 0).unwrap();
+    let n = fill_entry(&mut e, 200_000, 1000);
+    let hid = open_hedge(&mut e, n);
+    order_evt(&mut e, 1001, &hid, hedge_fill("b1", 3, 1001)).unwrap();
+    e.apply(1002, quote(1, 37, 39, 1002)).unwrap();
+    order_evt(&mut e, 1002, &hid, OrderEvent::CancelSent).unwrap();
+    order_evt(
+        &mut e,
+        1003,
+        &hid,
+        OrderEvent::CancelAcked { reduced_by: n - 3 },
+    )
+    .unwrap();
+    let (ioc_id, ioc_qty) = staged_emergency(&e).expect("IOC staged");
+    assert_eq!(ioc_qty, n - 3);
+    let attempts = e.games["game"].trade.as_ref().unwrap().direct_exit_attempts;
+    // Late fill contradicts the cancel ack: the book must not trust either.
+    let _ = order_evt(&mut e, 1004, &hid, hedge_fill("b2", 2, 1004));
+    let t = e.games["game"].trade.as_ref().unwrap();
+    let exp = t.book.exposure();
+    assert_eq!(exp.opponent_long, 5, "late fill is recorded as evidence");
+    assert!(
+        staged_emergency(&e).is_none(),
+        "stale staged IOC {ioc_id} must be withdrawn, residual is {}",
+        exp.unhedged_original
+    );
+    assert_eq!(
+        t.direct_exit_attempts,
+        attempts - 1,
+        "withdrawn IOC does not consume a ladder step"
+    );
+    assert!(matches!(
+        t.book.reconciled_residual(),
+        Residual::Inconsistent { .. }
+    ));
 }

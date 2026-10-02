@@ -8,6 +8,11 @@ license.workspace = true
 publish.workspace = true
 description = "NBA Bot 001 FIRST78_67 worker. Production data and signed GET-only observe. Links no submission adapter."
 
+[features]
+default = []
+# Review-only. Deploy/build scripts keep the default compiled-out binary.
+production-orders = []
+
 [lints]
 workspace = true
 

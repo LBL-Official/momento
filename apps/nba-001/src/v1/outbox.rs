@@ -13,11 +13,21 @@ use momento_strategy_nba::live_v1::Action;
 pub const PRODUCTION_SENDS_DISABLED: bool = true;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum OutboxState {
     Queued,
     Persisted,
-    SendingBlockedProductionCompiledOut,
+    Sending,
+    Unknown,
+    Acknowledged,
+    Resting,
+    Partial,
+    Filled,
+    CancelPending,
     Canceled,
+    Expired,
+    Rejected,
+    SendingBlockedProductionCompiledOut,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -26,6 +36,8 @@ pub struct OutboxItem {
     pub at_ms: i64,
     pub action: Action,
     pub state: OutboxState,
+    #[serde(default)]
+    pub client_order_id: Option<String>,
 }
 
 pub struct OrderOutbox {
@@ -57,25 +69,100 @@ impl OrderOutbox {
         if self.items.len() >= self.cap {
             return Err("OUTBOX_BACKPRESSURE".into());
         }
+        let client_order_id = match &action {
+            Action::Submit { order, .. } => Some(order.client_order_id.clone()),
+            Action::Cancel {
+                client_order_id, ..
+            } => Some(client_order_id.clone()),
+            _ => None,
+        };
         let item = OutboxItem {
             id: format!("obx-{}", self.items.len() + 1),
             at_ms,
             action,
-            state: OutboxState::Persisted,
+            state: OutboxState::Queued,
+            client_order_id,
         };
         self.append(&item)?;
         self.items.push_back(item.clone());
         Ok(item)
     }
 
-    /// Production adapter is compiled out. Intents stay persisted, never sent.
-    pub fn dispatch_blocked(&self, spec: &OrderSpec) -> OutboxState {
+    /// Persist-before-send. AWS builds stay compiled out: never SENDING.
+    pub fn dispatch_blocked(&mut self, spec: &OrderSpec) -> Result<OutboxState, String> {
         let _ = spec;
-        OutboxState::SendingBlockedProductionCompiledOut
+        self.transition_last_submit(OutboxState::SendingBlockedProductionCompiledOut)
+    }
+
+    pub fn mark_unknown(&mut self, client_order_id: &str) -> Result<OutboxState, String> {
+        self.transition_client(client_order_id, OutboxState::Unknown)
+    }
+
+    pub fn mark_acknowledged(&mut self, client_order_id: &str) -> Result<OutboxState, String> {
+        self.transition_client(client_order_id, OutboxState::Acknowledged)
+    }
+
+    pub fn mark_resting(&mut self, client_order_id: &str) -> Result<OutboxState, String> {
+        self.transition_client(client_order_id, OutboxState::Resting)
+    }
+
+    pub fn mark_partial(&mut self, client_order_id: &str) -> Result<OutboxState, String> {
+        self.transition_client(client_order_id, OutboxState::Partial)
+    }
+
+    pub fn mark_filled(&mut self, client_order_id: &str) -> Result<OutboxState, String> {
+        self.transition_client(client_order_id, OutboxState::Filled)
+    }
+
+    pub fn mark_rejected(&mut self, client_order_id: &str) -> Result<OutboxState, String> {
+        self.transition_client(client_order_id, OutboxState::Rejected)
+    }
+
+    pub fn unknown_ids(&self) -> Vec<String> {
+        self.items
+            .iter()
+            .filter(|i| i.state == OutboxState::Unknown)
+            .filter_map(|i| i.client_order_id.clone())
+            .collect()
     }
 
     pub fn len(&self) -> usize {
         self.items.len()
+    }
+
+    fn transition_last_submit(&mut self, state: OutboxState) -> Result<OutboxState, String> {
+        let Some(item) = self.items.iter_mut().rev().find(|i| {
+            matches!(i.action, Action::Submit { .. })
+                && matches!(i.state, OutboxState::Queued | OutboxState::Persisted)
+        }) else {
+            return Ok(state);
+        };
+        item.state = state.clone();
+        let snap = item.clone();
+        self.append(&snap)?;
+        Ok(state)
+    }
+
+    fn transition_client(
+        &mut self,
+        client_order_id: &str,
+        state: OutboxState,
+    ) -> Result<OutboxState, String> {
+        let Some(item) = self
+            .items
+            .iter_mut()
+            .rev()
+            .find(|i| i.client_order_id.as_deref() == Some(client_order_id))
+        else {
+            return Err("OUTBOX_UNKNOWN_CLIENT".into());
+        };
+        if item.state == OutboxState::Unknown && state == OutboxState::Sending {
+            return Err("OUTBOX_NO_BLIND_RETRY_WHILE_UNKNOWN".into());
+        }
+        item.state = state.clone();
+        let snap = item.clone();
+        self.append(&snap)?;
+        Ok(state)
     }
 
     fn append(&self, item: &OutboxItem) -> Result<(), String> {
@@ -140,6 +227,30 @@ mod tests {
         drop(box_);
         let box_ = OrderOutbox::open(&dir, 2).unwrap();
         assert_eq!(box_.len(), 2);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn timeout_is_unknown_not_rejected() {
+        let dir = std::env::temp_dir().join(format!(
+            "momento-outbox-unk-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let mut box_ = OrderOutbox::open(&dir, 8).unwrap();
+        box_.enqueue(
+            1,
+            Action::Cancel {
+                event_id: "g".into(),
+                client_order_id: "c1".into(),
+            },
+        )
+        .unwrap();
+        box_.mark_unknown("c1").unwrap();
+        assert_eq!(box_.unknown_ids(), vec!["c1".to_string()]);
         std::fs::remove_dir_all(&dir).ok();
     }
 }

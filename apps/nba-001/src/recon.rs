@@ -7,7 +7,7 @@ use momento_kalshi::{
     POSITIONS_PATH, ProductionObserveTransport, TransportOutcome, credentials_from_secret_file,
     redact_secrets,
 };
-use momento_strategy_nba::money_v1::{MoneyParseError, reconcile_balance_cents};
+use momento_strategy_nba::money_v1::{MoneyParseError, reconcile_balance_centicents};
 use momento_strategy_nba::portfolio_v1::AccountSnapshot;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -30,13 +30,17 @@ pub struct ReconReport {
     pub error: Option<String>,
     pub snapshot: Option<AccountSnapshot>,
     pub cash_cents: Option<i64>,
+    pub cash_centicents: Option<i64>,
     pub portfolio_value_cents: Option<i64>,
     pub equity_cents: Option<i64>,
+    pub equity_centicents: Option<i64>,
     pub equity_formula: &'static str,
     pub shard_cash: Vec<ShardCash>,
     pub position_rows: usize,
     pub resting_orders: usize,
     pub fills: usize,
+    pub position_qty_hundredths: Option<i64>,
+    pub fractional_holdings: bool,
     pub settlements: usize,
     pub pages_read: usize,
     pub non_get_sent: bool,
@@ -132,13 +136,17 @@ impl Reconciler {
             error: self.load_error.clone(),
             snapshot: None,
             cash_cents: None,
+            cash_centicents: None,
             portfolio_value_cents: None,
             equity_cents: None,
+            equity_centicents: None,
             equity_formula: "UNAVAILABLE_UNTIL_DISJOINT",
             shard_cash: Vec::new(),
             position_rows: 0,
             resting_orders: 0,
             fills: 0,
+            position_qty_hundredths: None,
+            fractional_holdings: false,
             settlements: 0,
             pages_read: 0,
             non_get_sent: false,
@@ -152,8 +160,13 @@ impl Reconciler {
             Ok(v) => {
                 let dollars = v.get("balance_dollars").and_then(|x| x.as_str());
                 match v.get("balance").and_then(|x| x.as_i64()) {
-                    Some(cents) => match reconcile_balance_cents(cents, dollars) {
-                        Ok(c) => report.cash_cents = Some(c),
+                    Some(cents) => match reconcile_balance_centicents(cents, dollars) {
+                        Ok(cc) => {
+                            report.cash_centicents = Some(cc);
+                            if cc % 100 == 0 {
+                                report.cash_cents = Some(cc / 100);
+                            }
+                        }
                         Err(MoneyParseError::UnitMismatch {
                             cents,
                             dollars_cents,
@@ -196,7 +209,30 @@ impl Reconciler {
             "market_positions",
             &mut report.pages_read,
         ) {
-            Ok(rows) => report.position_rows = rows.len(),
+            Ok(rows) => {
+                report.position_rows = rows.len();
+                let mut total = 0i64;
+                let mut frac = false;
+                for row in &rows {
+                    if let Some(raw) = row
+                        .get("position_fp")
+                        .or_else(|| row.get("position"))
+                        .and_then(|x| x.as_str())
+                    {
+                        match momento_strategy_nba::quantity::QtyHundredths::parse_count_fp(raw) {
+                            Ok(q) => {
+                                if !q.is_whole() {
+                                    frac = true;
+                                }
+                                total = total.saturating_add(q.hundredths());
+                            }
+                            Err(_) => errors.push(format!("POSITION_QTY_UNREAD:{raw}")),
+                        }
+                    }
+                }
+                report.position_qty_hundredths = Some(total);
+                report.fractional_holdings = frac;
+            }
             Err(e) => errors.push(e),
         }
         match Self::paged(
@@ -229,22 +265,25 @@ impl Reconciler {
 
         // Equity = cash + position value only after those fields are present
         // and not the same integer (which would imply double-counting a total).
-        if let (Some(cash), Some(pv)) = (report.cash_cents, report.portfolio_value_cents) {
-            if cash == pv && report.position_rows > 0 {
+        // Cash is exact centicents from balance_dollars; never a configured $20.
+        if let (Some(cash_cc), Some(pv)) = (report.cash_centicents, report.portfolio_value_cents) {
+            let pv_cc = pv.saturating_mul(100);
+            if cash_cc == pv_cc && report.position_rows > 0 {
                 errors.push("CASH_EQUALS_PORTFOLIO_VALUE_WHILE_POSITIONS_OPEN".into());
-            } else {
+            } else if let Some(eq_cc) = cash_cc.checked_add(pv_cc) {
                 report.fields_disjoint = true;
-                report.equity_formula = "cash_cents + portfolio_value_cents";
-                report.equity_cents = cash.checked_add(pv);
-                if report.equity_cents.is_none() {
-                    errors.push("EQUITY_OVERFLOW".into());
-                }
+                report.equity_formula = "cash_centicents + portfolio_value_cents*100";
+                report.equity_centicents = Some(eq_cc);
+                report.equity_cents = Some(eq_cc.div_euclid(100));
+            } else {
+                errors.push("EQUITY_OVERFLOW".into());
             }
-        } else if let Some(cash) = report.cash_cents {
+        } else if let Some(cash_cc) = report.cash_centicents {
             if report.position_rows == 0 && report.portfolio_value_cents.unwrap_or(0) == 0 {
                 report.fields_disjoint = true;
-                report.equity_formula = "cash_cents_no_open_positions";
-                report.equity_cents = Some(cash);
+                report.equity_formula = "cash_centicents_no_open_positions";
+                report.equity_centicents = Some(cash_cc);
+                report.equity_cents = Some(cash_cc.div_euclid(100));
             } else {
                 errors.push("POSITION_VALUE_UNAVAILABLE".into());
             }
@@ -254,20 +293,20 @@ impl Reconciler {
         if report.non_get_sent {
             errors.push("NON_GET_SENT".into());
         }
-        report.ok = errors.is_empty() && report.equity_cents.is_some();
+        report.ok = errors.is_empty() && report.equity_centicents.is_some();
         report.error = if errors.is_empty() {
             None
         } else {
             Some(errors.join("; "))
         };
         if report.ok {
-            if let Some(eq) = report.equity_cents {
+            if let Some(eq_cc) = report.equity_centicents {
                 // Reservations are not an exchange field. Keep 0 until the
                 // local outbox supplies them. Do not invent a reserve.
                 report.snapshot = Some(AccountSnapshot {
                     id: snapshot_id,
                     observed_ms: now_ms,
-                    cash: report.cash_cents.unwrap_or(0).saturating_mul(100),
+                    cash: report.cash_centicents.unwrap_or(0),
                     position_value: report
                         .portfolio_value_cents
                         .unwrap_or(0)
@@ -276,7 +315,7 @@ impl Reconciler {
                     net_external_flows: 0,
                     reserved_cash: 0,
                 });
-                let _ = eq;
+                let _ = eq_cc;
             }
         }
         report

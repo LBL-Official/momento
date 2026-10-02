@@ -4,6 +4,7 @@ pub mod alerts;
 pub mod discovery;
 pub mod espn;
 pub mod kalshi;
+pub mod mapping;
 pub mod outbox;
 pub mod runtime;
 mod wal;

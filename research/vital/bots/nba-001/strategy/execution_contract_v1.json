@@ -8,14 +8,15 @@
   "candle_path_is_fill": false,
   "production_submission_enabled": false,
   "production_orders_compiled": false,
-  "fractional_fills_supported": false,
-  "fractional_fills_blocks": "ARMED",
+  "fractional_fills_supported": true,
+  "fractional_fills_blocks": "ACTION",
   "armed": false,
   "v1_runtime_policy": {
     "quote_max_age_ms": 5000,
     "sports_max_age_ms": 5000,
     "entry_reprice_ms": 1000,
-    "emergency_floor_cents": null,
+    "emergency_start_cents": 25,
+    "emergency_floor_cents": 1,
     "fee_model": {
       "fee_type": "quadratic_with_maker_fees",
       "multiplier_milli": 1000,
@@ -72,14 +73,15 @@
       "role": "research observations only",
       "unavailable": "UNAVAILABLE",
       "changes_strategy": false
+    },
+    "emergency_floor": {
+      "status": "RESOLVED_OWNER",
+      "start_cents": 25,
+      "floor_cents": 1,
+      "rule": "residual original A YES reduce-only IOC starts at 25 and ratchets to 1. Not ENABLE_LIVE_TRADING."
     }
   },
   "unresolved_owner_input": {
-    "emergency_floor_cents": {
-      "status": "UNRESOLVED_OWNER_INPUT",
-      "blocks": "ARMED",
-      "question": "Lowest limit the bot may use on a reduce-only IOC sale of residual original A during deterioration or 25¢-trigger exits. Tight can leave exposure; permissive can realize a large loss. Do not invent 1¢."
-    },
     "session_boundary_and_eight_trade_count": {
       "status": "UNRESOLVED_OWNER_INPUT",
       "blocks": "ARMED",

@@ -2,47 +2,41 @@
 
 Policy: `MOMENTO_FIRST78_LIVE_V1`.
 Incoming: `0ffd6ca79b29cbee09771fb02cbf1f343f3395af`.
-Merge: recorded in `DEVELOPMENT_LEDGER.md`.
-Contract: `research/vital/bots/nba-001/strategy/execution_contract_v1.json`.
-This is not FIRST78_67.
+Working tree: uncommitted October 3 completion on `main` @ `7dcaadc`.
+Contract: `research/vital/bots/nba-001/strategy/execution_contract_v1.json` sha256 `f7cd691b909e257439924caa9a901d2b96ec0c46fefda2af1ab67790aff06892`.
+Host binary: `37103bc29364be934906178935a34de3e3f0a6f1d78258472fee47ca79fd538f` (`nba001-20260930T145400Z`).
+This is not FIRST78_67. This is not a Kalshi demo bot.
 
 ## Honesty terms
 
 | Term | This increment |
 |---|---|
-| IMPLEMENTED | V1 reducer, epochs, recon service, supervised `first78_live_v1` loop, outbox, ledgers, Systimo projection, P5 fail-closed file |
-| TESTED | Locked NBA crate tests + Systimo projection unit test. See acceptance matrix |
-| CONNECTED | Production Kalshi GET recon not proven here. ESPN/Kalshi live observe commands exist; supervisor discovery uses public events only when the process runs |
-| RECONCILED | No signed whole-account snapshot in this increment |
-| DEPLOYED | No |
-| HEALTHY | Not claimed |
-| ARMED | No — owner price protection and other unresolved fields |
-| EXECUTING | No |
+| IMPLEMENTED | yes |
+| TESTED | yes locally (strategy-nba lib + nba-001 recon/money) |
+| CONNECTED | yes — production Kalshi GET on the host |
+| RECONCILED | yes — signed GET `cash_centicents=579782`, `portfolio_value_cents=0` |
+| DEPLOYED | yes — `momento-nba-001.service` `mode=first78_live_v1` |
+| HEALTHY | yes — heartbeat + recon after restart |
+| ARMED | no |
+| EXECUTING | no |
 
-## What changed after the incoming merge
+## Account (do not substitute $20)
 
-- `apps/nba-001` `run` dispatches `mode=first78_live_v1` to `v1::runtime::run_supervised`.
-- Production policy must leave `emergency_floor_cents` unset. Compiled production is refused.
-- Paginated GET-only recon; equity only after cash and position value are proven disjoint.
-- Durable execution/portfolio/development ledgers; order outbox persist-before-send; P0/P1/P2 alert outbox.
-- Discovery registers a pair only with an explicit ESPN mapping. Name similarity is refused. NCAAB also requires a VERIFIED 2026–27 P5 file.
-- ExitKind distinguishes deterioration from the 25¢ trigger. Residual after deterioration stays on the emergency path.
-- Systimo `GET /systimo/nba-001/v1` projects the control room. Missing is `UNAVAILABLE`, never `$0`.
-- Legacy FIRST78_67 collector and `batch.rs` reference constants are unchanged.
+Owner-stated starting balance: `$20.00` (200000 centicents).
+Signed production GET after V1 deploy: **579782 centicents ($57.9782)**.
+`portfolio_value_cents=0`. Positions 0. Resting 0. `non_get_sent=false`.
+Discrepancy vs stated $20: **+$37.9782**. V1 sizes 6% of the observed equity, not `$20` and not `$20,000`.
+October 15 funding is an external deposit, not a software rewrite.
+
+## What is running
+
+- Host `i-0f0849d5829476c31` polls the production Kalshi account (`momento/kalshi/production`).
+- Emergency ladder **25→01** is on the deployed contract.
+- Production orders **compiled out**. `live.enabled=false`. `submits=false`.
+- ESPN mapping store is still `[]` (no VERIFIED games yet). Same Q3 window; no October 20 switch.
+- `momento-live.service` is **masked**. Shared secret not revoked.
+- Jump `momento-demo@*` units remain on Kalshi **demo**. They are not NBA 001.
 
 ## Still blocking ARMED
 
-See `UNRESOLVED_CHECKLIST.md`. Largest owner blank: direct-exit price protection.
-P5 2026–27 is `EVIDENCE_INCOMPLETE` (engineering, not an owner constant).
-`FRACTIONAL_FILLS_UNSUPPORTED` remains an ARMED blocker.
-MLB/WNBA `momento-live.service` is **not** disabled; see retirement `STOP_BLOCKED`.
-
-## Commands
-
-```sh
-cargo test --locked -p momento-strategy-nba -p momento-nba-001
-cargo test --locked -p momento-kalshi
-# mode=first78_live_v1 in config; MOMENTO_NBA_V1_ONCE=1 for a single supervisor tick
-```
-
-Production orders remain compiled out. A date does not pass a gate.
+Five unnamed owner fields. `ENABLE_LIVE_TRADING` + `live.enabled`. AWS production-adapter compile-in. NCAAB P5 2026–27 VERIFIED if NCAAB entries are wanted. Genuine eligible FIRST78 signal.

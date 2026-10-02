@@ -1,7 +1,7 @@
 # Example only. Not the shipped FIRST78_67 host config.
 # Copy to a working path and point MOMENTO_NBA_CONFIG at it.
-# Production orders stay compiled out. emergency_floor_cents must remain unset
-# on the V1 contract. Do not set live.enabled.
+# Production orders stay compiled out. Owner 25→01 emergency ladder is in
+# execution_contract_v1.json. Do not set live.enabled.
 
 mode = "first78_live_v1"
 contract_path = "research/vital/bots/nba-001/strategy/execution_contract_v1.json"

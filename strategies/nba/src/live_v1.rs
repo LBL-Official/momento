@@ -21,6 +21,10 @@ pub struct Policy {
     pub quote_max_age_ms: i64,
     pub sports_max_age_ms: i64,
     pub entry_reprice_ms: i64,
+    /// First residual-A reduce-only IOC limit. Owner-named with floor.
+    #[serde(default)]
+    pub emergency_start_cents: Option<u16>,
+    /// Lowest authorized residual-A IOC limit. Owner-named 25→01 ladder.
     pub emergency_floor_cents: Option<u16>,
     pub fee_model: FeeModel,
     pub fee_version: String,
@@ -31,11 +35,14 @@ impl Policy {
             || self.sports_max_age_ms <= 0
             || self.entry_reprice_ms <= 0
             || self.fee_version.is_empty()
-            || self
-                .emergency_floor_cents
-                .is_some_and(|p| !(1..=99).contains(&p))
         {
             return Err("INVALID_V1_POLICY".into());
+        }
+        match (self.emergency_start_cents, self.emergency_floor_cents) {
+            (None, None) => {}
+            (Some(start), Some(floor))
+                if (1..=99).contains(&floor) && (1..=99).contains(&start) && floor <= start => {}
+            _ => return Err("INVALID_V1_POLICY".into()),
         }
         self.fee_model
             .order_fee_centicents(Liquidity::Maker, 1, 78)
@@ -421,11 +428,19 @@ impl Engine {
                     .get_mut(&event_id)
                     .and_then(|g| g.trade.as_mut())
                     .ok_or("UNKNOWN_TRADE")?;
-                t.book
+                let applied = t
+                    .book
                     .order_mut(&client_order_id)
                     .ok_or("UNKNOWN_ORDER")?
-                    .apply(now, evidence)
-                    .map_err(|e| format!("{e:?}"))?;
+                    .apply(now, evidence);
+                // Contradictory evidence is recorded by the order (it goes Inconsistent) and must
+                // still re-evaluate staged work; never skip `manage` because evidence was refused.
+                if let Err(e) = applied {
+                    out.push(Action::Block {
+                        event_id: event_id.clone(),
+                        reason: format!("ORDER_EVIDENCE_REJECTED:{client_order_id}:{e:?}"),
+                    });
+                }
                 self.manage(&event_id, now, &mut out)?;
             }
             Input::Complete {
@@ -621,6 +636,35 @@ impl Engine {
             t.entry_closed = true;
         }
         let e = t.book.exposure();
+        // A staged (unsent) direct exit is a claim on a residual that fill evidence may
+        // have moved (late hedge fill). Withdraw it; the plan below re-derives the size.
+        let stale: Vec<String> = t
+            .book
+            .orders
+            .iter()
+            .filter(|o| o.spec.role == OrderRole::Emergency)
+            .filter(|o| matches!(o.status, crate::OrderStatus::Staged))
+            .filter(|o| {
+                !e.inconsistent.is_empty() || i64::from(o.spec.count) != e.unhedged_original
+            })
+            .map(|o| o.spec.client_order_id.clone())
+            .collect();
+        for client_order_id in stale {
+            if let Some(o) = t.book.order_mut(&client_order_id) {
+                o.apply(
+                    now,
+                    OrderEvent::LocalRefusal {
+                        reason: "RESIDUAL_CHANGED_BEFORE_SEND".into(),
+                    },
+                )
+                .map_err(|e| format!("{e:?}"))?;
+            }
+            t.direct_exit_attempts = t.direct_exit_attempts.saturating_sub(1);
+            out.push(Action::Cancel {
+                event_id: id.into(),
+                client_order_id,
+            });
+        }
         if !e.inconsistent.is_empty() || e.unhedged_original < 0 {
             self.account_clean = false;
             out.push(Action::Block {
@@ -695,12 +739,15 @@ impl Engine {
             return Ok(());
         }
         if t.emergency {
-            let policy = self
-                .policy
-                .emergency_floor_cents
-                .map_or(EmergencyPolicy::Unresolved, |floor_cents| {
-                    EmergencyPolicy::SellOriginal { floor_cents }
-                });
+            let policy = match (
+                self.policy.emergency_start_cents,
+                self.policy.emergency_floor_cents,
+            ) {
+                (Some(start), Some(floor)) => EmergencyPolicy::SellOriginal {
+                    floor_cents: emergency_ioc_cents(start, floor, t.direct_exit_attempts),
+                },
+                _ => EmergencyPolicy::Unresolved,
+            };
             let next_id = format!("v1-{}-{}", id, t.book.orders.len());
             match t.book.plan_emergency(policy, &next_id, None) {
                 PlanStep::Submit(order) => {
@@ -811,6 +858,13 @@ fn stage(t: &mut Trade, id: &str, order: OrderSpec, out: &mut Vec<Action>) -> Re
     });
     Ok(())
 }
+/// Owner-named residual-A IOC: first attempt is `start`, then start-1 … `floor`.
+/// Attempt 0 is 25¢ when start=25. Never jumps to the floor on the first send.
+pub fn emergency_ioc_cents(start: u16, floor: u16, attempts: u32) -> u16 {
+    let step = u16::try_from(attempts.min(u32::from(u16::MAX))).unwrap_or(u16::MAX);
+    start.saturating_sub(step).max(floor)
+}
+
 pub fn window(sport: Sport, s: &SportsState) -> bool {
     s.status == "in"
         && match sport {

@@ -164,17 +164,11 @@ fn production_permit_is_impossible_in_this_build() {
     };
     // Behaviour change (2026-09-27): fractional production fills (host
     // evidence) are a second build-level blocker until counts are hundredths.
-    assert_eq!(
-        why,
-        vec![
-            "PRODUCTION_ORDERS_NOT_COMPILED".to_string(),
-            "FRACTIONAL_FILLS_UNSUPPORTED".to_string()
-        ]
-    );
+    assert_eq!(why, vec!["PRODUCTION_ORDERS_NOT_COMPILED".to_string()]);
     let Err(why) = production_permit(&["entry_order".into()], false, false, false, false) else {
         panic!()
     };
-    assert_eq!(why.len(), 7);
+    assert_eq!(why.len(), 6);
 }
 
 // ---------- submission and fills ----------
