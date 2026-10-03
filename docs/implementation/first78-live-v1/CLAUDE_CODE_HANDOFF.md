@@ -3,8 +3,8 @@
 Read first: `FINAL_ARMING_GATE_REPORT.md`, `MLB_FAST_PATH_TO_NBA_V1.md`, `FEED_FAST_REST_AND_WS_SHADOW.md`, `PRODUCTION_POLICY_V1.md`, `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`.
 
 ## State (2026-10-03 ~07:30 UTC)
-- Host `i-0f0849d5829476c31`, `us-east-1`. Deployed binary `beae5282f53ae0d9329b92b7f269b0e0123b775daf61305bae9925dffe6e3269` (release commit `8690635`),
-  contract `59e08102…`, policy `5466ce8e…`, config `2c9e259e…`, unit `c517a785…`. Mode `FIRST78_LIVE_V1_PRODUCTION_CAPABLE_SHADOW`, **disarmed**, feed authority **REST**.
+- Host `i-0f0849d5829476c31`, `us-east-1`. Deployed binary `cd576d9ce46579b82c79a568065b3b78e65e0f697eefa90baa099916158a9bf2` (release commit `2df7317`, ESPN clock normalization: structured numeric `clock` canonical, `displayClock` fallback incl. sub-minute `45.3`, mismatch fails closed; replaces `beae5282…` / `8690635`),
+  contract `59e08102…`, policy `5466ce8e…`, config `2c9e259e…`, unit `c517a785…`. Mode `FIRST78_LIVE_V1_PRODUCTION_CAPABLE_SHADOW`, **disarmed (owner re-arms; hashes unchanged except the binary)**, feed authority **REST**.
 - Arming = `/etc/momento/nba-001/authorization.json` bound to binary/policy/config/contract hashes. Write it with `deploy/nba001-authorize.sh write true <expiry> <by>`
   (host copy at `/usr/local/libexec/nba001-authorize.sh`). Kill switch: `disarm` (no new entries, positions still managed). The owner arms; this agent was blocked from doing it.
 - Optional WS decision feed: add `"feed_authority": "WS"` to the authorization file (not promoted: gates in `MLB_FAST_PATH_TO_NBA_V1.md` §7).
