@@ -1014,6 +1014,14 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         && (wb.abs_diff(quote.bid) > 1 || wa.abs_diff(quote.ask) > 1)
                     {
                         diverged = true;
+                        tapes.event(
+                            t_ms,
+                            &serde_json::json!({
+                                "kind": "WS_REST_DIVERGENCE", "t": t_ms, "game": id, "side": quote.side,
+                                "ws_cents": [wb, wa], "rest_cents": [quote.bid, quote.ask],
+                                "rest_request_ms": k_ms,
+                            }),
+                        );
                     }
                 }
                 if diverged {
@@ -1639,6 +1647,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "restart_count": "UNAVAILABLE_FROM_PROCESS_SEE_SYSTEMD_NRestarts",
             "tick_seconds": tick.as_secs(),
             "ticks_this_process": ticks,
+            "engine_clock": {"source": "WALL_ANCHORED_AT_START_THEN_OS_MONOTONIC", "skew_vs_wall_ms": crate::engine::clock_skew_ms()},
         });
         let unavailable = || serde_json::json!("UNAVAILABLE");
         let ws_shadow_json = if let (true, Some(st)) = (ws_enabled, ws_status.as_ref()) {
