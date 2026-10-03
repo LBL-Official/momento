@@ -254,3 +254,24 @@ fn fees_verified_only_for_the_evidenced_configuration() {
     assert!(!fees_verified_for(true, m(FeeType::Quadratic, 1000)));
     assert!(!fees_verified_for(true, None));
 }
+
+#[test]
+fn only_true_stop_conditions_exit_78_everything_else_restarts() {
+    for e in [
+        "ALREADY_RUNNING: another momento-nba-001 holds the lease",
+        "V1_REFUSES_COMPILED_PRODUCTION_UNTIL_GATES",
+        "WAL_INTEGRITY_FAILURE:snapshot identity",
+        "REPLAY_DIVERGENCE",
+        "INVALID_V1_POLICY",
+    ] {
+        assert_eq!(super::v1_exit_code(e), 78, "{e}");
+    }
+    for e in [
+        "WAL_COMMIT_FAILED:injected: no space left",
+        "EVENT_TIME_REGRESSION",
+        "INGEST_CRITICAL_OVERFLOW:CriticalCapacity(65536)",
+        "/var/lib/momento/nba-001/execution.jsonl: append failed and was rolled back",
+    ] {
+        assert_eq!(super::v1_exit_code(e), 1, "{e}");
+    }
+}

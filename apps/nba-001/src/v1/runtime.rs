@@ -26,6 +26,30 @@ use crate::v1::pipeline::{Pipeline, ShadowBoundary};
 use crate::v1::settlement::{self, Verdict};
 use crate::venue;
 
+/// systemd watchdog ping. A no-op when not started by systemd or when no watchdog is configured.
+fn sd_notify(msg: &str) {
+    use std::os::unix::net::UnixDatagram;
+    let Ok(path) = std::env::var("NOTIFY_SOCKET") else {
+        return;
+    };
+    let Ok(sock) = UnixDatagram::unbound() else {
+        return;
+    };
+    if let Some(name) = path.strip_prefix('@') {
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::linux::net::SocketAddrExt;
+            if let Ok(addr) = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()) {
+                let _ = sock.send_to_addr(msg.as_bytes(), &addr);
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = name;
+    } else {
+        let _ = sock.send_to(msg.as_bytes(), path);
+    }
+}
+
 /// Non-economic persistence (audit projections, evidence, dashboards, alerts) degrades visibly
 /// instead of stopping observation. Economic state (WAL, order outbox, execution ledger) never
 /// goes through this macro: it fails closed.
@@ -888,6 +912,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 )
             );
         }
+        // Heartbeat proven by a complete tick: only now tell the watchdog we are alive.
+        sd_notify("WATCHDOG=1");
         if std::env::var("MOMENTO_NBA_V1_ONCE").ok().as_deref() == Some("1") {
             return Ok(());
         }

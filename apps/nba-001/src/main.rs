@@ -63,6 +63,29 @@ pub const SUBMISSION_ADAPTER_LINKED: bool = true;
 const _: () = assert!(!venue::PRODUCTION_ORDERS_COMPILED);
 /// systemd `RestartPreventExitStatus=78`: stay down on fail-closed exits.
 const EXIT_FAIL_CLOSED: i32 = 78;
+/// Stopped on a condition that is safe to retry by restarting: the durable log replays and
+/// reconciles. systemd restarts this (it only refuses 78).
+const EXIT_RESTARTABLE: i32 = 1;
+
+/// 78 means "do not restart automatically": another writer holds the lease, production is
+/// refused, or the operator stopped the bot. Everything else the V1 supervisor can fail on (a
+/// failed durable write, a clock step, a transient I/O error) is recovered by restarting, and
+/// leaving observation off for the rest of a slate because of one of them would lose the FIRST78
+/// history that only continuous observation can build.
+fn v1_exit_code(e: &str) -> i32 {
+    if e.starts_with("ALREADY_RUNNING")
+        || e.starts_with("V1_REFUSES")
+        || e.contains("FULL_STOP")
+        || e.contains("WAL_INTEGRITY_FAILURE")
+        || e.contains("REPLAY_DIVERGENCE")
+        || e.starts_with("V1_RUNTIME_POLICY_MISSING")
+        || e.starts_with("INVALID_V1_POLICY")
+    {
+        EXIT_FAIL_CLOSED
+    } else {
+        EXIT_RESTARTABLE
+    }
+}
 /// Journal heartbeat line cadence; status.json is written every tick.
 const HEARTBEAT_EVERY_TICKS: u64 = 4;
 
@@ -197,7 +220,7 @@ fn run() -> Result<(), (i32, String)> {
         std::fs::create_dir_all(&p.state_dir)
             .map_err(|e| (EXIT_FAIL_CLOSED, format!("state dir: {e}")))?;
         return v1::runtime::run_supervised(&cfg, &p.state_dir, p.secret.as_deref())
-            .map_err(|e| (EXIT_FAIL_CLOSED, e));
+            .map_err(|e| (v1_exit_code(&e), e));
     }
     std::fs::create_dir_all(&p.state_dir)
         .map_err(|e| (EXIT_FAIL_CLOSED, format!("state dir: {e}")))?;

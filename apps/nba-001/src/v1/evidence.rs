@@ -68,7 +68,13 @@ pub fn build(
     if kind == Kind::Final && !trade.completed {
         return Ok(None);
     }
-    let rows = wal::read_rows(dir)?;
+    // Only rows about this game, plus account snapshots and incidents. Streaming + a raw-line
+    // filter keep memory flat however large the archived log is.
+    let rows = wal::read_rows_matching(dir, |l| {
+        l.contains(event_id)
+            || l.contains("\"kind\":\"Account\"")
+            || l.contains("\"kind\":\"Incident\"")
+    })?;
     // Row of the first entry intent for this game.
     let signal_seq = rows.iter().find_map(|(seq, _, actions)| {
         actions.iter().find_map(|a| match a {
@@ -252,6 +258,16 @@ pub fn build(
     Ok(Some(pkg))
 }
 
+fn package_path(state_dir: &Path, event_id: &str, kind: Kind) -> std::path::PathBuf {
+    let safe: String = event_id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    state_dir
+        .join("evidence")
+        .join(format!("{safe}.{}.json", kind.tag()))
+}
+
 /// Write exclusively; an existing package is never replaced. Returns the path if newly written.
 pub fn write_once(
     state_dir: &Path,
@@ -259,13 +275,8 @@ pub fn write_once(
     kind: Kind,
     pkg: &Value,
 ) -> Result<Option<std::path::PathBuf>, String> {
-    let dir = state_dir.join("evidence");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let safe: String = event_id
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-        .collect();
-    let path = dir.join(format!("{safe}.{}.json", kind.tag()));
+    std::fs::create_dir_all(state_dir.join("evidence")).map_err(|e| e.to_string())?;
+    let path = package_path(state_dir, event_id, kind);
     let mut f = match std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -290,6 +301,9 @@ pub fn write_due(
     let mut written = Vec::new();
     for event_id in engine.games.keys() {
         for kind in [Kind::Signal, Kind::Final] {
+            if package_path(state_dir, event_id, kind).exists() {
+                continue; // immutable and already written: do not rebuild every tick
+            }
             if let Some(pkg) = build(state_dir, engine, event_id, kind, ctx)? {
                 if let Some(p) = write_once(state_dir, event_id, kind, &pkg)? {
                     written.push(p);

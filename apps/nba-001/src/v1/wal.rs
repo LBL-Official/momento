@@ -151,12 +151,22 @@ fn archives(dir: &Path) -> Vec<(u64, u64, std::path::PathBuf)> {
     v
 }
 
-fn parse_rows(bytes: &[u8]) -> Result<Vec<Row>, String> {
-    bytes
-        .split(|b| *b == b'\n')
-        .filter(|l| !l.is_empty())
-        .map(|l| serde_json::from_slice::<Row>(l).map_err(|e| format!("WAL_ROW:{e}")))
-        .collect()
+/// Visit rows one at a time. Memory stays flat however large the log is (the service runs under a
+/// 96 MB cgroup limit on a 412 MB host).
+fn for_each_row(path: &Path, mut f: impl FnMut(Row) -> Result<(), String>) -> Result<(), String> {
+    let file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.to_string()),
+    };
+    for line in std::io::BufReader::new(file).lines() {
+        let line = line.map_err(|e| e.to_string())?;
+        if line.is_empty() {
+            continue;
+        }
+        f(serde_json::from_str::<Row>(&line).map_err(|e| format!("WAL_ROW:{e}"))?)?;
+    }
+    Ok(())
 }
 
 /// Committed rows as (seq, event, actions) across archives and the active log, oldest first.
@@ -174,16 +184,18 @@ pub fn read_rows_matching(
     files.push(dir.join("replay.jsonl"));
     let mut out = Vec::new();
     for f in files {
-        let bytes = match std::fs::read(&f) {
-            Ok(b) => b,
+        let file = match File::open(&f) {
+            Ok(x) => x,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(e.to_string()),
         };
-        for line in bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
-            if !keep(&String::from_utf8_lossy(line)) {
+        for line in std::io::BufReader::new(file).lines() {
+            let line = line.map_err(|e| e.to_string())?;
+            // Cheap raw-line filter first: most rows are never parsed.
+            if line.is_empty() || !keep(&line) {
                 continue;
             }
-            let row: Row = serde_json::from_slice(line).map_err(|e| format!("WAL_ROW:{e}"))?;
+            let row: Row = serde_json::from_str(&line).map_err(|e| format!("WAL_ROW:{e}"))?;
             out.push((row.seq, row.event, row.actions));
         }
     }
@@ -262,29 +274,18 @@ impl ReplayLog {
             }
         }
         let recovered_from_snapshot_seq = base_seq;
-        let tail_bytes_raw = std::fs::read(&path).unwrap_or_default();
-        let tail_rows_parsed = parse_rows(&tail_bytes_raw)?;
-        let tail_first_seq = tail_rows_parsed.first().map(|r| r.seq);
-        let tail_rows = tail_rows_parsed.len() as u64;
-        let tail_bytes = tail_bytes_raw.len() as u64;
-        // Rows to consider: archives that still contain anything newer than the snapshot, then the
-        // active log.
-        let mut rows: Vec<Row> = Vec::new();
-        for (_, last, p) in archives(dir) {
-            if last > base_seq {
-                rows.extend(parse_rows(&std::fs::read(&p).map_err(|e| e.to_string())?)?);
-            }
-        }
-        rows.extend(tail_rows_parsed);
+        let tail_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let mut seq = base_seq;
-        for row in rows {
+        let mut tail_rows = 0u64;
+        let mut tail_first_seq: Option<u64> = None;
+        let mut apply_row = |row: Row| -> Result<(), String> {
             if row.seq <= base_seq {
                 // Already inside the snapshot (a crash can leave them in the log). Never applied
                 // twice; the snapshot's anchor row must agree with the chain.
                 if row.seq == base_seq && row.hash != previous {
                     return Err("WAL_INTEGRITY_FAILURE:snapshot anchor".into());
                 }
-                continue;
+                return Ok(());
             }
             if row.seq != seq + 1
                 || row.previous != previous
@@ -304,7 +305,19 @@ impl ReplayLog {
             seq = row.seq;
             previous = row.hash;
             last_ms = Some(row.event.at_ms);
+            Ok(())
+        };
+        // Archives that still contain anything newer than the snapshot, then the active log.
+        for (_, last, p) in archives(dir) {
+            if last > base_seq {
+                for_each_row(&p, &mut apply_row)?;
+            }
         }
+        for_each_row(&path, |row| {
+            tail_rows += 1;
+            tail_first_seq.get_or_insert(row.seq);
+            apply_row(row)
+        })?;
         let file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -881,5 +894,61 @@ mod tests {
         assert_eq!(w.seq(), 33, "recovery still works after pruning");
         // ledgers outside the engine WAL are untouched by compaction
         assert!(d.join("replay.jsonl").exists());
+    }
+
+    /// Manual check (cargo test -- --ignored big_replay): replaying a large log must not grow
+    /// memory with the log. The service runs under MemoryMax=96M on a 412 MB host.
+    #[test]
+    #[ignore]
+    fn big_replay_memory_stays_flat() {
+        let d = tmpdir("big");
+        let mut w = open_at(&d).unwrap();
+        feed(&mut w, 0, 20_000);
+        drop(w);
+        let size = std::fs::metadata(d.join("replay.jsonl")).unwrap().len();
+        let pid = std::process::id().to_string();
+        let rss = move || -> u64 {
+            let out = std::process::Command::new("ps")
+                .args(["-o", "rss=", "-p", &pid])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout)
+                .trim()
+                .parse()
+                .unwrap_or(0)
+        };
+        let before = rss();
+        let peak = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (p2, s2) = (peak.clone(), stop.clone());
+        let pid2 = std::process::id().to_string();
+        let t = std::thread::spawn(move || {
+            while !s2.load(std::sync::atomic::Ordering::Relaxed) {
+                let out = std::process::Command::new("ps")
+                    .args(["-o", "rss=", "-p", &pid2])
+                    .output()
+                    .unwrap();
+                let v: u64 = String::from_utf8_lossy(&out.stdout)
+                    .trim()
+                    .parse()
+                    .unwrap_or(0);
+                p2.fetch_max(v, std::sync::atomic::Ordering::Relaxed);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        });
+        let t0 = std::time::Instant::now();
+        let w = open_at(&d).unwrap();
+        let took = t0.elapsed();
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        t.join().unwrap();
+        eprintln!(
+            "BIG_REPLAY rows={} log_bytes={} replay_ms={} rss_before_kb={} rss_peak_kb={} rss_after_kb={}",
+            w.seq(),
+            size,
+            took.as_millis(),
+            before,
+            peak.load(std::sync::atomic::Ordering::Relaxed),
+            rss()
+        );
     }
 }

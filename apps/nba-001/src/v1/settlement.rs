@@ -164,7 +164,9 @@ fn settled_ms(s: &str) -> Option<i64> {
 /// so a restart cannot forget them and a later correction is detectable.
 pub fn completed_fingerprints(dir: &Path) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    for (_, env, _) in wal::read_rows(dir).unwrap_or_default() {
+    let rows =
+        wal::read_rows_matching(dir, |l| l.contains("\"kind\":\"Complete\"")).unwrap_or_default();
+    for (_, env, _) in rows {
         if let Input::Complete {
             event_id,
             reconciliation_id,
