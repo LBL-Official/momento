@@ -845,6 +845,72 @@ fn lane_entry(run: &mut Run, creds_path: &str) {
     );
 }
 
+/// The V1 pipeline's real boundary (`KalshiBoundary`) against demo: post-only rest, read by client
+/// id, cancel, read again, and a cancel of an order that never existed.
+fn v1_boundary(run: &mut Run, t: &Target, creds_path: &str) {
+    use crate::v1::kalshi_boundary::KalshiBoundary;
+    use crate::v1::pipeline::{Boundary, VenueBoundary};
+    use momento_strategy_nba::OrderEvent;
+    let creds = match credentials_from_secret_file(
+        KalshiEnvironment::Demo,
+        std::path::Path::new(creds_path),
+    ) {
+        Ok(c) => c,
+        Err(e) => {
+            run.record(
+                "v1_boundary",
+                "FAIL",
+                json!({"error": redact_secrets(&e.to_string())}),
+            );
+            return;
+        }
+    };
+    let Ok(transport) = SandboxHttpTransport::demo(creds) else {
+        run.record("v1_boundary", "FAIL", json!({"error": "demo transport"}));
+        return;
+    };
+    let mut b = KalshiBoundary::new(NbaVenue::demo(transport));
+    let mut spec = run.spec(
+        "v1_boundary",
+        t,
+        BookSide::Bid,
+        t.bid.saturating_sub(6).max(1),
+        1,
+    );
+    spec.post_only = true;
+    let cid = spec.client_order_id.clone();
+    let submit = b.submit(&spec);
+    let acked = matches!(&submit, Boundary::Events(v) if matches!(v.first(), Some(OrderEvent::Acked { .. })));
+    let read1 = b.lookup(&cid, &t.ticker);
+    let resting =
+        matches!(&read1, Ok(Some(v)) if v.status == momento_strategy_nba::VenueStatus::Resting);
+    let cancel = b.cancel(&cid, &t.ticker);
+    let cancelled = matches!(&cancel, Boundary::Events(v) if matches!(v.first(), Some(OrderEvent::CancelAcked { .. })));
+    let read2 = b.lookup(&cid, &t.ticker);
+    let gone = match &read2 {
+        Ok(Some(v)) => v.status != momento_strategy_nba::VenueStatus::Resting,
+        Ok(None) => true,
+        Err(_) => false,
+    };
+    let ghost = b.cancel("nba001-v1-never-existed-0000", &t.ticker);
+    let ghost_ok = matches!(&ghost, Boundary::Events(v) if matches!(v.first(), Some(OrderEvent::CancelNotFound)));
+    let verdict = if acked && resting && cancelled && gone && ghost_ok {
+        "PASS"
+    } else {
+        "FAIL"
+    };
+    run.record(
+        "v1_boundary",
+        verdict,
+        json!({
+            "post_only_price": spec.price_cents, "acked": acked, "read_by_client_id_resting": resting,
+            "cancel_acked": cancelled, "after_cancel_not_resting": gone, "cancel_unknown_is_not_found": ghost_ok,
+            "mutations_sent": b.mutations_sent(),
+            "submit": format!("{submit:?}"), "cancel": format!("{cancel:?}"),
+        }),
+    );
+}
+
 pub fn exercise() -> Result<(), (i32, String)> {
     let path = std::env::var("MOMENTO_KALSHI_SECRET_FILE").map_err(|_| {
         (
@@ -889,6 +955,9 @@ pub fn exercise() -> Result<(), (i32, String)> {
         restart_reconcile(&mut run, t);
         expiring_gtc(&mut run, t);
         taker_round_trip(&mut run, t, balance_cents.is_some_and(|b| b >= 200));
+    }
+    if let Ok(t) = &target {
+        v1_boundary(&mut run, t, &path);
     }
     lane_entry(&mut run, &path);
     for (name, why) in [

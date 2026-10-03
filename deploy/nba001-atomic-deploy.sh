@@ -13,7 +13,7 @@ REGION="${AWS_DEFAULT_REGION:-us-east-1}"
 
 case "$MODE" in
   live_data_only|shadow|first78_live_v1) ;;
-  *) echo "nba001 deploy refuses mode=$MODE (live is not deployable: production orders are compiled out)" >&2; exit 78 ;;
+  *) echo "nba001 deploy refuses mode=$MODE" >&2; exit 78 ;;
 esac
 
 UNIT=momento-nba-001.service
@@ -44,6 +44,9 @@ for f in momento-nba-001 nba-001.toml momento-nba-001.service nba001-fetch-secre
   test -f "$STAGE/$f"
 done
 test -f "$STAGE/execution_contract.json"
+test -f "$STAGE/PRODUCTION_BUILD"
+PROD_BUILD=$(tr -d '[:space:]' < "$STAGE/PRODUCTION_BUILD")
+case "$PROD_BUILD" in true|false) ;; *) echo "bad PRODUCTION_BUILD marker" >&2; exit 78 ;; esac
 (cd "$STAGE" && sha256sum -c SHA256 --quiet)
 if [[ "$MODE" == "first78_live_v1" ]]; then
   # Verified above as shipped; only then does the V1 contract take the installed name.
@@ -107,14 +110,15 @@ for _ in $(seq 1 36); do
   sleep 5
   systemctl is-active --quiet "$UNIT" || continue
   [[ -f "$STATE/status.json" ]] || continue
-  if python3 - "$STATE/status.json" "$EXPECTED" "$MODE" "$CONTRACT_SHA" <<'PY'
+  if python3 - "$STATE/status.json" "$EXPECTED" "$MODE" "$CONTRACT_SHA" "$PROD_BUILD" <<'PY'
 import json, sys, time
-path, sha, mode, csha = sys.argv[1:5]
+path, sha, mode, csha, prod = sys.argv[1:6]
 s = json.load(open(path))
 fresh = time.time() - int(s.get("heartbeat_at") or 0) <= 90
 ok = (fresh and s.get("binary_sha256") == sha and str(s.get("config_mode")).lower() == mode
       and s.get("contract_sha256") == csha and s.get("submits") is False
-      and s.get("production_orders_compiled") is False)
+      and s.get("armed") is False
+      and s.get("production_orders_compiled") is (prod == "true"))
 sys.exit(0 if ok else 1)
 PY
   then
@@ -136,4 +140,4 @@ fi
 
 echo "DEPLOY_OK sha=$EXPECTED mode=$MODE contract=${CONTRACT_SHA:0:12} backup=${BAK:-none}"
 echo "mlb_unchanged=[$MLB_AFTER]"
-echo "running != healthy != executing; production_orders_compiled=false"
+echo "running != healthy != executing; production_orders_compiled=$PROD_BUILD; deploy never writes the authorization file and never arms"

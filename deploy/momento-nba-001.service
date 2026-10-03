@@ -1,5 +1,5 @@
 [Unit]
-Description=Momento NBA Bot 001 FIRST78 Live V1 supervisor (production observe; orders compiled out)
+Description=Momento NBA Bot 001 FIRST78 Live V1 supervisor (shadow until the owner authorization file arms it)
 After=network-online.target
 Wants=network-online.target
 # Observation must not end because of a burst of restarts; exit 78 (true stop) is still refused.
