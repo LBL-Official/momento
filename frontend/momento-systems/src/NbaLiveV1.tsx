@@ -321,6 +321,7 @@ export function NbaLiveV1({ body, sessionId }: { body: Json; sessionId: string |
                 ["Granted / deferred / HTTP 429", `${show(fastRate.granted)} / ${show(fastRate.deferred)} / ${show(fastRate.http_429)}`],
                 ["Backoff now", `${show(fast.backoff_ms)} ms`],
                 ["ESPN mode", fastEspn.mode],
+                ["ESPN clock: structured / display fallback / parse failures / source mismatches", `${show(obj(fastEspn.clock_normalization).ESPN_CLOCK_STRUCTURED_USED)} / ${show(obj(fastEspn.clock_normalization).ESPN_CLOCK_DISPLAY_FALLBACK_USED)} / ${show(obj(fastEspn.clock_normalization).ESPN_CLOCK_PARSE_FAILURE)} / ${show(obj(fastEspn.clock_normalization).ESPN_CLOCK_SOURCE_MISMATCH)}`],
                 ["ESPN scoreboard requests / errors", `${show(fastEspn.scoreboard_requests)} / ${show(fastEspn.scoreboard_errors)}`],
                 ["ESPN state age (max)", `${show(fastEspn.state_age_ms_max)} ms`],
                 ["Process RSS / CPU seconds / threads", `${show(fastProc.rss_kb)} kB / ${show(fastProc.cpu_seconds_total)} / ${show(fastProc.threads)}`],

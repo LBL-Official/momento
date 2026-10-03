@@ -1728,6 +1728,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "kalshi_request_latency": kalshi_latency.summary(),
             "espn": {
                 "mode": "SCOREBOARD_PER_DATE_WITH_SUMMARY_FALLBACK",
+                "clock_normalization": espn::clock_counters(),
                 "scoreboard_requests": book.board_requests,
                 "scoreboard_errors": book.board_errors,
                 "scoreboard_request_latency": espn_latency.summary(),
