@@ -658,6 +658,32 @@ fn hard_timeout_is_one_clock_from_the_trigger_and_partial_fills_never_reset_it()
     assert!(ioc.reduce_only);
 }
 
+/// The hedge clock lives in the engine state, which is what the WAL and snapshots persist. A restart
+/// in the middle of the 60 s window must not give the hedge a fresh minute.
+#[test]
+fn a_restart_in_the_middle_of_the_hedge_window_does_not_restart_the_timeout() {
+    let (mut e, id, qty, t) = held(2_000_000);
+    let acts = books(&mut e, id, t + 1_000, 36, 38);
+    let h = submit_of(&acts, OrderRole::Hedge).unwrap();
+    rest(&mut e, t + 1_000, id, &h);
+    for k in [10_000, 20_000, 30_000] {
+        let _ = books(&mut e, id, t + k, 36, 38);
+    }
+    // process dies and comes back from its persisted state
+    let bytes = serde_json::to_vec(&e).unwrap();
+    let mut e: Engine = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(e.games[id].trade.as_ref().unwrap().hedge_trigger_ms, Some(t + 1_000));
+    let _ = qty;
+    for k in [40_000, 50_000] {
+        let _ = books(&mut e, id, t + k, 36, 38); // fresh books after the restart
+    }
+    // 60.1 s after the ORIGINAL trigger, only ~31 s after the restart
+    let _ = books(&mut e, id, t + 61_100, 36, 38);
+    let tr = e.games[id].trade.as_ref().unwrap();
+    assert!(tr.emergency);
+    assert_eq!(tr.exit_kind, ExitKind::HedgeTimeout);
+}
+
 #[test]
 fn a_fully_paired_position_is_untouched_by_the_timeout() {
     let (mut e, id, qty, t) = held(2_000_000);
