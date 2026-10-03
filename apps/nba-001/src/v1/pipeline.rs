@@ -196,6 +196,9 @@ pub struct Pipeline<V: VenueBoundary> {
     pub action_log: Vec<(i64, Action)>,
     /// Every create/cancel passes through this governor (priorities, token bucket, 429 backoff).
     pub gov: crate::v1::writegov::WriteGovernor,
+    /// P0-class blocks (emergency exit exhausted/refused, loss breaker) awaiting a human alert.
+    /// Drained by the supervisor, which raises a durable P0 alert for each.
+    pub critical_blocks: Vec<(i64, String, String)>,
     /// A deferred entry older than this is withdrawn (risk orders never expire).
     pub entry_max_wait_ms: u64,
 }
@@ -226,6 +229,7 @@ impl<V: VenueBoundary> Pipeline<V> {
             crash: None,
             action_log: Vec::new(),
             gov: crate::v1::writegov::WriteGovernor::unlimited(Instant::now()),
+            critical_blocks: Vec::new(),
             entry_max_wait_ms: 5_000,
             recovery: RecoveryReport {
                 repaired_tail_bytes: repaired,
@@ -335,6 +339,12 @@ impl<V: VenueBoundary> Pipeline<V> {
                 self.send_cancel(at_ms, event_id, client_order_id)
             }
             Action::Block { .. } => {
+                if let Action::Block { event_id, reason } = &action
+                    && crate::v1::alerts::is_critical_block(reason)
+                {
+                    self.critical_blocks
+                        .push((at_ms, event_id.clone(), reason.clone()));
+                }
                 self.outbox.enqueue(at_ms, action)?;
                 Ok(())
             }

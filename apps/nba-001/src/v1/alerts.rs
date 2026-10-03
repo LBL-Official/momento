@@ -67,6 +67,70 @@ impl AlertSink for JournalSink {
     }
 }
 
+/// Engine block reasons that need a human immediately (P0): real exposure the system could not
+/// close, or the portfolio loss breaker tripping.
+pub fn is_critical_block(reason: &str) -> bool {
+    reason.starts_with("EXIT_FLOOR_EXHAUSTED")
+        || reason.starts_with("EXIT_ORDER_REFUSED_REPEATEDLY")
+        || reason.starts_with("LOSS_BREAKER_TRIPPED")
+}
+
+/// Owner-configured external destination, read from `<state_dir>/alert_destination.json`.
+/// Nothing is guessed: with no file there is no human channel and the Control Room says so.
+/// `{"kind":"sns","topic_arn":"arn:aws:sns:...","region":"us-east-1"}`
+#[derive(Clone, Debug, Deserialize)]
+pub struct ExternalDestination {
+    pub kind: String,
+    pub topic_arn: String,
+    #[serde(default)]
+    pub region: Option<String>,
+}
+
+pub fn load_destination(dir: &Path) -> Result<Option<ExternalDestination>, String> {
+    let path = dir.join("alert_destination.json");
+    if !path.exists() {
+        return Ok(None);
+    }
+    let d: ExternalDestination = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
+        .map_err(|e| format!("ALERT_DESTINATION_MALFORMED:{e}"))?;
+    if d.kind != "sns" || !d.topic_arn.starts_with("arn:aws:sns:") {
+        return Err("ALERT_DESTINATION_UNSUPPORTED".into());
+    }
+    Ok(Some(d))
+}
+
+/// Journal always; plus SNS publish through the AWS CLI (hard 10 s bound) when configured. An alert
+/// counts as delivered only when the external publish succeeded; with no destination configured it
+/// is journal-only and the Control Room reports the human channel as NOT_CONFIGURED.
+pub struct HumanSink {
+    pub dest: Option<ExternalDestination>,
+}
+
+impl AlertSink for HumanSink {
+    fn name(&self) -> &'static str {
+        if self.dest.is_some() { "journald+sns" } else { "journald" }
+    }
+    fn deliver(&mut self, a: &Alert) -> Result<(), String> {
+        JournalSink.deliver(a)?;
+        let Some(d) = &self.dest else { return Ok(()) };
+        let msg = format!(
+            "NBA001 {:?} {} evidence={} at_ms={}",
+            a.priority, a.reason, a.evidence_id, a.at_ms
+        );
+        let mut cmd = std::process::Command::new("timeout");
+        cmd.args(["10", "aws", "sns", "publish", "--topic-arn", &d.topic_arn, "--message", &msg]);
+        if let Some(r) = &d.region {
+            cmd.args(["--region", r]);
+        }
+        let out = cmd.output().map_err(|e| format!("SNS_SPAWN:{e}"))?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(format!("SNS_PUBLISH_FAILED:{}", String::from_utf8_lossy(&out.stderr).chars().take(160).collect::<String>()))
+        }
+    }
+}
+
 pub const MAX_BACKOFF_MS: i64 = 15 * 60 * 1000;
 pub fn backoff_ms(retries: u32) -> i64 {
     (5_000i64.saturating_mul(1i64 << retries.min(20))).min(MAX_BACKOFF_MS)
@@ -306,6 +370,24 @@ mod tests {
             calls: 0,
         };
         assert_eq!(o.deliver_pending(&mut ok, 10 + backoff_ms(1)), (1, 0));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn critical_blocks_are_classified_and_destination_is_never_guessed() {
+        assert!(is_critical_block("EXIT_FLOOR_EXHAUSTED"));
+        assert!(is_critical_block("LOSS_BREAKER_TRIPPED:SESSION_REALIZED_LOSS"));
+        assert!(!is_critical_block("LOSS_BREAKER_SESSION"));
+        let dir = tmp("dest");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(load_destination(&dir).unwrap().is_none());
+        std::fs::write(dir.join("alert_destination.json"), b"{\"kind\":\"email\",\"topic_arn\":\"x\"}").unwrap();
+        assert!(load_destination(&dir).is_err());
+        std::fs::write(dir.join("alert_destination.json"), b"{\"kind\":\"sns\",\"topic_arn\":\"arn:aws:sns:us-east-1:1:t\"}").unwrap();
+        assert!(load_destination(&dir).unwrap().is_some());
+        let mut s = HumanSink { dest: None };
+        assert!(s.deliver(&Alert::new("x", 0, Priority::P0, "R", "e")).is_ok());
+        assert_eq!(s.name(), "journald");
         std::fs::remove_dir_all(&dir).ok();
     }
 

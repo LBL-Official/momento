@@ -16,7 +16,7 @@ use crate::journal::write_json_atomic;
 use crate::ledger::Ledger;
 use crate::public::Public;
 use crate::recon::Reconciler;
-use crate::v1::alerts::{Alert, AlertOutbox, JournalSink};
+use crate::v1::alerts::{Alert, AlertOutbox, AlertSink, HumanSink};
 use crate::v1::authz;
 use crate::v1::discovery::pair_from_event;
 use crate::v1::espn;
@@ -158,6 +158,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut port = Ledger::open(state_dir, "portfolio.jsonl")?;
     let mut dev = Ledger::open(state_dir, "development.jsonl")?;
     let mut alerts = AlertOutbox::open(&state_dir.join("alerts"), TELEMETRY_CAP)?;
+    let (mut human_sink, destination_error) = match crate::v1::alerts::load_destination(state_dir) {
+        Ok(d) => (HumanSink { dest: d }, None::<String>),
+        Err(e) => (HumanSink { dest: None }, Some(e)),
+    };
     let mut recon = Reconciler::from_secret_file(secret);
     let p5 = load_p5(state_dir);
     let now0 = crate::engine::now_ms();
@@ -1487,7 +1491,14 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         }
         telemetry.push(serde_json::json!({"tick": ticks, "queue": queue.len()}));
         let _ = telemetry.drain_some(64);
-        let (delivered, failed) = alerts.deliver_pending(&mut JournalSink, now);
+        for (at, ev, reason) in std::mem::take(&mut pipe.critical_blocks) {
+            let id = format!("p0-{}-{at}", reason.replace(':', "-"));
+            alerts
+                .raise(Alert::new(&id, at, Priority::P0, &reason, &ev))
+                .map_err(|e| faults.insert("alert_outbox".into(), e))
+                .ok();
+        }
+        let (delivered, failed) = alerts.deliver_pending(&mut human_sink, now);
         let ctx = evidence::Context {
             mode: "FIRST78_LIVE_V1_SHADOW",
             build_id: option_env!("NBA001_BUILD_ID").unwrap_or("local"),
@@ -1817,9 +1828,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             }),
             settlement: settlement_status.clone(),
             alert_delivery: serde_json::json!({
-                "channel": "journald",
-                "human_push_channel": "HUMAN_PUSH_ALERT_CHANNEL_NOT_CONFIGURED",
-                "alert_state_note": "P0/P1 alerts persist durably, are written to the journal and retried; no email/pager/chat connector exists",
+                "channel": human_sink.name(),
+                "human_push_channel": if human_sink.dest.is_some() { "SNS_CONFIGURED" } else { "HUMAN_PUSH_ALERT_CHANNEL_NOT_CONFIGURED" },
+                "destination_error": destination_error,
+                "alert_state_note": "P0/P1 alerts persist durably, are journaled and retried; external push only when alert_destination.json is configured by the owner (never guessed)",
                 "delivered_now": delivered,
                 "failed_now": failed,
             }),
