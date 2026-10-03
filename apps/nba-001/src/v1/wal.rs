@@ -56,6 +56,16 @@ const SNAPSHOT_SCHEMA: &str = "first78_wal_snapshot_v1";
 pub const COMPACT_TAIL_BYTES: u64 = 16 * 1024 * 1024;
 pub const COMPACT_TAIL_ROWS: u64 = 30_000;
 
+/// Row threshold. `MOMENTO_NBA_WAL_COMPACT_ROWS` lowers it for a scratch instance so compaction
+/// can be proven on the real host in minutes. Never set on the service unit.
+fn compact_rows() -> u64 {
+    std::env::var("MOMENTO_NBA_WAL_COMPACT_ROWS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|v| *v >= 50)
+        .unwrap_or(COMPACT_TAIL_ROWS)
+}
+
 /// Points at which a snapshot/compaction can die. `None` in production use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapCrash {
