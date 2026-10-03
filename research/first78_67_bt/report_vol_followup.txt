@@ -1,0 +1,25 @@
+observed best min(res_gain,oos_gain): 1.72 ('G1_lead_changes', 'low') over 65 rules
+shuffled mean 1.60 95th 2.59 99th 3.20  p=0.360
+P1_mad             pooled IC -0.008  perm p=0.817
+P2_sd              pooled IC -0.052  perm p=0.152
+P3_range           pooled IC -0.028  perm p=0.474
+P4_range_sqrt      pooled IC -0.004  perm p=0.917
+P5_level_sd        pooled IC -0.021  perm p=0.540
+P6_mid_mad         pooled IC -0.012  perm p=0.748
+P7_bigmove         pooled IC -0.012  perm p=0.748
+P9_max5            pooled IC -0.052  perm p=0.166
+P8_mad_incl_pre    pooled IC -0.006  perm p=0.888
+G1_lead_changes    pooled IC -0.094  perm p=0.011
+G2_lc_per_min      pooled IC -0.071  perm p=0.085
+G3_diff_sd         pooled IC +0.007  perm p=0.849
+G4_pace            pooled IC +0.022  perm p=0.591
+G2 cuts [0.042 0.101] G1 cuts [3. 6.]
+ALL | T1 | RES n=126 obs=+2.94 win=52% asm=+5.80 | OOS n=129 obs=+2.52 win=52% asm=+5.65
+ALL | T2 | RES n=126 obs=+1.54 win=50% asm=+5.01 | OOS n=102 obs=+2.97 win=53% asm=+5.99
+ALL | T3 | RES n=126 obs=-1.95 win=38% asm=+1.03 | OOS n=86 obs=-3.37 win=34% asm=-0.43
+NBA | T1 | RES n=90 obs=+2.57 win=51% asm=+5.38 | OOS n=71 obs=+4.51 win=56% asm=+7.12
+NBA | T2 | RES n=103 obs=+1.18 win=49% asm=+4.52 | OOS n=66 obs=+1.26 win=48% asm=+4.50
+NBA | T3 | RES n=92 obs=-2.36 win=37% asm=+0.65 | OOS n=53 obs=-5.11 win=28% asm=-2.24
+NCAAB | T1 | RES n=36 obs=+3.87 win=56% asm=+6.86 | OOS n=58 obs=+0.09 win=47% asm=+3.85
+NCAAB | T2 | RES n=23 obs=+3.11 win=57% asm=+7.18 | OOS n=36 obs=+6.09 win=61% asm=+8.72
+NCAAB | T3 | RES n=34 obs=-0.85 win=41% asm=+2.06 | OOS n=33 obs=-0.58 win=42% asm=+2.48

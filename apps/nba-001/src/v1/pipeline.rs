@@ -61,9 +61,14 @@ pub struct VenueOrderView {
 
 pub trait VenueBoundary {
     fn submit(&mut self, spec: &OrderSpec) -> Boundary;
-    fn cancel(&mut self, client_order_id: &str) -> Boundary;
+    /// `ticker` is the order's market (needed to find it by client id after a restart).
+    fn cancel(&mut self, client_order_id: &str, ticker: &str) -> Boundary;
     /// `Ok(None)` is *proof* the order does not exist. `Err` means the venue could not be read.
-    fn lookup(&mut self, client_order_id: &str) -> Result<Option<VenueOrderView>, String>;
+    fn lookup(
+        &mut self,
+        client_order_id: &str,
+        ticker: &str,
+    ) -> Result<Option<VenueOrderView>, String>;
 }
 
 /// The shadow boundary: nothing is ever sent.
@@ -73,10 +78,10 @@ impl VenueBoundary for ShadowBoundary {
     fn submit(&mut self, _: &OrderSpec) -> Boundary {
         Boundary::WouldSubmit
     }
-    fn cancel(&mut self, _: &str) -> Boundary {
+    fn cancel(&mut self, _: &str, _: &str) -> Boundary {
         Boundary::WouldSubmit
     }
-    fn lookup(&mut self, _: &str) -> Result<Option<VenueOrderView>, String> {
+    fn lookup(&mut self, _: &str, _: &str) -> Result<Option<VenueOrderView>, String> {
         Ok(None)
     }
 }
@@ -401,12 +406,22 @@ impl<V: VenueBoundary> Pipeline<V> {
             Some(OrderStatus::Resting) if !self.shadow => {
                 self.order_event(at_ms, event_id, cid, OrderEvent::CancelSent)?;
                 self.crash_if(CrashPoint::DuringCancel)?;
-                let outcome = self.venue.cancel(cid);
+                let ticker = self.order_ticker(cid).unwrap_or_default();
+                let outcome = self.venue.cancel(cid, &ticker);
                 self.apply_outcome(at_ms, event_id, cid, outcome)
             }
             // Already cancel-pending, unknown, sending or terminal: reconciliation decides.
             _ => Ok(()),
         }
+    }
+
+    fn order_ticker(&self, cid: &str) -> Option<String> {
+        self.engine().games.values().find_map(|g| {
+            g.trade
+                .as_ref()
+                .and_then(|t| t.book.order(cid))
+                .map(|o| o.spec.ticker.clone())
+        })
     }
 
     fn order_status(&self, cid: &str) -> Option<OrderStatus> {
@@ -431,7 +446,7 @@ impl<V: VenueBoundary> Pipeline<V> {
     /// Used after a restart and periodically. A lookup that cannot be answered leaves the order
     /// UNKNOWN and raises an incident; it never invents state.
     pub fn reconcile_orders(&mut self, at_ms: i64) -> Result<usize, String> {
-        let open: Vec<(String, String, OrderStatus, Vec<String>)> = self
+        let open: Vec<(String, String, OrderStatus, Vec<String>, String)> = self
             .engine()
             .games
             .iter()
@@ -447,14 +462,15 @@ impl<V: VenueBoundary> Pipeline<V> {
                             o.spec.client_order_id.clone(),
                             o.status.clone(),
                             o.fills.iter().map(|f| f.fill_id.clone()).collect(),
+                            o.spec.ticker.clone(),
                         )
                     })
                     .collect::<Vec<_>>()
             })
             .collect();
         let mut done = 0;
-        for (event_id, cid, status, known_fills) in open {
-            match self.venue.lookup(&cid) {
+        for (event_id, cid, status, known_fills, ticker) in open {
+            match self.venue.lookup(&cid, &ticker) {
                 Err(e) => {
                     self.raise_incident(at_ms, &format!("recon-unreadable-{cid}"), &e)?;
                 }
@@ -507,7 +523,7 @@ impl<V: VenueBoundary> Pipeline<V> {
                         && status == OrderStatus::CancelRequested
                         && view.status == VenueStatus::Resting
                     {
-                        let outcome = self.venue.cancel(&cid);
+                        let outcome = self.venue.cancel(&cid, &ticker);
                         self.apply_outcome(at_ms, &event_id, &cid, outcome)?;
                     }
                 }
@@ -752,7 +768,7 @@ mod fault_tests {
                 }
             }
         }
-        fn cancel(&mut self, cid: &str) -> Boundary {
+        fn cancel(&mut self, cid: &str, _ticker: &str) -> Boundary {
             let mut v = self.0.borrow_mut();
             match v.orders.get_mut(cid) {
                 Some(o) if o.open => {
@@ -764,7 +780,7 @@ mod fault_tests {
                 _ => Boundary::Events(vec![OrderEvent::CancelNotFound]),
             }
         }
-        fn lookup(&mut self, cid: &str) -> Result<Option<VenueOrderView>, String> {
+        fn lookup(&mut self, cid: &str, _ticker: &str) -> Result<Option<VenueOrderView>, String> {
             let v = self.0.borrow();
             if v.outage {
                 return Err("venue unreadable".into());
@@ -790,11 +806,17 @@ mod fault_tests {
             quote_max_age_ms: 5000,
             sports_max_age_ms: 5000,
             account_max_age_ms: 120_000,
-            max_trades_per_session: 8,
-            session_start_hour_la: 0,
-            deterioration_margin_mid2: 0,
-            max_reserved_budget_cents: None,
             max_quote_gap_ms: 30_000,
+            max_filled_trades_per_session: 20,
+            max_concurrent_positions: 8,
+            session_start_hour_la: 4,
+            hedge_reserve_bps: 600,
+            entry_abandon_mid2: 170,
+            hedge_soft_timeout_ms: 15_000,
+            hedge_hard_timeout_ms: 60_000,
+            hedge_ceiling_cents: 50,
+            hedge_reprice_ms: 1_000,
+            hedge_stale_ms: 20_000,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),

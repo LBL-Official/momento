@@ -79,7 +79,9 @@ pub struct IngestQueue {
 
 fn game_of(i: &Input) -> Option<&str> {
     match i {
-        Input::Quote { event_id, .. } => Some(event_id),
+        Input::Quote { event_id, .. }
+        | Input::Depth { event_id, .. }
+        | Input::MarketStatus { event_id, .. } => Some(event_id),
         Input::Sports { state } => Some(&state.event_id),
         _ => None,
     }
@@ -98,6 +100,30 @@ fn same_stream(a: &Input, b: &Input) -> bool {
             },
         ) => ea == eb && qa.side == qb.side,
         (Input::Sports { state: a }, Input::Sports { state: b }) => a.event_id == b.event_id,
+        (
+            Input::Depth {
+                event_id: ea,
+                side: sa,
+                ..
+            },
+            Input::Depth {
+                event_id: eb,
+                side: sb,
+                ..
+            },
+        ) => ea == eb && sa == sb,
+        (
+            Input::MarketStatus {
+                event_id: ea,
+                side: sa,
+                ..
+            },
+            Input::MarketStatus {
+                event_id: eb,
+                side: sb,
+                ..
+            },
+        ) => ea == eb && sa == sb,
         _ => false,
     }
 }
@@ -124,7 +150,10 @@ impl IngestQueue {
                 Class::Critical
             }
             Input::Account { .. } | Input::Resize { .. } | Input::Complete { .. } => Class::Risk,
-            Input::Quote { .. } | Input::Sports { .. }
+            Input::Quote { .. }
+            | Input::Sports { .. }
+            | Input::Depth { .. }
+            | Input::MarketStatus { .. }
                 if game_of(i).is_some_and(|g| self.exposed_games.contains(g)) =>
             {
                 Class::Exposed

@@ -123,6 +123,8 @@ pub struct Evidence<'a> {
     pub positions: &'a [(String, i64)],
     /// Rows settled before the bot existed are not this bot's concern.
     pub genesis_ms: i64,
+    /// Tickers whose market the exchange reports as finalized (authoritative expiration).
+    pub finalized: &'a BTreeSet<String>,
 }
 
 fn fingerprint(rows: &[&Row]) -> String {
@@ -356,6 +358,25 @@ pub fn evaluate(
             out.push(pending(&reason));
             continue;
         }
+        // A trade that is flat (exited, or never held one side) has no settlement row for that
+        // side, so the exchange's own finalization of the market is the completion evidence.
+        // Being flat, paired, exited, or ESPN-final never completes a trade by itself.
+        let unfinalized: Vec<&str> = held
+            .iter()
+            .filter(|(ticker, qty)| {
+                *qty == 0
+                    && !rows.iter().any(|r| r.ticker == *ticker)
+                    && !ev.finalized.contains(*ticker)
+            })
+            .map(|(t, _)| *t)
+            .collect();
+        if !unfinalized.is_empty() {
+            out.push(pending(&format!(
+                "AWAITING_MARKET_FINALIZATION:{}",
+                unfinalized.join(",")
+            )));
+            continue;
+        }
         let fp = fingerprint(&rows);
         out.push(Verdict::Complete {
             event_id: event_id.clone(),
@@ -442,12 +463,20 @@ mod tests {
         positions: &[(String, i64)],
     ) -> Vec<Verdict> {
         let parsed = parse_rows(rows).unwrap();
+        // Once a game has settled the exchange reports its markets as finalized.
+        let finalized: BTreeSet<String> = p
+            .engine()
+            .games
+            .values()
+            .flat_map(|g| g.mapping.tickers.iter().cloned())
+            .collect();
         evaluate(
             p.engine(),
             &Evidence {
                 rows: &parsed,
                 positions,
                 genesis_ms: 0,
+                finalized: &finalized,
             },
             &completed_fingerprints(dir),
         )
@@ -767,28 +796,39 @@ mod tests {
     }
 
     #[test]
-    fn flat_after_exit_completes_only_when_the_account_shows_no_position() {
+    fn flat_after_exit_completes_only_when_the_exchange_has_finalized_the_markets() {
         let (e, game, n) = flat_engine();
         let none: BTreeMap<String, String> = BTreeMap::new();
-        let ev = |pos: &[(String, i64)]| {
+        let both: BTreeSet<String> = [format!("{game}-A"), format!("{game}-B")].into();
+        let ev = |pos: &[(String, i64)], fin: &BTreeSet<String>| {
             evaluate(
                 &e,
                 &Evidence {
                     rows: &[],
                     positions: pos,
                     genesis_ms: 0,
+                    finalized: fin,
                 },
                 &none,
             )
         };
         // a leftover account position contradicts the engine: false-flat guard
-        let v = ev(&[(format!("{game}-A"), 300)]);
+        let v = ev(&[(format!("{game}-A"), 300)], &both);
         assert!(
             matches!(&v[..], [Verdict::Incident { p0: true, reason, .. }] if reason.starts_with("UNKNOWN_POSITION")),
             "{v:?}"
         );
-        // flat on both sides: completes with exit proceeds in the cash flow
-        let v = ev(&[]);
+        // flat, but the exchange has not finalized the markets: the slot is NOT released
+        let v = ev(&[], &BTreeSet::new());
+        assert!(
+            matches!(&v[..], [Verdict::Pending { reason, .. }] if reason.starts_with("AWAITING_MARKET_FINALIZATION")),
+            "exiting/flat is not completion: {v:?}"
+        );
+        // only one side finalized is still not enough
+        let one: BTreeSet<String> = [format!("{game}-A")].into();
+        assert!(matches!(&ev(&[], &one)[..], [Verdict::Pending { .. }]));
+        // flat and both markets finalized: completes with exit proceeds in the cash flow
+        let v = ev(&[], &both);
         let Verdict::Complete {
             input:
                 Input::Complete {

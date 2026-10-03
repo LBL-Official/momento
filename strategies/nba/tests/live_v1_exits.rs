@@ -8,11 +8,17 @@ fn policy(floor: Option<u16>) -> Policy {
         quote_max_age_ms: 5000,
         sports_max_age_ms: 5000,
         account_max_age_ms: 120_000,
-        max_trades_per_session: 8,
-        session_start_hour_la: 0,
-        deterioration_margin_mid2: 0,
-        max_reserved_budget_cents: None,
         max_quote_gap_ms: 30_000,
+        max_filled_trades_per_session: 20,
+        max_concurrent_positions: 8,
+        session_start_hour_la: 4,
+        hedge_reserve_bps: 600,
+        entry_abandon_mid2: 170,
+        hedge_soft_timeout_ms: 15_000,
+        hedge_hard_timeout_ms: 60_000,
+        hedge_ceiling_cents: 50,
+        hedge_reprice_ms: 1_000,
+        hedge_stale_ms: 20_000,
         entry_reprice_ms: 1000,
         emergency_start_cents: floor,
         emergency_floor_cents: floor,
@@ -185,8 +191,10 @@ fn fill_entry(e: &mut Engine, equity_cents: u64, at: i64) -> u32 {
     // Keep opponent mid below 36 so fill does not immediately arm the hedge.
     e.apply(at, quote(1, 20, 22, at)).unwrap();
     let actions = e.apply(at, quote(0, 77, 79, at)).unwrap();
-    let Action::Submit { order, .. } = &actions[0] else {
-        panic!("{actions:?}");
+    let Some(Action::Submit { order, .. }) =
+        actions.iter().find(|a| matches!(a, Action::Submit { .. }))
+    else {
+        panic!("{actions:?}")
     };
     let id = order.client_order_id.clone();
     let count = order.count;
@@ -231,8 +239,23 @@ fn fill_entry(e: &mut Engine, equity_cents: u64, at: i64) -> u32 {
     count
 }
 
+/// B book plus the consistent A book (A bid = 100 - B ask, A ask = 100 - B bid). A static A book
+/// beside a moving B is an inconsistent market, which the economic ceiling rightly refuses to pair.
+fn book_b(e: &mut Engine, at: i64, bid: u16, ask: u16) -> Vec<Action> {
+    e.apply(at, quote(0, 100 - ask, 100 - bid, at)).unwrap();
+    e.apply(at, quote(1, bid, ask, at)).unwrap()
+}
+
+/// Past the 60 s hard timeout from the 36c trigger at `trigger_at`: the passive hedge is
+/// abandoned and the direct-exit ladder takes over. Returns the engine time reached.
+fn after_hard_timeout(e: &mut Engine, trigger_at: i64) -> i64 {
+    let at = trigger_at + 61_000;
+    let _ = book_b(e, at, 38, 40);
+    at
+}
+
 fn trigger_hedge(e: &mut Engine, at: i64) {
-    e.apply(at, quote(1, 36, 38, at)).unwrap();
+    book_b(e, at, 36, 38);
     assert!(
         e.games["game"]
             .trade
@@ -244,33 +267,68 @@ fn trigger_hedge(e: &mut Engine, at: i64) {
 }
 
 #[test]
-fn deterioration_does_not_become_floor25_because_residual_remains() {
+fn rising_b_never_abandons_the_hedge_by_itself_it_reprices_up() {
     for equity in [2000u64, 2_000_000] {
         let mut e = Engine::new(policy(None), 0).unwrap();
         let qty = fill_entry(&mut e, equity, 1000);
-        assert!(qty >= 1);
-        trigger_hedge(&mut e, 1000);
-        assert_eq!(
-            e.games["game"].trade.as_ref().unwrap().exit_kind,
-            ExitKind::None
-        );
-        e.apply(1001, quote(1, 37, 39, 1001)).unwrap();
+        // trigger at B 36/38: the hedge is staged at min(bid+1, ask-1) = 37 for the whole residual
+        let acts = e.apply(1000, quote(0, 62, 64, 1000)).unwrap();
+        let _ = acts;
+        let acts = e.apply(1000, quote(1, 36, 38, 1000)).unwrap();
+        let h = acts
+            .iter()
+            .find_map(|a| match a {
+                Action::Submit { order, .. } if order.role == OrderRole::Hedge => {
+                    Some(order.clone())
+                }
+                _ => None,
+            })
+            .expect("hedge staged at the trigger");
+        assert_eq!((h.price_cents, h.count), (37, qty));
+        assert!(h.post_only, "the hedge is always post-only");
+        order_evt(&mut e, 1000, &h.client_order_id, OrderEvent::Sending).unwrap();
+        order_evt(
+            &mut e,
+            1000,
+            &h.client_order_id,
+            OrderEvent::Acked {
+                venue_order_id: "h".into(),
+                fill_count: 0,
+                remaining_count: qty,
+            },
+        )
+        .unwrap();
+        // B rises 3c over the next seconds (A falls in step): that is NOT an exit trigger
+        book_b(&mut e, 2500, 39, 41);
         let t = e.games["game"].trade.as_ref().unwrap();
-        assert_eq!(t.exit_kind, ExitKind::Deterioration);
-        assert!(t.emergency);
-        settle_open_intents(&mut e, 1001);
-        e.apply(1002, quote(1, 24, 26, 1002)).unwrap();
-        let t = e.games["game"].trade.as_ref().unwrap();
-        assert_eq!(t.exit_kind, ExitKind::Deterioration);
-        let actions = e.apply(1003, Input::Tick).unwrap();
+        assert_eq!(t.exit_kind, ExitKind::None);
+        assert!(!t.emergency, "rising B must not abandon the passive hedge");
+        // the resting bid (37) was left behind the book, so it is cancelled to be repriced
         assert!(
-            actions.iter().any(|a| matches!(
-                a,
-                Action::Block { reason, .. } if reason ==
-                    "EMERGENCY_PRICE_POLICY_UNRESOLVED"
-            )),
-            "{actions:?}"
+            t.book
+                .orders
+                .iter()
+                .any(|o| o.spec.role == OrderRole::Hedge)
         );
+        order_evt(&mut e, 2501, &h.client_order_id, OrderEvent::CancelSent).unwrap();
+        let acts = order_evt(
+            &mut e,
+            2502,
+            &h.client_order_id,
+            OrderEvent::CancelAcked { reduced_by: qty },
+        )
+        .unwrap();
+        let re = acts
+            .iter()
+            .find_map(|a| match a {
+                Action::Submit { order, .. } if order.role == OrderRole::Hedge => {
+                    Some(order.clone())
+                }
+                _ => None,
+            })
+            .expect("repriced hedge for the reconciled residual");
+        // urgent (left behind) => the most aggressive legal maker price, ask-1
+        assert_eq!((re.price_cents, re.count), (40, qty));
     }
 }
 
@@ -280,17 +338,17 @@ fn floor25_triggers_from_recovery_path_only() {
         let mut e = Engine::new(policy(None), 0).unwrap();
         fill_entry(&mut e, equity, 1000);
         trigger_hedge(&mut e, 1000);
-        e.apply(1001, quote(1, 34, 36, 1001)).unwrap();
+        book_b(&mut e, 1001, 34, 36);
         assert_eq!(
             e.games["game"].trade.as_ref().unwrap().exit_kind,
             ExitKind::None
         );
-        e.apply(1002, quote(1, 33, 35, 1002)).unwrap();
+        book_b(&mut e, 1002, 33, 35);
         assert_eq!(
             e.games["game"].trade.as_ref().unwrap().exit_kind,
             ExitKind::None
         );
-        e.apply(1003, quote(1, 24, 26, 1003)).unwrap();
+        book_b(&mut e, 1003, 24, 26);
         assert_eq!(
             e.games["game"].trade.as_ref().unwrap().exit_kind,
             ExitKind::Floor25
@@ -305,7 +363,7 @@ fn unresolved_floor_blocks_one_and_thousands() {
         let qty = fill_entry(&mut e, equity, 1000);
         assert!(qty >= 1);
         trigger_hedge(&mut e, 1000);
-        e.apply(1001, quote(1, 24, 26, 1001)).unwrap();
+        book_b(&mut e, 1001, 24, 26);
         settle_open_intents(&mut e, 1001);
         let actions = e.apply(1002, Input::Tick).unwrap();
         assert!(
@@ -319,32 +377,37 @@ fn unresolved_floor_blocks_one_and_thousands() {
     }
 }
 
+/// B falling after the trigger: the passive hedge follows it down with min(bid+1, ask-1); at or
+/// below 25c it stops chasing and the residual goes to the direct-exit path.
 #[test]
-fn recovery_ratchet_36_35_34_then_25() {
+fn hedge_follows_b_down_and_stops_at_25() {
     let mut e = Engine::new(policy(None), 0).unwrap();
     fill_entry(&mut e, 2000, 1000);
     trigger_hedge(&mut e, 1000);
-    assert_eq!(e.games["game"].trade.as_ref().unwrap().hedge_limit, 35);
-    e.apply(1001, quote(1, 34, 36, 1001)).unwrap();
-    let t = e.games["game"].trade.as_ref().unwrap();
-    assert_eq!(t.exit_kind, ExitKind::None);
-    assert!(t.hedge_limit <= 35);
-    e.apply(1002, quote(1, 33, 35, 1002)).unwrap();
-    let t = e.games["game"].trade.as_ref().unwrap();
-    assert_eq!(t.exit_kind, ExitKind::None);
-    assert!(t.hedge_limit <= 34);
-    e.apply(1003, quote(1, 24, 26, 1003)).unwrap();
+    let target = |e: &Engine| e.games["game"].trade.as_ref().unwrap().hedge_target_cents;
+    assert_eq!(target(&e), Some(37));
+    book_b(&mut e, 2100, 34, 36);
+    assert_eq!(target(&e), Some(35));
+    book_b(&mut e, 3200, 30, 32);
+    assert_eq!(target(&e), Some(31));
+    // a 1c spread leaves no legal improvement: stay at the best bid
+    book_b(&mut e, 4300, 29, 30);
+    assert_eq!(target(&e), Some(29));
     assert_eq!(
         e.games["game"].trade.as_ref().unwrap().exit_kind,
-        ExitKind::Floor25
+        ExitKind::None
     );
+    book_b(&mut e, 5400, 24, 26);
+    let t = e.games["game"].trade.as_ref().unwrap();
+    assert_eq!(t.exit_kind, ExitKind::Floor25);
+    assert_eq!(t.hedge_target_cents, None);
 }
 
 #[test]
 fn cancel_then_late_fill_holds_residual() {
     let mut e = Engine::new(policy(None), 0).unwrap();
     let qty = fill_entry(&mut e, 2000, 1000);
-    let actions = e.apply(1000, quote(1, 36, 38, 1000)).unwrap();
+    let actions = book_b(&mut e, 1000, 36, 38);
     let hedge = actions
         .iter()
         .find_map(|a| match a {
@@ -374,10 +437,11 @@ fn cancel_then_late_fill_holds_residual() {
         },
     )
     .unwrap();
-    let actions = e.apply(1001, quote(1, 37, 39, 1001)).unwrap();
+    // B rises: the resting bid is left behind, so it is cancelled and repriced (never abandoned)
+    let actions = book_b(&mut e, 2500, 37, 39);
     assert!(actions.iter().any(|a| matches!(a, Action::Cancel { .. })));
     e.apply(
-        1001,
+        2501,
         Input::Order {
             event_id: "game".into(),
             client_order_id: hedge.client_order_id.clone(),
@@ -386,7 +450,7 @@ fn cancel_then_late_fill_holds_residual() {
     )
     .unwrap();
     e.apply(
-        1002,
+        2502,
         Input::Order {
             event_id: "game".into(),
             client_order_id: hedge.client_order_id.clone(),
@@ -396,13 +460,13 @@ fn cancel_then_late_fill_holds_residual() {
                 yes_price_centicents: 3500,
                 is_taker: Some(false),
                 fee_centicents: Some(0),
-                ts: 1002,
+                ts: 2502,
             }),
         },
     )
     .unwrap();
     e.apply(
-        1003,
+        2503,
         Input::Order {
             event_id: "game".into(),
             client_order_id: hedge.client_order_id,
@@ -413,12 +477,9 @@ fn cancel_then_late_fill_holds_residual() {
     )
     .unwrap();
     let t = e.games["game"].trade.as_ref().unwrap();
-    match t.book.reconciled_residual() {
-        Residual::Reconciled { unhedged, .. } => {
-            assert_eq!(unhedged, qty.saturating_sub(1));
-        }
-        other => panic!("{other:?}"),
-    }
+    // The late fill is held: fill-derived residual is qty-1 (a repriced hedge may be staged for it).
+    assert_eq!(t.book.exposure().unhedged_original, i64::from(qty) - 1);
+    assert!(!t.emergency);
 }
 
 #[test]
@@ -516,7 +577,7 @@ fn owner_named_emergency_ladder_starts_at_25_and_stops_at_1() {
     let qty = fill_entry(&mut e, 2000, 1000);
     assert!(qty >= 1);
     trigger_hedge(&mut e, 1000);
-    e.apply(1001, quote(1, 37, 39, 1001)).unwrap();
+    after_hard_timeout(&mut e, 1000);
     assert!(e.games["game"].trade.as_ref().unwrap().emergency);
     let hedge_id = e.games["game"]
         .trade
@@ -635,7 +696,7 @@ fn staged_emergency(e: &Engine) -> Option<(String, u32)> {
 }
 
 fn open_hedge(e: &mut Engine, n: u32) -> String {
-    let acts = e.apply(1000, quote(1, 36, 38, 1000)).unwrap();
+    let acts = book_b(e, 1000, 36, 38);
     let hedge = acts
         .iter()
         .find_map(|a| match a {
@@ -672,7 +733,7 @@ fn cross_race_fills_before_cancel_ack_sizes_ioc_from_current_residual() {
     );
     let hid = open_hedge(&mut e, n);
     order_evt(&mut e, 1001, &hid, hedge_fill("b1", 3, 1001)).unwrap();
-    let acts = e.apply(1002, quote(1, 37, 39, 1002)).unwrap();
+    let acts = book_b(&mut e, 62_000, 38, 40);
     assert!(acts.iter().any(|a| matches!(a, Action::Cancel { .. })));
     order_evt(&mut e, 1002, &hid, OrderEvent::CancelSent).unwrap();
     assert!(
@@ -703,7 +764,7 @@ fn cross_race_late_hedge_fill_after_ioc_staged_withdraws_the_stale_ioc() {
     let n = fill_entry(&mut e, 200_000, 1000);
     let hid = open_hedge(&mut e, n);
     order_evt(&mut e, 1001, &hid, hedge_fill("b1", 3, 1001)).unwrap();
-    e.apply(1002, quote(1, 37, 39, 1002)).unwrap();
+    let _ = book_b(&mut e, 62_000, 38, 40);
     order_evt(&mut e, 1002, &hid, OrderEvent::CancelSent).unwrap();
     order_evt(
         &mut e,
@@ -743,7 +804,7 @@ fn enter_ladder(n_equity: u64) -> (Engine, u32) {
     let mut e = Engine::new(named_ladder(), 0).unwrap();
     let n = fill_entry(&mut e, n_equity, 1000);
     trigger_hedge(&mut e, 1000);
-    e.apply(1001, quote(1, 37, 39, 1001)).unwrap();
+    after_hard_timeout(&mut e, 1000);
     let hid = e.games["game"]
         .trade
         .as_ref()
@@ -1056,10 +1117,13 @@ impl Sim {
         if open.is_empty() || r.below(5) == 0 {
             // opponent quote wanders through hedge / recovery / deterioration territory
             let bid = 20 + r.below(41) as u16;
-            let _ = self.feed(quote(1, bid, bid + 2, self.now + 1));
-            // keep sports+selected quotes fresh so staleness never masks logic
+            self.now += 400;
+            let at = self.now + 1;
+            // A is the complement of B and both carry the same observation instant
+            let _ = self.feed(quote(0, 98 - bid, 100 - bid, at));
+            let _ = self.feed(quote(1, bid, bid + 2, at));
+            // keep sports fresh so staleness never masks logic
             let at = self.now;
-            let _ = self.feed(quote(0, 77, 79, at));
             let _ = self.feed(Input::Sports {
                 state: SportsState {
                     event_id: "game".into(),

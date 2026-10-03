@@ -155,6 +155,7 @@ fn create_body_matches_v2_contract() {
 
 // ---------- production gate ----------
 
+#[cfg(not(feature = "production-orders"))]
 #[test]
 fn production_permit_is_impossible_in_this_build() {
     const { assert!(!PRODUCTION_ORDERS_COMPILED) };

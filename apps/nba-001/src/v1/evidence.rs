@@ -331,10 +331,10 @@ mod tests {
                 remaining_count: s.count,
             }])
         }
-        fn cancel(&mut self, _: &str) -> Boundary {
+        fn cancel(&mut self, _: &str, _: &str) -> Boundary {
             Boundary::Events(vec![OrderEvent::CancelNotFound])
         }
-        fn lookup(&mut self, _: &str) -> Result<Option<VenueOrderView>, String> {
+        fn lookup(&mut self, _: &str, _: &str) -> Result<Option<VenueOrderView>, String> {
             Ok(None)
         }
     }
@@ -344,11 +344,17 @@ mod tests {
             quote_max_age_ms: 5000,
             sports_max_age_ms: 5000,
             account_max_age_ms: 120_000,
-            max_trades_per_session: 8,
-            session_start_hour_la: 0,
-            deterioration_margin_mid2: 0,
-            max_reserved_budget_cents: None,
             max_quote_gap_ms: 30_000,
+            max_filled_trades_per_session: 20,
+            max_concurrent_positions: 8,
+            session_start_hour_la: 4,
+            hedge_reserve_bps: 600,
+            entry_abandon_mid2: 170,
+            hedge_soft_timeout_ms: 15_000,
+            hedge_hard_timeout_ms: 60_000,
+            hedge_ceiling_cents: 50,
+            hedge_reprice_ms: 1_000,
+            hedge_stale_ms: 20_000,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),

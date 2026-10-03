@@ -6,11 +6,17 @@ fn policy() -> Policy {
         quote_max_age_ms: 5000,
         sports_max_age_ms: 5000,
         account_max_age_ms: 120_000,
-        max_trades_per_session: 8,
-        session_start_hour_la: 0,
-        deterioration_margin_mid2: 0,
-        max_reserved_budget_cents: None,
         max_quote_gap_ms: 30_000,
+        max_filled_trades_per_session: 20,
+        max_concurrent_positions: 8,
+        session_start_hour_la: 4,
+        hedge_reserve_bps: 600,
+        entry_abandon_mid2: 170,
+        hedge_soft_timeout_ms: 15_000,
+        hedge_hard_timeout_ms: 60_000,
+        hedge_ceiling_cents: 50,
+        hedge_reprice_ms: 1_000,
+        hedge_stale_ms: 20_000,
         entry_reprice_ms: 1000,
         emergency_start_cents: Some(1),
         emergency_floor_cents: Some(1),
@@ -92,10 +98,13 @@ fn same_policy_and_lifecycle_at_twenty_and_twenty_thousand() {
         let mut e = ready(equity, Sport::NBA, false);
         e.apply(1000, sports("in", 3, 700, 1000)).unwrap();
         let a = e.apply(1000, quote(0, 77, 79, 1000)).unwrap();
-        let order = match &a[0] {
-            Action::Submit { order, .. } => order.clone(),
-            _ => panic!("no order"),
-        };
+        let order = a
+            .iter()
+            .find_map(|x| match x {
+                Action::Submit { order, .. } => Some(order.clone()),
+                _ => None,
+            })
+            .expect("no order");
         assert_eq!(order.role, OrderRole::Entry);
         assert_eq!(order.price_cents, 78);
         assert!(order.post_only);
@@ -130,7 +139,7 @@ fn same_policy_and_lifecycle_at_twenty_and_twenty_thousand() {
         )
         .unwrap();
         let actions = e.apply(1001, quote(0, 85, 87, 1001)).unwrap();
-        assert!(matches!(&actions[0], Action::Cancel { .. }));
+        assert!(actions.iter().any(|a| matches!(a, Action::Cancel { .. })));
         // It must not place a replacement while cancellation is unconfirmed.
         assert!(
             !e.apply(1002, Input::Tick)
@@ -248,7 +257,7 @@ fn first78_climb_admits_once_and_duplicates_are_inert() {
 fn first78_eligibility_window_edges() {
     for (status, period, clock, enters) in [
         ("in", 3u8, 720u16, true),
-        ("in", 3, 0, true),
+        ("in", 3, 0, false), // Q3 has ended at 0:00: no entry (owner rule)
         ("in", 3, 721, false),
         ("in", 2, 1, false),
         ("halftime", 3, 720, false),

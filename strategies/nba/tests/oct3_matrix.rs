@@ -23,14 +23,53 @@ fn capital_examples_are_not_inputs() {
 }
 
 #[test]
-fn v1_contract_names_25_01_and_keeps_five_owner_blanks() {
+fn v1_contract_carries_every_owner_resolved_value_and_has_nothing_unresolved() {
+    use momento_strategy_nba::live_v1::Policy;
     let raw =
         include_str!("../../../research/vital/bots/nba-001/strategy/execution_contract_v1.json");
     let v: serde_json::Value = serde_json::from_str(raw).unwrap();
-    assert_eq!(v["v1_runtime_policy"]["emergency_start_cents"], 25);
-    assert_eq!(v["v1_runtime_policy"]["emergency_floor_cents"], 1);
     assert_eq!(v["resolved"]["emergency_floor"]["status"], "RESOLVED_OWNER");
-    let unresolved = v["unresolved_owner_input"].as_object().unwrap();
-    assert!(!unresolved.contains_key("emergency_floor_cents"));
-    assert_eq!(unresolved.len(), 5);
+    assert!(
+        v["unresolved_owner_input"].as_object().unwrap().is_empty(),
+        "no owner field may remain unresolved before ARMED"
+    );
+    // The policy the supervisor actually runs is read from this file: pin every owner value.
+    let p: Policy = serde_json::from_value(v["v1_runtime_policy"].clone()).unwrap();
+    p.validate().unwrap();
+    assert_eq!(p.emergency_start_cents, Some(25));
+    assert_eq!(p.emergency_floor_cents, Some(1));
+    assert_eq!(p.max_filled_trades_per_session, 20);
+    assert_eq!(p.max_concurrent_positions, 8);
+    assert_eq!(p.session_start_hour_la, 4);
+    assert_eq!(p.hedge_reserve_bps, 600);
+    assert_eq!(p.entry_abandon_mid2, 170, "85 cents");
+    assert_eq!(p.hedge_soft_timeout_ms, 15_000);
+    assert_eq!(p.hedge_hard_timeout_ms, 60_000);
+    assert_eq!(p.hedge_ceiling_cents, 50);
+    // and the code defaults agree with the contract, so a missing field can never change policy
+    let defaults: Policy = serde_json::from_value({
+        let mut m = v["v1_runtime_policy"].clone();
+        for k in [
+            "account_max_age_ms",
+            "max_filled_trades_per_session",
+            "max_concurrent_positions",
+            "session_start_hour_la",
+            "hedge_reserve_bps",
+            "entry_abandon_mid2",
+            "hedge_soft_timeout_ms",
+            "hedge_hard_timeout_ms",
+            "hedge_ceiling_cents",
+            "max_quote_gap_ms",
+            "hedge_reprice_ms",
+            "hedge_stale_ms",
+        ] {
+            m.as_object_mut().unwrap().remove(k);
+        }
+        m
+    })
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&defaults).unwrap(),
+        serde_json::to_value(&p).unwrap()
+    );
 }

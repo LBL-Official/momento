@@ -17,13 +17,15 @@ use crate::ledger::Ledger;
 use crate::public::Public;
 use crate::recon::Reconciler;
 use crate::v1::alerts::{Alert, AlertOutbox, JournalSink};
+use crate::v1::authz;
 use crate::v1::discovery::pair_from_event;
 use crate::v1::espn;
 use crate::v1::evidence;
 use crate::v1::ingest::{Caps, Class, IngestQueue, TelemetryQueue};
 use crate::v1::mapping::{self, MappingStatus, PersistedMapping, TeamCatalog};
-use crate::v1::pipeline::{Pipeline, ShadowBoundary};
+use crate::v1::pipeline::Pipeline;
 use crate::v1::settlement::{self, Verdict};
+use crate::v1::venue_switch::VenueSwitch;
 use crate::venue;
 
 /// systemd watchdog ping. A no-op when not started by systemd or when no watchdog is configured.
@@ -120,9 +122,6 @@ pub struct ControlRoom {
 }
 
 pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> Result<(), String> {
-    if venue::PRODUCTION_ORDERS_COMPILED {
-        return Err("V1_REFUSES_COMPILED_PRODUCTION_UNTIL_GATES".into());
-    }
     let policy = load_policy(&cfg.contract_path)?;
     policy.validate()?;
     let policy_hash = hex(&serde_json::to_vec(&policy).map_err(|e| e.to_string())?);
@@ -160,11 +159,22 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     }
     // A restart is unobserved time. Replayed games must not keep claiming complete history:
     // pregame games re-establish at their next observed pregame state, in-game games cannot.
+    pipe.venue.set_secret(secret);
     mark_restart_gap(&mut pipe, now0)?;
     let mut queue = IngestQueue::new(Caps::default());
     let mut telemetry = TelemetryQueue::new(256);
     let mut staged: VecDeque<Input> = VecDeque::new();
     let mut ticks = 0u64;
+    // Whatever the contract still lists as unresolved is what blocks ARMED. Read, never assumed.
+    let owner_blanks: serde_json::Value = std::fs::read(&cfg.contract_path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| {
+            v.get("unresolved_owner_input")
+                .and_then(|u| u.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()))
+        })
+        .map(|k| serde_json::json!(k))
+        .unwrap_or_else(|| serde_json::json!(["CONTRACT_UNREADABLE"]));
     let mut book = PollBook::default();
     let mut faults: BTreeMap<String, String> = BTreeMap::new();
     let mut last_at = 0i64;
@@ -174,6 +184,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut snapshots_taken = 0u64;
     let mut last_snapshot: Option<(u64, i64)> = None;
     let mut last_recon = serde_json::json!({"state": "UNAVAILABLE"});
+    let mut last_recon_positions: Vec<(String, i64)> = Vec::new();
+    let mut last_recon_resting: usize = 0;
+    let mut auth: authz::Authorization;
     let mut last_discovery = serde_json::json!({"state": "UNAVAILABLE"});
     let mut completed_fp = settlement::completed_fingerprints(state_dir);
     let mut settlement_status =
@@ -224,6 +237,53 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     loop {
         ticks += 1;
         let now = crate::engine::now_ms();
+        {
+            let fault_names: Vec<String> = faults.keys().cloned().collect();
+            let failing_feeds = book.espn.values().filter(|g| g.last_err.is_some()).count()
+                + book
+                    .quotes
+                    .values()
+                    .filter(|g| g.last_err.is_some())
+                    .count();
+            let open_trade_feed_bad = {
+                let e = pipe.engine();
+                e.games.iter().any(|(id, g)| {
+                    g.trade.as_ref().is_some_and(|t| !t.completed)
+                        && (book.espn.get(id).is_some_and(|p| p.last_err.is_some())
+                            || book.quotes.get(id).is_some_and(|p| p.last_err.is_some()))
+                })
+            };
+            let feeds_ok = !open_trade_feed_bad
+                && failing_feeds * 4 <= (book.espn.len() + book.quotes.len()).max(1);
+            let mut inp = authz_inputs(
+                pipe.engine(),
+                &cfg.contract_path,
+                &policy_hash,
+                &config_hash,
+                &binary_sha256,
+                now,
+                fault_names,
+                pipe.wal.is_healthy(),
+                feeds_ok,
+            );
+            inp.foreign_account_state =
+                foreign_state(pipe.engine(), &last_recon_positions, last_recon_resting);
+            auth = authz::evaluate(&inp);
+            // A real boundary is built only from a permit, and only when it is needed: for a new
+            // armed entry, or to keep managing trades that already went live.
+            if !pipe.venue.live_ready()
+                && (auth.entries_armed
+                    || (auth.live_boundary_allowed && pipe.venue.has_live_trades()))
+            {
+                if let Ok(permit) = authz::issue_permit(&inp, auth.entries_armed) {
+                    pipe.venue.connect_live(permit);
+                }
+            }
+            pipe.venue.authority = crate::v1::venue_switch::Authority {
+                manage_live: auth.live_boundary_allowed && pipe.venue.live_ready(),
+                entries_armed: auth.entries_armed && pipe.venue.live_ready(),
+            };
+        }
         if queue.pressure() {
             let evidence = format!("q={}", queue.len());
             let _ = queue.push(
@@ -290,6 +350,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "pages_read": report.pages_read,
                 "non_get_sent": report.non_get_sent,
             });
+            last_recon_positions = report.positions.clone();
+            last_recon_resting = report.resting_orders;
             degrade!(
                 faults,
                 "portfolio_ledger",
@@ -344,10 +406,17 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 match settlement::parse_rows(&report.settlement_rows) {
                     Err(e) => incident("settle-response-malformed", &e, false, &mut staged),
                     Ok(rows) => {
+                        let finalized: std::collections::BTreeSet<String> = book
+                            .market_status
+                            .iter()
+                            .filter(|(_, s)| s.as_str() == "finalized")
+                            .map(|(t, _)| t.clone())
+                            .collect();
                         let ev = settlement::Evidence {
                             rows: &rows,
                             positions: &report.positions,
                             genesis_ms,
+                            finalized: &finalized,
                         };
                         for v in settlement::evaluate(pipe.engine(), &ev, &completed_fp) {
                             match v {
@@ -413,7 +482,19 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         book.quotes_this_cycle.clear();
         let mut espn_stats = EspnStats::default();
         let poll_started = Instant::now();
-        let order = service_order(pipe.engine(), book.cursor, ESPN_PER_TICK);
+        let cycle_started = Instant::now();
+        let urgent = urgent_games(pipe.engine());
+        book.urgent_mode = !urgent.is_empty();
+        public.call_delay = if book.urgent_mode {
+            Duration::from_millis(60)
+        } else {
+            Duration::from_millis(150)
+        };
+        let mut order = service_order(pipe.engine(), book.cursor, ESPN_PER_TICK);
+        if book.urgent_mode {
+            // Unfilled pregame games re-establish history later; open risk cannot wait for them.
+            order.retain(|(_, hot)| *hot);
+        }
         let mut cold_served = 0usize;
         for (id, hot) in order {
             if poll_started.elapsed() > ESPN_TICK_BUDGET {
@@ -432,6 +513,29 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
             }
             drain!();
+            // Real exit depth for any game with unpaired exposure (prices the direct-exit side of
+            // the hedge ceiling from executable bids, not from the top of book alone).
+            let depth_target = pipe.engine().games.get(&id).and_then(|g| {
+                g.trade
+                    .as_ref()
+                    .filter(|t| !t.completed && t.book.exposure().unhedged_original > 0)
+                    .map(|t| (t.selected, m.tickers[t.selected].clone()))
+            });
+            if let Some((side, ticker)) = depth_target {
+                if let Ok(bids) = public.orderbook_bids(&ticker, crate::engine::now_ms()) {
+                    let rx = crate::engine::now_ms();
+                    let _ = queue.push(
+                        Input::Depth {
+                            event_id: id.clone(),
+                            side,
+                            bids,
+                            receive_ms: rx,
+                        },
+                        Instant::now(),
+                    );
+                    drain!();
+                }
+            }
             if m.espn_event_id.is_empty() {
                 espn_stats.skipped_empty += 1;
                 continue;
@@ -445,6 +549,11 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             drain!();
         }
         book.cursor = book.cursor.wrapping_add(cold_served);
+        book.cycle_ms
+            .push_back(cycle_started.elapsed().as_millis() as u64);
+        if book.cycle_ms.len() > 50 {
+            book.cycle_ms.pop_front();
+        }
         let espn_obs = espn_stats.to_json(&book);
         if ticks == 1 || ticks % 20 == 0 {
             let discovered = discover_and_register(
@@ -648,7 +757,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "games_polled_per_cycle_espn": book.espn_this_cycle.len(),
             "games_polled_per_cycle_quotes": book.quotes_this_cycle.len(),
             "cap_per_cycle": ESPN_PER_TICK,
-            "kalshi_feed": {"transport": "REST_POLL", "sequence_state": "UNAVAILABLE_NOT_A_STREAM", "market_state_source": "per-poll event read", "first_touch_granularity_s": tick.as_secs()},
+            "kalshi_feed": {"transport": "REST_POLL", "sequence_state": "UNAVAILABLE_NOT_A_STREAM", "market_state_source": "per-poll event read", "urgent_mode": book.urgent_mode, "cycle_ms_last": book.cycle_ms.back(), "cycle_ms_max_last_50": book.cycle_ms.iter().max(), "tick_seconds": tick.as_secs()},
             "rotation_period_ticks": cold.div_ceil(ESPN_PER_TICK).max(1),
             "max_poll_age_ms_all": max_age(&all_ids),
             "live_game_poll_age_ms": max_age(&live_ids),
@@ -732,8 +841,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "unknown_in_outbox": pipe.outbox.count_state(&crate::v1::outbox::OutboxState::Unknown),
             },
             "unknown_orders_engine": unknown_engine,
-            "simulated_fills": "NONE_IN_SHADOW",
-            "real_production_fills": "NONE_PRODUCTION_ORDERS_COMPILED_OUT",
+            "simulated_fills": "NONE",
+            "real_production_orders_sent": pipe.venue.mutations_sent(),
+            "shadow_refusals": pipe.venue.shadow_refusals,
         });
         let disc_n = |k: &str| {
             last_discovery
@@ -765,10 +875,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             games: serde_json::Value::Array(games),
             execution,
             risk,
-            mode: "FIRST78_LIVE_V1_SHADOW",
+            mode: run_mode(&auth),
             production_orders_compiled: venue::PRODUCTION_ORDERS_COMPILED,
-            armed: false,
-            executing: false,
+            armed: auth.entries_armed && pipe.venue.authority.entries_armed,
+            executing: pipe.venue.authority.manage_live,
             policy_hash: policy_hash.clone(),
             config_hash: config_hash.clone(),
             identity: serde_json::json!({
@@ -778,16 +888,22 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "service_version": env!("CARGO_PKG_VERSION"),
                 "unit": "momento-nba-001.service",
                 "host": std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_else(|_| "UNAVAILABLE".into()),
-                "mode": "FIRST78_LIVE_V1_SHADOW",
+                "mode": run_mode(&auth),
             }),
             authorization: serde_json::json!({
-                "PRODUCTION_CAPABLE_BUILD": venue::PRODUCTION_ORDERS_COMPILED,
-                "PRODUCTION_ADAPTER_ON_HOST": false,
-                "RUNTIME_AUTHORIZED": false,
-                "ORCHESTRA_AUTHORIZED": false,
-                "ARMED": false,
-                "EXECUTING": false,
-                "note": "all authorization fields are constants in this build; none can be set by config or controls",
+                "PRODUCTION_CAPABLE_BUILD": auth.production_capable_build,
+                "PRODUCTION_ADAPTER_ON_HOST": auth.production_adapter_present,
+                "RUNTIME_AUTHORIZED": auth.runtime_authorized,
+                "ORCHESTRA_AUTHORIZED": auth.orchestra_authorized,
+                "ARMED_REQUESTED": auth.armed_requested,
+                "ARMED": auth.entries_armed && pipe.venue.authority.entries_armed,
+                "EXECUTING": pipe.venue.authority.manage_live,
+                "live_boundary_connected": pipe.venue.live_ready(),
+                "live_boundary_error": pipe.venue.live_load_error,
+                "live_trades": pipe.venue.live_trade_count(),
+                "mutations_sent": pipe.venue.mutations_sent(),
+                "gates": auth.gates,
+                "note": "ARMED is derived every tick from the authorization file (bound to binary/policy/config/contract hashes) and live gates; it is never a config flag",
             }),
             latency: pipe.metrics.snapshot(),
             queue: serde_json::json!({
@@ -851,13 +967,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "floor_cents": 1,
                 "rule": "residual original A YES reduce-only IOC 25 then 24 … 1",
             }),
-            owner_blanks: serde_json::json!([
-                "session_boundary_and_eight_trade_count",
-                "entry_reprice_timing",
-                "deterioration_comparator",
-                "hedge_timeout_retry_limits",
-                "exposure_drawdown_limits"
-            ]),
+            owner_blanks: owner_blanks.clone(),
             implemented: true,
             tested: true,
             connected: engine.account_clean
@@ -888,11 +998,11 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     "binary_sha256": binary_sha256,
                     "config_mode": "first78_live_v1",
                     "contract_sha256": contract_file_sha,
-                    "submits": false,
+                    "submits": pipe.venue.authority.manage_live,
                     "production_orders_compiled": venue::PRODUCTION_ORDERS_COMPILED,
-                    "mode": "FIRST78_LIVE_V1_SHADOW",
-                    "armed": false,
-                    "executing": false,
+                    "mode": run_mode(&auth),
+                    "armed": auth.entries_armed && pipe.venue.authority.entries_armed,
+                    "executing": pipe.venue.authority.manage_live,
                 }),
             )
         );
@@ -904,7 +1014,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     now,
                     "V1_SUPERVISOR_START",
                     serde_json::json!({
-                        "production_orders_compiled": false,
+                        "production_orders_compiled": venue::PRODUCTION_ORDERS_COMPILED,
                         "wal_seq": pipe.wal.seq(),
                         "repaired_tail_bytes": pipe.recovery.repaired_tail_bytes,
                         "wal_quarantine": wal_recovery,
@@ -920,12 +1030,118 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         if std::env::var("MOMENTO_NBA_V1_ONCE").ok().as_deref() == Some("1") {
             return Ok(());
         }
-        std::thread::sleep(tick);
+        std::thread::sleep(if book.urgent_mode {
+            Duration::from_secs(1)
+        } else {
+            tick
+        });
     }
 }
 
+fn run_mode(a: &authz::Authorization) -> &'static str {
+    if a.entries_armed {
+        "FIRST78_LIVE_V1_ARMED"
+    } else if a.live_boundary_allowed {
+        "FIRST78_LIVE_V1_AUTHORIZED_DISARMED"
+    } else if a.production_capable_build {
+        "FIRST78_LIVE_V1_PRODUCTION_CAPABLE_SHADOW"
+    } else {
+        "FIRST78_LIVE_V1_SHADOW"
+    }
+}
+
+fn authz_inputs(
+    engine: &Engine,
+    contract_path: &Path,
+    policy_hash: &str,
+    config_hash: &str,
+    binary_sha256: &str,
+    now_ms: i64,
+    storage_faults: Vec<String>,
+    wal_healthy: bool,
+    feeds_ok: bool,
+) -> authz::Inputs {
+    let bytes = std::fs::read(contract_path).unwrap_or_default();
+    let contract: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+    let owner_blanks: Vec<String> = match contract
+        .get("unresolved_owner_input")
+        .and_then(|u| u.as_object())
+    {
+        Some(o) => o.keys().cloned().collect(),
+        None => vec!["CONTRACT_UNREADABLE".into()],
+    };
+    let auth_path = std::env::var("MOMENTO_NBA_AUTHORIZATION")
+        .unwrap_or_else(|_| authz::DEFAULT_PATH.to_string());
+    let unknown_orders = engine
+        .games
+        .values()
+        .filter_map(|g| g.trade.as_ref())
+        .flat_map(|t| t.book.orders.iter())
+        .filter(|o| matches!(o.status, momento_strategy_nba::OrderStatus::Unknown { .. }))
+        .count();
+    authz::Inputs {
+        now_ms,
+        production_capable_build: venue::PRODUCTION_ORDERS_COMPILED,
+        binary_sha256: binary_sha256.to_string(),
+        policy_hash: policy_hash.to_string(),
+        config_hash: config_hash.to_string(),
+        contract_sha256: hex(&bytes),
+        contract,
+        file: authz::read_file(Path::new(&auth_path)),
+        kill_switch: Path::new(authz::KILL_SWITCH_PATH).exists(),
+        owner_blanks,
+        account_clean: engine.account_clean,
+        recon_age_ms: engine.account_observed_ms.map(|t| now_ms - t),
+        recon_ok: engine.account_clean,
+        foreign_account_state: Vec::new(),
+        feeds_ok,
+        feeds_detail: if feeds_ok {
+            "open-trade feeds fresh; failing feeds <= 25%".into()
+        } else {
+            "feed errors on an open trade or >25% of feeds".into()
+        },
+        wal_healthy,
+        storage_faults,
+        unknown_orders,
+        blocking_incidents: engine.authority.incidents.keys().cloned().collect(),
+        emergency_ladder: (
+            engine.policy.emergency_start_cents,
+            engine.policy.emergency_floor_cents,
+        ),
+        fee_version: engine.policy.fee_version.clone(),
+    }
+}
+
+/// Anything on the account this engine does not know about: positions in markets it never traded,
+/// or more resting orders than it has live. Either means another writer (or an unexplained state).
+fn foreign_state(engine: &Engine, positions: &[(String, i64)], resting: usize) -> Vec<String> {
+    let mut known: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    let mut engine_resting = 0usize;
+    for t in engine.games.values().filter_map(|g| g.trade.as_ref()) {
+        known.insert(t.book.original.as_str());
+        known.insert(t.book.opponent.as_str());
+        engine_resting += t
+            .book
+            .orders
+            .iter()
+            .filter(|o| !o.is_settled() && o.status != momento_strategy_nba::OrderStatus::Staged)
+            .count();
+    }
+    let mut out: Vec<String> = positions
+        .iter()
+        .filter(|(t, q)| *q != 0 && !known.contains(t.as_str()))
+        .map(|(t, q)| format!("position {t} x{q} not opened by this engine"))
+        .collect();
+    if resting > engine_resting {
+        out.push(format!(
+            "{resting} resting orders on account, engine has {engine_resting}"
+        ));
+    }
+    out
+}
+
 /// Feed a Gap if the log replayed anything. A first-ever start has no history to protect.
-fn mark_restart_gap(pipe: &mut Pipeline<ShadowBoundary>, now_ms: i64) -> Result<bool, String> {
+fn mark_restart_gap(pipe: &mut Pipeline<VenueSwitch>, now_ms: i64) -> Result<bool, String> {
     if pipe.wal.seq() == 0 {
         return Ok(false);
     }
@@ -950,7 +1166,7 @@ fn open_pipeline(
     policy: &Policy,
     config_hash: &str,
     now_ms: i64,
-) -> Result<(Pipeline<ShadowBoundary>, Option<String>), String> {
+) -> Result<(Pipeline<VenueSwitch>, Option<String>), String> {
     let wal_path = state_dir.join("replay.jsonl");
     let genesis_path = state_dir.join("wal_genesis.json");
     let make_engine = |regenerate: bool| -> Result<Engine, String> {
@@ -977,8 +1193,8 @@ fn open_pipeline(
             state_dir,
             e,
             config_hash,
-            ShadowBoundary,
-            true,
+            VenueSwitch::open(state_dir, None),
+            !venue::PRODUCTION_ORDERS_COMPILED,
             ORDER_CAP,
             now_ms,
         )
@@ -1062,10 +1278,28 @@ fn restore_epochs(engine: &mut Engine, state_dir: &Path) {
 /// Games to service this tick. Games that are live or hold exposure are always first; the rest
 /// rotate so no game is starved by sort order. (A fixed 8-game cut-off used to leave the later
 /// half of a slate permanently unpolled.)
+/// Games that need the fast loop: working orders, an unpaired position, or an entry still open.
+/// A fully paired trade waiting for settlement does not (it is polled, but unhurried).
+fn urgent_games(engine: &Engine) -> Vec<String> {
+    engine
+        .games
+        .iter()
+        .filter_map(|(id, g)| g.trade.as_ref().map(|t| (id, t)))
+        .filter(|(_, t)| !t.completed)
+        .filter(|(_, t)| {
+            t.book.orders.iter().any(|o| !o.is_settled())
+                || t.book.exposure().unhedged_original != 0
+                || !t.entry_closed
+        })
+        .map(|(id, _)| id.clone())
+        .collect()
+}
+
 fn service_order(engine: &Engine, cursor: usize, cap: usize) -> Vec<(String, bool)> {
     let (mut hot, mut cold): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for (id, g) in &engine.games {
-        let live = g.sports.as_ref().is_some_and(|s| s.status == "in") || g.trade.is_some();
+        let live = g.sports.as_ref().is_some_and(|s| s.status == "in")
+            || g.trade.as_ref().is_some_and(|t| !t.completed);
         if live {
             hot.push(id.clone());
         } else {
@@ -1099,6 +1333,10 @@ struct PollBook {
     raw: BTreeMap<String, serde_json::Value>,
     espn_this_cycle: Vec<String>,
     quotes_this_cycle: Vec<String>,
+    /// Exchange market status per ticker (`active`, `closed`, `finalized`, ...).
+    market_status: BTreeMap<String, String>,
+    cycle_ms: VecDeque<u64>,
+    urgent_mode: bool,
     /// Where the cold rotation resumes. Advances by what was actually served, so a time-budget
     /// cut can never leave the same games at the back of the line forever.
     cursor: usize,
@@ -1217,6 +1455,22 @@ fn quotes_fetch_one(
     };
     let rx = crate::engine::now_ms();
     let mut out = Vec::new();
+    for (side, ticker) in m.tickers.iter().enumerate() {
+        if let Some(status) = ev
+            .markets
+            .iter()
+            .find(|x| x.desc.ticker == *ticker)
+            .and_then(|x| x.desc.status.clone())
+        {
+            out.push(Input::MarketStatus {
+                event_id: m.event_id.clone(),
+                side,
+                active: status == "active",
+                receive_ms: rx,
+            });
+            book.market_status.insert(ticker.clone(), status);
+        }
+    }
     for (side, ticker) in m.tickers.iter().enumerate() {
         let Some(mk) = ev.markets.iter().find(|x| x.desc.ticker == *ticker) else {
             continue;
@@ -1428,11 +1682,17 @@ mod tests {
             quote_max_age_ms: 5000,
             sports_max_age_ms: 5000,
             account_max_age_ms: 120_000,
-            max_trades_per_session: 8,
-            session_start_hour_la: 0,
-            deterioration_margin_mid2: 0,
-            max_reserved_budget_cents: None,
             max_quote_gap_ms: 30_000,
+            max_filled_trades_per_session: 20,
+            max_concurrent_positions: 8,
+            session_start_hour_la: 4,
+            hedge_reserve_bps: 600,
+            entry_abandon_mid2: 170,
+            hedge_soft_timeout_ms: 15_000,
+            hedge_hard_timeout_ms: 60_000,
+            hedge_ceiling_cents: 50,
+            hedge_reprice_ms: 1_000,
+            hedge_stale_ms: 20_000,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),
@@ -1539,6 +1799,8 @@ mod tests {
         d
     }
 
+    /// A production-capable build refuses to start on an untrusted log rather than start fresh.
+    #[cfg(not(feature = "production-orders"))]
     #[test]
     fn untrusted_log_is_set_aside_not_deleted_and_a_lease_conflict_never_quarantines() {
         let dir = tmp("quarantine");

@@ -8,11 +8,17 @@ fn policy() -> Policy {
         quote_max_age_ms: 5000,
         sports_max_age_ms: 5000,
         account_max_age_ms: 120_000,
-        max_trades_per_session: 8,
-        session_start_hour_la: 0,
-        deterioration_margin_mid2: 0,
-        max_reserved_budget_cents: None,
         max_quote_gap_ms: 30_000,
+        max_filled_trades_per_session: 20,
+        max_concurrent_positions: 8,
+        session_start_hour_la: 4,
+        hedge_reserve_bps: 600,
+        entry_abandon_mid2: 170,
+        hedge_soft_timeout_ms: 15_000,
+        hedge_hard_timeout_ms: 60_000,
+        hedge_ceiling_cents: 50,
+        hedge_reprice_ms: 1_000,
+        hedge_stale_ms: 20_000,
         entry_reprice_ms: 1000,
         emergency_start_cents: Some(25),
         emergency_floor_cents: Some(1),
@@ -279,7 +285,9 @@ fn existing_position_management_does_not_depend_on_espn() {
     e.apply(t, st("in", 3, 700, [0, 0], t)).unwrap();
     books(&mut e, t);
     let acts = e.apply(t, q(0, 77, 79, t)).unwrap();
-    let Action::Submit { order, .. } = &acts[0] else {
+    let Some(Action::Submit { order, .. }) =
+        acts.iter().find(|a| matches!(a, Action::Submit { .. }))
+    else {
         panic!("{acts:?}")
     };
     let (cid, n) = (order.client_order_id.clone(), order.count);
@@ -319,11 +327,12 @@ fn existing_position_management_does_not_depend_on_espn() {
     e.apply(t, st("in", 3, 900, [0, 0], t)).unwrap();
     assert!(e.games["g"].sports.is_none());
     assert!(
-        e.games["g"].trade.as_ref().unwrap().entry_closed,
-        "entries closed while sports is unreliable"
+        e.games["g"].trade.as_ref().unwrap().entry_paused,
+        "entry work pauses while sports is unreliable"
     );
     // The opponent quote crosses the hedge trigger: the hedge must still be staged.
     t += 500;
+    e.apply(t, q(0, 62, 64, t)).unwrap(); // A is the complement of B, same observation instant
     let acts = e.apply(t, q(1, 36, 38, t)).unwrap();
     let hedge = acts
         .iter()
@@ -363,224 +372,6 @@ fn an_account_snapshot_older_than_two_reconciliation_cycles_still_blocks() {
         e.games["g"].first_touch.as_ref().unwrap().reason.as_deref(),
         Some("ACCOUNT_UNRECONCILED")
     );
-}
-
-// ---- owner-choice support: every parameter defaults to the shadow behaviour ----
-
-fn map_for(id: &str) -> Mapping {
-    Mapping {
-        event_id: id.into(),
-        tickers: [format!("{id}-A"), format!("{id}-B")],
-        ..mapping()
-    }
-}
-
-/// Register `id`, establish pregame history, go Q3 and make the qualifying touch at `at`.
-/// Returns whether an entry order was staged.
-fn touch(e: &mut Engine, id: &str, at: i64) -> bool {
-    let sp = |s: &str, p: u8, c: u16| Input::Sports {
-        state: SportsState {
-            event_id: id.into(),
-            status: s.into(),
-            period: p,
-            clock_seconds: c,
-            scores: [0, 0],
-            received_ms: at,
-            provider_ms: None,
-        },
-    };
-    let qq = |side: usize, bid: u16, ask: u16| Input::Quote {
-        event_id: id.into(),
-        quote: Quote {
-            side,
-            bid,
-            ask,
-            receive_ms: at,
-            exchange_ms: Some(at),
-        },
-    };
-    e.apply(
-        at,
-        Input::Account {
-            clean: true,
-            cash_centicents: 20_000_000,
-            equity_cents: 200_000,
-            snapshot_id: format!("s{at}"),
-            observed_ms: at,
-        },
-    )
-    .unwrap();
-    e.apply(
-        at,
-        Input::Register {
-            mapping: map_for(id),
-        },
-    )
-    .unwrap();
-    e.apply(at, sp("pre", 0, 0)).unwrap();
-    e.apply(at, qq(0, 50, 52)).unwrap();
-    e.apply(at, qq(1, 48, 50)).unwrap();
-    e.apply(at, sp("pre", 0, 0)).unwrap();
-    e.apply(at, sp("in", 3, 700)).unwrap();
-    e.apply(at, qq(1, 20, 22)).unwrap();
-    submits(&e.apply(at, qq(0, 77, 79)).unwrap()) == 1
-}
-
-fn ms(s: &str) -> i64 {
-    chrono::DateTime::parse_from_rfc3339(s)
-        .unwrap()
-        .timestamp_millis()
-}
-
-#[test]
-fn session_cap_is_configurable_and_defaults_to_eight() {
-    assert_eq!(policy().max_trades_per_session, 8);
-    let mut p = policy();
-    p.max_trades_per_session = 2;
-    let mut e = Engine::new(p, 0).unwrap();
-    let base = ms("2026-10-05T18:00:00Z");
-    assert!(touch(&mut e, "s1", base));
-    assert!(touch(&mut e, "s2", base + 1000));
-    assert!(
-        !touch(&mut e, "s3", base + 2000),
-        "third trade in the same session is capped"
-    );
-    assert_eq!(
-        e.games["s3"]
-            .first_touch
-            .as_ref()
-            .unwrap()
-            .reason
-            .as_deref(),
-        Some("DAILY_CAP")
-    );
-}
-
-#[test]
-fn session_boundary_hour_moves_which_trades_share_a_session() {
-    // cap 1: 03:30 and 04:30 America/Los_Angeles on 2026-10-05 (PDT = UTC-7)
-    let (late_night, morning) = (ms("2026-10-05T10:30:00Z"), ms("2026-10-05T11:30:00Z"));
-    for (start_hour, second_admitted) in [(0u8, false), (4u8, true)] {
-        let mut p = policy();
-        p.max_trades_per_session = 1;
-        p.session_start_hour_la = start_hour;
-        let mut e = Engine::new(p, 0).unwrap();
-        assert!(touch(&mut e, "n1", late_night));
-        assert_eq!(
-            touch(&mut e, "n2", morning),
-            second_admitted,
-            "session starts at {start_hour:02}:00 LA"
-        );
-    }
-}
-
-#[test]
-fn exposure_limit_blocks_admission_when_reserved_budgets_would_exceed_it() {
-    // budget at $2,000 equity is 12,000 cents; allow exactly one open trade
-    let mut p = policy();
-    p.max_reserved_budget_cents = Some(12_000);
-    let mut e = Engine::new(p, 0).unwrap();
-    let base = ms("2026-10-05T18:00:00Z");
-    assert!(touch(&mut e, "x1", base));
-    assert!(!touch(&mut e, "x2", base + 1000));
-    assert_eq!(
-        e.games["x2"]
-            .first_touch
-            .as_ref()
-            .unwrap()
-            .reason
-            .as_deref(),
-        Some("EXPOSURE_LIMIT")
-    );
-    // default (no limit) admits both
-    let mut e = Engine::new(policy(), 0).unwrap();
-    assert!(touch(&mut e, "x1", base));
-    assert!(touch(&mut e, "x2", base + 1000));
-}
-
-#[test]
-fn deterioration_margin_decides_what_counts_as_the_opponent_getting_worse() {
-    for (margin, rise, deteriorates) in [(0u32, 1u16, true), (2, 1, false), (2, 3, true)] {
-        let mut p = policy();
-        p.deterioration_margin_mid2 = margin;
-        let mut e = Engine::new(p, 0).unwrap();
-        let at = ms("2026-10-05T18:00:00Z");
-        assert!(touch(&mut e, "d", at));
-        let cid = e.games["d"].trade.as_ref().unwrap().book.orders[0]
-            .spec
-            .client_order_id
-            .clone();
-        let n = e.games["d"].trade.as_ref().unwrap().book.orders[0]
-            .spec
-            .count;
-        let ev = |e: &mut Engine, ev: OrderEvent| {
-            e.apply(
-                at,
-                Input::Order {
-                    event_id: "d".into(),
-                    client_order_id: cid.clone(),
-                    evidence: ev,
-                },
-            )
-            .unwrap();
-        };
-        ev(&mut e, OrderEvent::Sending);
-        ev(
-            &mut e,
-            OrderEvent::Acked {
-                venue_order_id: "v".into(),
-                fill_count: 0,
-                remaining_count: n,
-            },
-        );
-        ev(
-            &mut e,
-            OrderEvent::Fill(momento_strategy_nba::Fill {
-                fill_id: "f".into(),
-                count: n,
-                yes_price_centicents: 7800,
-                is_taker: Some(false),
-                fee_centicents: Some(0),
-                ts: at,
-            }),
-        );
-        // trigger at opponent 36/38 (mid2 74); then the opponent rises by `rise` cents on the bid
-        e.apply(
-            at,
-            Input::Quote {
-                event_id: "d".into(),
-                quote: Quote {
-                    side: 1,
-                    bid: 36,
-                    ask: 38,
-                    receive_ms: at,
-                    exchange_ms: Some(at),
-                },
-            },
-        )
-        .unwrap();
-        e.apply(
-            at,
-            Input::Quote {
-                event_id: "d".into(),
-                quote: Quote {
-                    side: 1,
-                    bid: 36 + rise,
-                    ask: 38 + rise,
-                    receive_ms: at,
-                    exchange_ms: Some(at),
-                },
-            },
-        )
-        .unwrap();
-        let t = e.games["d"].trade.as_ref().unwrap();
-        assert_eq!(
-            t.emergency,
-            deteriorates,
-            "margin {margin} rise {rise}c (mid2 +{})",
-            2 * rise
-        );
-    }
 }
 
 // ---- unobserved time: outages and restarts make in-game history untrustworthy ----

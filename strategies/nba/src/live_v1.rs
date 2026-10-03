@@ -26,27 +26,41 @@ pub struct Policy {
     /// Engineering default = two reconciliation cycles; flagged for owner review.
     #[serde(default = "default_account_max_age_ms")]
     pub account_max_age_ms: i64,
-    /// Owner choice pending. Defaults reproduce the shadow behaviour exactly.
-    /// Combined NBA + NCAAB cap on initiated trades per session.
-    #[serde(default = "default_max_trades_per_session")]
-    pub max_trades_per_session: u32,
-    /// Session boundary: hour (America/Los_Angeles, 0-23) at which a new session starts.
-    /// 0 = the LA calendar day.
-    #[serde(default)]
+    /// Session trade cap: filled trades per session (NBA + NCAAB combined). Owner-resolved: 20.
+    #[serde(default = "default_max_filled_trades_per_session")]
+    pub max_filled_trades_per_session: u32,
+    /// Concurrent hedge-capacity limit: open or reserved positions. Owner-resolved: 8.
+    #[serde(default = "default_max_concurrent_positions")]
+    pub max_concurrent_positions: u32,
+    /// Session boundary hour in America/Los_Angeles. Owner-resolved: 4 (04:00).
+    #[serde(default = "default_session_start_hour_la")]
     pub session_start_hour_la: u8,
-    /// Deterioration comparator: the hedge is deteriorating when the opponent midpoint (in
-    /// half-cents, mid2) exceeds its post-trigger low by MORE than this margin. 0 = any rise.
-    #[serde(default)]
-    pub deterioration_margin_mid2: u32,
-    /// Exposure limit: refuse admission when reserved trade budgets (open trades) plus the new
-    /// budget would exceed this many cents. None = no limit beyond cash and the session cap.
-    #[serde(default)]
-    pub max_reserved_budget_cents: Option<u64>,
+    /// Capital reserved per trade for its complementary hedge, in basis points of the epoch
+    /// equity. Owner-stated "approximately 6%": 600.
+    #[serde(default = "default_hedge_reserve_bps")]
+    pub hedge_reserve_bps: u32,
+    /// Entry is abandoned when the selected midpoint (half-cent units) reaches this. 170 = 85c.
+    #[serde(default = "default_entry_abandon_mid2")]
+    pub entry_abandon_mid2: u32,
+    /// Hedge urgency starts here (ms from the first valid hedge trigger). Owner: 15 s.
+    #[serde(default = "default_hedge_soft_timeout_ms")]
+    pub hedge_soft_timeout_ms: i64,
+    /// Passive hedge abandoned here if any residual is unpaired. Owner: 60 s. Never reset.
+    #[serde(default = "default_hedge_hard_timeout_ms")]
+    pub hedge_hard_timeout_ms: i64,
+    /// Hard catastrophe ceiling for the passive B bid, cents. Owner: 50.
+    #[serde(default = "default_hedge_ceiling_cents")]
+    pub hedge_ceiling_cents: u16,
     /// Longest silence between two books of the same contract before FIRST78 history is no longer
-    /// trustworthy (an outage or restart could hide a touch). In-game history cannot be rebuilt,
-    /// so the game becomes ineligible. Engineering default; flagged for owner review.
+    /// trustworthy (an outage or restart could hide a touch). Engineering default; owner review.
     #[serde(default = "default_max_quote_gap_ms")]
     pub max_quote_gap_ms: i64,
+    /// Engineering (owner review): minimum time between hedge reprices.
+    #[serde(default = "default_hedge_reprice_ms")]
+    pub hedge_reprice_ms: i64,
+    /// Engineering (owner review): an opponent book older than this while a hedge is live is stale.
+    #[serde(default = "default_hedge_stale_ms")]
+    pub hedge_stale_ms: i64,
     pub entry_reprice_ms: i64,
     /// First residual-A reduce-only IOC limit. Owner-named with floor.
     #[serde(default)]
@@ -59,8 +73,35 @@ pub struct Policy {
 pub fn default_account_max_age_ms() -> i64 {
     120_000
 }
-pub fn default_max_trades_per_session() -> u32 {
+pub fn default_max_filled_trades_per_session() -> u32 {
+    20
+}
+pub fn default_max_concurrent_positions() -> u32 {
     8
+}
+pub fn default_session_start_hour_la() -> u8 {
+    4
+}
+pub fn default_hedge_reserve_bps() -> u32 {
+    600
+}
+pub fn default_entry_abandon_mid2() -> u32 {
+    170
+}
+pub fn default_hedge_soft_timeout_ms() -> i64 {
+    15_000
+}
+pub fn default_hedge_hard_timeout_ms() -> i64 {
+    60_000
+}
+pub fn default_hedge_ceiling_cents() -> u16 {
+    50
+}
+pub fn default_hedge_reprice_ms() -> i64 {
+    1_000
+}
+pub fn default_hedge_stale_ms() -> i64 {
+    20_000
 }
 pub fn default_max_quote_gap_ms() -> i64 {
     30_000
@@ -70,7 +111,13 @@ impl Policy {
         if self.quote_max_age_ms <= 0
             || self.sports_max_age_ms <= 0
             || self.account_max_age_ms <= 0
-            || self.max_trades_per_session == 0
+            || self.max_filled_trades_per_session == 0
+            || self.max_concurrent_positions == 0
+            || self.hedge_soft_timeout_ms <= 0
+            || self.hedge_hard_timeout_ms <= self.hedge_soft_timeout_ms
+            || !(1..=99).contains(&self.hedge_ceiling_cents)
+            || self.hedge_reprice_ms <= 0
+            || self.hedge_stale_ms <= 0
             || self.session_start_hour_la > 23
             || self.max_quote_gap_ms <= 0
             || self.entry_reprice_ms <= 0
@@ -141,15 +188,49 @@ pub struct FirstTouch {
     pub sports: Option<SportsState>,
     pub reason: Option<String>,
 }
-/// How residual original A is being reduced. `Floor25` is a trigger from a
-/// still-working or recovery hedge. It is never the successor of
-/// `Deterioration` merely because exposure remains.
+/// How residual original A is being reduced. `Floor25` is a trigger from a still-working or
+/// recovery hedge (B at or below 25c). The others abandon the passive hedge: the economic
+/// comparison or hard ceiling failed, the hard timeout elapsed, the feed went stale, collateral
+/// was short or the market stopped trading. A rising B is NOT a trigger by itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExitKind {
     #[default]
     None,
-    Deterioration,
     Floor25,
+    HedgeCeiling,
+    HedgeTimeout,
+    HedgeStale,
+    HedgeCollateral,
+    MarketInactive,
+}
+
+/// Entry lifecycle reason codes (owner-defined). Derived inside the engine, so they are
+/// deterministic and survive restart through the WAL.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum EntryState {
+    #[default]
+    EntryActive,
+    EntryPartial,
+    EntryExpiredPrice85,
+    EntryExpiredQ3End,
+    EntryExpiredUnfilled,
+    EntryPartialRemainderCanceled,
+}
+
+/// The pair-vs-exit comparison only runs when A's and B's books come from the same observation
+/// instant. They arrive as two inputs, so for a moment one is new and the other old; deciding on
+/// that inconsistent snapshot could abandon the hedge (irreversibly) for no reason.
+pub const PAIR_SKEW_MS: i64 = 0;
+
+/// Most entry orders one trade may create (rungs, retries, refusals). A bound, not a policy.
+pub const MAX_ENTRY_ORDERS: usize = 12;
+
+/// Best-first resting YES bids: (price in cents, whole contracts).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BookDepth {
+    pub bids: Vec<(u16, u32)>,
+    pub receive_ms: i64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -157,13 +238,34 @@ pub struct Trade {
     pub selected: usize,
     pub budget: AdmissionBudget,
     pub book: GameBook,
+    /// Session this trade was admitted in (America/Los_Angeles, shifted by the session start hour).
+    #[serde(default)]
+    pub session: String,
+    #[serde(default)]
+    pub entry_state: EntryState,
+    #[serde(default)]
+    pub entry_end_reason: Option<String>,
+    /// Frozen at admission: epoch equity x hedge_reserve_bps.
+    #[serde(default)]
+    pub hedge_reserve_cents: u64,
     pub hedge_trigger_mid2: Option<u32>,
-    pub hedge_low_mid2: Option<u32>,
-    pub hedge_limit: u16,
+    /// Engine time of the first valid hedge trigger. Never reset by reprices or partial fills.
+    #[serde(default)]
+    pub hedge_trigger_ms: Option<i64>,
+    #[serde(default)]
+    pub hedge_last_reprice_ms: i64,
+    /// Price the passive hedge should rest at now (None = hold what is working).
+    #[serde(default)]
+    pub hedge_target_cents: Option<u16>,
+    #[serde(default)]
+    pub hedge_last_decision_key: Option<String>,
     pub emergency: bool,
     pub exit_kind: ExitKind,
     pub direct_exit_attempts: u32,
     pub entry_closed: bool,
+    /// Entry is being worked but data/authority is not good enough right now (non-terminal).
+    #[serde(default)]
+    pub entry_paused: bool,
     pub last_entry_price: u16,
     pub last_entry_ms: i64,
     pub completed: bool,
@@ -175,6 +277,11 @@ pub struct Game {
     pub mapping: Mapping,
     pub sports: Option<SportsState>,
     pub quotes: [Option<Quote>; 2],
+    #[serde(default)]
+    pub depth: [Option<BookDepth>; 2],
+    /// Per side: Some(false) when the market is not trading.
+    #[serde(default)]
+    pub market_active: [Option<bool>; 2],
     pub history_complete: bool,
     pub pregame_ready: bool,
     pub first_touch: Option<FirstTouch>,
@@ -187,7 +294,6 @@ pub struct Engine {
     pub authority: crate::portfolio_v1::Authority,
     pub epochs: Option<SizingEpochs>,
     pub games: BTreeMap<String, Game>,
-    pub daily_admissions: BTreeMap<String, u32>,
     pub account_clean: bool,
     pub account_observed_ms: Option<i64>,
     pub account_cash_centicents: i64,
@@ -204,6 +310,20 @@ pub enum Input {
     Quote {
         event_id: String,
         quote: Quote,
+    },
+    /// Resting YES bids for one side, best first. Used to price a direct exit from real depth.
+    Depth {
+        event_id: String,
+        side: usize,
+        bids: Vec<(u16, u32)>,
+        receive_ms: i64,
+    },
+    /// Whether one side's market is trading (status == active).
+    MarketStatus {
+        event_id: String,
+        side: usize,
+        active: bool,
+        receive_ms: i64,
     },
     Gap {
         reason: String,
@@ -266,6 +386,27 @@ pub enum Action {
         event_id: String,
         remaining_centicents: i64,
     },
+    /// Entry lifecycle transition (ledger record).
+    EntryState {
+        event_id: String,
+        state: EntryState,
+        reason: Option<String>,
+    },
+    /// Every hedge pricing / ceiling decision with both alternatives, so the owner's thresholds
+    /// can be tuned from live evidence.
+    HedgeDecision {
+        event_id: String,
+        at_ms: i64,
+        residual: u32,
+        candidate_cents: u16,
+        urgent: bool,
+        elapsed_ms: i64,
+        pairing_value_centicents: i64,
+        direct_exit_value_centicents: i64,
+        exit_priced_from_depth: bool,
+        ceiling_cents: u16,
+        decision: String,
+    },
 }
 fn utc(ms: i64) -> Result<DateTime<Utc>, String> {
     DateTime::from_timestamp_millis(ms).ok_or_else(|| "INVALID_TIMESTAMP".into())
@@ -279,7 +420,6 @@ impl Engine {
             authority: Default::default(),
             epochs: None,
             games: BTreeMap::new(),
-            daily_admissions: BTreeMap::new(),
             account_clean: false,
             account_observed_ms: None,
             account_cash_centicents: 0,
@@ -317,6 +457,8 @@ impl Engine {
                             mapping,
                             sports: None,
                             quotes: [None, None],
+                            depth: [None, None],
+                            market_active: [None, None],
                             history_complete: false,
                             pregame_ready: false,
                             first_touch: None,
@@ -326,10 +468,44 @@ impl Engine {
                     );
                 }
             }
+            Input::Depth {
+                event_id,
+                side,
+                bids,
+                receive_ms,
+            } => {
+                if side >= 2 {
+                    return Err("INVALID_SIDE".into());
+                }
+                let g = self.games.get_mut(&event_id).ok_or("UNKNOWN_EVENT")?;
+                if g.depth[side]
+                    .as_ref()
+                    .is_some_and(|d| receive_ms < d.receive_ms)
+                {
+                    return Ok(out);
+                }
+                g.depth[side] = Some(BookDepth { bids, receive_ms });
+            }
+            Input::MarketStatus {
+                event_id,
+                side,
+                active,
+                ..
+            } => {
+                if side >= 2 {
+                    return Err("INVALID_SIDE".into());
+                }
+                let g = self.games.get_mut(&event_id).ok_or("UNKNOWN_EVENT")?;
+                g.market_active[side] = Some(active);
+                if g.trade.is_some() {
+                    self.manage(&event_id, now, &mut out)?;
+                }
+            }
             Input::Gap { reason } => {
                 self.account_clean = false;
                 for g in self.games.values_mut() {
                     g.quotes = [None, None];
+                    g.depth = [None, None];
                     g.pregame_ready = false;
                     g.history_complete = false;
                     g.blocker = Some(format!("FIRST78_HISTORY_UNCERTAIN:{reason}"));
@@ -431,7 +607,12 @@ impl Engine {
                 if state.status == "in" && !g.pregame_ready {
                     g.history_complete = false;
                 }
+                let ev = state.event_id.clone();
                 g.sports = Some(state);
+                // An open trade re-evaluates at once: Q3 ending must not wait for the next quote.
+                if g.trade.is_some() {
+                    self.manage(&ev, now, &mut out)?;
+                }
             }
             Input::Quote { event_id, quote } => {
                 if quote.side >= 2 {
@@ -610,6 +791,15 @@ impl Engine {
         }
         Ok(out)
     }
+    /// Session key: America/Los_Angeles local time shifted back by the session start hour, so
+    /// a session runs from `session_start_hour_la:00` to the same time the next day (DST-aware).
+    fn session_key(&self, now: i64) -> Result<String, String> {
+        Ok((utc(now)?.with_timezone(&Los_Angeles)
+            - chrono::Duration::hours(i64::from(self.policy.session_start_hour_la)))
+        .date_naive()
+        .to_string())
+    }
+
     fn admit(
         &mut self,
         id: &str,
@@ -617,11 +807,7 @@ impl Engine {
         now: i64,
         out: &mut Vec<Action>,
     ) -> Result<(), String> {
-        // Session = LA calendar day shifted by the configured start hour (0 = the calendar day).
-        let day = (utc(now)?.with_timezone(&Los_Angeles)
-            - chrono::Duration::hours(i64::from(self.policy.session_start_hour_la)))
-        .date_naive()
-        .to_string();
+        let key = self.session_key(now)?;
         let Some(epochs) = self.epochs.as_ref() else {
             out.push(Action::Block {
                 event_id: id.into(),
@@ -630,39 +816,50 @@ impl Engine {
             return Ok(());
         };
         let budget = epochs.admission_budget();
-        // Conservative shadow reservation: keep one daily slot for every admitted
-        // attempt, including nonfills. Production slot-release policy remains gated.
-        let used = *self.daily_admissions.get(&day).unwrap_or(&0);
-        let reserved = self
-            .games
-            .values()
-            .filter_map(|g| g.trade.as_ref())
-            .filter(|t| !t.completed)
-            .try_fold(0i64, |sum, t| {
-                sum.checked_add(t.budget.acquisition_budget_cents as i64 * 100)
-            })
-            .ok_or("RESERVATION_OVERFLOW")?;
+        let hedge_reserve_cents = u64::try_from(
+            u128::from(epochs.active().starting_equity_cents)
+                * u128::from(self.policy.hedge_reserve_bps)
+                / 10_000,
+        )
+        .map_err(|_| "RESERVE_OVERFLOW")?;
+        // Portfolio-wide state, rebuilt from trades (hence from the WAL) every time.
+        let (mut filled, mut unfilled_open, mut slots, mut reserved_cc) = (0u32, 0u32, 0u32, 0i64);
+        for t in self.games.values().filter_map(|g| g.trade.as_ref()) {
+            let holds = holds_slot(t);
+            if holds {
+                slots += 1;
+                reserved_cc = reserved_cc
+                    .checked_add(remaining_reservation_cc(t))
+                    .ok_or("RESERVATION_OVERFLOW")?;
+            }
+            if t.session == key {
+                if entry_filled(t) > 0 {
+                    filled += 1;
+                } else if holds {
+                    unfilled_open += 1;
+                }
+            }
+        }
+        let new_reserve_cc = i64::try_from(budget.acquisition_budget_cents + hedge_reserve_cents)
+            .map_err(|_| "RESERVE_OVERFLOW")?
+            * 100;
         let g = self.games.get_mut(id).unwrap();
         let reason = if !self.authority.entries_allowed() {
             Some("PORTFOLIO_ENTRIES_BLOCKED")
-        } else if g.quotes[side].as_ref().unwrap().mid2() >= 172 {
-            Some("MID_86_WITHOUT_FILL")
-        } else if used >= self.policy.max_trades_per_session {
-            Some("DAILY_CAP")
+        } else if g.quotes[side].as_ref().unwrap().mid2() >= self.policy.entry_abandon_mid2 {
+            Some("ENTRY_EXPIRED_PRICE_85")
+        } else if filled + unfilled_open >= self.policy.max_filled_trades_per_session {
+            Some("SESSION_TRADE_CAP_REACHED")
+        } else if slots >= self.policy.max_concurrent_positions {
+            Some("CONCURRENT_HEDGE_CAPACITY_LIMIT")
         } else if !self.account_clean
             || self
                 .account_observed_ms
                 .is_none_or(|ts| now < ts || now - ts > self.policy.account_max_age_ms)
         {
             Some("ACCOUNT_UNRECONCILED")
-        } else if self.policy.max_reserved_budget_cents.is_some_and(|max| {
-            reserved + budget.acquisition_budget_cents as i64 * 100 > max as i64 * 100
-        }) {
-            Some("EXPOSURE_LIMIT")
-        } else if self.account_cash_centicents - reserved
-            < budget.acquisition_budget_cents as i64 * 100
-        {
-            Some("INSUFFICIENT_AVAILABLE_CASH")
+        } else if self.account_cash_centicents - reserved_cc < new_reserve_cc {
+            Some("INSUFFICIENT_HEDGE_COLLATERAL")
         } else {
             None
         };
@@ -680,22 +877,34 @@ impl Engine {
             selected: side,
             budget,
             book,
+            session: key,
+            entry_state: EntryState::EntryActive,
+            entry_end_reason: None,
+            hedge_reserve_cents,
             hedge_trigger_mid2: None,
-            hedge_low_mid2: None,
-            hedge_limit: 35,
+            hedge_trigger_ms: None,
+            hedge_last_reprice_ms: 0,
+            hedge_target_cents: None,
+            hedge_last_decision_key: None,
             emergency: false,
             exit_kind: ExitKind::None,
             direct_exit_attempts: 0,
             entry_closed: false,
+            entry_paused: false,
             last_entry_price: 78,
             last_entry_ms: now,
             completed: false,
             net_pnl_centicents: None,
             initial_contracts: 0,
         });
-        *self.daily_admissions.entry(day).or_default() += 1;
+        out.push(Action::EntryState {
+            event_id: id.into(),
+            state: EntryState::EntryActive,
+            reason: None,
+        });
         self.manage(id, now, out)
     }
+
     fn manage(&mut self, id: &str, now: i64, out: &mut Vec<Action>) -> Result<(), String> {
         let g = self.games.get_mut(id).ok_or("UNKNOWN_EVENT")?;
         let Some(t) = g.trade.as_mut() else {
@@ -704,21 +913,22 @@ impl Engine {
         if t.completed {
             return Ok(());
         }
-        if !self.authority.entries_allowed()
-            || !self.account_clean
-            || self
+        let policy = &self.policy;
+        // Non-terminal pause: not enough trustworthy data/authority to work an ENTRY right now.
+        let account_ok = self.account_clean
+            && self
                 .account_observed_ms
-                .is_none_or(|ts| now < ts || now - ts > self.policy.account_max_age_ms)
-        {
-            t.entry_closed = true;
-        }
-        if g.sports.as_ref().is_none_or(|s| {
-            !window(g.mapping.sport, s)
-                || s.received_ms > now
-                || now - s.received_ms > self.policy.sports_max_age_ms
-        }) {
-            t.entry_closed = true;
-        }
+                .is_some_and(|ts| now >= ts && now - ts <= policy.account_max_age_ms);
+        let sports_fresh = g
+            .sports
+            .as_ref()
+            .filter(|s| s.received_ms <= now && now - s.received_ms <= policy.sports_max_age_ms);
+        let eligibility_over = sports_fresh.is_some_and(|s| window_ended(g.mapping.sport, s));
+        let market_inactive = g.market_active.iter().any(|m| *m == Some(false));
+        t.entry_paused = !self.authority.entries_allowed()
+            || !account_ok
+            || sports_fresh.is_none_or(|s| !window(g.mapping.sport, s))
+            || market_inactive;
         let e = t.book.exposure();
         // A staged (unsent) direct exit is a claim on a residual that fill evidence may
         // have moved (late hedge fill). Withdraw it; the plan below re-derives the size.
@@ -757,41 +967,160 @@ impl Engine {
             });
             return Ok(());
         }
-        let selected = g.quotes[t.selected]
-            .as_ref()
-            .filter(|q| q.valid(now, self.policy.quote_max_age_ms));
-        let opp = g.quotes[1 - t.selected]
-            .as_ref()
-            .filter(|q| q.valid(now, self.policy.quote_max_age_ms));
-        if selected.is_some_and(|q| q.mid2() >= 172) {
-            t.entry_closed = true;
-        }
-        if e.original_long > 0
-            && opp.is_some_and(|q| q.mid2() >= 72)
-            && t.hedge_trigger_mid2.is_none()
-        {
-            let m = opp.unwrap().mid2();
-            t.hedge_trigger_mid2 = Some(m);
-            t.hedge_low_mid2 = Some(m);
-            t.entry_closed = true;
-        }
-        if t.exit_kind == ExitKind::None {
-            if let (Some(low), Some(q)) = (t.hedge_low_mid2, opp) {
-                if q.mid2() <= 50 {
-                    t.exit_kind = ExitKind::Floor25;
-                    t.emergency = true;
-                } else if q.mid2() > low + self.policy.deterioration_margin_mid2 {
-                    t.exit_kind = ExitKind::Deterioration;
-                    t.emergency = true;
-                }
-                if q.mid2() < low {
-                    t.hedge_low_mid2 = Some(q.mid2());
-                    t.hedge_limit = t
-                        .hedge_limit
-                        .min((q.mid2() / 2).saturating_sub(1).clamp(25, 35) as u16);
-                }
+        let valid = |q: &Option<Quote>| {
+            q.as_ref()
+                .filter(|q| q.valid(now, policy.quote_max_age_ms))
+                .cloned()
+        };
+        let selected = valid(&g.quotes[t.selected]);
+        let opp_idx = 1 - t.selected;
+        let opp = valid(&g.quotes[opp_idx]);
+        let filled_now = entry_filled(t);
+        // ---- terminal entry conditions (owner): selected midpoint >= 85c, or Q3 over, or the
+        // entry-order bound. Cancel -> reconcile happens below; nothing is released before that.
+        if !t.entry_closed {
+            let end = if selected
+                .as_ref()
+                .is_some_and(|q| q.mid2() >= policy.entry_abandon_mid2)
+            {
+                Some("PRICE_85")
+            } else if eligibility_over {
+                Some("Q3_END")
+            } else if t
+                .book
+                .orders
+                .iter()
+                .filter(|o| o.spec.role == OrderRole::Entry)
+                .count()
+                >= MAX_ENTRY_ORDERS
+                && t.book.orders.iter().all(|o| o.is_settled())
+            {
+                Some("ENTRY_ORDERS_EXHAUSTED")
+            } else {
+                None
+            };
+            if let Some(reason) = end {
+                close_entry(t, id, reason, out);
+            } else if filled_now > 0 && t.entry_state == EntryState::EntryActive {
+                t.entry_state = EntryState::EntryPartial;
+                out.push(Action::EntryState {
+                    event_id: id.into(),
+                    state: EntryState::EntryPartial,
+                    reason: None,
+                });
             }
         }
+        // ---- hedge trigger (first valid 36c): one clock, never reset
+        if e.original_long > 0
+            && opp.as_ref().is_some_and(|q| q.mid2() >= 72)
+            && t.hedge_trigger_ms.is_none()
+        {
+            t.hedge_trigger_mid2 = Some(opp.as_ref().unwrap().mid2());
+            t.hedge_trigger_ms = Some(now);
+            close_entry(t, id, "HEDGE_TRIGGER", out);
+        }
+        // ---- hedge supervision
+        t.hedge_target_cents = None;
+        if let (Some(trigger_ms), false, true) =
+            (t.hedge_trigger_ms, t.emergency, e.unhedged_original > 0)
+        {
+            let residual = u32::try_from(e.unhedged_original).map_err(|_| "RESIDUAL_OVERFLOW")?;
+            let elapsed = now - trigger_ms;
+            let mut abandon: Option<ExitKind> = None;
+            if opp.as_ref().is_some_and(|q| q.mid2() <= 50) {
+                abandon = Some(ExitKind::Floor25);
+            } else if elapsed >= policy.hedge_hard_timeout_ms {
+                abandon = Some(ExitKind::HedgeTimeout);
+            } else if g.quotes[opp_idx]
+                .as_ref()
+                .is_none_or(|q| now < q.receive_ms || now - q.receive_ms > policy.hedge_stale_ms)
+            {
+                abandon = Some(ExitKind::HedgeStale);
+            } else if market_inactive {
+                abandon = Some(ExitKind::MarketInactive);
+            } else if let Some(q) = opp.as_ref().filter(|q| {
+                q.ask >= 2
+                    && selected
+                        .as_ref()
+                        .is_some_and(|a| (a.receive_ms - q.receive_ms).abs() <= PAIR_SKEW_MS)
+            }) {
+                let live_price = t
+                    .book
+                    .orders
+                    .iter()
+                    .rev()
+                    .find(|o| o.spec.role == OrderRole::Hedge && !o.is_settled())
+                    .map(|o| o.spec.price_cents);
+                // Urgent when the soft timeout passed or the book left our bid behind.
+                let urgent = elapsed >= policy.hedge_soft_timeout_ms
+                    || live_price.is_some_and(|p| p < q.bid);
+                let normal = q.bid.saturating_add(1).min(q.ask - 1);
+                let price = if urgent { q.ask - 1 } else { normal }.max(1);
+                let (pair_cc, exit_cc, from_depth) = pairing_vs_exit(
+                    policy,
+                    g.quotes[t.selected].as_ref(),
+                    &g.depth[t.selected],
+                    residual,
+                    price,
+                    now,
+                )?;
+                let over_hard = price > policy.hedge_ceiling_cents;
+                let cost_cc = i64::from(residual) * i64::from(price) * 100
+                    + policy
+                        .fee_model
+                        .order_fee_centicents(Liquidity::Maker, residual, price)
+                        .map_err(|e| format!("{e:?}"))?;
+                let decision = if over_hard {
+                    abandon = Some(ExitKind::HedgeCeiling);
+                    "ABANDON_HARD_CEILING"
+                } else if pair_cc < exit_cc {
+                    abandon = Some(ExitKind::HedgeCeiling);
+                    "ABANDON_EXIT_BETTER_THAN_PAIRING"
+                } else if cost_cc > self.account_cash_centicents {
+                    abandon = Some(ExitKind::HedgeCollateral);
+                    "ABANDON_INSUFFICIENT_COLLATERAL"
+                } else {
+                    t.hedge_target_cents = Some(price);
+                    "PAIR"
+                };
+                let key = format!("{decision}:{price}:{urgent}:{residual}");
+                if t.hedge_last_decision_key.as_deref() != Some(key.as_str()) {
+                    t.hedge_last_decision_key = Some(key);
+                    out.push(Action::HedgeDecision {
+                        event_id: id.into(),
+                        at_ms: now,
+                        residual,
+                        candidate_cents: price,
+                        urgent,
+                        elapsed_ms: elapsed,
+                        pairing_value_centicents: pair_cc,
+                        direct_exit_value_centicents: exit_cc,
+                        exit_priced_from_depth: from_depth,
+                        ceiling_cents: policy.hedge_ceiling_cents,
+                        decision: decision.into(),
+                    });
+                }
+            }
+            if let Some(kind) = abandon {
+                t.exit_kind = kind;
+                t.emergency = true;
+                t.hedge_target_cents = None;
+                out.push(Action::HedgeDecision {
+                    event_id: id.into(),
+                    at_ms: now,
+                    residual,
+                    candidate_cents: 0,
+                    urgent: true,
+                    elapsed_ms: elapsed,
+                    pairing_value_centicents: 0,
+                    direct_exit_value_centicents: 0,
+                    exit_priced_from_depth: false,
+                    ceiling_cents: policy.hedge_ceiling_cents,
+                    decision: format!("PASSIVE_HEDGE_ABANDONED:{kind:?}"),
+                });
+            }
+        }
+        // ---- cancels (always cancel -> reconcile before anything is re-sent or released)
         let mut cancel = Vec::new();
         for o in &t.book.orders {
             if o.status.is_terminal() {
@@ -800,10 +1129,18 @@ impl Engine {
             let needs = match o.spec.role {
                 OrderRole::Entry => {
                     t.entry_closed
-                        || (now - t.last_entry_ms >= self.policy.entry_reprice_ms
+                        || t.entry_paused
+                        || (now - t.last_entry_ms >= policy.entry_reprice_ms
                             && t.last_entry_price < 82)
                 }
-                OrderRole::Hedge => t.emergency || o.spec.price_cents > t.hedge_limit,
+                OrderRole::Hedge => {
+                    t.emergency
+                        || market_inactive
+                        || t.hedge_target_cents.is_some_and(|p| {
+                            o.spec.price_cents != p
+                                && now - t.hedge_last_reprice_ms >= policy.hedge_reprice_ms
+                        })
+                }
                 OrderRole::Emergency => false,
             };
             if needs && !matches!(o.status, crate::OrderStatus::CancelRequested) {
@@ -822,18 +1159,30 @@ impl Engine {
         if t.book.orders.iter().any(|o| !o.is_settled()) {
             return Ok(());
         }
+        // Everything is settled/reconciled. A zero-fill closed entry is now definitively over.
+        if t.entry_closed
+            && entry_filled(t) == 0
+            && t.entry_state != EntryState::EntryExpiredUnfilled
+        {
+            t.entry_state = EntryState::EntryExpiredUnfilled;
+            out.push(Action::EntryState {
+                event_id: id.into(),
+                state: EntryState::EntryExpiredUnfilled,
+                reason: t.entry_end_reason.clone(),
+            });
+        }
         if t.emergency {
-            let policy = match (
-                self.policy.emergency_start_cents,
-                self.policy.emergency_floor_cents,
-            ) {
+            if market_inactive {
+                return Ok(()); // an IOC into a halted market would only be refused
+            }
+            let policy_exit = match (policy.emergency_start_cents, policy.emergency_floor_cents) {
                 (Some(start), Some(floor)) => EmergencyPolicy::SellOriginal {
                     floor_cents: emergency_ioc_cents(start, floor, t.direct_exit_attempts),
                 },
                 _ => EmergencyPolicy::Unresolved,
             };
             let next_id = format!("v1-{}-{}", id, t.book.orders.len());
-            match t.book.plan_emergency(policy, &next_id, None) {
+            match t.book.plan_emergency(policy_exit, &next_id, None) {
                 PlanStep::Submit(order) => {
                     t.direct_exit_attempts = t.direct_exit_attempts.saturating_add(1);
                     stage(t, id, order, out)?;
@@ -847,16 +1196,28 @@ impl Engine {
             }
             return Ok(());
         }
-        if t.hedge_trigger_mid2.is_some() {
-            if let Residual::Reconciled { unhedged, .. } = t.book.reconciled_residual() {
-                if unhedged > 0 && opp.is_some_and(|q| t.hedge_limit < q.ask) {
-                    let order = spec(t, id, OrderRole::Hedge, t.hedge_limit, unhedged);
+        if t.hedge_trigger_ms.is_some() {
+            if let (Residual::Reconciled { unhedged, .. }, Some(price)) =
+                (t.book.reconciled_residual(), t.hedge_target_cents)
+            {
+                if unhedged > 0 {
+                    let order = spec(t, id, OrderRole::Hedge, price, unhedged);
+                    t.hedge_last_reprice_ms = now;
                     stage(t, id, order, out)?;
                 }
             }
-        } else if !t.entry_closed {
+        } else if !t.entry_closed && !t.entry_paused {
             let Some(q) = selected else { return Ok(()) };
-            let price = if t.book.orders.is_empty() {
+            let rungs_started = t
+                .book
+                .orders
+                .iter()
+                .any(|o| o.spec.role == OrderRole::Entry);
+            // Dwell between rungs, so a refused or rejected rung can never be re-staged in a loop.
+            if rungs_started && now - t.last_entry_ms < policy.entry_reprice_ms {
+                return Ok(());
+            }
+            let price = if !rungs_started {
                 78
             } else {
                 t.last_entry_price.saturating_add(1).min(82)
@@ -872,26 +1233,15 @@ impl Engine {
             {
                 return Ok(());
             }
-            let spent = t
-                .book
-                .orders
-                .iter()
-                .filter(|o| o.spec.role == OrderRole::Entry)
-                .flat_map(|o| &o.fills)
-                .try_fold(0i64, |sum, f| {
-                    i64::from(f.count)
-                        .checked_mul(i64::from(f.yes_price_centicents))
-                        .and_then(|v| v.checked_add(f.fee_centicents.unwrap()))
-                        .and_then(|v| sum.checked_add(v))
-                })
-                .ok_or("CASHFLOW_OVERFLOW")?;
-            let remaining = t.budget.acquisition_budget_cents as i64 * 100 - spent;
+            let remaining = i64::try_from(t.budget.acquisition_budget_cents)
+                .map_err(|_| "BUDGET_OVERFLOW")?
+                * 100
+                - entry_spent_cc(t)?;
             if remaining < 0 {
                 self.account_clean = false;
                 return Err("ENTRY_BUDGET_BREACH".into());
             }
-            let fee = self
-                .policy
+            let fee = policy
                 .fee_model
                 .order_fee_centicents(Liquidity::Maker, 1, price)
                 .map_err(|e| format!("{e:?}"))?;
@@ -912,6 +1262,142 @@ impl Engine {
         Ok(())
     }
 }
+
+/// Whole-contract entry quantity actually filled (reconciled evidence, not requests).
+fn entry_filled(t: &Trade) -> u32 {
+    t.book
+        .orders
+        .iter()
+        .filter(|o| o.spec.role == OrderRole::Entry)
+        .map(|o| o.confirmed_filled())
+        .sum()
+}
+
+fn cashflow_cc(t: &Trade, role: OrderRole) -> Result<i64, String> {
+    t.book
+        .orders
+        .iter()
+        .filter(|o| o.spec.role == role)
+        .flat_map(|o| &o.fills)
+        .try_fold(0i64, |sum, f| {
+            i64::from(f.count)
+                .checked_mul(i64::from(f.yes_price_centicents))
+                .and_then(|v| v.checked_add(f.fee_centicents.unwrap_or(0)))
+                .and_then(|v| sum.checked_add(v))
+        })
+        .ok_or_else(|| "CASHFLOW_OVERFLOW".to_string())
+}
+
+fn entry_spent_cc(t: &Trade) -> Result<i64, String> {
+    cashflow_cc(t, OrderRole::Entry)
+}
+
+/// A trade holds a concurrent slot from admission until either its zero-fill entry is
+/// definitively over and reconciled, or the exchange has completed it (`completed`, set only from
+/// authoritative settlement evidence). Exit, pairing and ESPN final never release a filled slot.
+pub fn holds_slot(t: &Trade) -> bool {
+    if t.completed {
+        return false;
+    }
+    if entry_filled(t) > 0 {
+        return true;
+    }
+    !(t.entry_closed && t.book.orders.iter().all(|o| o.is_settled()))
+}
+
+/// What this trade still needs from the account: unspent entry budget while the entry can still
+/// fill, plus the hedge reserve until the position is paired.
+pub fn remaining_reservation_cc(t: &Trade) -> i64 {
+    if !holds_slot(t) {
+        return 0; // released: nothing is reserved any more
+    }
+    let budget_cc =
+        i64::try_from(t.budget.acquisition_budget_cents).unwrap_or(i64::MAX / 200) * 100;
+    let entry_part = if t.entry_closed {
+        0
+    } else {
+        (budget_cc - cashflow_cc(t, OrderRole::Entry).unwrap_or(0)).max(0)
+    };
+    let paired = t.entry_closed && entry_filled(t) > 0 && t.book.exposure().unhedged_original <= 0;
+    let hedge_part = if paired {
+        0
+    } else {
+        let reserve = i64::try_from(t.hedge_reserve_cents).unwrap_or(i64::MAX / 200) * 100;
+        (reserve - cashflow_cc(t, OrderRole::Hedge).unwrap_or(0)).max(0)
+    };
+    entry_part + hedge_part
+}
+
+/// Close the entry for good (terminal for this game: no re-entry, ever).
+fn close_entry(t: &mut Trade, id: &str, reason: &str, out: &mut Vec<Action>) {
+    if t.entry_closed {
+        return;
+    }
+    t.entry_closed = true;
+    t.entry_end_reason = Some(reason.into());
+    t.entry_state = if entry_filled(t) > 0 {
+        EntryState::EntryPartialRemainderCanceled
+    } else {
+        match reason {
+            "PRICE_85" => EntryState::EntryExpiredPrice85,
+            "Q3_END" => EntryState::EntryExpiredQ3End,
+            _ => EntryState::EntryExpiredUnfilled,
+        }
+    };
+    out.push(Action::EntryState {
+        event_id: id.into(),
+        state: t.entry_state,
+        reason: Some(reason.into()),
+    });
+}
+
+/// Fee-adjusted value (centicents) of pairing the residual by buying B at `price`, versus selling
+/// the residual A into the executable bids now. Actual prices and fees, never midpoints. When the
+/// top of book cannot absorb the residual the depth ladder prices the rest; anything beyond the
+/// visible depth is valued at zero (it cannot be exited). Returns (pairing, exit, from_depth).
+fn pairing_vs_exit(
+    policy: &Policy,
+    a_quote: Option<&Quote>,
+    a_depth: &Option<BookDepth>,
+    residual: u32,
+    b_price: u16,
+    now: i64,
+) -> Result<(i64, i64, bool), String> {
+    let r = i64::from(residual);
+    let pairing = r * (10_000 - i64::from(b_price) * 100)
+        - policy
+            .fee_model
+            .order_fee_centicents(Liquidity::Maker, residual, b_price)
+            .map_err(|e| format!("{e:?}"))?;
+    let fresh_depth = a_depth
+        .as_ref()
+        .filter(|d| now >= d.receive_ms && now - d.receive_ms <= policy.hedge_stale_ms);
+    let (levels, from_depth): (Vec<(u16, u32)>, bool) = match fresh_depth {
+        Some(d) if !d.bids.is_empty() => (d.bids.clone(), true),
+        // No depth: assume the top bid absorbs everything. Optimistic for exiting, so pairing must
+        // beat it; flagged in the ledger.
+        _ => (
+            a_quote.map(|q| vec![(q.bid, residual)]).unwrap_or_default(),
+            false,
+        ),
+    };
+    let mut remaining = residual;
+    let mut exit = 0i64;
+    for (price, size) in levels {
+        if remaining == 0 || price == 0 {
+            continue;
+        }
+        let take = remaining.min(size);
+        exit += i64::from(take) * i64::from(price) * 100
+            - policy
+                .fee_model
+                .order_fee_centicents(Liquidity::Taker, take, price)
+                .map_err(|e| format!("{e:?}"))?;
+        remaining -= take;
+    }
+    Ok((pairing, exit, from_depth))
+}
+
 fn spec(t: &Trade, id: &str, role: OrderRole, price: u16, count: u32) -> OrderSpec {
     OrderSpec {
         client_order_id: format!("v1-{}-{}", id, t.book.orders.len()),
@@ -947,6 +1433,15 @@ fn stage(t: &mut Trade, id: &str, order: OrderSpec, out: &mut Vec<Action>) -> Re
 pub fn emergency_ioc_cents(start: u16, floor: u16, attempts: u32) -> u16 {
     let step = u16::try_from(attempts.min(u32::from(u16::MAX))).unwrap_or(u16::MAX);
     start.saturating_sub(step).max(floor)
+}
+
+/// The eligibility window is over (NBA: Q3 finished; NCAAB: the first ten minutes of H2 passed).
+pub fn window_ended(sport: Sport, s: &SportsState) -> bool {
+    s.status == "post"
+        || match sport {
+            Sport::NBA => s.period > 3 || (s.period == 3 && s.clock_seconds == 0),
+            Sport::NCAAB => s.period > 2 || (s.period == 2 && s.clock_seconds < 600),
+        }
 }
 
 pub fn window(sport: Sport, s: &SportsState) -> bool {

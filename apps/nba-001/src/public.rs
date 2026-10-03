@@ -42,6 +42,8 @@ pub struct EventView {
 
 pub struct Public {
     client: PublicMarketClient,
+    /// Politeness delay before each call. Urgent exposure shortens it.
+    pub call_delay: Duration,
     pub calls_total: u64,
     pub errors_total: u64,
     pub last_ok_at: Option<i64>,
@@ -98,6 +100,35 @@ pub fn parse_event(e: &Value) -> Option<EventView> {
     })
 }
 
+/// Resting YES bids, best first, whole contracts. `orderbook_fp.yes_dollars` lists the bids
+/// (`[price_dollars, count_fp]`); fractional contracts are floored because only whole contracts can
+/// be sold. Anything malformed is an error, never a silently shorter ladder.
+pub fn parse_orderbook_bids(v: &Value) -> Result<Vec<(u16, u32)>, String> {
+    let levels = v
+        .pointer("/orderbook_fp/yes_dollars")
+        .and_then(|x| x.as_array())
+        .ok_or("ORDERBOOK_SHAPE")?;
+    let mut out = Vec::new();
+    for l in levels {
+        let pair = l
+            .as_array()
+            .filter(|a| a.len() == 2)
+            .ok_or("ORDERBOOK_LEVEL")?;
+        let price = dollars_to_price_cents(pair[0].as_str().ok_or("ORDERBOOK_PRICE")?)
+            .map_err(|e| format!("ORDERBOOK_PRICE:{e:?}"))?
+            .cents();
+        let hundredths =
+            momento_kalshi::count_fp_to_hundredths(pair[1].as_str().ok_or("ORDERBOOK_COUNT")?)
+                .map_err(|e| format!("ORDERBOOK_COUNT:{e:?}"))?;
+        let whole = u32::try_from(hundredths / 100).map_err(|_| "ORDERBOOK_COUNT_RANGE")?;
+        if whole > 0 {
+            out.push((price, whole));
+        }
+    }
+    out.sort_by(|a, b| b.0.cmp(&a.0));
+    Ok(out)
+}
+
 pub fn bar_from_candle(c: &MarketCandlestick) -> MinuteBar {
     let cents = |raw: &str| dollars_to_price_cents(raw).ok().map(|p| p.cents());
     let volume = count_fp_to_hundredths(&c.volume_fp)
@@ -131,6 +162,7 @@ impl Public {
     pub fn production() -> Self {
         Self {
             client: PublicMarketClient::production(),
+            call_delay: CALL_DELAY,
             calls_total: 0,
             errors_total: 0,
             last_ok_at: None,
@@ -140,7 +172,7 @@ impl Public {
 
     fn get(&mut self, path: &str, now: i64) -> Result<Value, String> {
         self.calls_total += 1;
-        std::thread::sleep(CALL_DELAY);
+        std::thread::sleep(self.call_delay);
         let result = match self.client.get_status_body(path) {
             Ok((200, body)) => serde_json::from_str(&body).map_err(|e| format!("json {path}: {e}")),
             Ok((status, _)) => Err(format!(
@@ -157,6 +189,11 @@ impl Public {
             }
         }
         result
+    }
+
+    pub fn orderbook_bids(&mut self, ticker: &str, now: i64) -> Result<Vec<(u16, u32)>, String> {
+        let v = self.get(&format!("/trade-api/v2/markets/{ticker}/orderbook"), now)?;
+        parse_orderbook_bids(&v)
     }
 
     pub fn series(&mut self, ticker: &str, now: i64) -> Result<SeriesInfo, String> {
@@ -268,5 +305,33 @@ impl Public {
         }
         bars.sort_by_key(|b| b.end_ts);
         Ok(bars)
+    }
+}
+
+#[cfg(test)]
+mod orderbook_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn bids_are_best_first_whole_contracts_and_malformed_is_an_error() {
+        let v = json!({"orderbook_fp": {"yes_dollars": [["0.6100","12.00"],["0.6300","3.50"],["0.5000","0.40"]], "no_dollars": []}});
+        assert_eq!(
+            parse_orderbook_bids(&v).unwrap(),
+            vec![(63, 3), (61, 12)],
+            "fraction floored, sub-contract level dropped"
+        );
+        assert!(parse_orderbook_bids(&json!({})).is_err());
+        assert!(
+            parse_orderbook_bids(&json!({"orderbook_fp": {"yes_dollars": [["x","1.00"]]}}))
+                .is_err()
+        );
+        assert!(
+            parse_orderbook_bids(&json!({"orderbook_fp": {"yes_dollars": [["0.50"]]}})).is_err()
+        );
+        assert_eq!(
+            parse_orderbook_bids(&json!({"orderbook_fp": {"yes_dollars": []}})).unwrap(),
+            vec![]
+        );
     }
 }

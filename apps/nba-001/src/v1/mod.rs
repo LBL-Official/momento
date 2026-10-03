@@ -1,11 +1,13 @@
 //! Isolated replay runner plus supervised V1 runtime. It never calls a
 //! production order transport from this module.
 pub mod alerts;
+pub mod authz;
 pub mod discovery;
 pub mod espn;
 pub mod evidence;
 pub mod ingest;
 pub mod kalshi;
+pub mod kalshi_boundary;
 pub mod mapping;
 pub mod outbox;
 pub mod pipeline;
@@ -13,6 +15,7 @@ pub mod runtime;
 pub mod settlement;
 #[cfg(test)]
 pub mod testkit;
+pub mod venue_switch;
 mod wal;
 use momento_strategy_nba::live_v1::{Engine, Input, Policy};
 use serde::{Deserialize, Serialize};

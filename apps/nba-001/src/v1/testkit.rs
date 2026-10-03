@@ -18,10 +18,10 @@ impl VenueBoundary for Rests {
             remaining_count: s.count,
         }])
     }
-    fn cancel(&mut self, _: &str) -> Boundary {
+    fn cancel(&mut self, _: &str, _: &str) -> Boundary {
         Boundary::Events(vec![OrderEvent::CancelNotFound])
     }
-    fn lookup(&mut self, _: &str) -> Result<Option<VenueOrderView>, String> {
+    fn lookup(&mut self, _: &str, _: &str) -> Result<Option<VenueOrderView>, String> {
         Ok(None)
     }
 }
@@ -31,11 +31,17 @@ pub fn policy() -> Policy {
         quote_max_age_ms: 5000,
         sports_max_age_ms: 5000,
         account_max_age_ms: 120_000,
-        max_trades_per_session: 8,
-        session_start_hour_la: 0,
-        deterioration_margin_mid2: 0,
-        max_reserved_budget_cents: None,
         max_quote_gap_ms: 30_000,
+        max_filled_trades_per_session: 20,
+        max_concurrent_positions: 8,
+        session_start_hour_la: 4,
+        hedge_reserve_bps: 600,
+        entry_abandon_mid2: 170,
+        hedge_soft_timeout_ms: 15_000,
+        hedge_hard_timeout_ms: 60_000,
+        hedge_ceiling_cents: 50,
+        hedge_reprice_ms: 1_000,
+        hedge_stale_ms: 20_000,
         entry_reprice_ms: 1000,
         emergency_start_cents: Some(25),
         emergency_floor_cents: Some(1),
@@ -270,7 +276,9 @@ pub fn flat_engine() -> (Engine, String, u32) {
     e.apply(t, sports(&game, "in", 3, 700, t)).unwrap();
     e.apply(t, quote(&game, 1, 20, 22, t)).unwrap();
     let acts = e.apply(t, quote(&game, 0, 77, 79, t)).unwrap();
-    let Action::Submit { order, .. } = &acts[0] else {
+    let Some(Action::Submit { order, .. }) =
+        acts.iter().find(|a| matches!(a, Action::Submit { .. }))
+    else {
         panic!("{acts:?}")
     };
     let (cid, n) = (order.client_order_id.clone(), order.count);
@@ -298,7 +306,9 @@ pub fn flat_engine() -> (Engine, String, u32) {
             ts: t,
         }),
     );
-    // hedge triggers, never goes out; then deterioration -> emergency IOC sells everything
+    // hedge triggers (consistent books, same instant) and never goes out; the 60 s hard timeout
+    // then abandons it and the emergency IOC sells everything
+    e.apply(t, quote(&game, 0, 62, 64, t)).unwrap();
     e.apply(t, quote(&game, 1, 36, 38, t)).unwrap();
     let hid = e.games[&game]
         .trade
@@ -313,10 +323,12 @@ pub fn flat_engine() -> (Engine, String, u32) {
         .spec
         .client_order_id
         .clone();
-    e.apply(t, quote(&game, 1, 37, 39, t)).unwrap();
+    let t2 = t + 61_000;
+    e.apply(t2, quote(&game, 0, 60, 62, t2)).unwrap();
+    e.apply(t2, quote(&game, 1, 38, 40, t2)).unwrap();
     ord(
         &mut e,
-        t,
+        t2,
         &hid,
         OrderEvent::LocalRefusal {
             reason: "fixture".into(),
