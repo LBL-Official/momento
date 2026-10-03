@@ -859,7 +859,10 @@ impl Engine {
                     .record_completion(&event_id, true)
                     .map_err(|e| format!("{e:?}"))?;
                 self.roll_epoch_ledger();
-                self.loss.epoch_realized_cc = self.loss.epoch_realized_cc.saturating_add(net_pnl_centicents);
+                self.loss.epoch_realized_cc = self
+                    .loss
+                    .epoch_realized_cc
+                    .saturating_add(net_pnl_centicents);
                 self.loss.epoch_peak_cc = self.loss.epoch_peak_cc.max(self.loss.epoch_realized_cc);
                 out.push(Action::Completed { event_id });
             }
@@ -958,18 +961,25 @@ impl Engine {
         if t.completed {
             return (0, false);
         }
-        let cost = cashflow_cc(t, OrderRole::Entry).unwrap_or(0) + cashflow_cc(t, OrderRole::Hedge).unwrap_or(0);
+        let cost = cashflow_cc(t, OrderRole::Entry).unwrap_or(0)
+            + cashflow_cc(t, OrderRole::Hedge).unwrap_or(0);
         if cost == 0 {
             return (0, false);
         }
         let mut unmarked = false;
         let mut proceeds = 0i64;
-        for o in t.book.orders.iter().filter(|o| o.spec.role == OrderRole::Emergency) {
+        for o in t
+            .book
+            .orders
+            .iter()
+            .filter(|o| o.spec.role == OrderRole::Emergency)
+        {
             for f in &o.fills {
                 if f.fee_centicents.is_none() {
                     unmarked = true;
                 }
-                proceeds += i64::from(f.count) * i64::from(f.yes_price_centicents) - f.fee_centicents.unwrap_or(0);
+                proceeds += i64::from(f.count) * i64::from(f.yes_price_centicents)
+                    - f.fee_centicents.unwrap_or(0);
             }
         }
         let x = t.book.exposure();
@@ -977,9 +987,9 @@ impl Engine {
         let resid = u32::try_from(x.unhedged_original.max(0)).unwrap_or(u32::MAX);
         let mut residual_value = 0i64;
         if resid > 0 {
-            let fresh = g.depth[t.selected]
-                .as_ref()
-                .filter(|d| now >= d.receive_ms && now - d.receive_ms <= self.policy.hedge_stale_ms);
+            let fresh = g.depth[t.selected].as_ref().filter(|d| {
+                now >= d.receive_ms && now - d.receive_ms <= self.policy.hedge_stale_ms
+            });
             match fresh {
                 Some(d) => {
                     let mut left = resid;
@@ -1022,7 +1032,8 @@ impl Engine {
             }
             for o in &t.book.orders {
                 match &o.status {
-                    crate::OrderStatus::Unknown { .. } | crate::OrderStatus::Inconsistent { .. } => {
+                    crate::OrderStatus::Unknown { .. }
+                    | crate::OrderStatus::Inconsistent { .. } => {
                         r.unknown_orders.push(o.spec.client_order_id.clone());
                     }
                     s if !s.is_terminal() => r.nonfinal_orders.push(o.spec.client_order_id.clone()),
@@ -1096,7 +1107,9 @@ impl Engine {
         if self.policy.loss.is_unset() {
             return;
         }
-        let Ok(key) = self.session_key(now) else { return };
+        let Ok(key) = self.session_key(now) else {
+            return;
+        };
         if self.loss.session != key {
             self.loss.session = key;
             self.loss.session_tripped = None;
@@ -1286,7 +1299,7 @@ impl Engine {
             .as_ref()
             .filter(|s| s.received_ms <= now && now - s.received_ms <= policy.sports_max_age_ms);
         let eligibility_over = sports_fresh.is_some_and(|s| window_ended(g.mapping.sport, s));
-        let market_inactive = g.market_active.iter().any(|m| *m == Some(false));
+        let market_inactive = g.market_active.contains(&Some(false));
         t.entry_paused = !self.authority.entries_allowed()
             || !account_ok
             || sports_fresh.is_none_or(|s| !window(g.mapping.sport, s))
@@ -1915,6 +1928,7 @@ pub enum EconomicComparison {
 /// Pairing value (100c per pair minus the B price and maker fee) against the value of selling the
 /// residual A into the executable depth ladder (taker fees included). Contracts the visible depth
 /// cannot absorb are worth zero, so a thin book never flatters the exit.
+#[allow(clippy::too_many_arguments)]
 pub fn economic_comparison(
     policy: &Policy,
     a_raw: Option<&Quote>,

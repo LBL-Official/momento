@@ -218,7 +218,7 @@ pub fn evaluate(
             .rows
             .iter()
             .filter(recent)
-            .filter(|r| game.mapping.tickers.iter().any(|t| *t == r.ticker))
+            .filter(|r| game.mapping.tickers.contains(&r.ticker))
             .collect();
         let Some(trade) = game.trade.as_ref() else {
             // Positions or settlements in a registered market the engine never traded.

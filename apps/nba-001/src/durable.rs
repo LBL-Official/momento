@@ -12,6 +12,7 @@ use std::path::Path;
 
 /// Injected failures for fault tests. `None` in production use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(clippy::enum_variant_names)]
 pub enum IoFault {
     /// write() fails before any byte lands (disk full).
     WriteFails,

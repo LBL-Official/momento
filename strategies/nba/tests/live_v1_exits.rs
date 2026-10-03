@@ -1339,7 +1339,7 @@ fn property_the_ladder_is_bounded_monotone_and_never_oversells() {
             );
             assert_eq!(
                 x.original_long,
-                i64::from(n) - sold.min(i64::from(n)).max(0) + 0 * sold,
+                i64::from(n) - sold.min(i64::from(n)).max(0),
                 "seed {seed} step {step}: A conservation"
             );
         }

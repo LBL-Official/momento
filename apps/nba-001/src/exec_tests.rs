@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::executor::{self, ExecError, ExecEvent, NOT_FOUND_GRACE_S, READ_VISIBILITY_GRACE_S};
 use crate::fake::{FakeExchange, Fault};
-use crate::venue::{NbaVenue, PRODUCTION_ORDERS_COMPILED, create_body, production_permit};
+use crate::venue::{NbaVenue, create_body};
 
 const ORIG: &str = "KXNBAGAME-26OCT03AAABBB-AAA";
 const OPP: &str = "KXNBAGAME-26OCT03AAABBB-BBB";

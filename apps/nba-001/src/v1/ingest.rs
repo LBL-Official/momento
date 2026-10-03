@@ -198,16 +198,15 @@ impl IngestQueue {
             // Account/risk snapshots supersede each other; the newest wins. Nothing is skipped
             // that a later snapshot does not restate.
             Class::Risk => {
-                if matches!(input, Input::Account { .. }) {
-                    if let Some(pos) = self.q[qi]
+                if matches!(input, Input::Account { .. })
+                    && let Some(pos) = self.q[qi]
                         .iter()
                         .position(|(i, _)| matches!(i, Input::Account { .. }))
-                    {
-                        self.q[qi].remove(pos);
-                        self.q[qi].push_back((input, recv));
-                        self.stats.coalesced += 1;
-                        return Ok(Push::Coalesced);
-                    }
+                {
+                    self.q[qi].remove(pos);
+                    self.q[qi].push_back((input, recv));
+                    self.stats.coalesced += 1;
+                    return Ok(Push::Coalesced);
                 }
                 // Completions and resizes carry economics: refuse rather than drop.
                 Err(Overflow::CriticalCapacity(cap))

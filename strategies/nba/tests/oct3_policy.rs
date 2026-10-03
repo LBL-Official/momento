@@ -1307,7 +1307,10 @@ fn a_breaker_with_no_thresholds_is_inert_and_reports_unresolved() {
     let q = open_position(&mut e, "i1", t);
     complete_pnl(&mut e, t + 10, "i1", q, -999_000_000);
     account(&mut e, t + 20, E2, 200_000_000);
-    assert!(touch(&mut e, "i2", t + 20).is_some(), "no limits resolved: nothing is blocked");
+    assert!(
+        touch(&mut e, "i2", t + 20).is_some(),
+        "no limits resolved: nothing is blocked"
+    );
     let snap = e.loss_snapshot(t + 30);
     assert!(!snap.limits_resolved);
     assert_eq!(snap.session_state, "THRESHOLDS_UNRESOLVED");
@@ -1324,14 +1327,20 @@ fn realized_loss_crossing_the_threshold_blocks_new_entries_only() {
     account(&mut e, t + 1, E2, 200_000_000);
     let _q2 = open_position(&mut e, "r2", t + 1_000);
     complete_pnl(&mut e, t + 2_000, "r1", q, -2_500_000);
-    assert_eq!(e.loss.session_tripped.as_deref(), Some("SESSION_REALIZED_LOSS"));
+    assert_eq!(
+        e.loss.session_tripped.as_deref(),
+        Some("SESSION_REALIZED_LOSS")
+    );
     // new entry: blocked with the breaker reason
     account(&mut e, t + 3_000, E2, 200_000_000);
     assert!(touch(&mut e, "r3", t + 3_000).is_none());
     assert_eq!(blocked(&e, "r3").as_deref(), Some("LOSS_BREAKER_SESSION"));
     // the open position r2 is still managed: B reaches 36c and the hedge is staged
     let acts = books(&mut e, "r2", t + 4_000, 36, 38);
-    assert!(submit_of(&acts, OrderRole::Hedge).is_some(), "management continues: {acts:?}");
+    assert!(
+        submit_of(&acts, OrderRole::Hedge).is_some(),
+        "management continues: {acts:?}"
+    );
 }
 
 #[test]
@@ -1343,14 +1352,32 @@ fn open_loss_marked_conservatively_counts_and_an_improving_mark_never_rearms() {
     // a filled, unhedged position with NO fresh depth: the residual is marked at zero, so the whole
     // cost is an open loss and the total threshold ($200) is crossed
     let snap = e.loss_snapshot(t + 100);
-    assert_eq!(snap.unmarked_positions, 1, "no depth: unmarked, never a midpoint");
+    assert_eq!(
+        snap.unmarked_positions, 1,
+        "no depth: unmarked, never a midpoint"
+    );
     assert!(snap.open_conservative_cc < -2_000_000, "{snap:?}");
-    assert_eq!(e.loss.session_tripped.as_deref(), Some("SESSION_TOTAL_LOSS"));
+    assert_eq!(
+        e.loss.session_tripped.as_deref(),
+        Some("SESSION_TOTAL_LOSS")
+    );
     // the mark improves a lot (deep bid at 90c): the latch stays
-    e.apply(t + 200, Input::Depth { event_id: "o1".into(), side: 0, bids: vec![(90, q)], receive_ms: t + 200 }).unwrap();
+    e.apply(
+        t + 200,
+        Input::Depth {
+            event_id: "o1".into(),
+            side: 0,
+            bids: vec![(90, q)],
+            receive_ms: t + 200,
+        },
+    )
+    .unwrap();
     let snap = e.loss_snapshot(t + 210);
     assert!(snap.open_conservative_cc > 0, "now a gain: {snap:?}");
-    assert!(e.loss.session_tripped.is_some(), "an improving mark does not re-arm the session");
+    assert!(
+        e.loss.session_tripped.is_some(),
+        "an improving mark does not re-arm the session"
+    );
     account(&mut e, t + 300, E2, 200_000_000);
     assert!(touch(&mut e, "o2", t + 300).is_none());
     assert_eq!(blocked(&e, "o2").as_deref(), Some("LOSS_BREAKER_SESSION"));
@@ -1367,7 +1394,10 @@ fn the_latch_survives_restart_deposits_and_ends_with_the_session() {
     // restart: engine state round-trips through serde exactly as snapshots/WAL replay do
     let bytes = serde_json::to_vec(&e).unwrap();
     let mut e: Engine = serde_json::from_slice(&bytes).unwrap();
-    assert!(e.loss.session_tripped.is_some(), "restart preserves the breaker");
+    assert!(
+        e.loss.session_tripped.is_some(),
+        "restart preserves the breaker"
+    );
     // a deposit (higher equity and cash) cannot erase a session loss
     account(&mut e, t + 1_000, 3_000_000, 300_000_000);
     assert!(touch(&mut e, "s2", t + 1_000).is_none());
@@ -1376,7 +1406,11 @@ fn the_latch_survives_restart_deposits_and_ends_with_the_session() {
     // 04:30 LA: a new session, a clean slate
     let morning = ms("2026-10-05T11:30:00Z");
     account(&mut e, morning, 3_000_000, 300_000_000);
-    assert!(touch(&mut e, "s3", morning).is_some(), "{:?}", blocked(&e, "s3"));
+    assert!(
+        touch(&mut e, "s3", morning).is_some(),
+        "{:?}",
+        blocked(&e, "s3")
+    );
     assert!(e.loss.session_tripped.is_none());
 }
 
@@ -1398,10 +1432,28 @@ fn epoch_drawdown_latches_until_the_owner_resets_or_a_new_epoch_starts() {
     assert!(touch(&mut e, "d3", t + 2_000).is_none());
     assert_eq!(blocked(&e, "d3").as_deref(), Some("LOSS_BREAKER_EPOCH"));
     // only an explicit owner reset clears it inside the epoch
-    e.apply(t + 3_000, Input::BreakerReset { scope: "EPOCH".into() }).unwrap();
+    e.apply(
+        t + 3_000,
+        Input::BreakerReset {
+            scope: "EPOCH".into(),
+        },
+    )
+    .unwrap();
     account(&mut e, t + 3_100, E2, 200_000_000);
-    assert!(touch(&mut e, "d4", t + 3_100).is_some(), "{:?}", blocked(&e, "d4"));
-    assert!(e.apply(t + 3_200, Input::BreakerReset { scope: "NOPE".into() }).is_err());
+    assert!(
+        touch(&mut e, "d4", t + 3_100).is_some(),
+        "{:?}",
+        blocked(&e, "d4")
+    );
+    assert!(
+        e.apply(
+            t + 3_200,
+            Input::BreakerReset {
+                scope: "NOPE".into()
+            }
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -1416,4 +1468,67 @@ fn the_deploy_guard_report_is_flat_only_when_nothing_is_open_or_in_flight() {
     assert_eq!(r.open_positions, vec!["x1".to_string()]);
     complete_pnl(&mut e, t + 10, "x1", q, 1_000);
     assert!(e.exposure_report().flat, "{:?}", e.exposure_report());
+}
+
+// ----------------------------------------------------------------------- resize invariants 20-22
+
+fn resized(a: &[Action]) -> bool {
+    a.iter().any(|x| matches!(x, Action::Resized { .. }))
+}
+
+fn resize_at(e: &mut Engine, at: i64, equity_cents: u64) -> Vec<Action> {
+    e.apply(
+        at,
+        Input::Resize {
+            equity_cents,
+            snapshot_id: format!("r{at}"),
+            observed_ms: at,
+            clean: true,
+        },
+    )
+    .unwrap_or_default()
+}
+
+#[test]
+fn resize_needs_ten_authoritative_completions_and_the_la_window_and_never_a_deposit() {
+    let mut e = engine(policy());
+    let t = ms(T0); // 19:00 PDT
+    account(&mut e, t, E2, 900_000_000);
+    let window = ms("2026-10-05T08:30:00Z"); // 01:30 PDT: inside the resize window
+    let outside = ms("2026-10-05T19:00:00Z"); // 12:00 PDT: outside it
+    for i in 0..9 {
+        let id = format!("Z{i}");
+        let q = open_position(&mut e, &id, t + i * 10_000);
+        complete_pnl(&mut e, t + i * 10_000 + 5, &id, q, 1_000);
+        account(&mut e, t + i * 10_000 + 6, E2, 900_000_000);
+    }
+    // 9 completions: not enough, even inside the window with a much bigger balance
+    assert!(!resized(&resize_at(&mut e, window, 5_000_000)));
+    // the 10th completion
+    let q = open_position(&mut e, "Z9", t + 100_000);
+    complete_pnl(&mut e, t + 100_005, "Z9", q, 1_000);
+    // a deposit alone (Account input) never resizes
+    let acts = e
+        .apply(
+            window,
+            Input::Account {
+                clean: true,
+                cash_centicents: 900_000_000,
+                equity_cents: 5_000_000,
+                snapshot_id: "dep".into(),
+                observed_ms: window,
+            },
+        )
+        .unwrap();
+    assert!(!resized(&acts), "22: a deposit resized");
+    // ten completions but outside 01:00-03:00 LA: no
+    assert!(
+        !resized(&resize_at(&mut e, outside, 5_000_000)),
+        "21: resized outside the LA window"
+    );
+    // ten completions inside the window: yes
+    assert!(
+        resized(&resize_at(&mut e, window + 60_000, 5_000_000)),
+        "20/21: should resize"
+    );
 }

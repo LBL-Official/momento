@@ -156,7 +156,7 @@ pub fn observe(args: &[String]) -> Result<(), (i32, String)> {
         emit(Input::Gap {
             reason: "KALSHI_OBSERVER_STOPPED".into(),
         });
-        let _ = ws.close();
+        ws.close();
         Ok(())
     };
     run().map_err(|e| (78, e))

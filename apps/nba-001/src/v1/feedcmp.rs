@@ -847,7 +847,7 @@ mod tests {
         // after the resync the snapshot already shows 80c
         g.on_ws(30_000, 0, Some(7_900), Some(8_100), true);
         let f = g.ws_first().cloned();
-        let c = f.map(|_| g.poll(30_000, 1, None)).flatten();
+        let c = f.and_then(|_| g.poll(30_000, 1, None));
         // whatever was recorded is flagged uncertain: never a trusted opportunity
         assert!(c.is_none() || c.unwrap().class == Class::HistoryUncertain);
         assert!(g.ws_trust().is_some());

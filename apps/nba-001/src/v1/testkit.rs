@@ -175,6 +175,7 @@ pub fn open_trade(
     (o.spec.client_order_id.clone(), o.spec.count)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn fill(
     p: &mut Pipeline<Rests>,
     at: &mut i64,

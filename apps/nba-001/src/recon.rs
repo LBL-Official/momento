@@ -263,12 +263,10 @@ impl Reconciler {
                         row.get("position_fp")
                             .or_else(|| row.get("position"))
                             .and_then(|x| x.as_str()),
-                    ) {
-                        if let Ok(q) =
-                            momento_strategy_nba::quantity::QtyHundredths::parse_count_fp(raw)
-                        {
-                            report.positions.push((tk.to_string(), q.hundredths()));
-                        }
+                    ) && let Ok(q) =
+                        momento_strategy_nba::quantity::QtyHundredths::parse_count_fp(raw)
+                    {
+                        report.positions.push((tk.to_string(), q.hundredths()));
                     }
                     if let Some(raw) = row
                         .get("position_fp")
@@ -357,24 +355,24 @@ impl Reconciler {
         } else {
             Some(errors.join("; "))
         };
-        if report.ok {
-            if let Some(eq_cc) = report.equity_centicents {
-                // Reservations are not an exchange field. Keep 0 until the
-                // local outbox supplies them. Do not invent a reserve.
-                report.snapshot = Some(AccountSnapshot {
-                    id: snapshot_id,
-                    observed_ms: now_ms,
-                    cash: report.cash_centicents.unwrap_or(0),
-                    position_value: report
-                        .portfolio_value_cents
-                        .unwrap_or(0)
-                        .saturating_mul(100),
-                    reconciled: true,
-                    net_external_flows: 0,
-                    reserved_cash: 0,
-                });
-                let _ = eq_cc;
-            }
+        if report.ok
+            && let Some(eq_cc) = report.equity_centicents
+        {
+            // Reservations are not an exchange field. Keep 0 until the
+            // local outbox supplies them. Do not invent a reserve.
+            report.snapshot = Some(AccountSnapshot {
+                id: snapshot_id,
+                observed_ms: now_ms,
+                cash: report.cash_centicents.unwrap_or(0),
+                position_value: report
+                    .portfolio_value_cents
+                    .unwrap_or(0)
+                    .saturating_mul(100),
+                reconciled: true,
+                net_external_flows: 0,
+                reserved_cash: 0,
+            });
+            let _ = eq_cc;
         }
         report
     }

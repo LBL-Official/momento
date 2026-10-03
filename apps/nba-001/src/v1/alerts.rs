@@ -2,8 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use std::fs::{File, OpenOptions};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use momento_strategy_nba::portfolio_v1::Priority;
@@ -91,8 +89,9 @@ pub fn load_destination(dir: &Path) -> Result<Option<ExternalDestination>, Strin
     if !path.exists() {
         return Ok(None);
     }
-    let d: ExternalDestination = serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
-        .map_err(|e| format!("ALERT_DESTINATION_MALFORMED:{e}"))?;
+    let d: ExternalDestination =
+        serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("ALERT_DESTINATION_MALFORMED:{e}"))?;
     if d.kind != "sns" || !d.topic_arn.starts_with("arn:aws:sns:") {
         return Err("ALERT_DESTINATION_UNSUPPORTED".into());
     }
@@ -108,7 +107,11 @@ pub struct HumanSink {
 
 impl AlertSink for HumanSink {
     fn name(&self) -> &'static str {
-        if self.dest.is_some() { "journald+sns" } else { "journald" }
+        if self.dest.is_some() {
+            "journald+sns"
+        } else {
+            "journald"
+        }
     }
     fn deliver(&mut self, a: &Alert) -> Result<(), String> {
         JournalSink.deliver(a)?;
@@ -118,7 +121,16 @@ impl AlertSink for HumanSink {
             a.priority, a.reason, a.evidence_id, a.at_ms
         );
         let mut cmd = std::process::Command::new("timeout");
-        cmd.args(["10", "aws", "sns", "publish", "--topic-arn", &d.topic_arn, "--message", &msg]);
+        cmd.args([
+            "10",
+            "aws",
+            "sns",
+            "publish",
+            "--topic-arn",
+            &d.topic_arn,
+            "--message",
+            &msg,
+        ]);
         if let Some(r) = &d.region {
             cmd.args(["--region", r]);
         }
@@ -126,7 +138,13 @@ impl AlertSink for HumanSink {
         if out.status.success() {
             Ok(())
         } else {
-            Err(format!("SNS_PUBLISH_FAILED:{}", String::from_utf8_lossy(&out.stderr).chars().take(160).collect::<String>()))
+            Err(format!(
+                "SNS_PUBLISH_FAILED:{}",
+                String::from_utf8_lossy(&out.stderr)
+                    .chars()
+                    .take(160)
+                    .collect::<String>()
+            ))
         }
     }
 }
@@ -376,17 +394,30 @@ mod tests {
     #[test]
     fn critical_blocks_are_classified_and_destination_is_never_guessed() {
         assert!(is_critical_block("EXIT_FLOOR_EXHAUSTED"));
-        assert!(is_critical_block("LOSS_BREAKER_TRIPPED:SESSION_REALIZED_LOSS"));
+        assert!(is_critical_block(
+            "LOSS_BREAKER_TRIPPED:SESSION_REALIZED_LOSS"
+        ));
         assert!(!is_critical_block("LOSS_BREAKER_SESSION"));
         let dir = tmp("dest");
         std::fs::create_dir_all(&dir).unwrap();
         assert!(load_destination(&dir).unwrap().is_none());
-        std::fs::write(dir.join("alert_destination.json"), b"{\"kind\":\"email\",\"topic_arn\":\"x\"}").unwrap();
+        std::fs::write(
+            dir.join("alert_destination.json"),
+            b"{\"kind\":\"email\",\"topic_arn\":\"x\"}",
+        )
+        .unwrap();
         assert!(load_destination(&dir).is_err());
-        std::fs::write(dir.join("alert_destination.json"), b"{\"kind\":\"sns\",\"topic_arn\":\"arn:aws:sns:us-east-1:1:t\"}").unwrap();
+        std::fs::write(
+            dir.join("alert_destination.json"),
+            b"{\"kind\":\"sns\",\"topic_arn\":\"arn:aws:sns:us-east-1:1:t\"}",
+        )
+        .unwrap();
         assert!(load_destination(&dir).unwrap().is_some());
         let mut s = HumanSink { dest: None };
-        assert!(s.deliver(&Alert::new("x", 0, Priority::P0, "R", "e")).is_ok());
+        assert!(
+            s.deliver(&Alert::new("x", 0, Priority::P0, "R", "e"))
+                .is_ok()
+        );
         assert_eq!(s.name(), "journald");
         std::fs::remove_dir_all(&dir).ok();
     }

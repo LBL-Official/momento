@@ -77,7 +77,11 @@ pub fn synthetic_stream(markets: usize, depth: usize, deltas: usize) -> (Vec<Str
     for _ in 0..deltas {
         seq += 1;
         let t = &tickers[(rng.next() % markets as u64) as usize];
-        let side = if rng.next() % 2 == 0 { "yes" } else { "no" };
+        let side = if rng.next().is_multiple_of(2) {
+            "yes"
+        } else {
+            "no"
+        };
         // only touch levels that exist (10..10+depth cents) so quantities never go negative
         let price = (10 + (rng.next() % depth as u64)) * 100;
         msgs.push(format!(

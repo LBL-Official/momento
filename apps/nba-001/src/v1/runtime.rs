@@ -77,9 +77,6 @@ macro_rules! degrade {
 
 const ORDER_CAP: usize = 1024;
 const ESPN_PER_TICK: usize = 24;
-const QUOTES_PER_TICK: usize = 24;
-/// Wall-clock budget for one polling pass; leaves room in the tick for reconciliation.
-const ESPN_TICK_BUDGET: Duration = Duration::from_secs(8);
 const TELEMETRY_CAP: usize = 1024;
 /// Concurrent Kalshi readers and ESPN readers.
 const KALSHI_WORKERS: usize = 4;
@@ -233,7 +230,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         _ => None,
     };
     // Feed authority: REST unless the (hash-bound) authorization file says WS AND the stream is healthy.
-    let mut ws_authoritative = false;
+    let mut ws_authoritative: bool;
     let mut ws_status_at: Option<Instant> = None;
     let mut ws_book_state: BTreeMap<String, WsBookState> = BTreeMap::new();
     let mut ws_fed_at: BTreeMap<(String, usize), i64> = BTreeMap::new();
@@ -289,7 +286,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     };
     // Every create/cancel goes through one governor sized from the account's own write limits.
     pipe.gov = match &limits {
-        Some(l) => crate::v1::writegov::WriteGovernor::from_account(l, costs.as_ref(), Instant::now()),
+        Some(l) => {
+            crate::v1::writegov::WriteGovernor::from_account(l, costs.as_ref(), Instant::now())
+        }
         None => crate::v1::writegov::WriteGovernor::unknown(Instant::now()),
     };
     let mut budget = {
@@ -343,7 +342,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut completed_fp = settlement::completed_fingerprints(state_dir);
     let mut settlement_status =
         serde_json::json!({"state": "UNAVAILABLE", "note": "no clean reconciliation yet"});
-    let mut evidence_error: Option<String> = None;
+    let mut evidence_error: Option<String>;
     let mut evidence_written = 0usize;
     let mut rejected_inputs = 0u64;
     let mut last_rejection: Option<String> = None;
@@ -666,10 +665,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             if !pipe.venue.live_ready()
                 && (auth.entries_armed
                     || (auth.live_boundary_allowed && pipe.venue.has_live_trades()))
+                && let Ok(permit) = authz::issue_permit(&inp, auth.entries_armed)
             {
-                if let Ok(permit) = authz::issue_permit(&inp, auth.entries_armed) {
-                    pipe.venue.connect_live(permit);
-                }
+                pipe.venue.connect_live(permit);
             }
             pipe.venue.authority = crate::v1::venue_switch::Authority {
                 manage_live: auth.live_boundary_allowed && pipe.venue.live_ready(),
@@ -841,10 +839,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                                     if let Input::Complete {
                                         reconciliation_id, ..
                                     } = &input
+                                        && let Some(fp) = reconciliation_id.rsplit(':').next()
                                     {
-                                        if let Some(fp) = reconciliation_id.rsplit(':').next() {
-                                            completed_fp.insert(event_id, fp.to_string());
-                                        }
+                                        completed_fp.insert(event_id, fp.to_string());
                                     }
                                     staged.push_back(input);
                                     completed_now += 1;
@@ -861,19 +858,18 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         }
                     }
                 }
-                if let Some(snap) = report.snapshot.as_ref() {
-                    if let Ok(eq) = snap.equity() {
-                        if let Some(r) = settlement::resize_due(
-                            pipe.engine(),
-                            now,
-                            u64::try_from(eq / 100).unwrap_or(0),
-                            &snap.id,
-                            snap.observed_ms,
-                            report.ok,
-                        ) {
-                            staged.push_back(r);
-                        }
-                    }
+                if let Some(snap) = report.snapshot.as_ref()
+                    && let Ok(eq) = snap.equity()
+                    && let Some(r) = settlement::resize_due(
+                        pipe.engine(),
+                        now,
+                        u64::try_from(eq / 100).unwrap_or(0),
+                        &snap.id,
+                        snap.observed_ms,
+                        report.ok,
+                    )
+                {
+                    staged.push_back(r);
                 }
                 settlement_status = serde_json::json!({
                     "state": "OBSERVED",
@@ -1117,20 +1113,20 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     .filter(|t| !t.completed && t.book.exposure().unhedged_original > 0)
                     .map(|t| (t.selected, m.tickers[t.selected].clone()))
             });
-            if let Some((side, ticker)) = depth_target {
-                if let Ok(bids) = public.orderbook_bids(&ticker, crate::engine::now_ms()) {
-                    let rx = crate::engine::now_ms();
-                    let _ = queue.push(
-                        Input::Depth {
-                            event_id: id.clone(),
-                            side,
-                            bids,
-                            receive_ms: rx,
-                        },
-                        Instant::now(),
-                    );
-                    drain!();
-                }
+            if let Some((side, ticker)) = depth_target
+                && let Ok(bids) = public.orderbook_bids(&ticker, crate::engine::now_ms())
+            {
+                let rx = crate::engine::now_ms();
+                let _ = queue.push(
+                    Input::Depth {
+                        event_id: id.clone(),
+                        side,
+                        bids,
+                        receive_ms: rx,
+                    },
+                    Instant::now(),
+                );
+                drain!();
             }
         }
         // ---- ESPN: requested here, answered by the worker thread, applied when the answer is back.
@@ -1182,6 +1178,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 summaries: summary_jobs,
             });
         }
+        #[allow(clippy::type_complexity)]
         let mut sports_jobs: Vec<(
             String,
             Mapping,
@@ -1546,10 +1543,13 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         let deploy_guard = {
             let rep = engine.exposure_report();
             let recon_ok = last_recon.get("ok").and_then(|v| v.as_bool()) == Some(true);
-            let recon_age = engine.account_observed_ms.map(|m| crate::engine::now_ms() - m);
+            let recon_age = engine
+                .account_observed_ms
+                .map(|m| crate::engine::now_ms() - m);
             let staged_len = staged.len();
             let recon_fresh = recon_ok && recon_age.is_some_and(|a| a <= 60_000);
-            let account_flat = last_recon_positions.iter().all(|(_, q)| *q == 0) && last_recon_resting == 0;
+            let account_flat =
+                last_recon_positions.iter().all(|(_, q)| *q == 0) && last_recon_resting == 0;
             let state = if !recon_fresh {
                 "UNKNOWN"
             } else if rep.flat && account_flat && staged_len == 0 {
@@ -2176,6 +2176,7 @@ fn run_mode(a: &authz::Authorization) -> &'static str {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn authz_inputs(
     engine: &Engine,
     contract_path: &Path,
@@ -2301,12 +2302,11 @@ fn open_pipeline(
             restore_epochs(&mut e, state_dir);
             let v = serde_json::to_value(&e.epochs).map_err(|x| x.to_string())?;
             write_json_atomic(&genesis_path, &v)?;
-        } else if let Ok(bytes) = std::fs::read(&genesis_path) {
-            if let Ok(Some(ep)) = serde_json::from_slice::<Option<SizingEpochs>>(&bytes) {
-                if ep.validate().is_ok() {
-                    e.epochs = Some(ep);
-                }
-            }
+        } else if let Ok(bytes) = std::fs::read(&genesis_path)
+            && let Ok(Some(ep)) = serde_json::from_slice::<Option<SizingEpochs>>(&bytes)
+            && ep.validate().is_ok()
+        {
+            e.epochs = Some(ep);
         }
         Ok(e)
     };
@@ -2404,23 +2404,6 @@ fn restore_epochs(engine: &mut Engine, state_dir: &Path) {
 /// Games to service this tick. Games that are live or hold exposure are always first; the rest
 /// rotate so no game is starved by sort order. (A fixed 8-game cut-off used to leave the later
 /// half of a slate permanently unpolled.)
-/// Games that need the fast loop: working orders, an unpaired position, or an entry still open.
-/// A fully paired trade waiting for settlement does not (it is polled, but unhurried).
-fn urgent_games(engine: &Engine) -> Vec<String> {
-    engine
-        .games
-        .iter()
-        .filter_map(|(id, g)| g.trade.as_ref().map(|t| (id, t)))
-        .filter(|(_, t)| !t.completed)
-        .filter(|(_, t)| {
-            t.book.orders.iter().any(|o| !o.is_settled())
-                || t.book.exposure().unhedged_original != 0
-                || !t.entry_closed
-        })
-        .map(|(id, _)| id.clone())
-        .collect()
-}
-
 fn service_order(engine: &Engine, cursor: usize, cap: usize) -> Vec<(String, bool)> {
     let (mut hot, mut cold): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for (id, g) in &engine.games {
@@ -2716,6 +2699,7 @@ fn load_explicit_mappings(state_dir: &Path) -> Vec<PersistedMapping> {
     Vec::new()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn discover_and_register(
     public: &mut Public,
     engine: &Engine,
@@ -2773,25 +2757,25 @@ fn discover_and_register(
             if fetched.is_err() {
                 scoreboard_errors += 1;
             }
-            if let Ok(raw) = fetched {
-                if let Ok(board) = mapping::parse_scoreboard(&raw) {
-                    let row = mapping::propose(
-                        &parsed,
-                        pair.tickers.clone(),
-                        cat,
-                        &board,
-                        now,
-                        ev.markets
-                            .first()
-                            .and_then(|m| m.desc.expected_expiration_time.as_deref()),
-                    );
-                    if row.status == MappingStatus::Ambiguous {
-                        ambiguous += 1;
-                    } else {
-                        proposed += 1;
-                    }
-                    mapping::upsert(&mut store, row);
+            if let Ok(raw) = fetched
+                && let Ok(board) = mapping::parse_scoreboard(&raw)
+            {
+                let row = mapping::propose(
+                    &parsed,
+                    pair.tickers.clone(),
+                    cat,
+                    &board,
+                    now,
+                    ev.markets
+                        .first()
+                        .and_then(|m| m.desc.expected_expiration_time.as_deref()),
+                );
+                if row.status == MappingStatus::Ambiguous {
+                    ambiguous += 1;
+                } else {
+                    proposed += 1;
                 }
+                mapping::upsert(&mut store, row);
             }
         }
         let Some(map) = mappings.iter().chain(store.iter()).find(|m| {

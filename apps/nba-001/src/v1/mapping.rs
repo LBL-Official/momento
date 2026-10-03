@@ -258,15 +258,15 @@ pub fn propose(
                 || (g.home_id == ids[1] && g.away_id == ids[0])
         })
         .collect();
-    if let Some(hint) = start_hint {
-        if let Some(want) = parse_start(hint) {
-            hits.retain(|g| {
-                g.start_utc
-                    .as_deref()
-                    .and_then(parse_start)
-                    .is_some_and(|got| (got - want).num_minutes().abs() <= 180)
-            });
-        }
+    if let Some(hint) = start_hint
+        && let Some(want) = parse_start(hint)
+    {
+        hits.retain(|g| {
+            g.start_utc
+                .as_deref()
+                .and_then(parse_start)
+                .is_some_and(|got| (got - want).num_minutes().abs() <= 180)
+        });
     }
     if hits.len() != 1 {
         return ambiguous(
@@ -504,6 +504,7 @@ mod tests {
                     Some("2026-10-04T02:00:00Z"),
                 );
                 assert_eq!(m.status, MappingStatus::Verified, "{tickers:?}");
+                #[allow(clippy::needless_range_loop)]
                 for i in 0..2 {
                     let team = tickers[i].rsplit('-').next().unwrap();
                     assert_eq!(

@@ -125,7 +125,7 @@ pub fn parse_orderbook_bids(v: &Value) -> Result<Vec<(u16, u32)>, String> {
             out.push((price, whole));
         }
     }
-    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.sort_by_key(|b| std::cmp::Reverse(b.0));
     Ok(out)
 }
 

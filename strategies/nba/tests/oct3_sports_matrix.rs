@@ -155,7 +155,8 @@ fn a_normal_game_progresses_through_every_phase_and_history_stays_coherent() {
 #[test]
 fn invalid_transitions_drop_the_state_and_make_history_uncertain() {
     // (setup state, bad next state)
-    let cases: Vec<(&str, (&str, u8, u16, [u32; 2]), (&str, u8, u16, [u32; 2]))> = vec![
+    type St = (&'static str, u8, u16, [u32; 2]);
+    let cases: Vec<(&str, St, St)> = vec![
         (
             "Q3 08:10 -> Q3 09:00 (clock runs backwards)",
             ("in", 3, 490, [50, 48]),

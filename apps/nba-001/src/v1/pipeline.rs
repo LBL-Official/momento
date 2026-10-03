@@ -676,8 +676,18 @@ impl<V: VenueBoundary> Pipeline<V> {
                     .games
                     .get(event_id)
                     .and_then(|g| g.trade.as_ref())
-                    .map_or(0, |t| t.book.orders.iter().filter(|o| o.spec.role == momento_strategy_nba::OrderRole::Entry).count());
-                if rungs <= 1 { Priority::P3 } else { Priority::P4 }
+                    .map_or(0, |t| {
+                        t.book
+                            .orders
+                            .iter()
+                            .filter(|o| o.spec.role == momento_strategy_nba::OrderRole::Entry)
+                            .count()
+                    });
+                if rungs <= 1 {
+                    Priority::P3
+                } else {
+                    Priority::P4
+                }
             }
         }
     }
@@ -687,7 +697,12 @@ impl<V: VenueBoundary> Pipeline<V> {
     /// an entry price is P4.
     fn cancel_priority(&self, event_id: &str, cid: &str) -> crate::v1::writegov::Priority {
         use crate::v1::writegov::Priority;
-        let Some(t) = self.engine().games.get(event_id).and_then(|g| g.trade.as_ref()) else {
+        let Some(t) = self
+            .engine()
+            .games
+            .get(event_id)
+            .and_then(|g| g.trade.as_ref())
+        else {
             return Priority::P1;
         };
         match t.book.order(cid).map(|o| o.spec.role) {
@@ -704,7 +719,9 @@ impl<V: VenueBoundary> Pipeline<V> {
 
     fn admit_cancel(&mut self, event_id: &str, cid: &str) -> bool {
         let prio = self.cancel_priority(event_id, cid);
-        let cost = self.gov.cost_of("DELETE", "/trade-api/v2/portfolio/events/orders/x");
+        let cost = self
+            .gov
+            .cost_of("DELETE", "/trade-api/v2/portfolio/events/orders/x");
         let now = Instant::now();
         if self.gov.try_acquire(now, prio, cost) == crate::v1::writegov::Grant::Deferred {
             self.gov.note_waiting(&format!("cancel:{cid}"), prio, now);
@@ -734,16 +751,26 @@ impl<V: VenueBoundary> Pipeline<V> {
             })
             .map(|(id, spec)| (self.submit_priority(&id, &spec), id, spec))
             .collect();
-        staged.sort_by(|a, b| a.0.cmp(&b.0));
+        staged.sort_by_key(|a| a.0);
         let now = Instant::now();
         let mut sent = 0;
         for (prio, event_id, spec) in staged {
             let key = spec.client_order_id.clone();
             if !prio.is_risk()
-                && self.gov.waiting_age_ms(&key, now).is_some_and(|a| a > entry_max_wait_ms)
+                && self
+                    .gov
+                    .waiting_age_ms(&key, now)
+                    .is_some_and(|a| a > entry_max_wait_ms)
             {
                 self.gov.note_sent(&key, now);
-                self.order_event(at_ms, &event_id, &key, OrderEvent::LocalRefusal { reason: "WRITE_DEFERRED_ENTRY_EXPIRED".into() })?;
+                self.order_event(
+                    at_ms,
+                    &event_id,
+                    &key,
+                    OrderEvent::LocalRefusal {
+                        reason: "WRITE_DEFERRED_ENTRY_EXPIRED".into(),
+                    },
+                )?;
                 continue;
             }
             self.send_submit(at_ms, &event_id, &spec)?;
@@ -1634,11 +1661,7 @@ mod fault_tests {
             4
         );
         settle(&mut h, &mut p);
-        assert_eq!(
-            fingerprint(&p),
-            before.clone().replace("Sending", "Sending"),
-            "duplicates are inert"
-        );
+        assert_eq!(fingerprint(&p), before.clone(), "duplicates are inert");
         check(&h, &p, "dup_after_restart");
     }
 
@@ -1806,17 +1829,34 @@ mod governor_tests {
     use super::*;
     use crate::v1::testkit::{self, Rests};
     use crate::v1::writegov::{LimitSource, WriteGovernor};
-    use momento_strategy_nba::live_v1::{Input, Mapping, Sport};
     use momento_strategy_nba::OrderRole;
+    use momento_strategy_nba::live_v1::{Input, Mapping, Sport};
 
     fn pipeline(tag: &str, capacity: f64) -> Pipeline<Rests> {
         let mut p = testkit::open(&testkit::tmp(tag), 1);
-        p.gov = WriteGovernor::new(0.0, capacity, Vec::new(), 10.0, LimitSource::Account, Instant::now());
+        p.gov = WriteGovernor::new(
+            0.0,
+            capacity,
+            Vec::new(),
+            10.0,
+            LimitSource::Account,
+            Instant::now(),
+        );
         p
     }
 
     fn game_touch(p: &mut Pipeline<Rests>, at: &mut i64, g: &str) {
-        let m = Mapping { event_id: g.into(), sport: Sport::NBA, tickers: testkit::tickers(g), espn_event_id: "1".into(), espn_team_ids: ["1".into(), "2".into()], season: "s".into(), membership_evidence: None, both_p5: false, complement_evidence: "f".into() };
+        let m = Mapping {
+            event_id: g.into(),
+            sport: Sport::NBA,
+            tickers: testkit::tickers(g),
+            espn_event_id: "1".into(),
+            espn_team_ids: ["1".into(), "2".into()],
+            season: "s".into(),
+            membership_evidence: None,
+            both_p5: false,
+            complement_evidence: "f".into(),
+        };
         testkit::feed(p, at, Input::Register { mapping: m }).unwrap();
         let t = *at + 1;
         testkit::feed(p, at, testkit::sports(g, "pre", 0, 0, t)).unwrap();
@@ -1830,7 +1870,18 @@ mod governor_tests {
     }
 
     fn status(p: &Pipeline<Rests>, g: &str, role: OrderRole) -> Vec<OrderStatus> {
-        p.engine().games[g].trade.as_ref().map(|t| t.book.orders.iter().filter(|o| o.spec.role == role).map(|o| o.status.clone()).collect()).unwrap_or_default()
+        p.engine().games[g]
+            .trade
+            .as_ref()
+            .map(|t| {
+                t.book
+                    .orders
+                    .iter()
+                    .filter(|o| o.spec.role == role)
+                    .map(|o| o.status.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     #[test]
@@ -1838,19 +1889,43 @@ mod governor_tests {
         // capacity 40, no refill: P3 may spend down to 12, P1 down to -30, P0 always
         let mut p = pipeline("gov1", 40.0);
         let mut at = 1_000i64;
-        testkit::feed(&mut p, &mut at, Input::Account { clean: true, cash_centicents: 20_000_000, equity_cents: 200_000, snapshot_id: "s".into(), observed_ms: 1_001 }).unwrap();
+        testkit::feed(
+            &mut p,
+            &mut at,
+            Input::Account {
+                clean: true,
+                cash_centicents: 20_000_000,
+                equity_cents: 200_000,
+                snapshot_id: "s".into(),
+                observed_ms: 1_001,
+            },
+        )
+        .unwrap();
         for g in ["g1", "g2", "g3", "g4"] {
             game_touch(&mut p, &mut at, g);
         }
         fn sent(p: &Pipeline<Rests>, g: &str) -> bool {
-            status(p, g, OrderRole::Entry).iter().any(|s| *s != OrderStatus::Staged)
+            status(p, g, OrderRole::Entry)
+                .iter()
+                .any(|s| *s != OrderStatus::Staged)
         }
-        assert!(sent(&p, "g1") && sent(&p, "g2"), "the first entries fit above the reserve");
-        assert!(!sent(&p, "g3") && !sent(&p, "g4"), "later entries are deferred: they stay Staged, nothing was sent");
+        assert!(
+            sent(&p, "g1") && sent(&p, "g2"),
+            "the first entries fit above the reserve"
+        );
+        assert!(
+            !sent(&p, "g3") && !sent(&p, "g4"),
+            "later entries are deferred: they stay Staged, nothing was sent"
+        );
         assert!(p.gov.deferred[3] >= 2 && p.gov.entry_deferred_for_risk >= 1);
         // g1's entry fills; B reaches 36c: the hedge is P1 and goes out although entries are being refused
-        let cid = p.engine().games["g1"].trade.as_ref().unwrap().book.orders[0].spec.client_order_id.clone();
-        let n = p.engine().games["g1"].trade.as_ref().unwrap().book.orders[0].spec.count;
+        let cid = p.engine().games["g1"].trade.as_ref().unwrap().book.orders[0]
+            .spec
+            .client_order_id
+            .clone();
+        let n = p.engine().games["g1"].trade.as_ref().unwrap().book.orders[0]
+            .spec
+            .count;
         testkit::fill(&mut p, &mut at, "g1", &cid, "f1", n, 78, 0);
         let t = at + 1;
         testkit::feed(&mut p, &mut at, testkit::quote("g1", 1, 36, 38, t)).unwrap();
@@ -1863,7 +1938,10 @@ mod governor_tests {
         }
         let hedges = status(&p, "g1", OrderRole::Hedge);
         if !hedges.is_empty() {
-            assert!(hedges.iter().any(|s| *s != OrderStatus::Staged), "{hedges:?}: hedge (P1) must pass");
+            assert!(
+                hedges.iter().any(|s| *s != OrderStatus::Staged),
+                "{hedges:?}: hedge (P1) must pass"
+            );
         }
         // the deferred entries are still not sent after draining
         p.drain_deferred(at).unwrap();
@@ -1875,7 +1953,18 @@ mod governor_tests {
         let mut p = pipeline("gov2", 20.0);
         p.entry_max_wait_ms = 30;
         let mut at = 1_000i64;
-        testkit::feed(&mut p, &mut at, Input::Account { clean: true, cash_centicents: 20_000_000, equity_cents: 200_000, snapshot_id: "s".into(), observed_ms: 1_001 }).unwrap();
+        testkit::feed(
+            &mut p,
+            &mut at,
+            Input::Account {
+                clean: true,
+                cash_centicents: 20_000_000,
+                equity_cents: 200_000,
+                snapshot_id: "s".into(),
+                observed_ms: 1_001,
+            },
+        )
+        .unwrap();
         game_touch(&mut p, &mut at, "h1"); // 20-10 = 10 < 6? P3 keeps 30% = 6: allowed
         game_touch(&mut p, &mut at, "h2"); // 10-10 = 0 < 6: deferred
         let h2 = |p: &Pipeline<Rests>| status(p, "h2", OrderRole::Entry);
@@ -1889,17 +1978,38 @@ mod governor_tests {
         );
         let sends_before = p.gov.granted;
         p.drain_deferred(at + 6).unwrap();
-        assert_eq!(p.gov.granted, sends_before, "a withdrawn entry is never sent later");
+        assert_eq!(
+            p.gov.granted, sends_before,
+            "a withdrawn entry is never sent later"
+        );
     }
 
     #[test]
     fn a_deferred_cancel_is_neither_recorded_nor_lost() {
         let mut p = pipeline("gov3", 1_000.0);
         let mut at = 1_000i64;
-        testkit::feed(&mut p, &mut at, Input::Account { clean: true, cash_centicents: 20_000_000, equity_cents: 200_000, snapshot_id: "s".into(), observed_ms: 1_001 }).unwrap();
+        testkit::feed(
+            &mut p,
+            &mut at,
+            Input::Account {
+                clean: true,
+                cash_centicents: 20_000_000,
+                equity_cents: 200_000,
+                snapshot_id: "s".into(),
+                observed_ms: 1_001,
+            },
+        )
+        .unwrap();
         game_touch(&mut p, &mut at, "c1");
         // exhaust the bucket for improvement-class traffic
-        p.gov = WriteGovernor::new(0.0, 15.0, Vec::new(), 10.0, LimitSource::Account, Instant::now());
+        p.gov = WriteGovernor::new(
+            0.0,
+            15.0,
+            Vec::new(),
+            10.0,
+            LimitSource::Account,
+            Instant::now(),
+        );
         let rows_before = p.outbox.len();
         // the book lifts above our entry: the improvement cancel is P4 and is refused
         at += 2_000; // past the 1 s minimum spacing between entry replacements
@@ -1907,8 +2017,15 @@ mod governor_tests {
         testkit::feed(&mut p, &mut at, testkit::sports("c1", "in", 3, 600, t)).unwrap();
         testkit::feed(&mut p, &mut at, testkit::quote("c1", 0, 79, 81, t)).unwrap();
         let st = status(&p, "c1", OrderRole::Entry);
-        assert!(st.iter().all(|s| matches!(s, OrderStatus::Resting)), "the order is untouched: {st:?}");
-        assert_eq!(p.outbox.len(), rows_before, "no outbox row for a cancel that did not go");
+        assert!(
+            st.iter().all(|s| matches!(s, OrderStatus::Resting)),
+            "the order is untouched: {st:?}"
+        );
+        assert_eq!(
+            p.outbox.len(),
+            rows_before,
+            "no outbox row for a cancel that did not go"
+        );
         assert!(p.gov.deferred[4] >= 1);
     }
 }

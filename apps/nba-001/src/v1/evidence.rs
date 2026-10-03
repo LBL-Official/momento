@@ -114,15 +114,17 @@ pub fn build(
             _ => {}
         }
         for a in actions {
-            if let Action::Submit { event_id: e, order } = a {
-                if e == event_id && *seq == signal_seq && order.role == OrderRole::Entry {
-                    intent = json!({
-                        "wal_seq": seq,
-                        "committed_at_ms": env.at_ms,
-                        "order": order,
-                        "durable_before_send": true,
-                    });
-                }
+            if let Action::Submit { event_id: e, order } = a
+                && e == event_id
+                && *seq == signal_seq
+                && order.role == OrderRole::Entry
+            {
+                intent = json!({
+                    "wal_seq": seq,
+                    "committed_at_ms": env.at_ms,
+                    "order": order,
+                    "durable_before_send": true,
+                });
             }
         }
     }
@@ -304,10 +306,10 @@ pub fn write_due(
             if package_path(state_dir, event_id, kind).exists() {
                 continue; // immutable and already written: do not rebuild every tick
             }
-            if let Some(pkg) = build(state_dir, engine, event_id, kind, ctx)? {
-                if let Some(p) = write_once(state_dir, event_id, kind, &pkg)? {
-                    written.push(p);
-                }
+            if let Some(pkg) = build(state_dir, engine, event_id, kind, ctx)?
+                && let Some(p) = write_once(state_dir, event_id, kind, &pkg)?
+            {
+                written.push(p);
             }
         }
     }

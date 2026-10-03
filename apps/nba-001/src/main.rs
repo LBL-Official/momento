@@ -14,6 +14,9 @@
 
 #![forbid(unsafe_code)]
 #![recursion_limit = "256"]
+// Test-support APIs, diagnostic wire fields (parsed for evidence, not read) and retired modules are
+// reviewed in FULL_CAPITAL_READINESS_AUDIT.md (issue 9, class A/B). Live-path dead code is removed.
+#![allow(dead_code)]
 
 mod account;
 mod config;

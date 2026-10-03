@@ -32,7 +32,13 @@ pub enum Priority {
 }
 
 impl Priority {
-    pub const ALL: [Priority; 5] = [Priority::P0, Priority::P1, Priority::P2, Priority::P3, Priority::P4];
+    pub const ALL: [Priority; 5] = [
+        Priority::P0,
+        Priority::P1,
+        Priority::P2,
+        Priority::P3,
+        Priority::P4,
+    ];
 
     pub fn name(self) -> &'static str {
         ["P0", "P1", "P2", "P3", "P4"][self as usize]
@@ -96,15 +102,32 @@ const QUEUE_CAP: usize = 512;
 
 fn pattern_matches(pattern: &str, path: &str) -> bool {
     let p: Vec<&str> = pattern.trim_matches('/').split('/').collect();
-    let q: Vec<&str> = path.split('?').next().unwrap_or(path).trim_matches('/').split('/').collect();
+    let q: Vec<&str> = path
+        .split('?')
+        .next()
+        .unwrap_or(path)
+        .trim_matches('/')
+        .split('/')
+        .collect();
     if let Some(i) = p.iter().position(|s| s.starts_with('*')) {
-        return q.len() >= i && p[..i].iter().zip(&q).all(|(a, b)| a == b || a.starts_with(':'));
+        return q.len() >= i
+            && p[..i]
+                .iter()
+                .zip(&q)
+                .all(|(a, b)| a == b || a.starts_with(':'));
     }
     p.len() == q.len() && p.iter().zip(&q).all(|(a, b)| a == b || a.starts_with(':'))
 }
 
 impl WriteGovernor {
-    pub fn new(refill_per_s: f64, capacity: f64, costs: Vec<(String, String, f64)>, default_cost: f64, source: LimitSource, now: Instant) -> Self {
+    pub fn new(
+        refill_per_s: f64,
+        capacity: f64,
+        costs: Vec<(String, String, f64)>,
+        default_cost: f64,
+        source: LimitSource,
+        now: Instant,
+    ) -> Self {
         Self {
             source,
             refill_per_s,
@@ -126,15 +149,29 @@ impl WriteGovernor {
 
     /// Limits unknown: assumed minimum, entries refused.
     pub fn unknown(now: Instant) -> Self {
-        Self::new(ASSUMED_REFILL, ASSUMED_CAPACITY, Vec::new(), 10.0, LimitSource::Unknown, now)
+        Self::new(
+            ASSUMED_REFILL,
+            ASSUMED_CAPACITY,
+            Vec::new(),
+            10.0,
+            LimitSource::Unknown,
+            now,
+        )
     }
 
     /// From the account's `GET /account/limits` and `GET /account/endpoint_costs` documents.
     pub fn from_account(limits: &Value, costs: Option<&Value>, now: Instant) -> Self {
         let write = limits.get("write");
-        let refill = write.and_then(|w| w.get("refill_rate")).and_then(Value::as_f64);
-        let cap = write.and_then(|w| w.get("bucket_capacity")).and_then(Value::as_f64);
-        let default_cost = costs.and_then(|c| c.get("default_cost")).and_then(Value::as_f64).unwrap_or(10.0);
+        let refill = write
+            .and_then(|w| w.get("refill_rate"))
+            .and_then(Value::as_f64);
+        let cap = write
+            .and_then(|w| w.get("bucket_capacity"))
+            .and_then(Value::as_f64);
+        let default_cost = costs
+            .and_then(|c| c.get("default_cost"))
+            .and_then(Value::as_f64)
+            .unwrap_or(10.0);
         let list: Vec<(String, String, f64)> = costs
             .and_then(|c| c.get("endpoint_costs"))
             .and_then(Value::as_array)
@@ -151,7 +188,9 @@ impl WriteGovernor {
             })
             .unwrap_or_default();
         match (refill, cap) {
-            (Some(r), Some(c)) if r > 0.0 && c > 0.0 => Self::new(r, c, list, default_cost, LimitSource::Account, now),
+            (Some(r), Some(c)) if r > 0.0 && c > 0.0 => {
+                Self::new(r, c, list, default_cost, LimitSource::Account, now)
+            }
             _ => Self::unknown(now),
         }
     }
@@ -222,7 +261,8 @@ impl WriteGovernor {
         self.http_429 += 1;
         self.tokens = -self.capacity * 0.5;
         let n = self.http_429.min(6) as u32;
-        self.backoff_until = Some(now + Duration::from_millis(250u64 << n.min(5)).min(Duration::from_secs(8)));
+        self.backoff_until =
+            Some(now + Duration::from_millis(250u64 << n.min(5)).min(Duration::from_secs(8)));
     }
 
     /// Track that `key` is waiting (first call starts its clock). Bounded.
@@ -240,7 +280,8 @@ impl WriteGovernor {
     pub fn note_sent(&mut self, key: &str, now: Instant) {
         if let Some(i) = self.waiting.iter().position(|(k, _, _)| k == key) {
             let (_, _, t0) = self.waiting.remove(i).expect("position is valid");
-            self.queue_age_ms.push(now.saturating_duration_since(t0).as_millis() as u64);
+            self.queue_age_ms
+                .push(now.saturating_duration_since(t0).as_millis() as u64);
             if self.queue_age_ms.len() > 1024 {
                 self.queue_age_ms.remove(0);
             }
@@ -258,9 +299,19 @@ impl WriteGovernor {
         self.refill(now);
         let mut ages = self.queue_age_ms.clone();
         ages.sort_unstable();
-        let p = |f: f64| ages.get(((ages.len().max(1) - 1) as f64 * f).round() as usize).copied();
-        let depth: Vec<usize> = Priority::ALL.iter().map(|pr| self.waiting.iter().filter(|(_, q, _)| q == pr).count()).collect();
-        let oldest = self.waiting.iter().map(|(_, _, t)| now.saturating_duration_since(*t).as_millis() as u64).max();
+        let p = |f: f64| {
+            ages.get(((ages.len().max(1) - 1) as f64 * f).round() as usize)
+                .copied()
+        };
+        let depth: Vec<usize> = Priority::ALL
+            .iter()
+            .map(|pr| self.waiting.iter().filter(|(_, q, _)| q == pr).count())
+            .collect();
+        let oldest = self
+            .waiting
+            .iter()
+            .map(|(_, _, t)| now.saturating_duration_since(*t).as_millis() as u64)
+            .max();
         serde_json::json!({
             "WRITE_LIMIT_SOURCE": match self.source { LimitSource::Account => "ACCOUNT_LIMITS_ENDPOINT", LimitSource::Unknown => "UNKNOWN_ASSUMED_MINIMUM_ENTRIES_REFUSED" },
             "WRITE_LIMIT_TOKENS_PER_SEC": self.refill_per_s,
@@ -283,20 +334,40 @@ mod tests {
     use super::*;
 
     fn gov(now: Instant) -> WriteGovernor {
-        WriteGovernor::new(100.0, 100.0, vec![("DELETE".into(), "/trade-api/v2/portfolio/events/orders/:order_id".into(), 2.0)], 10.0, LimitSource::Account, now)
+        WriteGovernor::new(
+            100.0,
+            100.0,
+            vec![(
+                "DELETE".into(),
+                "/trade-api/v2/portfolio/events/orders/:order_id".into(),
+                2.0,
+            )],
+            10.0,
+            LimitSource::Account,
+            now,
+        )
     }
 
     #[test]
     fn costs_come_from_the_endpoint_table_with_a_default() {
         let g = gov(Instant::now());
-        assert_eq!(g.cost_of("DELETE", "/trade-api/v2/portfolio/events/orders/abc123"), 2.0);
-        assert_eq!(g.cost_of("POST", "/trade-api/v2/portfolio/events/orders"), 10.0);
+        assert_eq!(
+            g.cost_of("DELETE", "/trade-api/v2/portfolio/events/orders/abc123"),
+            2.0
+        );
+        assert_eq!(
+            g.cost_of("POST", "/trade-api/v2/portfolio/events/orders"),
+            10.0
+        );
         let doc = serde_json::json!({"default_cost": 10, "endpoint_costs": [{"cost": 2, "method": "DELETE", "path": "/trade-api/v2/portfolio/events/orders/:order_id"}, {"cost": 50, "method": "GET", "path": "/trade-api/v2/cfbenchmarks/*endpoint"}]});
         let lim = serde_json::json!({"write": {"bucket_capacity": 100, "refill_rate": 100}});
         let g = WriteGovernor::from_account(&lim, Some(&doc), Instant::now());
         assert_eq!(g.source, LimitSource::Account);
         assert_eq!(g.cost_of("GET", "/trade-api/v2/cfbenchmarks/x/y"), 50.0);
-        assert_eq!(g.cost_of("delete", "/trade-api/v2/portfolio/events/orders/zz?x=1"), 2.0);
+        assert_eq!(
+            g.cost_of("delete", "/trade-api/v2/portfolio/events/orders/zz?x=1"),
+            2.0
+        );
     }
 
     #[test]
@@ -304,16 +375,30 @@ mod tests {
         let t0 = Instant::now();
         let mut g = gov(t0);
         // P4 may only spend down to 50% (5 creates), P3 down to 30%
-        let p4: usize = (0..20).filter(|_| g.try_acquire(t0, Priority::P4, 10.0) == Grant::Granted).count();
+        let p4: usize = (0..20)
+            .filter(|_| g.try_acquire(t0, Priority::P4, 10.0) == Grant::Granted)
+            .count();
         assert_eq!(p4, 5);
-        let p3: usize = (0..20).filter(|_| g.try_acquire(t0, Priority::P3, 10.0) == Grant::Granted).count();
+        let p3: usize = (0..20)
+            .filter(|_| g.try_acquire(t0, Priority::P3, 10.0) == Grant::Granted)
+            .count();
         assert_eq!(p3, 2);
         // the reserve is still there for hedges, recovery and emergencies, in that order of headroom
-        let p2: usize = (0..20).filter(|_| g.try_acquire(t0, Priority::P2, 10.0) == Grant::Granted).count();
+        let p2: usize = (0..20)
+            .filter(|_| g.try_acquire(t0, Priority::P2, 10.0) == Grant::Granted)
+            .count();
         assert_eq!(p2, 3);
-        assert_eq!(g.try_acquire(t0, Priority::P1, 10.0), Grant::Granted, "small overdraft for P1");
+        assert_eq!(
+            g.try_acquire(t0, Priority::P1, 10.0),
+            Grant::Granted,
+            "small overdraft for P1"
+        );
         assert_eq!(g.try_acquire(t0, Priority::P0, 10.0), Grant::Granted);
-        assert_eq!(g.try_acquire(t0, Priority::P0, 10.0), Grant::Granted, "an emergency is never refused");
+        assert_eq!(
+            g.try_acquire(t0, Priority::P0, 10.0),
+            Grant::Granted,
+            "an emergency is never refused"
+        );
         assert!(g.entry_deferred_for_risk > 0);
     }
 
@@ -326,7 +411,10 @@ mod tests {
         assert_eq!(g.try_acquire(t0, Priority::P1, 10.0), Grant::Granted);
         assert_eq!(g.try_acquire(t0, Priority::P0, 10.0), Grant::Granted);
         let doc = g.snapshot(t0);
-        assert_eq!(doc["WRITE_LIMIT_SOURCE"], "UNKNOWN_ASSUMED_MINIMUM_ENTRIES_REFUSED");
+        assert_eq!(
+            doc["WRITE_LIMIT_SOURCE"],
+            "UNKNOWN_ASSUMED_MINIMUM_ENTRIES_REFUSED"
+        );
     }
 
     #[test]
@@ -338,7 +426,11 @@ mod tests {
         assert_eq!(g.try_acquire(t0, Priority::P3, 10.0), Grant::Deferred);
         assert_eq!(g.try_acquire(t0, Priority::P4, 10.0), Grant::Deferred);
         assert_eq!(g.try_acquire(t0, Priority::P0, 10.0), Grant::Granted);
-        assert_eq!(g.try_acquire(t0, Priority::P1, 10.0), Grant::Granted, "P1 may probe during backoff");
+        assert_eq!(
+            g.try_acquire(t0, Priority::P1, 10.0),
+            Grant::Granted,
+            "P1 may probe during backoff"
+        );
         // time heals it: refill plus the end of the backoff
         let later = t0 + Duration::from_secs(10);
         assert_eq!(g.try_acquire(later, Priority::P3, 10.0), Grant::Granted);
@@ -365,7 +457,11 @@ mod tests {
                 now += Duration::from_millis(next() % 40);
                 // 8 entry reprices and 8 new entries arrive in a burst
                 for _ in 0..(next() % 16) {
-                    let pr = if next() % 2 == 0 { Priority::P3 } else { Priority::P4 };
+                    let pr = if next() % 2 == 0 {
+                        Priority::P3
+                    } else {
+                        Priority::P4
+                    };
                     let _ = g.try_acquire(now, pr, 10.0);
                 }
                 if next() % 7 == 0 {
@@ -397,7 +493,10 @@ mod tests {
                     _ => {}
                 }
             }
-            assert_eq!(p01_granted, p01_total, "round {round}: a risk action was starved");
+            assert_eq!(
+                p01_granted, p01_total,
+                "round {round}: a risk action was starved"
+            );
         }
     }
 
@@ -410,7 +509,10 @@ mod tests {
         }
         let snap = g.snapshot(t0 + Duration::from_millis(30));
         assert!(snap["WRITE_QUEUE_P4"].as_u64().unwrap() <= QUEUE_CAP as u64);
-        g.note_sent(&format!("k{}", QUEUE_CAP + 49), t0 + Duration::from_millis(80));
+        g.note_sent(
+            &format!("k{}", QUEUE_CAP + 49),
+            t0 + Duration::from_millis(80),
+        );
         assert_eq!(g.queue_age_ms.last().copied(), Some(80));
     }
 }
