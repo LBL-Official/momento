@@ -169,10 +169,28 @@ pub fn fees_verified_for(contract_verified: bool, model: Option<FeeModel>) -> bo
         })
 }
 
-pub fn now_ms() -> i64 {
+/// Wall clock (UTC ms). Used only to anchor the engine clock and to report skew.
+pub fn wall_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
+static CLOCK: std::sync::OnceLock<(i64, std::time::Instant)> = std::sync::OnceLock::new();
+
+/// The engine clock: wall time captured once at process start, advanced by the OS monotonic clock.
+/// It can never step backwards or jump when NTP corrects the wall clock, so the hedge's 15 s and
+/// 60 s deadlines (and every other duration) are measured on a monotonic source. Absolute values
+/// stay wall-aligned (they are what the WAL persists, so a restart re-anchors to wall time and a
+/// persisted deadline keeps its meaning); `clock_skew_ms` exposes any divergence from wall time.
+pub fn now_ms() -> i64 {
+    let (base, at) = CLOCK.get_or_init(|| (wall_ms(), std::time::Instant::now()));
+    base.saturating_add(i64::try_from(at.elapsed().as_millis()).unwrap_or(i64::MAX))
+}
+
+/// Wall clock minus engine clock (ms). Slow oscillator drift shows up here; a wall-clock step does too.
+pub fn clock_skew_ms() -> i64 {
+    wall_ms() - now_ms()
 }
 
 pub fn client_order_id(game: &str, ticker: &str, signal_ts: i64) -> String {
@@ -1103,5 +1121,24 @@ impl Engine {
     pub fn persist(&self, now: i64) -> Result<(), String> {
         write_json_atomic(&self.state_dir.join("state.json"), &json!(self.state))?;
         write_json_atomic(&self.state_dir.join("status.json"), &self.status_json(now))
+    }
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+
+    #[test]
+    fn the_engine_clock_is_monotonic_wall_aligned_and_independent_of_wall_steps() {
+        let mut prev = now_ms();
+        for _ in 0..50_000 {
+            let n = now_ms();
+            assert!(n >= prev, "engine clock stepped backwards");
+            prev = n;
+        }
+        // aligned with the wall clock at start (a test process runs seconds, not hours)
+        assert!(clock_skew_ms().abs() < 2_000, "{}", clock_skew_ms());
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        assert!(now_ms() >= prev + 25, "advances with elapsed monotonic time");
     }
 }

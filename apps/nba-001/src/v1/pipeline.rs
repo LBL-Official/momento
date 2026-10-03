@@ -1339,14 +1339,15 @@ mod fault_tests {
         let t = trigger(&mut h);
         h.feed(&mut p, t).unwrap();
         p.crash = Some(CrashPoint::DuringCancel);
-        // entry reprice interval elapses -> engine cancels the resting remainder
+        // the book lifts above our resting entry (best bid 79 > our 78) -> the engine cancels the
+        // resting remainder to reprice it
         h.at += 1500;
         let a = h.at;
         let mut crash = None;
         for input in [
             sports("in", 3, 640, a),
             quote(1, 20, 22, a),
-            quote(0, 77, 80, a),
+            quote(0, 79, 81, a),
         ] {
             if let Err(e) = h.feed(&mut p, input) {
                 crash.get_or_insert(e);

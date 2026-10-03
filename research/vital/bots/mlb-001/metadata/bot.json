@@ -1,5 +1,5 @@
 {
-  "activation": "RUNNING",
+  "activation": "STOPPED",
   "aliases": [
     "mlb-bot-one"
   ],
@@ -29,13 +29,13 @@
     "signal": "80_to_81_yes_bid",
     "strategy_pointer": "strategies/mlb"
   },
-  "health": "HEALTHY",
+  "health": "UNKNOWN",
   "iti_lineage": null,
   "kind": "grandfathered",
   "live_armed_confirmed": true,
   "name": "MLB Bot 001",
   "notes": "Existing MLB desk. Grandfathered. Canonical Vital owner. Not created through ITI. Execution stays apps/trading-engine + Risk.",
-  "status": "RUNNING",
+  "status": "STOPPED",
   "strategy_pointer": "strategies/mlb",
-  "updated_at": "2026-09-27T04:18:10Z"
+  "updated_at": "2026-10-03T05:19:48Z"
 }

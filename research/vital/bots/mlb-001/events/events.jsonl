@@ -35152,3 +35152,7 @@
 {"health": "HEALTHY", "kind": "observed", "lifecycle": "RUNNING", "ok": true, "source": "ssm", "ts": "2026-09-27T04:17:38Z"}
 {"health": "HEALTHY", "kind": "observed", "lifecycle": "RUNNING", "ok": true, "source": "ssm", "ts": "2026-09-27T04:17:54Z"}
 {"health": "HEALTHY", "kind": "observed", "lifecycle": "RUNNING", "ok": true, "source": "ssm", "ts": "2026-09-27T04:18:10Z"}
+{"health": "UNKNOWN", "kind": "observed", "lifecycle": "STOPPED", "ok": true, "source": "ssm", "ts": "2026-10-03T05:18:35Z"}
+{"health": "UNKNOWN", "kind": "observed", "lifecycle": "STOPPED", "ok": true, "source": "ssm", "ts": "2026-10-03T05:18:51Z"}
+{"health": "UNKNOWN", "kind": "observed", "lifecycle": "STOPPED", "ok": true, "source": "ssm", "ts": "2026-10-03T05:19:32Z"}
+{"health": "UNKNOWN", "kind": "observed", "lifecycle": "STOPPED", "ok": true, "source": "ssm", "ts": "2026-10-03T05:19:48Z"}

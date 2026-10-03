@@ -1,10 +1,11 @@
 {
   "health": {
-    "status": "CONFIRMED",
-    "value": "HEALTHY"
+    "detail": "health unconfirmed",
+    "status": "OBSERVATION_UNAVAILABLE",
+    "value": null
   },
   "lifecycle": {
     "status": "CONFIRMED",
-    "value": "RUNNING"
+    "value": "STOPPED"
   }
 }

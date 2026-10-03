@@ -1128,10 +1128,14 @@ impl Engine {
             }
             let needs = match o.spec.role {
                 OrderRole::Entry => {
+                    // Book-driven: replace only when the market has moved above our resting order
+                    // and a better maker price exists. No timer escalates a price by itself.
                     t.entry_closed
                         || t.entry_paused
                         || (now - t.last_entry_ms >= policy.entry_reprice_ms
-                            && t.last_entry_price < 82)
+                            && selected
+                                .as_ref()
+                                .is_some_and(|q| entry_improvement(q, o.spec.price_cents).is_some()))
                 }
                 OrderRole::Hedge => {
                     t.emergency
@@ -1217,10 +1221,13 @@ impl Engine {
             if rungs_started && now - t.last_entry_ms < policy.entry_reprice_ms {
                 return Ok(());
             }
+            // First rung is 78. After that the price moves only when the book moved: one cent
+            // above the best bid, never below the previous rung, never above 82, never at or
+            // through the ask. If nothing better exists, the previous price is re-posted.
             let price = if !rungs_started {
                 78
             } else {
-                t.last_entry_price.saturating_add(1).min(82)
+                entry_improvement(&q, t.last_entry_price).unwrap_or(t.last_entry_price)
             };
             if price >= q.ask {
                 return Ok(());
@@ -1261,6 +1268,21 @@ impl Engine {
         }
         Ok(())
     }
+}
+
+/// The better maker price for a resting entry at `current`, if the book has moved above it:
+/// `best bid + 1c`, capped at 82c and at one cent under the ask. `None` = nothing better.
+pub fn entry_improvement(q: &Quote, current: u16) -> Option<u16> {
+    if q.bid <= current {
+        return None; // we are at or above the best bid: still competitive
+    }
+    let target = q
+        .bid
+        .saturating_add(1)
+        .max(current.saturating_add(1))
+        .min(82)
+        .min(q.ask.saturating_sub(1));
+    (target > current).then_some(target)
 }
 
 /// Whole-contract entry quantity actually filled (reconciled evidence, not requests).

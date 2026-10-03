@@ -15,7 +15,7 @@
   "v1_runtime_policy": {
     "quote_max_age_ms": 5000,
     "sports_max_age_ms": 5000,
-    "entry_reprice_ms": 1000,
+    "entry_reprice_ms": 250,
     "emergency_start_cents": 25,
     "emergency_floor_cents": 1,
     "fee_model": {
@@ -66,8 +66,9 @@
         "ENTRY_EXPIRED_UNFILLED",
         "ENTRY_PARTIAL_REMAINDER_CANCELED"
       ],
-      "reprice_dwell_ms": 1000,
-      "reprice_dwell_note": "engineering default, not owner-named; bounded by MAX_ENTRY_ORDERS=12"
+      "reprice_min_spacing_ms": 250,
+      "reprice_rule": "BOOK-DRIVEN: the resting maker entry is replaced only when the selected best bid is above our price and a better maker price exists: one cent above the best bid, never above 82c, never at or through the ask; if none exists nothing is replaced; a timer never raises the price. Sequence is cancel -> reconcile late/partial fills -> resize the remainder from fills -> replace.",
+      "reprice_note": "min spacing is an anti-thrash guard (engineering default, not owner-named); bounded by MAX_ENTRY_ORDERS=12. Changed 2026-10-03 from a 1 s time ladder at owner request (event-driven repricing)."
     },
     "sizing": {
       "status": "RESOLVED",

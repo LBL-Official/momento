@@ -871,3 +871,101 @@ fn hedge_quantity_is_always_the_reconciled_residual_never_the_requested_size() {
         OrderStatus::Cancelled
     ));
 }
+
+// ----------------------------------------------------------------- book-driven entry repricing
+
+fn refresh_sports(e: &mut Engine, id: &str, at: i64) {
+    e.apply(at, sp(id, "in", 3, 700, at)).unwrap();
+}
+
+#[test]
+fn the_entry_price_does_not_climb_on_a_static_book() {
+    let mut e = engine(policy());
+    let t = ms(T0);
+    account(&mut e, t, 2_000_000, 200_000_000);
+    let o = touch(&mut e, "s", t).unwrap();
+    assert_eq!(o.price_cents, 78);
+    rest(&mut e, t, "s", &o);
+    // ten seconds of an unchanged book (best bid 77 < our 78): previously +1c per second to 82
+    for k in 1..=10 {
+        let at = t + k * 1_000;
+        refresh_sports(&mut e, "s", at);
+        let acts = e.apply(at, qt("s", 0, 77, 79, at)).unwrap();
+        assert!(
+            acts.iter().all(|a| !matches!(a, Action::Cancel { .. } | Action::Submit { .. })),
+            "second {k}: {acts:?}"
+        );
+    }
+    let entries = e.games["s"].trade.as_ref().unwrap().book.orders.iter().filter(|o| o.spec.role == OrderRole::Entry).count();
+    assert_eq!(entries, 1, "one economic entry order, never replaced without a reason");
+}
+
+#[test]
+fn a_book_move_above_our_order_reprices_one_cent_above_the_best_bid_with_the_cancel_reconcile_replace_sequence() {
+    let mut e = engine(policy());
+    let t = ms(T0);
+    account(&mut e, t, 2_000_000, 200_000_000);
+    let o = touch(&mut e, "m", t).unwrap();
+    rest(&mut e, t, "m", &o);
+    // the market lifts to 79/81: our 78 is behind the best bid
+    let at = t + 1_000;
+    refresh_sports(&mut e, "m", at);
+    let acts = e.apply(at, qt("m", 0, 79, 81, at)).unwrap();
+    assert!(acts.iter().any(|a| matches!(a, Action::Cancel { .. })), "{acts:?}");
+    assert!(submit_of(&acts, OrderRole::Entry).is_none(), "nothing is replaced before the cancel is reconciled");
+    ord(&mut e, at + 50, "m", &o.client_order_id, OrderEvent::CancelSent);
+    let acts = ord(&mut e, at + 120, "m", &o.client_order_id, OrderEvent::CancelAcked { reduced_by: o.count });
+    let n = submit_of(&acts, OrderRole::Entry).expect("replacement after the cancel is reconciled");
+    assert_eq!((n.price_cents, n.post_only), (80, true), "best bid 79 + 1c, still below the 81 ask");
+    assert!(n.count > 0 && n.count <= o.count, "remaining quantity only");
+}
+
+#[test]
+fn the_repriced_entry_never_exceeds_82_or_touches_the_ask() {
+    let mut e = engine(policy());
+    let t = ms(T0);
+    account(&mut e, t, 2_000_000, 200_000_000);
+    let o = touch(&mut e, "c", t).unwrap();
+    rest(&mut e, t, "c", &o);
+    // best bid 83, ask 85 (mid 84c < the 85c abandonment): cap at 82
+    let at = t + 1_000;
+    refresh_sports(&mut e, "c", at);
+    let acts = e.apply(at, qt("c", 0, 83, 85, at)).unwrap();
+    assert!(acts.iter().any(|a| matches!(a, Action::Cancel { .. })));
+    ord(&mut e, at + 50, "c", &o.client_order_id, OrderEvent::CancelSent);
+    let acts = ord(&mut e, at + 120, "c", &o.client_order_id, OrderEvent::CancelAcked { reduced_by: o.count });
+    let n = submit_of(&acts, OrderRole::Entry).unwrap();
+    assert_eq!(n.price_cents, 82);
+    rest(&mut e, at + 150, "c", &n);
+    // at the 82c cap nothing further happens however the bid moves
+    let at2 = at + 2_000;
+    refresh_sports(&mut e, "c", at2);
+    let acts = e.apply(at2, qt("c", 0, 84, 86, at2)).unwrap();
+    // 84/86 is mid 85c: abandonment, not a reprice
+    assert!(acts.iter().any(|a| matches!(a, Action::EntryState { state: EntryState::EntryExpiredPrice85, .. })), "{acts:?}");
+    // a tight book: bid 80, ask 81 leaves no maker price above ours
+    let mut e = engine(policy());
+    account(&mut e, t, 2_000_000, 200_000_000);
+    let o = touch(&mut e, "t", t).unwrap();
+    rest(&mut e, t, "t", &o);
+    let at = t + 1_000;
+    refresh_sports(&mut e, "t", at);
+    let acts = e.apply(at, qt("t", 0, 80, 81, at)).unwrap();
+    assert!(acts.iter().any(|a| matches!(a, Action::Cancel { .. })), "bid 80 / ask 81: our 78 is behind the best bid");
+    ord(&mut e, at + 50, "t", &o.client_order_id, OrderEvent::CancelSent);
+    let acts = ord(&mut e, at + 120, "t", &o.client_order_id, OrderEvent::CancelAcked { reduced_by: o.count });
+    let n = submit_of(&acts, OrderRole::Entry).unwrap();
+    assert!(n.price_cents < 81, "{}", n.price_cents);
+}
+
+#[test]
+fn entry_improvement_is_a_pure_function_of_the_book_and_the_current_price() {
+    use momento_strategy_nba::live_v1::entry_improvement;
+    let q = |bid, ask| Quote { side: 0, bid, ask, receive_ms: 0, exchange_ms: None };
+    assert_eq!(entry_improvement(&q(77, 79), 78), None, "we are above the best bid");
+    assert_eq!(entry_improvement(&q(78, 80), 78), None, "joined at the top");
+    assert_eq!(entry_improvement(&q(79, 82), 78), Some(80));
+    assert_eq!(entry_improvement(&q(82, 84), 78), Some(82), "capped at 82");
+    assert_eq!(entry_improvement(&q(82, 84), 82), None);
+    assert_eq!(entry_improvement(&q(80, 81), 78), Some(80), "one below the ask");
+}
