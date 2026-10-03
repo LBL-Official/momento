@@ -702,8 +702,18 @@ fn a_fully_paired_position_is_untouched_by_the_timeout() {
 
 #[test]
 fn hard_ceiling_50_cents_abandons_the_chase_and_both_alternatives_are_recorded() {
-    let (mut e, id, _qty, t) = held(2_000_000);
+    let (mut e, id, qty, t) = held(2_000_000);
     let _ = books(&mut e, id, t + 1_000, 36, 38);
+    e.apply(
+        t + 3_000,
+        Input::Depth {
+            event_id: id.into(),
+            side: 0,
+            bids: vec![(70, qty)],
+            receive_ms: t + 3_000,
+        },
+    )
+    .unwrap();
     // B jumps to 52/54: even the best maker price (53) exceeds the 50c catastrophe ceiling
     let acts = books(&mut e, id, t + 3_000, 52, 54);
     let tr = e.games[id].trade.as_ref().unwrap();
@@ -1062,4 +1072,198 @@ fn entry_improvement_is_a_pure_function_of_the_book_and_the_current_price() {
         Some(80),
         "one below the ask"
     );
+}
+
+// ------------------------------------------------------------- economic comparison availability
+
+use momento_strategy_nba::live_v1::{
+    ComparisonUnavailable as U, EconomicComparison as C, economic_comparison,
+};
+
+fn q(side: usize, bid: u16, ask: u16, at: i64) -> Quote {
+    Quote {
+        side,
+        bid,
+        ask,
+        receive_ms: at,
+        exchange_ms: None,
+    }
+}
+
+fn depth(bids: Vec<(u16, u32)>, at: i64) -> Option<BookDepth> {
+    Some(BookDepth {
+        bids,
+        receive_ms: at,
+    })
+}
+
+fn cmp_with(a_depth: Option<BookDepth>, residual: u32, now: i64, a_age: i64, skew: i64) -> C {
+    let p = policy();
+    let a = q(0, 60, 62, now - a_age);
+    let a_valid = if a_age <= 5_000 { Some(&a) } else { None };
+    let b = q(1, 36, 38, now - a_age + skew);
+    economic_comparison(&p, Some(&a), a_valid, &b, &a_depth, residual, 37, now)
+}
+
+#[test]
+fn the_comparison_is_computed_only_from_fresh_well_formed_evidence() {
+    let now = 100_000;
+    // full fresh depth: sells everything at 60 (taker fees included)
+    let C::Available {
+        pairing_cc,
+        exit_cc,
+        depth_qty,
+        depth_age_ms,
+    } = cmp_with(depth(vec![(60, 10)], now - 100), 10, now, 0, 0)
+    else {
+        panic!()
+    };
+    assert_eq!((depth_qty, depth_age_ms), (10, 100));
+    assert!(
+        pairing_cc > 0 && exit_cc > 0 && exit_cc < 10 * 6_000,
+        "fees reduce the exit"
+    );
+    // shallow depth: only 3 of 10 sellable, the rest is worth zero
+    let C::Available {
+        exit_cc: shallow,
+        depth_qty,
+        ..
+    } = cmp_with(depth(vec![(60, 3)], now - 100), 10, now, 0, 0)
+    else {
+        panic!()
+    };
+    assert_eq!(depth_qty, 3);
+    let C::Available { exit_cc: half, .. } =
+        cmp_with(depth(vec![(60, 5)], now - 100), 10, now, 0, 0)
+    else {
+        panic!()
+    };
+    assert!(shallow < half, "{shallow} < {half}");
+    // zero depth (a fresh, empty ladder): nothing can be sold, the exit is worth zero
+    let C::Available {
+        exit_cc: none,
+        depth_qty,
+        ..
+    } = cmp_with(depth(vec![], now - 100), 10, now, 0, 0)
+    else {
+        panic!()
+    };
+    assert_eq!((none, depth_qty), (0, 0));
+    // unavailable, each with its own reason
+    assert_eq!(cmp_with(None, 10, now, 0, 0), C::Unavailable(U::NoDepth));
+    assert_eq!(
+        cmp_with(depth(vec![(60, 10)], now - 30_000), 10, now, 0, 0),
+        C::Unavailable(U::StaleDepth)
+    );
+    assert_eq!(
+        cmp_with(depth(vec![(60, 10)], now - 100), 10, now, 9_000, 0),
+        C::Unavailable(U::StaleAQuote)
+    );
+    assert_eq!(
+        cmp_with(depth(vec![(60, 10)], now - 100), 10, now, 0, 250),
+        C::Unavailable(U::SkewedObservation)
+    );
+    for bad in [
+        vec![(60, 10), (61, 5)],
+        vec![(60, 10), (60, 5)],
+        vec![(0, 5)],
+        vec![(100, 5)],
+        vec![(60, 0)],
+    ] {
+        assert_eq!(
+            cmp_with(depth(bad.clone(), now - 100), 10, now, 0, 0),
+            C::Unavailable(U::MalformedDepth),
+            "{bad:?}"
+        );
+    }
+    // no A quote at all
+    let p = policy();
+    let b = q(1, 36, 38, now);
+    assert_eq!(
+        economic_comparison(&p, None, None, &b, &depth(vec![(60, 10)], now), 10, 37, now),
+        C::Unavailable(U::NoAQuote)
+    );
+}
+
+#[test]
+fn pairing_beats_exit_and_exit_beats_pairing_on_real_numbers() {
+    let now = 100_000;
+    let C::Available {
+        pairing_cc,
+        exit_cc,
+        ..
+    } = cmp_with(depth(vec![(20, 10)], now - 10), 10, now, 0, 0)
+    else {
+        panic!()
+    };
+    assert!(pairing_cc > exit_cc, "a 20c bid: pairing wins");
+    let C::Available {
+        pairing_cc,
+        exit_cc,
+        ..
+    } = cmp_with(depth(vec![(80, 10)], now - 10), 10, now, 0, 0)
+    else {
+        panic!()
+    };
+    assert!(pairing_cc < exit_cc, "an 80c bid: exit wins");
+}
+
+/// Hedge held, A's depth never provided: the economics are unavailable but the hedge continues
+/// inside the safe region, and the independent safety exits still fire.
+#[test]
+fn with_the_comparison_unavailable_the_hedge_continues_but_every_independent_exit_still_fires() {
+    let unavailable = |acts: &[Action]| {
+        acts.iter().any(|a| matches!(a, Action::HedgeDecision { comparison_unavailable: Some(_), decision, .. } if decision.starts_with("PAIR_COMPARISON_UNAVAILABLE:NO_DEPTH")))
+    };
+    // 1. inside the safe region: keep pairing, record the reason
+    let (mut e, id, qty, t) = held(2_000_000);
+    let acts = books(&mut e, id, t + 1_000, 36, 40);
+    assert!(unavailable(&acts), "{acts:?}");
+    let h = submit_of(&acts, OrderRole::Hedge).expect("the hedge is staged without depth");
+    assert_eq!((h.price_cents, h.count), (37, qty));
+    assert!(!e.games[id].trade.as_ref().unwrap().emergency);
+    rest(&mut e, t + 1_000, id, &h);
+    // even with the 'exit looks better' world unknowable, many seconds later it is still passive
+    for k in [5_000, 10_000] {
+        let _ = books(&mut e, id, t + k, 36, 40);
+        assert!(!e.games[id].trade.as_ref().unwrap().emergency, "k={k}");
+    }
+    // 2. the 60 s timeout still exits
+    for k in [20_000, 30_000, 40_000, 50_000] {
+        let _ = books(&mut e, id, t + k, 36, 40);
+    }
+    let _ = books(&mut e, id, t + 61_100, 36, 40);
+    let tr = e.games[id].trade.as_ref().unwrap();
+    assert!(tr.emergency && tr.exit_kind == ExitKind::HedgeTimeout);
+    // 3. B above the 50c ceiling exits
+    let (mut e, id, _q, t) = held(2_000_000);
+    let _ = books(&mut e, id, t + 1_000, 36, 40);
+    let _ = books(&mut e, id, t + 3_000, 52, 56);
+    assert_eq!(
+        e.games[id].trade.as_ref().unwrap().exit_kind,
+        ExitKind::HedgeCeiling
+    );
+    // 4. B at or below 25c (recovery) takes the recovery path
+    let (mut e, id, _q, t) = held(2_000_000);
+    let _ = books(&mut e, id, t + 1_000, 36, 40);
+    let _ = books(&mut e, id, t + 3_000, 24, 26);
+    assert_eq!(
+        e.games[id].trade.as_ref().unwrap().exit_kind,
+        ExitKind::Floor25
+    );
+}
+
+/// A skewed A/B pair (WS-style separate updates) no longer freezes the hedge: it keeps pairing and
+/// the comparison is simply recorded as unavailable.
+#[test]
+fn a_skewed_pair_keeps_the_hedge_alive_and_records_why_the_comparison_is_unavailable() {
+    let (mut e, id, qty, t) = held(2_000_000);
+    e.apply(t + 1_000, qt(id, 0, 60, 62, t + 1_000)).unwrap();
+    let acts = e.apply(t + 1_200, qt(id, 1, 36, 38, t + 1_200)).unwrap();
+    assert!(
+        acts.iter().any(|a| matches!(a, Action::HedgeDecision { comparison_unavailable: Some(r), .. } if r == "SKEWED_OBSERVATION" || r == "NO_DEPTH")),
+        "{acts:?}"
+    );
+    let h = submit_of(&acts, OrderRole::Hedge).expect("hedge staged despite the skew");
+    assert_eq!(h.count, qty);
 }

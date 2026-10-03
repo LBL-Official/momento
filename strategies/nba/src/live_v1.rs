@@ -204,6 +204,33 @@ pub enum ExitKind {
     MarketInactive,
 }
 
+/// The direct-exit (emergency) ladder, one state per trade. The ladder is finite: rungs
+/// `start, start-1, ..., floor` are each sent at most once, and a rung only counts once the venue
+/// has definitively finished it. After the floor rung the residual is never re-sold automatically.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ExitLadderState {
+    #[default]
+    NotStarted,
+    /// A rung is staged, sent or finished and another rung remains.
+    Active,
+    /// The floor rung is staged or in flight.
+    FloorAttemptPending,
+    /// The floor rung has finished; the residual is being reconciled.
+    FloorAttempted,
+    /// Every rung is spent and unpaired exposure remains: unmanaged risk, P0, no new entries.
+    FloorExhausted,
+    Flat,
+    /// Something unsettled or inconsistent: nothing new is sent until the venue answers.
+    ReconciliationRequired,
+    /// An exit order's state is UNKNOWN: it is read back, never retried.
+    Unknown,
+}
+
+/// Exit orders that never reached the exchange (refused or rejected) may be retried at the same
+/// rung this many times before the ladder holds and raises an incident.
+pub const MAX_UNSENT_EXIT_ATTEMPTS: usize = 3;
+
 /// Entry lifecycle reason codes (owner-defined). Derived inside the engine, so they are
 /// deterministic and survive restart through the WAL.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -262,6 +289,8 @@ pub struct Trade {
     pub emergency: bool,
     pub exit_kind: ExitKind,
     pub direct_exit_attempts: u32,
+    #[serde(default)]
+    pub exit_state: ExitLadderState,
     pub entry_closed: bool,
     /// Entry is being worked but data/authority is not good enough right now (non-terminal).
     #[serde(default)]
@@ -406,6 +435,13 @@ pub enum Action {
         exit_priced_from_depth: bool,
         ceiling_cents: u16,
         decision: String,
+        /// `Some(reason)` when the pairing-vs-exit comparison could not be computed honestly.
+        #[serde(default)]
+        comparison_unavailable: Option<String>,
+        #[serde(default)]
+        depth_qty: u32,
+        #[serde(default)]
+        depth_age_ms: Option<i64>,
     },
 }
 fn utc(ms: i64) -> Result<DateTime<Utc>, String> {
@@ -840,12 +876,22 @@ impl Engine {
                 }
             }
         }
+        let emergency_unresolved = self
+            .games
+            .values()
+            .filter_map(|g| g.trade.as_ref())
+            .any(|t| {
+                t.exit_state == ExitLadderState::FloorExhausted
+                    && t.book.exposure().unhedged_original > 0
+            });
         let new_reserve_cc = i64::try_from(budget.acquisition_budget_cents + hedge_reserve_cents)
             .map_err(|_| "RESERVE_OVERFLOW")?
             * 100;
         let g = self.games.get_mut(id).unwrap();
         let reason = if !self.authority.entries_allowed() {
             Some("PORTFOLIO_ENTRIES_BLOCKED")
+        } else if emergency_unresolved {
+            Some("EMERGENCY_EXPOSURE_UNRESOLVED")
         } else if g.quotes[side].as_ref().unwrap().mid2() >= self.policy.entry_abandon_mid2 {
             Some("ENTRY_EXPIRED_PRICE_85")
         } else if filled + unfilled_open >= self.policy.max_filled_trades_per_session {
@@ -889,6 +935,7 @@ impl Engine {
             emergency: false,
             exit_kind: ExitKind::None,
             direct_exit_attempts: 0,
+            exit_state: ExitLadderState::NotStarted,
             entry_closed: false,
             entry_paused: false,
             last_entry_price: 78,
@@ -1038,12 +1085,7 @@ impl Engine {
                 abandon = Some(ExitKind::HedgeStale);
             } else if market_inactive {
                 abandon = Some(ExitKind::MarketInactive);
-            } else if let Some(q) = opp.as_ref().filter(|q| {
-                q.ask >= 2
-                    && selected
-                        .as_ref()
-                        .is_some_and(|a| (a.receive_ms - q.receive_ms).abs() <= PAIR_SKEW_MS)
-            }) {
+            } else if let Some(q) = opp.as_ref().filter(|q| q.ask >= 2) {
                 let live_price = t
                     .book
                     .orders
@@ -1056,32 +1098,50 @@ impl Engine {
                     || live_price.is_some_and(|p| p < q.bid);
                 let normal = q.bid.saturating_add(1).min(q.ask - 1);
                 let price = if urgent { q.ask - 1 } else { normal }.max(1);
-                let (pair_cc, exit_cc, from_depth) = pairing_vs_exit(
+                let cmp = economic_comparison(
                     policy,
                     g.quotes[t.selected].as_ref(),
+                    selected.as_ref(),
+                    q,
                     &g.depth[t.selected],
                     residual,
                     price,
                     now,
-                )?;
+                );
                 let over_hard = price > policy.hedge_ceiling_cents;
+                // Principal cash needed to carry the hedge. A fee-model error only drops the fee
+                // term here; it already makes the comparison unavailable and blocks new entries.
                 let cost_cc = i64::from(residual) * i64::from(price) * 100
                     + policy
                         .fee_model
                         .order_fee_centicents(Liquidity::Maker, residual, price)
-                        .map_err(|e| format!("{e:?}"))?;
+                        .unwrap_or(0);
+                let (pair_cc, exit_cc, depth_qty, depth_age, unavailable) = match cmp {
+                    EconomicComparison::Available {
+                        pairing_cc,
+                        exit_cc,
+                        depth_qty,
+                        depth_age_ms,
+                    } => (pairing_cc, exit_cc, depth_qty, Some(depth_age_ms), None),
+                    EconomicComparison::Unavailable(r) => (0, 0, 0, None, Some(r)),
+                };
                 let decision = if over_hard {
                     abandon = Some(ExitKind::HedgeCeiling);
-                    "ABANDON_HARD_CEILING"
-                } else if pair_cc < exit_cc {
+                    "ABANDON_HARD_CEILING".to_string()
+                } else if unavailable.is_none() && pair_cc < exit_cc {
                     abandon = Some(ExitKind::HedgeCeiling);
-                    "ABANDON_EXIT_BETTER_THAN_PAIRING"
+                    "ABANDON_EXIT_BETTER_THAN_PAIRING".to_string()
                 } else if cost_cc > self.account_cash_centicents {
                     abandon = Some(ExitKind::HedgeCollateral);
-                    "ABANDON_INSUFFICIENT_COLLATERAL"
+                    "ABANDON_INSUFFICIENT_COLLATERAL".to_string()
                 } else {
+                    // Pair whenever the independent safety conditions hold. Missing economics never
+                    // abandons the hedge on an invented liquidation value, and never freezes it.
                     t.hedge_target_cents = Some(price);
-                    "PAIR"
+                    match unavailable {
+                        None => "PAIR".to_string(),
+                        Some(r) => format!("PAIR_COMPARISON_UNAVAILABLE:{}", r.code()),
+                    }
                 };
                 let key = format!("{decision}:{price}:{urgent}:{residual}");
                 if t.hedge_last_decision_key.as_deref() != Some(key.as_str()) {
@@ -1095,9 +1155,12 @@ impl Engine {
                         elapsed_ms: elapsed,
                         pairing_value_centicents: pair_cc,
                         direct_exit_value_centicents: exit_cc,
-                        exit_priced_from_depth: from_depth,
+                        exit_priced_from_depth: unavailable.is_none(),
                         ceiling_cents: policy.hedge_ceiling_cents,
-                        decision: decision.into(),
+                        decision,
+                        comparison_unavailable: unavailable.map(|r| r.code().to_string()),
+                        depth_qty,
+                        depth_age_ms: depth_age,
                     });
                 }
             }
@@ -1117,6 +1180,9 @@ impl Engine {
                     exit_priced_from_depth: false,
                     ceiling_cents: policy.hedge_ceiling_cents,
                     decision: format!("PASSIVE_HEDGE_ABANDONED:{kind:?}"),
+                    comparison_unavailable: None,
+                    depth_qty: 0,
+                    depth_age_ms: None,
                 });
             }
         }
@@ -1161,6 +1227,31 @@ impl Engine {
             return Ok(());
         }
         if t.book.orders.iter().any(|o| !o.is_settled()) {
+            if t.emergency {
+                // Something unsettled while exiting: say what the ladder is waiting on.
+                let floor = policy.emergency_floor_cents.unwrap_or(1);
+                let exit_orders = || {
+                    t.book
+                        .orders
+                        .iter()
+                        .filter(|o| o.spec.role == OrderRole::Emergency)
+                };
+                if exit_orders().any(|o| matches!(o.status, crate::OrderStatus::Unknown { .. })) {
+                    t.exit_state = ExitLadderState::Unknown;
+                } else if let Some(p) = exit_orders()
+                    .filter(|o| !o.is_settled())
+                    .map(|o| o.spec.price_cents)
+                    .max()
+                {
+                    t.exit_state = if p == floor {
+                        ExitLadderState::FloorAttemptPending
+                    } else {
+                        ExitLadderState::Active
+                    };
+                } else if t.exit_state == ExitLadderState::NotStarted {
+                    t.exit_state = ExitLadderState::ReconciliationRequired;
+                }
+            }
             return Ok(());
         }
         // Everything is settled/reconciled. A zero-fill closed entry is now definitively over.
@@ -1179,24 +1270,113 @@ impl Engine {
             if market_inactive {
                 return Ok(()); // an IOC into a halted market would only be refused
             }
-            let policy_exit = match (policy.emergency_start_cents, policy.emergency_floor_cents) {
-                (Some(start), Some(floor)) => EmergencyPolicy::SellOriginal {
-                    floor_cents: emergency_ioc_cents(start, floor, t.direct_exit_attempts),
-                },
-                _ => EmergencyPolicy::Unresolved,
+            let (Some(start), Some(floor)) =
+                (policy.emergency_start_cents, policy.emergency_floor_cents)
+            else {
+                out.push(Action::Block {
+                    event_id: id.into(),
+                    reason: "EMERGENCY_PRICE_POLICY_UNRESOLVED".into(),
+                });
+                return Ok(());
             };
+            let ladder_len = usize::from(start.saturating_sub(floor)) + 1;
+            // Rungs are counted from venue evidence, so the count survives restart and replay: an
+            // IOC that finished (filled or cancelled) used its rung; one that never reached the
+            // exchange did not. A withdrawn-stale staged exit is neither.
+            let emergency_orders = || {
+                t.book
+                    .orders
+                    .iter()
+                    .filter(|o| o.spec.role == OrderRole::Emergency)
+            };
+            let rungs_done = emergency_orders()
+                .filter(|o| {
+                    matches!(
+                        o.status,
+                        crate::OrderStatus::Filled | crate::OrderStatus::Cancelled
+                    )
+                })
+                .count();
+            let unsent = emergency_orders()
+                .filter(|o| match &o.status {
+                    crate::OrderStatus::Rejected { .. } => true,
+                    crate::OrderStatus::NotSent { reason } => {
+                        reason != "RESIDUAL_CHANGED_BEFORE_SEND"
+                    }
+                    _ => false,
+                })
+                .count();
+            let any_unknown =
+                emergency_orders().any(|o| matches!(o.status, crate::OrderStatus::Unknown { .. }));
+            let in_flight = emergency_orders()
+                .filter(|o| !o.is_settled())
+                .map(|o| o.spec.price_cents)
+                .max();
+            let prev_state = t.exit_state;
+            let next_price =
+                emergency_ioc_cents(start, floor, u32::try_from(rungs_done).unwrap_or(u32::MAX));
             let next_id = format!("v1-{}-{}", id, t.book.orders.len());
-            match t.book.plan_emergency(policy_exit, &next_id, None) {
+            let plan = t.book.plan_emergency(
+                EmergencyPolicy::SellOriginal {
+                    floor_cents: next_price,
+                },
+                &next_id,
+                None,
+            );
+            let mut state = prev_state;
+            match plan {
                 PlanStep::Submit(order) => {
-                    t.direct_exit_attempts = t.direct_exit_attempts.saturating_add(1);
-                    stage(t, id, order, out)?;
+                    if rungs_done >= ladder_len {
+                        // The floor rung already ran and residual remains. Do not send another.
+                        state = ExitLadderState::FloorExhausted;
+                    } else if unsent >= MAX_UNSENT_EXIT_ATTEMPTS * (rungs_done + 1) {
+                        state = ExitLadderState::ReconciliationRequired;
+                        out.push(Action::Block {
+                            event_id: id.into(),
+                            reason: "EXIT_ORDER_REFUSED_REPEATEDLY".into(),
+                        });
+                    } else {
+                        state = if next_price == floor {
+                            ExitLadderState::FloorAttemptPending
+                        } else {
+                            ExitLadderState::Active
+                        };
+                        t.direct_exit_attempts = t.direct_exit_attempts.saturating_add(1);
+                        stage(t, id, order, out)?;
+                    }
                 }
+                PlanStep::Flat { .. } => state = ExitLadderState::Flat,
                 PlanStep::PolicyUnresolved { .. } => out.push(Action::Block {
                     event_id: id.into(),
                     reason: "EMERGENCY_PRICE_POLICY_UNRESOLVED".into(),
                 }),
-                PlanStep::AwaitReconciliation { .. } | PlanStep::CancelWorking { .. } => {}
+                PlanStep::AwaitReconciliation { .. }
+                | PlanStep::CancelWorking { .. }
+                | PlanStep::Hold { .. } => {
+                    state = if any_unknown {
+                        ExitLadderState::Unknown
+                    } else if let Some(p) = in_flight {
+                        if p == floor {
+                            ExitLadderState::FloorAttemptPending
+                        } else {
+                            ExitLadderState::Active
+                        }
+                    } else if rungs_done >= ladder_len {
+                        ExitLadderState::FloorAttempted
+                    } else {
+                        ExitLadderState::ReconciliationRequired
+                    };
+                }
                 _ => {}
+            }
+            t.exit_state = state;
+            if state == ExitLadderState::FloorExhausted
+                && prev_state != ExitLadderState::FloorExhausted
+            {
+                out.push(Action::Block {
+                    event_id: id.into(),
+                    reason: "EXIT_FLOOR_EXHAUSTED".into(),
+                });
             }
             return Ok(());
         }
@@ -1377,47 +1557,114 @@ fn close_entry(t: &mut Trade, id: &str, reason: &str, out: &mut Vec<Action>) {
 /// the residual A into the executable bids now. Actual prices and fees, never midpoints. When the
 /// top of book cannot absorb the residual the depth ladder prices the rest; anything beyond the
 /// visible depth is valued at zero (it cannot be exited). Returns (pairing, exit, from_depth).
-fn pairing_vs_exit(
+/// Why the pairing-vs-direct-exit comparison could not be computed honestly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ComparisonUnavailable {
+    NoAQuote,
+    StaleAQuote,
+    NoDepth,
+    StaleDepth,
+    SkewedObservation,
+    UnsupportedFeeModel,
+    MalformedDepth,
+}
+
+impl ComparisonUnavailable {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::NoAQuote => "NO_A_QUOTE",
+            Self::StaleAQuote => "STALE_A_QUOTE",
+            Self::NoDepth => "NO_DEPTH",
+            Self::StaleDepth => "STALE_DEPTH",
+            Self::SkewedObservation => "SKEWED_OBSERVATION",
+            Self::UnsupportedFeeModel => "UNSUPPORTED_FEE_MODEL",
+            Self::MalformedDepth => "MALFORMED_DEPTH",
+        }
+    }
+}
+
+/// The comparison is either computed from fresh, well-formed evidence or it is unavailable. It is
+/// never filled in with an assumed liquidation value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EconomicComparison {
+    Available {
+        pairing_cc: i64,
+        exit_cc: i64,
+        depth_qty: u32,
+        depth_age_ms: i64,
+    },
+    Unavailable(ComparisonUnavailable),
+}
+
+/// Pairing value (100c per pair minus the B price and maker fee) against the value of selling the
+/// residual A into the executable depth ladder (taker fees included). Contracts the visible depth
+/// cannot absorb are worth zero, so a thin book never flatters the exit.
+pub fn economic_comparison(
     policy: &Policy,
-    a_quote: Option<&Quote>,
+    a_raw: Option<&Quote>,
+    a_valid: Option<&Quote>,
+    b: &Quote,
     a_depth: &Option<BookDepth>,
     residual: u32,
     b_price: u16,
     now: i64,
-) -> Result<(i64, i64, bool), String> {
-    let r = i64::from(residual);
-    let pairing = r * (10_000 - i64::from(b_price) * 100)
-        - policy
-            .fee_model
-            .order_fee_centicents(Liquidity::Maker, residual, b_price)
-            .map_err(|e| format!("{e:?}"))?;
-    let fresh_depth = a_depth
-        .as_ref()
-        .filter(|d| now >= d.receive_ms && now - d.receive_ms <= policy.hedge_stale_ms);
-    let (levels, from_depth): (Vec<(u16, u32)>, bool) = match fresh_depth {
-        Some(d) if !d.bids.is_empty() => (d.bids.clone(), true),
-        // No depth: assume the top bid absorbs everything. Optimistic for exiting, so pairing must
-        // beat it; flagged in the ledger.
-        _ => (
-            a_quote.map(|q| vec![(q.bid, residual)]).unwrap_or_default(),
-            false,
-        ),
+) -> EconomicComparison {
+    use ComparisonUnavailable as U;
+    let Some(a_raw) = a_raw else {
+        return EconomicComparison::Unavailable(U::NoAQuote);
     };
+    let Some(a) = a_valid else {
+        let _ = a_raw;
+        return EconomicComparison::Unavailable(U::StaleAQuote);
+    };
+    if (a.receive_ms - b.receive_ms).abs() > PAIR_SKEW_MS {
+        return EconomicComparison::Unavailable(U::SkewedObservation);
+    }
+    let Some(d) = a_depth.as_ref() else {
+        return EconomicComparison::Unavailable(U::NoDepth);
+    };
+    if now < d.receive_ms || now - d.receive_ms > policy.hedge_stale_ms {
+        return EconomicComparison::Unavailable(U::StaleDepth);
+    }
+    // An empty ladder read is real evidence (nothing to sell into): the exit is then worth zero.
+    let well_formed = d.bids.iter().all(|(p, n)| (1..=99).contains(p) && *n > 0)
+        && d.bids.windows(2).all(|w| w[0].0 > w[1].0);
+    if !well_formed {
+        return EconomicComparison::Unavailable(U::MalformedDepth);
+    }
+    let r = i64::from(residual);
+    let Ok(pair_fee) = policy
+        .fee_model
+        .order_fee_centicents(Liquidity::Maker, residual, b_price)
+    else {
+        return EconomicComparison::Unavailable(U::UnsupportedFeeModel);
+    };
+    let pairing = r * (10_000 - i64::from(b_price) * 100) - pair_fee;
     let mut remaining = residual;
     let mut exit = 0i64;
-    for (price, size) in levels {
-        if remaining == 0 || price == 0 {
+    let mut depth_qty = 0u32;
+    for (price, size) in &d.bids {
+        depth_qty = depth_qty.saturating_add(*size);
+        if remaining == 0 {
             continue;
         }
-        let take = remaining.min(size);
-        exit += i64::from(take) * i64::from(price) * 100
-            - policy
-                .fee_model
-                .order_fee_centicents(Liquidity::Taker, take, price)
-                .map_err(|e| format!("{e:?}"))?;
+        let take = remaining.min(*size);
+        let Ok(fee) = policy
+            .fee_model
+            .order_fee_centicents(Liquidity::Taker, take, *price)
+        else {
+            return EconomicComparison::Unavailable(U::UnsupportedFeeModel);
+        };
+        exit += i64::from(take) * i64::from(*price) * 100 - fee;
         remaining -= take;
     }
-    Ok((pairing, exit, from_depth))
+    EconomicComparison::Available {
+        pairing_cc: pairing,
+        exit_cc: exit,
+        depth_qty,
+        depth_age_ms: now - d.receive_ms,
+    }
 }
 
 fn spec(t: &Trade, id: &str, role: OrderRole, price: u16, count: u32) -> OrderSpec {

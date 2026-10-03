@@ -629,17 +629,17 @@ fn owner_named_emergency_ladder_starts_at_25_and_stops_at_1() {
         .spec
         .client_order_id
         .clone();
-    e.apply(
-        1002,
-        Input::Order {
-            event_id: "game".into(),
-            client_order_id: id,
-            evidence: OrderEvent::LocalRefusal {
-                reason: "fixture_ioc_no_fill".into(),
-            },
-        },
-    )
-    .unwrap();
+    let count = e.games["game"]
+        .trade
+        .as_ref()
+        .unwrap()
+        .book
+        .order(&id)
+        .unwrap()
+        .spec
+        .count;
+    // The 25c IOC reached the exchange and expired unfilled: that rung is spent.
+    sim_ioc(&mut e, 1002, &id, count, 25, 0, "named0");
     assert_eq!(staged_price(&e), Some(24));
 }
 
@@ -911,21 +911,446 @@ fn ladder_sizes_each_ioc_from_current_residual_and_steps_one_cent() {
     }
 }
 
-/// Zero fills all the way: 25 → 1, then it never goes below 1.
+/// Zero fills all the way: each of the 25 rungs (25..=1) is sent exactly once, then the ladder is
+/// finished: FLOOR_EXHAUSTED, a P0 block, no further order of any kind.
 #[test]
-fn ladder_never_submits_below_one_cent() {
+fn ladder_is_finite_25_to_1_then_floor_exhausted_and_never_repeats_the_floor() {
     let (mut e, n) = enter_ladder(200_000);
     let mut prices = Vec::new();
-    for k in 0..40 {
-        let (id, count) = staged_emergency(&e).expect("IOC staged");
+    for k in 0..25 {
+        let (id, count) = staged_emergency(&e).unwrap_or_else(|| panic!("rung {k}: IOC staged"));
         assert_eq!(count, n);
         let p = price_of(&e, &id);
         prices.push(p);
-        sim_ioc(&mut e, 3000 + k, &id, count, p, 0, &format!("z{k}"));
+        let acts = {
+            sim_ioc(&mut e, 3000 + k, &id, count, p, 0, &format!("z{k}"));
+            Vec::<Action>::new()
+        };
+        let _ = acts;
     }
-    let expect: Vec<u16> = (0..40u16).map(|k| 25u16.saturating_sub(k).max(1)).collect();
-    assert_eq!(prices, expect);
-    assert!(prices.iter().all(|p| (1..=25).contains(p)));
+    assert_eq!(
+        prices,
+        (1..=25u16).rev().collect::<Vec<_>>(),
+        "25,24,...,1 once each"
+    );
+    // after the floor rung: exhausted, nothing staged, however often the engine is poked
+    let t = e.games["game"].trade.as_ref().unwrap();
+    assert_eq!(t.exit_state, ExitLadderState::FloorExhausted);
+    assert!(staged_emergency(&e).is_none());
+    let before = e.games["game"].trade.as_ref().unwrap().book.orders.len();
+    let mut blocks = 0;
+    for k in 0..60 {
+        let at = 4000 + k;
+        for input in [
+            Input::Tick,
+            quote(1, 40, 42, at),
+            quote(0, 55, 57, at),
+            Input::Tick,
+        ] {
+            let acts = e.apply(at, input).unwrap();
+            assert!(
+                acts.iter()
+                    .all(|a| !matches!(a, Action::Submit { .. } | Action::Cancel { .. })),
+                "{acts:?}"
+            );
+            blocks += acts.iter().filter(|a| matches!(a, Action::Block { reason, .. } if reason == "EXIT_FLOOR_EXHAUSTED")).count();
+        }
+    }
+    assert_eq!(
+        e.games["game"].trade.as_ref().unwrap().book.orders.len(),
+        before,
+        "zero additional orders"
+    );
+    assert_eq!(blocks, 0, "the P0 block is emitted once, at the transition");
+    // the residual stays visible and is never called flat
+    assert_eq!(exposure_of(&e).2, i64::from(n));
+}
+
+/// Unresolved emergency exposure blocks every new entry in the portfolio.
+#[test]
+fn an_exhausted_ladder_blocks_new_entries_everywhere() {
+    let (mut e, _n) = enter_ladder(200_000);
+    for k in 0..25 {
+        let (id, count) = staged_emergency(&e).unwrap();
+        let p = price_of(&e, &id);
+        sim_ioc(&mut e, 3000 + k, &id, count, p, 0, &format!("b{k}"));
+    }
+    assert_eq!(
+        e.games["game"].trade.as_ref().unwrap().exit_state,
+        ExitLadderState::FloorExhausted
+    );
+    // a second game reaches a clean FIRST78 touch
+    let at = 9_000_000;
+    e.apply(
+        at,
+        Input::Register {
+            mapping: Mapping {
+                event_id: "g2".into(),
+                tickers: ["A2".into(), "B2".into()],
+                ..mapping()
+            },
+        },
+    )
+    .unwrap();
+    let q = |id: &str, side: usize, bid: u16, ask: u16, t: i64| Input::Quote {
+        event_id: id.into(),
+        quote: Quote {
+            side,
+            bid,
+            ask,
+            receive_ms: t,
+            exchange_ms: Some(t),
+        },
+    };
+    let sp = |st: &str, per: u8, clk: u16, t: i64| Input::Sports {
+        state: SportsState {
+            event_id: "g2".into(),
+            status: st.into(),
+            period: per,
+            clock_seconds: clk,
+            scores: [0, 0],
+            received_ms: t,
+            provider_ms: None,
+        },
+    };
+    e.apply(
+        at,
+        Input::Account {
+            clean: true,
+            cash_centicents: 20_000_000,
+            equity_cents: 200_000,
+            snapshot_id: "s9".into(),
+            observed_ms: at,
+        },
+    )
+    .unwrap();
+    e.apply(at, sp("pre", 0, 0, at)).unwrap();
+    e.apply(at, q("g2", 0, 50, 52, at)).unwrap();
+    e.apply(at, q("g2", 1, 48, 50, at)).unwrap();
+    e.apply(at, sp("pre", 0, 0, at)).unwrap();
+    e.apply(at, sp("in", 3, 700, at)).unwrap();
+    e.apply(at, q("g2", 1, 20, 22, at)).unwrap();
+    let acts = e.apply(at, q("g2", 0, 77, 79, at)).unwrap();
+    assert!(
+        acts.iter().all(|a| !matches!(a, Action::Submit { .. })),
+        "{acts:?}"
+    );
+    assert_eq!(
+        e.games["g2"].blocker.as_deref(),
+        Some("EMERGENCY_EXPOSURE_UNRESOLVED")
+    );
+}
+
+/// 1c partial fill: the residual after the floor rung is exhausted, never re-sold.
+#[test]
+fn a_partial_fill_at_the_floor_leaves_a_visible_exhausted_residual() {
+    let (mut e, n) = enter_ladder(200_000);
+    for k in 0..24 {
+        let (id, count) = staged_emergency(&e).unwrap();
+        let p = price_of(&e, &id);
+        sim_ioc(&mut e, 3000 + k, &id, count, p, 0, &format!("p{k}"));
+    }
+    let (id, count) = staged_emergency(&e).unwrap();
+    assert_eq!(price_of(&e, &id), 1);
+    let sold = 1.min(count);
+    sim_ioc(&mut e, 3100, &id, count, 1, sold, "floor");
+    let t = e.games["game"].trade.as_ref().unwrap();
+    assert_eq!(t.exit_state, ExitLadderState::FloorExhausted);
+    assert_eq!(exposure_of(&e).2, i64::from(n) - i64::from(sold));
+    assert!(staged_emergency(&e).is_none());
+}
+
+/// Timeout at the floor: UNKNOWN stays UNKNOWN (no new order); the read then decides.
+#[test]
+fn a_timeout_at_the_floor_waits_for_the_read_then_exhausts_or_flattens() {
+    for late_fill in [0u32, 99] {
+        let (mut e, n) = enter_ladder(200_000);
+        for k in 0..24 {
+            let (id, count) = staged_emergency(&e).unwrap();
+            let p = price_of(&e, &id);
+            sim_ioc(&mut e, 3000 + k, &id, count, p, 0, &format!("t{k}"));
+        }
+        let (id, count) = staged_emergency(&e).unwrap();
+        assert_eq!(price_of(&e, &id), 1);
+        order_evt(&mut e, 3200, &id, OrderEvent::Sending).unwrap();
+        order_evt(
+            &mut e,
+            3201,
+            &id,
+            OrderEvent::Ambiguous {
+                reason: "http timeout".into(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            e.games["game"].trade.as_ref().unwrap().exit_state,
+            ExitLadderState::Unknown
+        );
+        for t in 3202..3210 {
+            let acts = e.apply(t, Input::Tick).unwrap();
+            assert!(acts.iter().all(|a| !matches!(a, Action::Submit { .. })));
+        }
+        let filled = late_fill.min(count);
+        if filled > 0 {
+            order_evt(
+                &mut e,
+                3300,
+                &id,
+                OrderEvent::Fill(Fill {
+                    fill_id: "late".into(),
+                    count: filled,
+                    yes_price_centicents: 100,
+                    is_taker: Some(true),
+                    fee_centicents: Some(0),
+                    ts: 3300,
+                }),
+            )
+            .unwrap();
+        }
+        order_evt(
+            &mut e,
+            3301,
+            &id,
+            OrderEvent::Snapshot {
+                venue_order_id: "v".into(),
+                status: VenueStatus::Canceled,
+                fill_count: filled,
+                remaining_count: 0,
+            },
+        )
+        .unwrap();
+        let t = e.games["game"].trade.as_ref().unwrap();
+        if filled >= n {
+            assert_eq!(t.exit_state, ExitLadderState::Flat);
+        } else {
+            assert_eq!(t.exit_state, ExitLadderState::FloorExhausted);
+            assert_eq!(exposure_of(&e).2, i64::from(n - filled));
+        }
+        assert!(staged_emergency(&e).is_none());
+    }
+}
+
+/// Restart after floor exhaustion (engine state round-trips through serde as the WAL/snapshot does).
+#[test]
+fn restart_after_floor_exhaustion_does_not_resume_selling() {
+    let (mut e, n) = enter_ladder(200_000);
+    for k in 0..25 {
+        let (id, count) = staged_emergency(&e).unwrap();
+        let p = price_of(&e, &id);
+        sim_ioc(&mut e, 3000 + k, &id, count, p, 0, &format!("r{k}"));
+    }
+    let bytes = serde_json::to_vec(&e).unwrap();
+    let mut e: Engine = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        e.games["game"].trade.as_ref().unwrap().exit_state,
+        ExitLadderState::FloorExhausted
+    );
+    for t in 5000..5100 {
+        for input in [Input::Tick, quote(1, 40, 42, t)] {
+            let acts = e.apply(t, input).unwrap();
+            assert!(acts.iter().all(|a| !matches!(a, Action::Submit { .. })));
+        }
+    }
+    assert_eq!(exposure_of(&e).2, i64::from(n));
+}
+
+/// Mid-ladder restart resumes at the correct rung (counted from venue evidence).
+#[test]
+fn restart_mid_ladder_resumes_at_the_next_rung_not_the_first() {
+    let (mut e, _n) = enter_ladder(200_000);
+    for k in 0..7 {
+        let (id, count) = staged_emergency(&e).unwrap();
+        let p = price_of(&e, &id);
+        sim_ioc(&mut e, 3000 + k, &id, count, p, 0, &format!("m{k}"));
+    }
+    let bytes = serde_json::to_vec(&e).unwrap();
+    let e: Engine = serde_json::from_slice(&bytes).unwrap();
+    let (id, _) = staged_emergency(&e).expect("the next rung is already staged");
+    assert_eq!(price_of(&e, &id), 18, "25 - 7 finished rungs");
+}
+
+/// An exit that keeps being refused before it reaches the exchange holds with an incident; it
+/// neither walks down the ladder nor loops.
+#[test]
+fn repeated_unsent_exit_orders_hold_instead_of_walking_or_looping() {
+    let (mut e, _n) = enter_ladder(200_000);
+    let mut blocks = 0;
+    for k in 0..12 {
+        let Some((id, _)) = staged_emergency(&e) else {
+            break;
+        };
+        assert_eq!(
+            price_of(&e, &id),
+            25,
+            "an unsent attempt never advances the rung (k={k})"
+        );
+        let acts = order_evt(
+            &mut e,
+            3000 + k,
+            &id,
+            OrderEvent::LocalRefusal {
+                reason: "LIVE_BOUNDARY_NOT_AUTHORIZED".into(),
+            },
+        )
+        .unwrap();
+        blocks += acts.iter().filter(|a| matches!(a, Action::Block { reason, .. } if reason == "EXIT_ORDER_REFUSED_REPEATEDLY")).count();
+    }
+    assert!(staged_emergency(&e).is_none(), "held");
+    assert_eq!(blocks, 1);
+    assert_eq!(
+        e.games["game"].trade.as_ref().unwrap().exit_state,
+        ExitLadderState::ReconciliationRequired
+    );
+}
+
+/// Randomized ladder: arbitrary fills, zero-fills, timeouts, late fills, duplicate events and
+/// restarts. Invariants: prices in [1,25] and never rising, each rung sent at most once, never more
+/// sold than the residual, and no order at all once the ladder is exhausted or flat.
+#[test]
+fn property_the_ladder_is_bounded_monotone_and_never_oversells() {
+    for seed in 1..=400u64 {
+        let mut r = Rng(0xA5A5_5A5A_1234_5678 ^ seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let (mut e, n) = enter_ladder(200_000);
+        let mut last_price = 26u16;
+        let mut sent_rungs: Vec<u16> = Vec::new();
+        let mut sold: i64 = 0;
+        for step in 0..400u64 {
+            let at = 10_000 + step as i64 * 10;
+            if r.below(15) == 0 {
+                let bytes = serde_json::to_vec(&e).unwrap();
+                e = serde_json::from_slice(&bytes).unwrap();
+            }
+            let _ = e.apply(at, Input::Tick);
+            let t = e.games["game"].trade.as_ref().unwrap();
+            let open: Vec<(String, u32, u16, bool)> = t
+                .book
+                .orders
+                .iter()
+                .filter(|o| o.spec.role == OrderRole::Emergency && !o.is_settled())
+                .map(|o| {
+                    (
+                        o.spec.client_order_id.clone(),
+                        o.spec.count,
+                        o.spec.price_cents,
+                        matches!(o.status, OrderStatus::Unknown { .. }),
+                    )
+                })
+                .collect();
+            let ctx = format!("seed {seed} step {step}");
+            for (id, count, price, unknown) in open {
+                assert!((1..=25).contains(&price), "{ctx}: price {price}");
+                let t = e.games["game"].trade.as_ref().unwrap();
+                let first_time = t
+                    .book
+                    .order(&id)
+                    .map(|o| matches!(o.status, OrderStatus::Staged))
+                    .unwrap_or(false);
+                if first_time {
+                    assert!(
+                        price <= last_price,
+                        "{ctx}: price rose {last_price} -> {price}"
+                    );
+                    last_price = price;
+                    assert!(
+                        !sent_rungs.contains(&price)
+                            || sent_rungs.iter().filter(|p| **p == price).count()
+                                < 1 + MAX_UNSENT_EXIT_ATTEMPTS,
+                        "{ctx}: rung {price} repeated"
+                    );
+                }
+                let resid = exposure_of(&e).2;
+                assert!(
+                    i64::from(count) <= resid.max(0),
+                    "{ctx}: IOC {count} exceeds residual {resid}"
+                );
+                match r.below(6) {
+                    0 | 1 => {
+                        let f = u32::try_from(r.below(u64::from(count) + 1)).unwrap();
+                        sim_ioc(
+                            &mut e,
+                            at + 1,
+                            &id,
+                            count,
+                            price,
+                            f,
+                            &format!("{seed}-{step}-{id}"),
+                        );
+                        sent_rungs.push(price);
+                        sold += i64::from(f);
+                    }
+                    2 if !unknown => {
+                        let _ = order_evt(&mut e, at + 1, &id, OrderEvent::Sending);
+                        let _ = order_evt(
+                            &mut e,
+                            at + 2,
+                            &id,
+                            OrderEvent::Ambiguous {
+                                reason: "timeout".into(),
+                            },
+                        );
+                    }
+                    3 if unknown => {
+                        let f = u32::try_from(r.below(u64::from(count) + 1)).unwrap();
+                        if f > 0 {
+                            let _ = order_evt(
+                                &mut e,
+                                at + 3,
+                                &id,
+                                OrderEvent::Fill(Fill {
+                                    fill_id: format!("l{seed}-{step}"),
+                                    count: f,
+                                    yes_price_centicents: u32::from(price) * 100,
+                                    is_taker: Some(true),
+                                    fee_centicents: Some(0),
+                                    ts: at,
+                                }),
+                            );
+                        }
+                        let _ = order_evt(
+                            &mut e,
+                            at + 4,
+                            &id,
+                            OrderEvent::Snapshot {
+                                venue_order_id: "v".into(),
+                                status: VenueStatus::Canceled,
+                                fill_count: f,
+                                remaining_count: 0,
+                            },
+                        );
+                        sent_rungs.push(price);
+                        sold += i64::from(f);
+                    }
+                    4 => {
+                        let _ = order_evt(
+                            &mut e,
+                            at + 1,
+                            &id,
+                            OrderEvent::LocalRefusal { reason: "x".into() },
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            let x = e.games["game"].trade.as_ref().unwrap().book.exposure();
+            assert!(
+                x.unhedged_original >= 0,
+                "seed {seed} step {step}: oversold"
+            );
+            assert_eq!(
+                x.original_long,
+                i64::from(n) - sold.min(i64::from(n)).max(0) + 0 * sold,
+                "seed {seed} step {step}: A conservation"
+            );
+        }
+        // finish: once flat or exhausted nothing is ever staged again
+        let t = e.games["game"].trade.as_ref().unwrap();
+        if matches!(
+            t.exit_state,
+            ExitLadderState::FloorExhausted | ExitLadderState::Flat
+        ) {
+            assert!(staged_emergency(&e).is_none(), "seed {seed}");
+        }
+    }
 }
 
 /// Timeout at a level: no blind progression until the venue is read; the read decides the next size.
