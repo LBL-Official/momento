@@ -14,6 +14,15 @@ use serde_json::Value;
 
 /// Shards this worker reads explicitly.
 pub const SHARDS: [i64; 2] = [0, 3];
+/// The only shard this bot trades and sizes from: KXNBAGAME / KXNCAAMBGAME markets live on
+/// exchange_index 3. Cash, equity and every capital decision come from this shard alone; other
+/// shards are shown for visibility but are out of scope and never counted.
+pub const TRADING_SHARD: i64 = 3;
+
+/// Balance endpoint scoped to the trading shard.
+pub fn trading_balance_path() -> String {
+    format!("{}?exchange_index={TRADING_SHARD}", BALANCE_PATH)
+}
 /// Client order ids this bot would use. None exist while submission is unlinked.
 pub const CLIENT_ID_PREFIX: &str = "nba001-";
 

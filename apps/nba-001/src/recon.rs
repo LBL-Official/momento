@@ -200,7 +200,7 @@ impl Reconciler {
             return report;
         };
         let mut errors = Vec::new();
-        match Self::get(t, BALANCE_PATH) {
+        match Self::get(t, &crate::account::trading_balance_path()) {
             Ok(v) => {
                 let dollars = v.get("balance_dollars").and_then(|x| x.as_str());
                 match v.get("balance").and_then(|x| x.as_i64()) {
@@ -454,6 +454,18 @@ mod tests {
         assert_eq!(
             dollar_string_to_centicents("20000.00").unwrap(),
             200_000_000
+        );
+    }
+}
+
+#[cfg(test)]
+mod shard_scope_tests {
+    #[test]
+    fn capital_is_read_only_from_the_trading_shard() {
+        assert_eq!(crate::account::TRADING_SHARD, 3);
+        assert!(
+            crate::account::trading_balance_path().ends_with("?exchange_index=3"),
+            "the authoritative balance must be shard-scoped"
         );
     }
 }
