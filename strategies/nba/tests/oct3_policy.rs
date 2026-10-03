@@ -1541,6 +1541,7 @@ fn resize_needs_ten_authoritative_completions_and_the_la_window_and_never_a_depo
 
 // ------------------------------------------------------------------------- fee audit (issue 10)
 
+#[allow(clippy::too_many_arguments)]
 fn fill_with_fee(
     e: &mut Engine,
     at: i64,
