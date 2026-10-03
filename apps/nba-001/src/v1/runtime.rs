@@ -507,12 +507,24 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 continue;
             };
             book.quotes_this_cycle.push(id.clone());
-            for input in quotes_fetch_one(&mut public, &m, &id, &mut book) {
+            let k_started = Instant::now();
+            let k_inputs = quotes_fetch_one(&mut public, &m, &id, &mut book);
+            let k_ms = k_started.elapsed().as_millis() as u64;
+            let k_err = book.quotes.get(&id).and_then(|g| g.last_err.clone());
+            let k_n = k_inputs.len();
+            for input in k_inputs {
                 queue
                     .push(input, Instant::now())
                     .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
             }
+            let acts_before = pipe.action_log.len();
             drain!();
+            let short = id.replace("KXNBAGAME-", "");
+            book.tape_push(serde_json::json!({
+                "t": crate::engine::now_ms(), "src": "KALSHI", "game": short, "ok": k_err.is_none(),
+                "ms": k_ms, "detail": k_err.unwrap_or_else(|| format!("{k_n} book/status inputs applied")),
+            }));
+            book.tape_push(tape_model_row(pipe.engine(), &id, &short, "after_quotes", &pipe.action_log[acts_before.min(pipe.action_log.len())..]));
             // Real exit depth for any game with unpaired exposure (prices the direct-exit side of
             // the hedge ceiling from executable bids, not from the top of book alone).
             let depth_target = pipe.engine().games.get(&id).and_then(|g| {
@@ -541,12 +553,24 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 continue;
             }
             book.espn_this_cycle.push(id.clone());
-            if let Some(input) = espn_fetch_one(&m, &id, &mut book, &mut espn_stats) {
+            let e_started = Instant::now();
+            let e_input = espn_fetch_one(&m, &id, &mut book, &mut espn_stats);
+            let e_ms = e_started.elapsed().as_millis() as u64;
+            let e_err = book.espn.get(&id).and_then(|g| g.last_err.clone());
+            let e_applied = e_input.is_some();
+            if let Some(input) = e_input {
                 queue
                     .push(input, Instant::now())
                     .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
             }
+            let acts_before = pipe.action_log.len();
             drain!();
+            let short = id.replace("KXNBAGAME-", "");
+            book.tape_push(serde_json::json!({
+                "t": crate::engine::now_ms(), "src": "ESPN", "game": short, "ok": e_err.is_none(),
+                "ms": e_ms, "detail": e_err.unwrap_or_else(|| if e_applied { "state applied".into() } else { "no state".into() }),
+            }));
+            book.tape_push(tape_model_row(pipe.engine(), &id, &short, "after_espn", &pipe.action_log[acts_before.min(pipe.action_log.len())..]));
         }
         book.cursor = book.cursor.wrapping_add(cold_served);
         book.cycle_ms
@@ -554,6 +578,14 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         if book.cycle_ms.len() > 50 {
             book.cycle_ms.pop_front();
         }
+        degrade!(
+            faults,
+            "poll_tape",
+            write_json_atomic(
+                &state_dir.join("poll_tape.json"),
+                &serde_json::json!({"written_ms": crate::engine::now_ms(), "cap": TAPE_CAP, "rows": book.tape}),
+            )
+        );
         let espn_obs = espn_stats.to_json(&book);
         if ticks == 1 || ticks % 20 == 0 {
             let discovered = discover_and_register(
@@ -1038,6 +1070,48 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     }
 }
 
+/// What the model made of the latest evidence for one game, in one row.
+fn tape_model_row(
+    engine: &Engine,
+    id: &str,
+    short: &str,
+    after: &str,
+    new_actions: &[(i64, momento_strategy_nba::live_v1::Action)],
+) -> serde_json::Value {
+    let now = crate::engine::now_ms();
+    let Some(g) = engine.games.get(id) else {
+        return serde_json::json!({"t": now, "src": "MODEL", "game": short, "ok": false, "detail": "game not in engine"});
+    };
+    let q = |q: &Option<momento_strategy_nba::live_v1::Quote>| match q {
+        Some(q) => format!("{}/{}", q.bid, q.ask),
+        None => "—".into(),
+    };
+    let sports = g
+        .sports
+        .as_ref()
+        .map(|s| format!("{} Q{} {}s {:?}", s.status, s.period, s.clock_seconds, s.scores))
+        .unwrap_or_else(|| "no sports state".into());
+    let first78 = if let Some(f) = &g.first_touch {
+        format!("TOUCH mid2={} {}", f.quote.mid2(), f.reason.clone().unwrap_or_default())
+    } else if g.history_complete {
+        match &g.blocker {
+            Some(b) => format!("WAIT {b}"),
+            None => "WATCHING".into(),
+        }
+    } else {
+        "HISTORY_UNCERTAIN".into()
+    };
+    let acts: Vec<String> = new_actions
+        .iter()
+        .map(|(_, a)| format!("{a:?}").chars().take(140).collect::<String>())
+        .collect();
+    serde_json::json!({
+        "t": now, "src": "MODEL", "game": short, "ok": true, "after": after,
+        "detail": format!("{first78} | A {} B {} | {sports} | trade={}", q(&g.quotes[0]), q(&g.quotes[1]), g.trade.is_some()),
+        "actions": acts,
+    })
+}
+
 fn run_mode(a: &authz::Authorization) -> &'static str {
     if a.entries_armed {
         "FIRST78_LIVE_V1_ARMED"
@@ -1336,13 +1410,27 @@ struct PollBook {
     /// Exchange market status per ticker (`active`, `closed`, `finalized`, ...).
     market_status: BTreeMap<String, String>,
     cycle_ms: VecDeque<u64>,
+    /// Time-ordered record of every poll and what the model made of it (newest last, bounded).
+    tape: VecDeque<serde_json::Value>,
+    tape_seq: u64,
     urgent_mode: bool,
     /// Where the cold rotation resumes. Advances by what was actually served, so a time-budget
     /// cut can never leave the same games at the back of the line forever.
     cursor: usize,
 }
 
+const TAPE_CAP: usize = 900;
+
 impl PollBook {
+    fn tape_push(&mut self, mut row: serde_json::Value) {
+        self.tape_seq += 1;
+        row["seq"] = serde_json::json!(self.tape_seq);
+        self.tape.push_back(row);
+        while self.tape.len() > TAPE_CAP {
+            self.tape.pop_front();
+        }
+    }
+
     fn note(map: &mut BTreeMap<String, GamePoll>, id: &str, ok: Result<(), String>) {
         let g = map.entry(id.to_string()).or_default();
         g.polls += 1;

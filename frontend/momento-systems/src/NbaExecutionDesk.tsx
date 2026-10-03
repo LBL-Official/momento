@@ -246,7 +246,7 @@ export default function NbaExecutionDesk({ onHome }: Props) {
   }, [sessionId, tab, tick]);
 
   return (
-    <main style={{ fontFamily: "Menlo, monospace", padding: 24, background: "#111", color: "#eee", minHeight: "100vh" }}>
+    <main style={{ fontFamily: "Arial, Helvetica, sans-serif", padding: 24, background: "#0b0e14", color: "#e5e7eb", minHeight: "100vh" }}>
       <button type="button" onClick={onHome}>
         Bracket
       </button>
@@ -269,7 +269,7 @@ export default function NbaExecutionDesk({ onHome }: Props) {
       </div>
       {error ? <p>{error}</p> : null}
       {body === null ? null : tab === "live_v1" ? (
-        <NbaLiveV1 body={body} />
+        <NbaLiveV1 body={body} sessionId={sessionId} />
       ) : tab === "runtime" ? (
         <Runtime body={body} />
       ) : typeof body.markdown === "string" ? (

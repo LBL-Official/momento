@@ -873,10 +873,10 @@ def _momento_http(fn, *args, **kwargs):
 
 
 @app.get("/momento/execution/nba/{kind}")
-def momento_nba_execution(kind: str, x_momento_scope: str | None = Header(default=None)) -> dict:
+def momento_nba_execution(kind: str, since: int = 0, x_momento_scope: str | None = Header(default=None)) -> dict:
     from roller.momento.execution import handle_nba_document
 
-    return _momento_http(handle_nba_document, kind, x_momento_scope)
+    return _momento_http(handle_nba_document, kind, x_momento_scope, since=since)
 
 
 @app.get("/momento/season-strategy")

@@ -111,7 +111,7 @@ def empty_reconciliation(intent: ExecutionIntent) -> PositionReconciliation:
     )
 
 
-def handle_nba_document(kind: str, session_id: str | None, *, store=None) -> dict:
+def handle_nba_document(kind: str, session_id: str | None, *, store=None, since: int = 0) -> dict:
     """Read the quad-1 review desk from disk. Does not submit. Does not serve MLB files."""
     from roller.momento.api import MomentoApiError
     from roller.systimo.errors import SystimoError
@@ -128,6 +128,10 @@ def handle_nba_document(kind: str, session_id: str | None, *, store=None) -> dic
     token = str(kind or "")
     if "mlb" in token.lower():
         raise MomentoApiError("NOT_FOUND", "NBA session cannot retrieve MLB artifacts", 404)
+    if token == "live_v1_tape":
+        from roller.momento.nba_001_runtime import observe_tape
+
+        return observe_tape(since)
     if token == "live_v1":
         from roller.momento.nba_001_runtime import observe
 

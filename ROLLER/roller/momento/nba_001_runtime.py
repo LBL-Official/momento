@@ -154,7 +154,34 @@ print(json.dumps({
 NBA001_INSPECT_PY
 """
 
+TAPE_SHELL = r"""
+set +e
+python3 - <<'NBA001_TAPE_PY'
+import base64, json, zlib
+from pathlib import Path
+since = __SINCE__
+p = Path("/var/lib/momento/nba-001/poll_tape.json")
+out = {"ok": False}
+if p.is_file():
+    try:
+        d = json.loads(p.read_text())
+        rows = [r for r in d.get("rows", []) if r.get("seq", 0) > since]
+        # SSM returns at most ~24k characters: keep the newest rows that fit.
+        while True:
+            blob = base64.b64encode(zlib.compress(json.dumps(rows).encode(), 9)).decode()
+            if len(blob) < 17000 or len(rows) <= 10:
+                break
+            rows = rows[len(rows) // 4:]
+        out = {"ok": True, "written_ms": d.get("written_ms"), "rows_z": blob, "n": len(rows)}
+    except Exception as exc:
+        out = {"ok": False, "reason": "tape unreadable"}
+print(json.dumps(out))
+NBA001_TAPE_PY
+"""
+
 _lock = threading.Lock()
+_tape_lock = threading.Lock()
+_tape_cache: dict[str, Any] = {"at": 0.0, "since": -1, "value": None}
 _cache: dict[str, Any] = {"at": 0.0, "value": None}
 
 
@@ -177,6 +204,10 @@ def _aws(args: list[str], timeout: int) -> subprocess.CompletedProcess[str]:
 
 
 def _ssm_inspect() -> dict[str, Any]:
+    return _ssm_run(inspect_script(), "nba-001 read-only status observe")
+
+
+def _ssm_run(script: str, comment: str) -> dict[str, Any]:
     ident = instance_id()
     if not ident.startswith("i-"):
         return unread("instance id invalid")
@@ -185,8 +216,8 @@ def _ssm_inspect() -> dict[str, Any]:
             [
                 "ssm", "send-command", "--instance-ids", ident,
                 "--document-name", "AWS-RunShellScript",
-                "--comment", "nba-001 read-only status observe",
-                "--parameters", json.dumps({"commands": [inspect_script()]}),
+                "--comment", comment,
+                "--parameters", json.dumps({"commands": [script]}),
                 "--region", region(), "--output", "json",
             ],
             timeout=20,
@@ -199,8 +230,8 @@ def _ssm_inspect() -> dict[str, Any]:
         command_id = json.loads(send.stdout)["Command"]["CommandId"]
     except (json.JSONDecodeError, KeyError, TypeError):
         return unread("ssm send-command unreadable")
-    for _ in range(16):
-        time.sleep(1.0)
+    for _ in range(40):
+        time.sleep(0.4)
         try:
             inv = _aws(
                 ["ssm", "get-command-invocation", "--command-id", str(command_id),
@@ -334,3 +365,34 @@ def observe(*, refresh: bool = False) -> dict[str, Any]:
         "status": status,
         "journal_tail": journal_tail,
     }
+
+
+def observe_tape(since: int = 0) -> dict[str, Any]:
+    """New poll-tape rows (ESPN polls, Kalshi polls, model outputs) with seq > since. Read-only."""
+    since = max(0, int(since))
+    fixture = (os.environ.get(FIXTURE_ENV) or "").strip()
+    if fixture or (os.environ.get(DISABLE_ENV) or "").strip().lower() == "off":
+        return {"ok": False, "rows": [], "observed_at": _now(), "reason": "tape needs a live observe"}
+    with _tape_lock:
+        if _tape_cache["value"] is not None and _tape_cache["since"] == since and time.time() - _tape_cache["at"] < 0.8:
+            return _tape_cache["value"]
+        script = TAPE_SHELL.replace("__SINCE__", str(since))
+        if WRITE_FORBIDDEN.search(script):
+            raise PermissionError("nba-001 tape refuses host-mutating commands")
+        raw = _ssm_run(script, "nba-001 read-only poll tape")
+        rows: list[Any] = []
+        text = _unz(raw.get("rows_z")) if raw.get("ok") else None
+        if text:
+            try:
+                rows = json.loads(text)
+            except json.JSONDecodeError:
+                rows = []
+        value = {
+            "ok": bool(raw.get("ok")),
+            "reason": raw.get("reason"),
+            "observed_at": _now(),
+            "written_ms": raw.get("written_ms"),
+            "rows": rows if isinstance(rows, list) else [],
+        }
+        _tape_cache.update(at=time.time(), since=since, value=value)
+        return value
