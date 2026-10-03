@@ -1638,7 +1638,10 @@ fn a_fee_that_matches_the_model_is_recorded_and_a_mismatch_blocks_entries_until_
     assert!(m.delta_cc != 0 && m.actual_fee_cc == 900, "{m:?}");
     assert!(!e.authority.entries_allowed());
     assert!(touch(&mut e, "F2", t + 5).is_none());
-    assert_eq!(blocked(&e, "F2").as_deref(), Some("PORTFOLIO_ENTRIES_BLOCKED"));
+    assert_eq!(
+        blocked(&e, "F2").as_deref(),
+        Some("PORTFOLIO_ENTRIES_BLOCKED")
+    );
     // only an explicit resolution with evidence clears it
     e.apply(
         t + 6,
@@ -1689,9 +1692,16 @@ fn the_36_cent_hedge_trigger_boundary_is_exact() {
         open_position(&mut e, "H1", t);
         let acts = books(&mut e, "H1", t + 500, bid, ask);
         let trade = e.games["H1"].trade.as_ref().unwrap();
-        assert_eq!(trade.hedge_trigger_ms.is_some(), triggers, "B {bid}/{ask}: {acts:?}");
+        assert_eq!(
+            trade.hedge_trigger_ms.is_some(),
+            triggers,
+            "B {bid}/{ask}: {acts:?}"
+        );
         if triggers {
-            assert!(submit_of(&acts, OrderRole::Hedge).is_some(), "hedge staged at the trigger: {acts:?}");
+            assert!(
+                submit_of(&acts, OrderRole::Hedge).is_some(),
+                "hedge staged at the trigger: {acts:?}"
+            );
         } else {
             assert!(submit_of(&acts, OrderRole::Hedge).is_none());
         }
