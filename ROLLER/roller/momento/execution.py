@@ -128,6 +128,28 @@ def handle_nba_document(kind: str, session_id: str | None, *, store=None) -> dic
     token = str(kind or "")
     if "mlb" in token.lower():
         raise MomentoApiError("NOT_FOUND", "NBA session cannot retrieve MLB artifacts", 404)
+    if token == "live_v1":
+        from roller.momento.nba_001_runtime import observe
+
+        worker = observe()
+        return {
+            "bot_id": NBA_CANONICAL_ID,
+            "observed_at": worker.get("observed_at"),
+            "runtime": worker.get("runtime"),
+            "reason": worker.get("reason"),
+            "running": worker.get("running"),
+            "healthy": worker.get("healthy"),
+            "heartbeat": worker.get("heartbeat"),
+            "heartbeat_age_s": worker.get("heartbeat_age_s"),
+            "armed": worker.get("armed") is True,
+            "executing": worker.get("executing") is True,
+            "unit": worker.get("unit"),
+            "v1": worker.get("v1"),
+            "momento_live_active": worker.get("momento_live_active"),
+            "host_mem_available_kb": worker.get("host_mem_available_kb"),
+            "binary_sha256_on_disk": worker.get("binary_sha256_on_disk"),
+            "observe_only": True,
+        }
     if token == "runtime":
         from roller.stryke.artifact import load_signal
 
@@ -150,15 +172,16 @@ def handle_nba_document(kind: str, session_id: str | None, *, store=None) -> dic
             "bot_id": NBA_CANONICAL_ID,
             "alias": NBA_BOT_ID,
             "runtime": worker["runtime"],
-            "execution_authorized": False,
+            "execution_authorized": worker.get("armed") is True,
             "submits": SUBMITS,
-            "live_execution": False,
+            "live_execution": worker.get("executing") is True,
             "listens_to": "signal_generation",
             "signal": signal,
             "heartbeat": worker.get("heartbeat", "UNAVAILABLE"),
             "running": worker.get("running"),
             "healthy": worker.get("healthy"),
-            "executing": False,
+            "executing": worker.get("executing") is True,
+            "armed": worker.get("armed") is True,
             "mode": status.get("mode", "UNAVAILABLE"),
             "worker": worker,
             "fills": "UNAVAILABLE",

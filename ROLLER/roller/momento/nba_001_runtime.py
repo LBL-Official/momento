@@ -23,7 +23,7 @@ BINARY = "/usr/local/bin/momento-nba-001"
 STATE_DIR = "/var/lib/momento/nba-001"
 FIXTURE_ENV = "MOMENTO_NBA001_INSPECT_FIXTURE"
 DISABLE_ENV = "MOMENTO_NBA001_OBSERVE"
-CACHE_S = 20.0
+CACHE_S = 8.0
 HEARTBEAT_FRESH_S = 90
 
 INSPECT_SHELL = r"""
@@ -61,7 +61,85 @@ if journal.is_file():
         fh.seek(max(0, size - 12000))
         tail = fh.read().decode("utf-8", "replace").splitlines()[-25:]
 tail_blob = base64.b64encode(zlib.compress("\n".join(tail).encode(), 9)).decode()
+
+def tail_lines(path, n, nbytes=20000):
+    p = Path(path)
+    if not p.is_file():
+        return []
+    with p.open("rb") as fh:
+        fh.seek(0, 2)
+        size = fh.tell()
+        fh.seek(max(0, size - nbytes))
+        return fh.read().decode("utf-8", "replace").splitlines()[-n:]
+
+def v1_view():
+    d = Path("/var/lib/momento/nba-001")
+    p = d / "v1_control_room.json"
+    if not p.is_file():
+        return None
+    try:
+        room = json.loads(p.read_text())
+    except Exception:
+        return {"unreadable": True}
+    for k in ("p5", "epochs", "discovery", "authority", "drevo", "positman"):
+        room.pop(k, None)
+    games = []
+    for g in room.get("games", []):
+        f = g.get("first78") or {}
+        games.append({
+            "event_id": g.get("event_id"),
+            "espn": (g.get("espn") if isinstance(g.get("espn"), dict) else None),
+            "a": g.get("kalshi_book_a"), "b": g.get("kalshi_book_b"),
+            "espn_age": g.get("espn_last_success_age_ms"), "espn_err": g.get("espn_last_error"),
+            "kalshi_age": g.get("kalshi_last_success_age_ms"), "kalshi_err": g.get("kalshi_last_error"),
+            "history": f.get("history_status"), "eligible": f.get("eligible"),
+            "reason": f.get("reason"), "touch": f.get("first_touch"), "trade": g.get("trade"),
+        })
+    room["games"] = games
+    return room
+
+def jlines(path, n):
+    out = []
+    for line in tail_lines(path, n):
+        try:
+            out.append(json.loads(line))
+        except Exception:
+            continue
+    return out
+
+def slim_row(r):
+    return json.dumps(r)[:600]
+
+v1 = v1_view()
+logs = {
+    "journal": [l[:300] for l in run(["journalctl", "-u", "momento-nba-001.service", "-n", "40", "--no-pager", "-o", "short-iso"]).splitlines()[-40:]],
+    "actions": [slim_row(r) for r in jlines("/var/lib/momento/nba-001/execution.jsonl", 25)],
+    "development": [slim_row(r) for r in jlines("/var/lib/momento/nba-001/development.jsonl", 15)],
+    "transitions": [slim_row(r) for r in jlines("/var/lib/momento/nba-001/game_transitions.jsonl", 15)],
+    "recon": [slim_row(r) for r in jlines("/var/lib/momento/nba-001/portfolio.jsonl", 3)],
+}
+auth_state = None
+ap = Path("/etc/momento/nba-001/authorization.json")
+if ap.is_file():
+    try:
+        a = json.loads(ap.read_text())
+        auth_state = {k: a.get(k) for k in ("armed", "runtime_authorized", "orchestra_authorized", "authorized_by", "authorized_at", "expires_at", "note")}
+    except Exception:
+        auth_state = {"unreadable": True}
+disarm_flag = Path("/etc/momento/nba-001/DISARM").exists()
+
+def pack(v1_obj, logs_obj):
+    return base64.b64encode(zlib.compress(json.dumps({"room": v1_obj, "logs": logs_obj, "authorization_file": auth_state, "kill_switch": disarm_flag}).encode(), 9)).decode()
+
+# SSM returns at most ~24k characters: shed log volume until the answer fits.
+v1_blob = pack(v1, logs)
+n = 40
+while len(v1_blob) > 14500 and n > 2:
+    n = n // 2
+    logs = {k: v[-n:] for k, v in logs.items()}
+    v1_blob = pack(v1, logs)
 print(json.dumps({
+    "v1_z": v1_blob,
     "ok": True,
     "unit": props,
     "unit_file_exists": Path("/etc/systemd/system/momento-nba-001.service").is_file(),
@@ -150,6 +228,10 @@ def _ssm_inspect() -> dict[str, Any]:
     return unread("ssm inspect timeout")
 
 
+def obj_or_empty(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
 def _unz(blob: Any) -> str | None:
     if not isinstance(blob, str) or not blob:
         return None
@@ -216,6 +298,15 @@ def observe(*, refresh: bool = False) -> dict[str, Any]:
             journal_tail.append(json.loads(line))
         except json.JSONDecodeError:
             continue
+    v1 = None
+    v1_text = _unz(raw.get("v1_z"))
+    if v1_text:
+        try:
+            parsed_v1 = json.loads(v1_text)
+            v1 = parsed_v1 if isinstance(parsed_v1, dict) else None
+        except json.JSONDecodeError:
+            v1 = None
+    room = obj_or_empty(v1.get("room")) if v1 else {}
     running = unit.get("ActiveState") == "active" and unit.get("SubState") == "running"
     heartbeat_at = status.get("heartbeat_at") if status else None
     age = int(time.time()) - int(heartbeat_at) if isinstance(heartbeat_at, int) else None
@@ -235,7 +326,9 @@ def observe(*, refresh: bool = False) -> dict[str, Any]:
         "binary_matches_process": binary_match,
         "config_sha256": raw.get("config_sha256"),
         "contract_sha256_on_disk": raw.get("contract_sha256"),
-        "executing": False,
+        "executing": room.get("executing") is True,
+        "armed": room.get("armed") is True,
+        "v1": v1,
         "momento_live_active": raw.get("momento_live_active"),
         "host_mem_available_kb": raw.get("host_mem_available_kb"),
         "status": status,

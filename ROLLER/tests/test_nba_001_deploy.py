@@ -38,8 +38,11 @@ def test_build_refuses_production_order_path():
     text = BUILD.read_text(encoding="utf-8")
     assert "pub const PRODUCTION_ORDERS_COMPILED: bool = false;" in text
     assert "assert!(!PRODUCTION_ORDERS_COMPILED)" in text
-    assert "ProductionTradingTransport|NbaVenue::production" in text
+    # Behaviour change (2026-10-03): a production-capable variant exists (NBA001_PRODUCTION=1). It only
+    # sends orders when the runtime authorization file allows it; the default build stays compiled out.
+    assert 'PROD="${NBA001_PRODUCTION:-0}"' in text
     assert "production_orders_compiled=false" in text
+    assert "production_orders_compiled=true" in text
     assert 'test "$(uname -m)" = aarch64' in text
 
 
@@ -55,14 +58,16 @@ def test_worker_source_matches_build_gate():
 
 def test_deploy_refuses_live_and_guards_mlb():
     text = DEPLOY.read_text(encoding="utf-8")
-    assert "live_data_only|shadow) ;;" in text
+    assert "live_data_only|shadow|first78_live_v1) ;;" in text
+    assert "deploy never writes the authorization file and never arms" in text
     assert "exit 78" in text
     assert "mlb_fingerprint" in text
     assert "MLB fingerprint changed" in text
     assert "rollback" in text
     assert 'binary_sha256") == sha' in text
     assert "heartbeat_at" in text
-    assert "production_orders_compiled\") is False" in text
+    assert 's.get("armed") is False' in text
+    assert 's.get("production_orders_compiled") is (prod == "true")' in text
     assert "systemctl restart momento-live" not in text
     assert "systemctl stop momento-live" not in text
     assert "VITAL_AWS_CONTROL" in text.splitlines()[2]

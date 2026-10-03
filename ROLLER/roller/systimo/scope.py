@@ -4,12 +4,17 @@ from __future__ import annotations
 
 import json
 import secrets
+import threading
 from datetime import datetime, timezone
 from typing import Any
 
 from roller.systimo.errors import SystimoError
 from roller.systimo.store import CsvStore
 from roller.systimo.topology import load, topology_status
+
+
+# Concurrent session creation (a page effect that runs twice) must not lose a session.
+_WRITE_LOCK = threading.Lock()
 
 
 def _path(store: CsvStore):
@@ -27,8 +32,10 @@ def _read(store: CsvStore) -> list[dict[str, Any]]:
 def _write(store: CsvStore, rows: list[dict[str, Any]]) -> None:
     path = _path(store)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    path.chmod(0o600)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.replace(path)
 
 
 def get_session(session_id: str, store: CsvStore | None = None) -> dict[str, Any]:
@@ -80,9 +87,10 @@ def create_session(
         "source_node_id": source_node_id,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    current = _read(store)
-    current.append(body)
-    _write(store, current)
+    with _WRITE_LOCK:
+        current = _read(store)
+        current.append(body)
+        _write(store, current)
     return body
 
 

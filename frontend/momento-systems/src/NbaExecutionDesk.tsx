@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { NbaLiveV1 } from "./NbaLiveV1";
 
-type Tab = "runtime" | "contract" | "funding" | "status" | "field_to_code" | "policy" | "policy_v0" | "strategy" | "evidence" | "testing";
+type Tab = "live_v1" | "runtime" | "contract" | "funding" | "status" | "field_to_code" | "policy" | "policy_v0" | "strategy" | "evidence" | "testing";
 
 const TABS: Array<[Tab, string]> = [
-  ["runtime", "Runtime"],
+  ["live_v1", "Live V1 Control Room"],
+  ["runtime", "Runtime (legacy)"],
   ["contract", "Execution Contract"],
   ["funding", "Funding & Routing"],
   ["status", "Implementation"],
@@ -187,7 +189,7 @@ function Runtime({ body }: { body: Json }) {
 }
 
 export default function NbaExecutionDesk({ onHome }: Props) {
-  const [tab, setTab] = useState<Tab>("runtime");
+  const [tab, setTab] = useState<Tab>("live_v1");
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [body, setBody] = useState<Json | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -216,8 +218,8 @@ export default function NbaExecutionDesk({ onHome }: Props) {
   }, []);
 
   useEffect(() => {
-    if (tab !== "runtime") return;
-    const id = window.setInterval(() => setTick((t) => t + 1), 30000);
+    if (tab !== "runtime" && tab !== "live_v1") return;
+    const id = window.setInterval(() => setTick((t) => t + 1), tab === "live_v1" ? 10000 : 30000);
     return () => window.clearInterval(id);
   }, [tab]);
 
@@ -249,7 +251,7 @@ export default function NbaExecutionDesk({ onHome }: Props) {
         Bracket
       </button>
       <h1>NBA Bot 001 — FIRST78_67</h1>
-      <p>LIVE EXECUTION = FALSE · PRODUCTION ORDERS NOT COMPILED · RUNNING ≠ HEALTHY ≠ EXECUTING · CANDLE PATH ≠ FILL</p>
+      <p>OBSERVE-ONLY DESK · ARMED / EXECUTING ARE READ FROM THE HOST, NEVER SET HERE · RUNNING ≠ HEALTHY ≠ EXECUTING · CANDLE PATH ≠ FILL</p>
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
         {TABS.map(([id, label]) => (
           <button
@@ -266,7 +268,9 @@ export default function NbaExecutionDesk({ onHome }: Props) {
         ))}
       </div>
       {error ? <p>{error}</p> : null}
-      {body === null ? null : tab === "runtime" ? (
+      {body === null ? null : tab === "live_v1" ? (
+        <NbaLiveV1 body={body} />
+      ) : tab === "runtime" ? (
         <Runtime body={body} />
       ) : typeof body.markdown === "string" ? (
         <pre style={{ whiteSpace: "pre-wrap" }}>{body.markdown}</pre>
