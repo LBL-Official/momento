@@ -42,6 +42,11 @@ pub struct Policy {
     /// budget would exceed this many cents. None = no limit beyond cash and the session cap.
     #[serde(default)]
     pub max_reserved_budget_cents: Option<u64>,
+    /// Longest silence between two books of the same contract before FIRST78 history is no longer
+    /// trustworthy (an outage or restart could hide a touch). In-game history cannot be rebuilt,
+    /// so the game becomes ineligible. Engineering default; flagged for owner review.
+    #[serde(default = "default_max_quote_gap_ms")]
+    pub max_quote_gap_ms: i64,
     pub entry_reprice_ms: i64,
     /// First residual-A reduce-only IOC limit. Owner-named with floor.
     #[serde(default)]
@@ -57,6 +62,9 @@ pub fn default_account_max_age_ms() -> i64 {
 pub fn default_max_trades_per_session() -> u32 {
     8
 }
+pub fn default_max_quote_gap_ms() -> i64 {
+    30_000
+}
 impl Policy {
     pub fn validate(&self) -> Result<(), String> {
         if self.quote_max_age_ms <= 0
@@ -64,6 +72,7 @@ impl Policy {
             || self.account_max_age_ms <= 0
             || self.max_trades_per_session == 0
             || self.session_start_hour_la > 23
+            || self.max_quote_gap_ms <= 0
             || self.entry_reprice_ms <= 0
             || self.fee_version.is_empty()
         {
@@ -440,6 +449,15 @@ impl Engine {
                     g.blocker = Some("INVALID_OR_STALE_QUOTE_HISTORY".into());
                     g.quotes[quote.side] = None;
                     return Ok(out);
+                }
+                if let Some(prev) = &g.quotes[quote.side] {
+                    if quote.receive_ms - prev.receive_ms > self.policy.max_quote_gap_ms {
+                        // Unobserved time: a touch could have happened in it. Pregame history is
+                        // re-established by the next observed pregame state; in-game it is lost.
+                        g.history_complete = false;
+                        g.pregame_ready = false;
+                        g.blocker = Some("QUOTE_GAP_HISTORY_UNCERTAIN".into());
+                    }
                 }
                 g.quotes[quote.side] = Some(quote.clone());
                 let in_game = g.sports.as_ref().is_none_or(|s| {

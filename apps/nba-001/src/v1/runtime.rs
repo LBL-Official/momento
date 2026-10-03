@@ -158,6 +158,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             ))
             .ok();
     }
+    // A restart is unobserved time. Replayed games must not keep claiming complete history:
+    // pregame games re-establish at their next observed pregame state, in-game games cannot.
+    mark_restart_gap(&mut pipe, now0)?;
     let mut queue = IngestQueue::new(Caps::default());
     let mut telemetry = TelemetryQueue::new(256);
     let mut staged: VecDeque<Input> = VecDeque::new();
@@ -921,6 +924,23 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     }
 }
 
+/// Feed a Gap if the log replayed anything. A first-ever start has no history to protect.
+fn mark_restart_gap(pipe: &mut Pipeline<ShadowBoundary>, now_ms: i64) -> Result<bool, String> {
+    if pipe.wal.seq() == 0 {
+        return Ok(false);
+    }
+    // `at` must not precede the last committed event.
+    let at = crate::engine::now_ms().max(now_ms);
+    pipe.feed(
+        at,
+        Input::Gap {
+            reason: "SUPERVISOR_RESTART".into(),
+        },
+        Instant::now(),
+    )?;
+    Ok(true)
+}
+
 /// Open the durable pipeline. Replay needs the same starting engine every time, so epochs are
 /// seeded from `wal_genesis.json`, captured when the log is first created. In shadow, a log that
 /// cannot be trusted (hash/policy/config mismatch, divergence) is set aside, never deleted, and the
@@ -1412,6 +1432,7 @@ mod tests {
             session_start_hour_la: 0,
             deterioration_margin_mid2: 0,
             max_reserved_budget_cents: None,
+            max_quote_gap_ms: 30_000,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),
@@ -1583,6 +1604,29 @@ mod tests {
             "epoch state recovered by replay"
         );
         assert_eq!(p.wal.seq(), 1);
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_restart_makes_replayed_history_uncertain_but_a_first_start_does_not() {
+        let dir = tmp("restartgap");
+        let (mut p, _) = open_pipeline(&dir, &policy(), "cfg", 10).unwrap();
+        assert!(
+            !mark_restart_gap(&mut p, 11).unwrap(),
+            "first start: nothing to protect"
+        );
+        p.feed(12, Input::Tick, Instant::now()).unwrap();
+        drop(p);
+        let (mut p, _) = open_pipeline(&dir, &policy(), "cfg", 20).unwrap();
+        assert!(mark_restart_gap(&mut p, 21).unwrap());
+        drop(p);
+        // the gap itself is durable: a second restart replays it without complaint
+        let (p, q) = open_pipeline(&dir, &policy(), "cfg", 30).unwrap();
+        assert!(q.is_none());
+        assert!(
+            !p.engine().account_clean,
+            "account must be re-reconciled after a restart"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

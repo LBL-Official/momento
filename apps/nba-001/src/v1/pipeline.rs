@@ -794,6 +794,7 @@ mod fault_tests {
             session_start_hour_la: 0,
             deterioration_margin_mid2: 0,
             max_reserved_budget_cents: None,
+            max_quote_gap_ms: 30_000,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),

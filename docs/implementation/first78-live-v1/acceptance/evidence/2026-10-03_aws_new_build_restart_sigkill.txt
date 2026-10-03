@@ -1,0 +1,26 @@
+=== PRE
+{"hb": 1790988385, "wal_seq": 941, "recovered_snap": 0, "repaired_tail": 0, "quarantine": null, "games": 24, "history": {"COMPLETE": 24}, "polled": 24, "never_polled": 0, "epoch1": 5797, "cash": 579782, "clean": true, "faults": {}, "rejected": 0, "map_oct3": [[["14", "28"]]], "recon_ok": true}
+=== duplicate writer probe
+momento-nba-001 fatal: ALREADY_RUNNING: another momento-nba-001 holds the lease
+exit=78 procs=1
+=== CLEAN RESTART
+heartbeat_s=12
+espn_resumed_s=12
+account_clean_s=12
+{"hb": 1790988403, "wal_seq": 1057, "recovered_snap": 0, "repaired_tail": 0, "quarantine": null, "games": 24, "history": {"COMPLETE": 24}, "polled": 24, "never_polled": 0, "epoch1": 5797, "cash": 579782, "clean": true, "faults": {}, "rejected": 0, "map_oct3": [[["14", "28"]]], "recon_ok": true}
+procs=1 NRestarts=0
+=== SIGKILL
+restarted_after_s=14 new_pid=1914535
+heartbeat_s=23
+espn_resumed_s=23
+account_clean_s=23
+{"hb": 1790988452, "wal_seq": 1266, "recovered_snap": 0, "repaired_tail": 0, "quarantine": null, "games": 24, "history": {"COMPLETE": 24}, "polled": 24, "never_polled": 0, "epoch1": 5797, "cash": 579782, "clean": true, "faults": {}, "rejected": 0, "map_oct3": [[["14", "28"]]], "recon_ok": true}
+procs=1 NRestarts=1
+development.jsonl rows 680 chain_intact True
+game_transitions.jsonl rows 72 chain_intact True
+=== outbox/alerts
+alerts:
+
+outbox:
+0
+	

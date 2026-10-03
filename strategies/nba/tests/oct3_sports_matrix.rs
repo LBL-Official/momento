@@ -12,6 +12,7 @@ fn policy() -> Policy {
         session_start_hour_la: 0,
         deterioration_margin_mid2: 0,
         max_reserved_budget_cents: None,
+        max_quote_gap_ms: 30_000,
         entry_reprice_ms: 1000,
         emergency_start_cents: Some(25),
         emergency_floor_cents: Some(1),
@@ -580,4 +581,70 @@ fn deterioration_margin_decides_what_counts_as_the_opponent_getting_worse() {
             2 * rise
         );
     }
+}
+
+// ---- unobserved time: outages and restarts make in-game history untrustworthy ----
+
+/// Pregame history, Q3 started, books flowing every 5 s, then `silence` ms with nothing, then a
+/// qualifying touch. Returns whether an entry was staged and the engine.
+fn touch_after_silence(silence: i64) -> (bool, Engine) {
+    let (mut e, mut t) = pregame();
+    t += 1000;
+    e.apply(t, st("in", 3, 720, [0, 0], t)).unwrap();
+    books(&mut e, t);
+    e.apply(t, q(0, 50, 52, t)).unwrap();
+    t += 5_000;
+    e.apply(t, st("in", 3, 700, [0, 0], t)).unwrap();
+    e.apply(t, q(0, 60, 62, t)).unwrap();
+    t += silence;
+    e.apply(t, st("in", 3, 650, [0, 0], t)).unwrap();
+    books(&mut e, t);
+    let acts = e.apply(t, q(0, 77, 79, t)).unwrap();
+    (submits(&acts) == 1, e)
+}
+
+#[test]
+fn a_short_silence_keeps_history_and_a_long_one_destroys_it_in_game() {
+    let (entered, _) = touch_after_silence(6_000);
+    assert!(entered, "an ordinary poll interval must not disqualify");
+    let (entered, e) = touch_after_silence(45_000);
+    assert!(
+        !entered,
+        "45 s unobserved: the touch may have happened earlier"
+    );
+    let g = &e.games["g"];
+    assert_eq!(
+        g.first_touch.as_ref().unwrap().reason.as_deref(),
+        Some("FIRST78_HISTORY_UNCERTAIN")
+    );
+}
+
+#[test]
+fn pregame_history_is_rebuilt_after_a_gap_but_in_game_history_is_not() {
+    // pregame: silence, then fresh books and the next observed pregame state re-establish it
+    let (mut e, mut t) = pregame();
+    t += 60_000;
+    e.apply(t, q(0, 50, 52, t)).unwrap();
+    assert!(!e.games["g"].history_complete);
+    e.apply(t, q(1, 48, 50, t)).unwrap();
+    e.apply(t, st("pre", 0, 0, [0, 0], t)).unwrap();
+    assert!(
+        e.games["g"].history_complete,
+        "re-established from observed pregame state"
+    );
+    // in game: an explicit Gap (restart) cannot be repaired
+    t += 1000;
+    e.apply(t, st("in", 3, 700, [0, 0], t)).unwrap();
+    e.apply(
+        t,
+        Input::Gap {
+            reason: "SUPERVISOR_RESTART".into(),
+        },
+    )
+    .unwrap();
+    t += 1000;
+    e.apply(t, st("in", 3, 690, [0, 0], t)).unwrap();
+    books(&mut e, t);
+    e.apply(t, q(0, 50, 52, t)).unwrap();
+    assert!(!e.games["g"].history_complete);
 }
