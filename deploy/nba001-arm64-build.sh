@@ -24,7 +24,7 @@ fi
 cargo test -p momento-strategy-nba
 cargo test -p momento-nba-001
 cargo test -p momento-kalshi --test production_auth production_observe_is_get_only
-NBA001_BUILD_ID="$BUILD_ID" cargo build --release -p momento-nba-001
+NBA001_GIT_SHA="${NBA001_GIT_SHA:-UNAVAILABLE}" NBA001_BUILD_ID="$BUILD_ID" cargo build --release -p momento-nba-001
 
 BIN=target/release/momento-nba-001
 file "$BIN" | grep -q "ARM aarch64"

@@ -59,9 +59,15 @@ pub const COMPACT_TAIL_ROWS: u64 = 30_000;
 /// Row threshold. `MOMENTO_NBA_WAL_COMPACT_ROWS` lowers it for a scratch instance so compaction
 /// can be proven on the real host in minutes. Never set on the service unit.
 fn compact_rows() -> u64 {
-    std::env::var("MOMENTO_NBA_WAL_COMPACT_ROWS")
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok())
+    compact_rows_from(
+        std::env::var("MOMENTO_NBA_WAL_COMPACT_ROWS")
+            .ok()
+            .as_deref(),
+    )
+}
+
+fn compact_rows_from(v: Option<&str>) -> u64 {
+    v.and_then(|v| v.parse::<u64>().ok())
         .filter(|v| *v >= 50)
         .unwrap_or(COMPACT_TAIL_ROWS)
 }
@@ -357,8 +363,7 @@ impl ReplayLog {
         })
     }
     pub fn should_compact(&self) -> bool {
-        self.healthy
-            && (self.tail_bytes >= COMPACT_TAIL_BYTES || self.tail_rows >= COMPACT_TAIL_ROWS)
+        self.healthy && (self.tail_bytes >= COMPACT_TAIL_BYTES || self.tail_rows >= compact_rows())
     }
     pub fn tail_stats(&self) -> (u64, u64) {
         (self.tail_rows, self.tail_bytes)
@@ -961,5 +966,30 @@ mod tests {
             peak.load(std::sync::atomic::Ordering::Relaxed),
             rss()
         );
+    }
+
+    #[test]
+    fn row_threshold_override_parsing() {
+        assert_eq!(compact_rows_from(None), COMPACT_TAIL_ROWS);
+        assert_eq!(compact_rows_from(Some("150")), 150);
+        assert_eq!(
+            compact_rows_from(Some("10")),
+            COMPACT_TAIL_ROWS,
+            "too small is ignored"
+        );
+        assert_eq!(compact_rows_from(Some("abc")), COMPACT_TAIL_ROWS);
+    }
+
+    /// should_compact must follow the threshold function (a previous edit left it unused).
+    #[test]
+    fn should_compact_uses_the_row_threshold_function() {
+        let d = tmpdir("thr");
+        let mut w = open_at(&d).unwrap();
+        feed(&mut w, 0, 60);
+        assert!(!w.should_compact());
+        w.tail_rows = compact_rows();
+        assert!(w.should_compact());
+        w.tail_rows = compact_rows() - 1;
+        assert!(!w.should_compact());
     }
 }
