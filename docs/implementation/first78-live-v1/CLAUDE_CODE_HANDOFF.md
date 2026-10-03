@@ -8,10 +8,14 @@ Posture: shadow only. ARMED=false, EXECUTING=false, PRODUCTION_SUBMISSION=false,
 |---|---|
 | `e96609d` | FIRST78 V1 fixes, tests, deploy-script correction, ESPN mapping + pregame fixes, acceptance records |
 
-## Current work (2026-10-02)
-`48977f5` was the last pre-pipeline commit; the durable-pipeline checkpoint is `8a2ffe9` (see
-DEVELOPMENT_LEDGER.md). Host still runs `7e781d53…` (in-memory engine). Next: re-add the narrow builder permission
-rule (owner action), build/deploy, remove the rule, verify WAL on host, then open items in PRE_OCT3_ACCEPTANCE_REPORT.md.
+## Current work (2026-10-02 evening PDT)
+Last commits: `6fc872e`, `f349098`, `e15b53c` (on top of `8a2ffe9`, `07e5ec8`). 371 tests pass, 2 ignored.
+**The host still runs the previous binary `7e781d53…`.** The new build is waiting on the temporary builder permission
+(owner installs `acceptance/builder-permissions.snippet.json` as `.claude/settings.local.json`, then I run the recipe below,
+then delete the file). After deploy: verify WAL/snapshot/restart/SIGKILL on the host, rotating polling, queue telemetry,
+and confirm the MIA @ TOR row is regenerated with `espn_team_ids` in ticker order.
+Open items: `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`. Owner packets: `OWNER_DECISION_PACKETS.md`.
+Host hygiene for the owner: `chronyd` dead since Sep 16 (OOM), 412 MB host.
 
 ## Deployed
 Host `i-0f0849d5829476c31`, `us-east-1`. Binary `7e781d532f69…fb1e`, mode `first78_live_v1`, contract `f7cd691b…`.

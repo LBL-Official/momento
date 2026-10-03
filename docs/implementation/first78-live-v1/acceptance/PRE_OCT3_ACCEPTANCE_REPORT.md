@@ -1,111 +1,161 @@
-# Pre-October-3 acceptance report (2026-10-01; updated 2026-10-02 00:40 UTC)
+# Pre-October-3 acceptance report (updated 2026-10-02 ~17:45 PDT / 2026-10-03 00:45 UTC)
 
-## Release identity
-Branch `main`; checkpoint `e96609d` plus uncommitted test/recon work (see ledger). Policy `7b37b039…a238`. Config hash on host `c7d03a3e…b4e`.
-Toolchain Rust 1.98.0 (ARM64 build on throwaway builder, torn down). AWS account `895492487332`, `us-east-1`, instance `i-0f0849d5829476c31`, unit `momento-nba-001.service`.
-Deployed binary `7e781d532f6964e77d9672fccdb8e604ed734bfe8324cc414431caab37a3fb1e`, mode `first78_live_v1`, contract `f7cd691b…`.
-**Not yet on the host (committed locally, awaiting the builder cycle):** recon pagination hardening, the WAL-backed supervisor
-(durable pipeline, torn-tail repair, config-hash check, quarantine-in-shadow), prioritized bounded ingest, rotating polling
-(host still stops at 8 games per pass), latency instrumentation, Control Room authorization fields, per-trade evidence packages,
-alert delivery/retry. The host binary `7e781d53…` still holds engine state **in memory only**.
-
-## Readiness state: `PRE_PRODUCTION_ACCEPTANCE_BLOCKED`
-Not blocked by engineering defects found so far. Blocked because (a) five OWNER_POLICY fields are unnamed (listed below), (b) in-game ESPN states (Q1–Q4, halftime, final) have not yet occurred live, (c) several acceptance items are NOT_BUILT (listed below). "Ready" is not claimed.
+## Headline
+The hardened build is **committed and tested but NOT deployed**. The AWS service is running and polling, but it is
+still the previous binary. The deployment is blocked at one permission boundary (the temporary builder rule);
+the exact action is at the end of this report. Until it is deployed, the success definition for this pass is **not met**:
+the host keeps engine state in memory only, polls at most 8 games per pass, stores MIA @ TOR with the wrong team
+orientation, and has no snapshotting, settlement ingestion or evidence capture.
 
 ```
 ARMED = false   EXECUTING = false   PRODUCTION_SUBMISSION = false (compiled out)
 PRODUCTION_ORDER = none   PRODUCTION_FILL = none
+READINESS: PRE_PRODUCTION_ACCEPTANCE_BLOCKED  (deploy pending; owner policy fields pending)
 ```
 
-## What this pass added (all local, tested; deploy pending)
-1. **Durable supervisor.** Found that the deployed supervisor never used the replay WAL: hypothetical orders, holdings and
-   FIRST78 history were lost on restart. Now every input is committed (fsync) before it is published or acted on, and the
-   supervisor replays the log at start. Shadow and production share `Pipeline`; only the venue boundary differs
-   (`ShadowBoundary` records WOULD_SUBMIT and never sends).
-2. **Recovery behavior proven with 14 crash/fault scenarios** (simulated venue that outlives the crash). Mutation check:
-   disabling the intent re-persist or the cancel re-issue makes exactly the expected 3 tests fail.
-3. **Cancel liveness defect found by those tests:** a crash after `CancelSent` was committed left a live venue order that the
-   engine waited on forever. Recovery now re-issues the cancel.
-4. **Polling defect:** ESPN and quote refresh each stopped after 8 games in sorted order (13 mapped now, 16 on a full slate).
-   Replaced with live/exposed-first rotation within a time budget.
-5. Prioritized bounded ingest (Critical > Risk > Exposed > Market) with Gap-on-coalesce; telemetry on a separate drop-oldest queue.
-6. Monotonic latency instrumentation, Control Room identity/authorization (all constants false), per-trade SIGNAL/FINAL evidence
-   packages (create-exclusive, hashed), alert delivery with bounded backoff (journald channel).
+## Source
+| Item | Value |
+|---|---|
+| Branch | `main` (local, not pushed) |
+| Previous commits | `8a2ffe9` durable pipeline; `07e5ec8` SHA record |
+| New commits | `6fc872e` settlement/snapshot/sports/storage/polling; `f349098` mapping orientation + owner parameters; `e15b53c` restart semantics + watchdog + streaming replay |
+| Tests | 371 pass / 0 fail / 2 ignored (strategy-nba + nba-001 + kalshi, `--locked`) |
+| Binary SHA of this source | not built yet (built only on the ARM64 builder) |
+| Deployed binary (old) | `7e781d532f6964e77d9672fccdb8e604ed734bfe8324cc414431caab37a3fb1e` |
+| Policy hash (new fields) | changes (adds account/session/deterioration/exposure fields); a fresh WAL starts on first run |
+Untracked and unrelated, deliberately not committed: `Untitled.rtf`, `research/systimo/state/sessions.json`, `research/first78_67_bt/`.
 
-## Failure principle matrix (fault tests; SIMULATED_ORDER)
-| Scenario | New risk? | Hidden/false-flat? | Duplicate order? | Lost evidence/fill? | Converges |
-|---|---|---|---|---|---|
-| crash before commit | no | no | no | no (input re-polled) | yes |
-| torn commit | no | no | no | partial row discarded | yes |
-| commit, crash before outbox | no | no | no | intent re-persisted | yes |
-| outbox, crash before send | no | no | no | sent once on resume | yes |
-| Sending committed, never sent | no | no | no (new id only after proof of absence) | no | yes |
-| timeout (created / not created) | no | no | no | found by client id | yes |
-| venue ack, local lost | no | no | no | found at restart | yes |
-| partial fill + downtime fill | no | no | no | all fills recovered | yes |
-| crash during cancel | no | no | no | cancel re-issued | yes |
-| duplicate fill/ack after restart | no | no | no | inert | yes |
-| disk full / fsync failure | no (nothing published) | no | no | row replays as committed | yes |
-| corrupt WAL / wrong policy or config | blocked | n/a | n/a | log set aside (shadow) / fail closed | operator |
-| venue unreadable at recovery | no new entries | not invented | no | incident raised | on read |
+## Defects found and fixed since the last report (all with regression tests)
+Ordered by what they would have cost on Oct 3.
+1. **Account freshness reused the 5 s sports bound.** Account is read every 60 s, so ~90% of genuine first touches
+   (terminal: "never retries") would have been blocked `ACCOUNT_UNRECONCILED`, and the overnight resize could never run.
+   New `account_max_age_ms` = 120 s (engineering default, **owner review**).
+2. **Inputs were applied in a batch at the end of each tick**, so early-fetched quotes were >5 s old when applied; the
+   engine marked FIRST78 history uncertain and in-game it cannot recover. Now books then ESPN are applied per game the
+   moment they arrive. Local soak: 24 of 24 games history COMPLETE, 0 rejected inputs, 0 gaps.
+3. **MIA @ TOR (and every game with the home team second) was mapped with team ids in home-first order** while tickers kept
+   market order: scores and orientation attached to the wrong contract. Each team now comes from its own ticker suffix;
+   rows written under the old rule are discarded on load and regenerated. **The host's stored row still has the old order.**
+4. **Polling starvation, second form:** with 24 games and an 8 s budget the same 16 games were served every cycle. The
+   rotation cursor now follows what was served (test reproduces the failure).
+5. **Any fatal error exited 78 and the unit has `RestartPreventExitStatus=78`:** one transient failure (clock step, disk
+   hiccup) would have ended observation for the day. Only true stop conditions exit 78 now. `StartLimitIntervalSec=0`
+   so a restart burst cannot leave the unit failed. Added `WatchdogSec=300` and a per-tick `WATCHDOG=1` ping.
+6. **Ledger / alert / order-outbox appends were not atomic:** a failed or partial write left torn bytes that the next
+   append glued onto (corrupting the chain), and a crash mid-append made the next start refuse to open. Shared durable
+   append: rollback on failure, tail repair at open, poison if rollback fails.
+7. **Engine refusing an input killed the supervisor.** Refusals happen before commit; they are now logged and observation
+   continues. Storage/ordering failures still stop the process (and restart).
+8. **ESPN regressions:** `final -> Q4` / `post -> pre` were accepted; provider timestamps were ignored; a regression did
+   not close entry on an open trade until the next quote. All fixed.
+9. A repeated `Complete` overwrote the stored settlement fingerprint (would raise a false "correction").
+10. WAL replay loaded the whole log into memory (unit limit 96 MB). Streams now: 20,000 rows / 8.2 MB replay in 0.6 s, peak RSS 16 MB.
 
-## Capability table
-| Capability | Status | Evidence |
+## New capability (implemented, tested, not deployed)
+- **Settlement ingestion:** strict parsing of Kalshi `GET /portfolio/settlements`; completion only from exchange evidence
+  (counts equal engine holdings, revenue equals the result-implied payout, account positions agree); exact centicent
+  cash-flow P&L; incidents for unknown/manual positions, corrections, malformed/conflicting pages, fractional counts.
+  Flat-after-exit completes only when the account shows no position. Never from ESPN final, market close or a 99/1 price.
+- **Ten-completion epoch path end to end** through the WAL with restarts after 9 and 10, duplicate 10th, no intraday
+  promotion, exact LA window edges, deposit before threshold, resize wired into the supervisor.
+- **WAL snapshot + compaction:** versioned, checksummed, identity-bound; archive (not delete); all 8 crash points (with and
+  without a prior snapshot), corrupt-snapshot fallback chain, pruning keeps what recovery needs. Mutation-checked.
+- **Engine-level ESPN matrix**, **storage-fault matrix** for every durable component outside the WAL, per-game
+  **phase-transition ledger** (`game_transitions.jsonl`), **Control Room** sections (runtime, polling, per-game ESPN/Kalshi/
+  FIRST78, execution, risk, storage faults, settlement, alert delivery) and `UNAVAILABLE` rather than zero.
+- **Owner-choice parameters** (defaults = shadow behaviour): `max_trades_per_session`, `session_start_hour_la`,
+  `deterioration_margin_mid2`, `max_reserved_budget_cents`. See `OWNER_DECISION_PACKETS.md`.
+
+## AWS (verified read-only, 2026-10-03 00:42 UTC)
+| Item | Value |
+|---|---|
+| Account / region / instance | `895492487332` / `us-east-1` / `i-0f0849d5829476c31` (t4g.nano, 412 MB RAM) |
+| Unit | `momento-nba-001.service` active/running, `UnitFileState=enabled`, `Restart=always`, `RestartSec=10`, `User=momento` |
+| PID / restarts | 1869121 / `NRestarts=1` (the deliberate SIGKILL test) |
+| Heartbeat | 21 s old; `armed=false executing=false submits=false`; production orders compiled out |
+| Disk / memory | 5.0 GB free of 8 GB; 242 MB available; unit `MemoryMax=96M`, `CPUQuota=25%` |
+| Production MLB/WNBA | `momento-live.service` masked; `momento-demo@mlb-002..005` stopped/disabled; `momento-demo@atp-001` running (ATP demo) |
+| Host clock | within ~1 s of Kalshi, ESPN and AWS Date headers, **but `chronyd` has been dead since Sep 16 (OOM-killed); NTP inactive** |
+| Watchdog | `WatchdogUSec=0` on the deployed unit (new unit file adds it) |
+Survives SSH/SSM disconnect, laptop sleep, internet loss and Claude closing: yes (systemd unit on EC2, no local dependency).
+
+## Feeds and mappings (host, old build)
+| Item | Value |
+|---|---|
+| Mapped / VERIFIED / AMBIGUOUS | 27 rows: 24 VERIFIED, 3 AMBIGUOUS (Oct 20 games, not yet on ESPN) |
+| Discovered / proposed / rejected | 16 KXNBAGAME events at first look today (24 now); 3 AMBIGUOUS are refused, never entry eligible |
+| ESPN | polled 8 / applied 8 / errors 0 per pass (old build is capped at 8) |
+| Kalshi | public reads OK; signed account reads OK (`recon clean`) |
+| Oct 3 game | `KXNBAGAME-26OCT03MIATOR` -> ESPN `401902644`, MIA @ TOR (away 14, home 28), 2026-10-03 23:00Z, PRESEASON, both contracts `-MIA`/`-TOR`, `exchange_index 3`, mutually exclusive, rules "If Miami wins ... resolves to Yes". **Host row has `espn_team_ids=[28,14]` vs tickers `[MIA,TOR]` (old order) — corrected by the new build.** |
+| Local (new build, live public feeds) | 24/24 games polled within 4 cycles, 0 never polled, 0 failing; all 24 histories COMPLETE |
+Only one game falls on Oct 3 (UTC); the rest are Oct 4–7.
+
+## Persistence (old build on host / new build local)
+| Item | Host now | New build |
 |---|---|---|
-| FIRST78 reducer | TESTED | ACC-FIRST78-001..005 (threshold, single admission, window edges, late attach, earlier touch) |
-| ESPN (pregame) | CONNECTED live | 8 polled / 8 applied / 0 errors on host after each restart; ACC-ESPN-002 recorded replay |
-| ESPN (Q1–Q4, HT, final, OT, delayed) | NOT_OBSERVED live | no game in progress yet; fixtures only for the parser |
-| Mapping | DEPLOYED | 13 VERIFIED, 3 AMBIGUOUS (Oct 20 not on ESPN). Persists across restart/SIGKILL |
-| Kalshi market data | CONNECTED | 16 open KXNBAGAME events seen by host; public GET p50 38 ms |
-| Account recon | RECONCILED read-only | cash 579782 centicents ($57.9782), clean, epoch 1 start equity 5797c, budget 347c. Pagination fixture tests (not yet deployed) |
-| Sizing / epochs | TESTED | sizing_epoch.rs; V1 reads reconciled equity only |
-| Fractional accounting | hundredths ledger; fractional submit unsupported | pre-existing tests; not extended this pass |
-| Order lifecycle (book level) | TESTED | strategies/nba/tests/orders.rs (35): ack, reject, UNKNOWN, dup ack/fill, cancel/fill race, late fill, amend ambiguity |
-| Hedge lifecycle | TESTED | hedge sizing, partial, cancel + late fill, unknown-blocks-hedge; ACC-HEDGE-001, ACC-RACE-001/002 |
-| 25→1 ladder | TESTED (SIMULATED_FILL) | ACC-LADDER-001..004: partials, zero-fill to floor, timeout, flat-stop |
-| Residual sizing after every fill | TESTED | ACC-PROP-001: 300 seeds x 250 steps, 1334 IOCs, 616 partial, 220 flat-after-exit |
-| Duplicate fills / replay convergence | TESTED | ACC-PROP-002 |
-| Duplicate writer | TESTED locally and on AWS | lease test; host probe refused `ALREADY_RUNNING` exit 78, 1 process |
-| Crash/restart (engine state) | TESTED locally with fault injection; AWS host build still in-memory | ACC-FAULT-001..014 |
-| Crash/restart (process) | TESTED on AWS shadow | clean restart + SIGKILL: heartbeat 5 s / 17 s, ESPN resumed 25 s / 37 s, ledger hash chain intact, state converged |
-| AWS shadow | DEPLOYED, HEALTHY | 0 restarts besides tests; armed/executing/submits false |
-| Alerts | TESTED (retry/backoff/restart); channel = journald only | ACC-ALERT-001. No Linear/Sunsama/paging credentials or sink exist |
-| Performance | PARTIAL: instrumented locally, not yet measured on host | below |
+| WAL | not used by the supervisor | `replay.jsonl`, commit-before-publish, replay at start |
+| Snapshots | none | at 16 MiB or 30 000 rows (~2–5 h), archive retention 24 h |
+| Replay result | n/a | 20 000 rows in 0.6 s locally; 3 consecutive local supervisor runs replayed cleanly |
+| Recovery tests on AWS | clean restart + SIGKILL + duplicate writer (process-level only) | **to be repeated on the host after deploy** |
 
-## Test totals (cargo, locked): PASS 329 / FAIL 0 / IGNORED 1 / NOT_RUN 0
-Ignored: `tests::real_candles_replay_through_cross_tracker` (needs recorded candle data).
-By class: unit/fixture ≈ 300, fault injection 14, property (seeded, 400 seeds) 2, queue stress 7, recorded replay 1, live AWS procedures 3 (restart, SIGKILL, duplicate-writer), local live-public smoke 1, demo 0, live in-game shadow 0.
+## Account (authenticated, read-only)
+cash **579782 centicents = $57.9782** (not $20), `portfolio_value=0`, positions 0, resting orders 0, `clean=true`;
+epoch 1: start equity 5797 cents, trade budget 347 cents (6%). Available collateral = cash (no reservations). Hedge reserve:
+`UNAVAILABLE_NOT_MODELLED_IN_V1`.
 
-## Performance (AWS t4g.nano, LIVE_PUBLIC_MARKET; evidence/2026-10-01_aws_perf_LIVE_PUBLIC_MARKET.txt)
-| Metric | n | p50 | p95 | p99 | max |
-|---|---|---|---|---|---|
-| ESPN summary GET (full request) | 30 | 81.9 ms | 152 ms | 199 ms | 199 ms |
-| ESPN scoreboard GET | 20 | 49.8 | 100 | 105 | 105 |
-| Kalshi public events GET | 30 | 38.5 | 48.6 | 49.9 | 49.9 |
-| append + fsync 512 B, state volume | 300 | 1.97 | 2.10 | 2.25 | 5.99 |
-Process: RSS 17.7 MB, 0.6 % CPU, 1 thread, 412 MB host RAM total, queue depth 0, outbox 0, 38 % disk.
-**Not measured (no live games / not instrumented):** signal→intent, sports+quote join, strategy decision, intent→venue boundary, fill→holdings, Systimo projection, queue age under load. The ledger `received_ms`/`committed_ms` fields are identical on every row, so they are **not** latency evidence. Needs instrumentation before Oct 3.
+## Performance
+| Measurement | Where | Result |
+|---|---|---|
+| Host network and fsync (earlier) | AWS | ESPN p50 82 ms / p99 199 ms; Kalshi p50 38.5 ms; fsync p50 2.0 ms / p99 2.3 ms |
+| Decision / durable commit / input->decision / queue age | **LOCAL macOS, real public feeds** | decision p50 0.36 ms p99 0.54 ms; commit p50 4.3 ms p99 5.6 ms; input->decision p50 4.9 ms p99 9.9 ms; queue age p50 0.01 ms p99 88 ms |
+| signal -> durable intent, intent -> boundary, fill -> holdings, reconciliation lag | AWS | `NO_REAL_OBSERVATION_YET` (no signal/fill has occurred; fixture timings are not reported as live) |
+| Replay | LOCAL | 20 000 rows 593 ms, RSS 6 -> 16 MB |
+The local numbers use a laptop disk, not the host; they are not host measurements.
 
-## Authentic real-world evidence vs simulation
-Real: host ESPN pregame polling, Kalshi public discovery, signed read-only account recon, restart/SIGKILL/duplicate-writer behavior, network and fsync timing.
-Simulated (labelled SIMULATED_FILL / FIXTURE): ladder, race, property, order-state tests. No demo orders run this pass.
+## Alerting
+`HUMAN_PUSH_ALERT_CHANNEL_NOT_CONFIGURED`. No SNS topic, CloudWatch alarm, webhook or chat connector exists in this
+account/repo. Implemented and tested: P0/P1 alerts persist durably, are written to the journal, retry with bounded backoff
+across restarts, deduplicate by id and show in the Control Room. Execution never depends on any sink. Creating an SNS
+topic and subscribing an address is an owner decision (it sends mail to a person).
 
-## NOT_BUILT / open engineering (not external blockers)
-- **Deploy** of everything in "What this pass added" (needs the builder cycle; permission rule must be re-added by the owner).
-- **`Input::Complete` has no live caller.** Settled trades never complete, so epoch completion counting (the 10-completion resize rule)
-  and the FINAL evidence package cannot trigger in production. Needs Kalshi settlement ingestion -> reconciled completion.
-- **WAL growth/replay time:** ~14 KB per 15 s tick on 13 games ≈ 80 MB/day, ~155k rows/day; replay at restart is linear in log size.
-  Needs snapshot + tail replay before multi-day runs (host has ~5 GB free). Plan to compact before ~Oct 10.
-- Config-hash coupling: any config-file change on deploy makes the old WAL untrusted (shadow: set aside and restart fresh, P0 alert).
-  Intended for production (rule changes must be deliberate) but needs a documented operator procedure.
-- Production send path is not wired (compiled out by design); `Pipeline::send_submit` is exercised only against the simulated venue.
-- Clock regression / wall-time step backwards makes `feed` return `EVENT_TIME_REGRESSION` and the supervisor exits (fail-closed; systemd restarts).
-- Mapping-ambiguity fixture matrix, engine-level ESPN clock/period regression, disk-full for the non-WAL ledgers, Linear/Sunsama sinks.
-- Performance on host for decision-path metrics (instrumented; needs a live game / the deployed build).
-- In-game live shadow evidence (waiting on games: first is MIA @ TOR 2026-10-03 23:00 UTC).
+## Remaining engineering (only unfinished engineering)
+1. **Deploy** (permission boundary below), then repeat on the host: normal start, clean restart, SIGKILL, WAL/snapshot,
+   rotation proof, host latency, rotating-poll proof, queue telemetry.
+2. First live in-game ESPN observation and the transition ledger on real Q1–Q4/halftime/final payloads (Oct 3).
+3. Settlement ingestion has never seen a real settlement row (fixtures follow the documented schema); first real trade
+   will be the first live proof. Fractional production holdings remain unsupported for submit.
+4. REST polling cannot see a touch that reverses between polls (granularity = tick, now 5 s). A websocket feed is the real fix.
+5. Hedge timeout/retry behaviour and drawdown breaker are not built (owner decisions).
 
-## OWNER_POLICY blockers (keep ARMED false)
-Session boundary / 8-trade count; entry reprice timing and lifetime; deterioration comparator; hedge timeout/retry limits; exposure/drawdown limits. Also owner authorization to compile in a production adapter and `ENABLE_LIVE_TRADING`.
+## External / policy blockers (not engineering)
+- OWNER_POLICY (block ARMED only): five fields in `OWNER_DECISION_PACKETS.md`; plus review of the engineering defaults listed there.
+- OWNER_AUTHORIZATION: production adapter compile-in, `ENABLE_LIVE_TRADING`, first canary. Not part of this pass.
+- PERMISSION: temporary builder rule (deploy).
+- HOST HYGIENE (owner): `chronyd` dead since Sep 16 (see below).
+- PRODUCTION_ONLY_EVIDENCE: first real ACK/fill/fee/settlement.
 
-## Requires October 3 production evidence (cannot be proven earlier)
-First real Kalshi production ACK; real partial fill; real fee on a production fill; real liquidity/slippage at ~$3.47 per-trade budget; settlement. PRODUCTION_ORDER / PRODUCTION_FILL remain none until a genuine eligible signal occurs after arming.
+## Action required to finish the pass
+Install the narrow temporary rule (creates `.claude/settings.local.json` only if absent), then say "go":
+```
+[ -e /Users/user/Desktop/Momento/.claude/settings.local.json ] && echo "EXISTS - merge manually" || { mkdir -p /Users/user/Desktop/Momento/.claude && cp /Users/user/Desktop/Momento/docs/implementation/first78-live-v1/acceptance/builder-permissions.snippet.json /Users/user/Desktop/Momento/.claude/settings.local.json && echo "created"; }
+```
+Recommended host fix (owner; I did not touch host services outside the NBA unit): `sudo systemctl restart chronyd` on the
+instance, and consider a larger instance type: chronyd was OOM-killed on a 412 MB host.
+
+## OCT_3_SHADOW_STATUS (as of this report, deployed binary = previous build)
+```
+SERVICE_RUNNING = true            (momento-nba-001, previous binary)
+ESPN_POLLING = true               (8 games per pass cap on the deployed build)
+KALSHI_POLLING = true
+MAPPINGS_VERIFIED = 24 of 27      (MIA @ TOR verified but with the old orientation on the host)
+FIRST78_HISTORY_RECORDING = true  (in memory only; lost on restart on the deployed build)
+ACCOUNT_RECONCILED = true         ($57.9782, clean)
+WAL_ACTIVE = false                (deployed build does not use it)
+SNAPSHOT_ACTIVE = false
+CONTROL_ROOM_ACTIVE = true        (previous shape)
+ALERT_PIPELINE_ACTIVE = false     (queued only; no delivery on the deployed build; no human channel exists)
+
+ARMED = false
+EXECUTING = false
+PRODUCTION_SUBMISSION = false
+```

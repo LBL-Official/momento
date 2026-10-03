@@ -33,3 +33,11 @@ Append-only notes. Not an exchange ledger.
 | 2026-10-02 | fix | polling | 8-game cutoff removed (live/exposed-first rotation). Local smoke polled 13/13 mapped games. |
 | 2026-10-02 | add | ingest/metrics/evidence/alerts/control-room | prioritized bounded queue, monotonic latency hists, SIGNAL/FINAL evidence packages, alert retry, authorization fields (all false). 329 pass / 0 fail / 1 ignored. |
 | 2026-10-02 | checkpoint | `8a2ffe9` | durable WAL-backed pipeline, fault injection, ingest, evidence, alerts, polling fix. Not yet deployed. |
+| 2026-10-02 | fix | engine | account freshness no longer reuses the 5 s sports bound (`account_max_age_ms` 120 s). Found by reading `admit`; would have burned ~90% of first touches. |
+| 2026-10-02 | fix | runtime | per-game fetch->apply (no end-of-tick batch); rotation cursor follows served games; tick 5 s. Found by running the supervisor against live public feeds. |
+| 2026-10-02 | fix | mapping | team ids follow ticker order (MIA @ TOR was [TOR,MIA] vs [-MIA,-TOR]); old rows distrusted and regenerated. Host row still old until deploy. |
+| 2026-10-02 | fix | ops | exit 78 only for true stop conditions; watchdog; StartLimit off; streaming WAL replay (20k rows 0.6 s, 16 MB RSS). |
+| 2026-10-02 | add | settlement | exchange-evidence completion, P&L, incidents; ten-completion epoch path; resize wired. |
+| 2026-10-02 | add | wal | snapshot+compaction, 8 crash points tested. |
+| 2026-10-02 | commit | `6fc872e` `f349098` `e15b53c` | see PRE_OCT3_ACCEPTANCE_REPORT.md. Not deployed (permission boundary). |
+| 2026-10-02 | host | audit | chronyd OOM-killed Sep 16, NTP inactive, skew <= ~1 s; unit has no watchdog; deployed binary holds state in memory only. |
