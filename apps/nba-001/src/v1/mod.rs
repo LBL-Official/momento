@@ -21,6 +21,7 @@ pub mod settlement;
 #[cfg(test)]
 pub mod testkit;
 pub mod venue_switch;
+pub mod writegov;
 mod wal;
 pub mod ws_book;
 #[cfg(test)]

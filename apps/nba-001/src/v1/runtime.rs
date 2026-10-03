@@ -135,6 +135,7 @@ pub struct ControlRoom {
     pub backpressure: Option<String>,
     pub fractional_fills: &'static str,
     pub fast_poll: serde_json::Value,
+    pub write_governor: serde_json::Value,
     pub ws_shadow: serde_json::Value,
 }
 
@@ -276,11 +277,16 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             p
         })
         .collect();
+    let (limits, costs) = match recon.account_limits() {
+        Ok((l, c)) => (Some(l), c),
+        Err(_) => (None, None),
+    };
+    // Every create/cancel goes through one governor sized from the account's own write limits.
+    pipe.gov = match &limits {
+        Some(l) => crate::v1::writegov::WriteGovernor::from_account(l, costs.as_ref(), Instant::now()),
+        None => crate::v1::writegov::WriteGovernor::unknown(Instant::now()),
+    };
     let mut budget = {
-        let (limits, costs) = match recon.account_limits() {
-            Ok((l, c)) => (Some(l), c),
-            Err(_) => (None, None),
-        };
         let (read, cost) = limits
             .as_ref()
             .map(|l| fastpoll::parse_limits(l, costs.as_ref()))
@@ -1381,6 +1387,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             last_order_recon_ms = crate::engine::now_ms();
             pipe.reconcile_orders(crate::engine::now_ms().max(last_at))?;
         }
+        // Writes the governor held back go out now, most urgent class first.
+        pipe.drain_deferred(crate::engine::now_ms().max(last_at))?;
         for (at, action) in pipe.action_log.drain(..) {
             exec.append(
                 at,
@@ -1498,6 +1506,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 evidence_error = Some(e);
             }
         }
+        let write_governor = pipe.gov.snapshot(Instant::now());
         let engine = pipe.engine();
         let t_now = crate::engine::now_ms();
         let age = |ms: Option<i64>| ms.map(|m| t_now - m);
@@ -1849,6 +1858,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             ingest_queue: queue.len(),
             fractional_fills: "HUNDREDTHS_LEDGER",
             fast_poll,
+            write_governor,
             ws_shadow: ws_shadow_json,
             outbox_len: pipe.outbox.len(),
             alerts_pending: alerts.pending(),
