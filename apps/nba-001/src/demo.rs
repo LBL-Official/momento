@@ -4,7 +4,7 @@
 //! per scenario; every scenario cancels what it rests and sells back what it
 //! buys. Output is one JSON report; no secret, key id, or user id is printed.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use momento_kalshi::{
     KalshiEnvironment, SandboxHttpTransport, credentials_from_secret_file, redact_secrets,
@@ -896,7 +896,16 @@ fn v1_boundary(run: &mut Run, t: &Target, creds_path: &str) {
         matches!(&read1, Ok(Some(v)) if v.status == momento_strategy_nba::VenueStatus::Resting);
     let cancel = b.cancel(&cid, &t.ticker);
     let cancelled = matches!(&cancel, Boundary::Events(v) if matches!(v.first(), Some(OrderEvent::CancelAcked { .. })));
-    let read2 = b.lookup(&cid, &t.ticker);
+    // Status reads lag too: poll until the cancel is visible, and record how long that took.
+    let polled = Instant::now();
+    let mut read2 = b.lookup(&cid, &t.ticker);
+    while polled.elapsed() < Duration::from_secs(10)
+        && matches!(&read2, Ok(Some(v)) if v.status == momento_strategy_nba::VenueStatus::Resting)
+    {
+        std::thread::sleep(Duration::from_millis(500));
+        read2 = b.lookup(&cid, &t.ticker);
+    }
+    let cancel_visible_after_ms = polled.elapsed().as_millis() as u64;
     let gone = match &read2 {
         Ok(Some(v)) => v.status != momento_strategy_nba::VenueStatus::Resting,
         Ok(None) => true,
@@ -914,7 +923,7 @@ fn v1_boundary(run: &mut Run, t: &Target, creds_path: &str) {
         verdict,
         json!({
             "post_only_price": spec.price_cents, "acked": acked, "read_by_client_id_resting": resting,
-            "cancel_acked": cancelled, "after_cancel_not_resting": gone, "cancel_unknown_is_not_found": ghost_ok, "immediate_read_never_absent": lag_handled,
+            "cancel_acked": cancelled, "after_cancel_not_resting": gone, "cancel_unknown_is_not_found": ghost_ok, "immediate_read_never_absent": lag_handled, "cancel_visible_after_ms": cancel_visible_after_ms,
             "mutations_sent": b.mutations_sent(),
             "submit": format!("{submit:?}"), "cancel": format!("{cancel:?}"),
         }),
