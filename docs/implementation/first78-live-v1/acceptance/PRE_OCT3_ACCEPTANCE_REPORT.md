@@ -1,5 +1,20 @@
 # Pre-October-3 acceptance report — final host evidence (2026-10-03 ~01:25 UTC / 2026-10-02 18:25 PDT)
 
+## Update 2026-10-03 07:30Z — release `8690635`, binary `beae5282…3269` (supersedes the "shadow only, orders compiled out" posture below)
+The V1 line is now production-capable behind a runtime authorization file bound to the exact binary/policy/config/contract hashes (`authz.rs`); ARMED is
+derived each tick, never a flag. History: `24ec2235…` was armed 06:23Z (all 23 gates passing, `FINAL_ARMING_GATE_REPORT.md`, verdict NO on two items);
+`beae5282…` replaces it and fixes both: **(1)** entry repricing is book-driven, not a 1 s timer ladder; **(2)** the engine clock is wall-anchored OS-monotonic.
+Deploying changed the binary, policy and contract hashes, so the old authorization no longer binds: the host is **disarmed, shadow, `feed_authority = REST`**,
+until the owner writes a new authorization (WAL set aside to `quarantine-policy-v3-*`, no trades or history lost: nothing had traded).
+Also in this release: fast REST (tiered, concurrent, rate-budgeted from `GET /account/limits`: Basic, 200 read tokens/s), ESPN scoreboard consolidation,
+WebSocket shadow feed with canonical books and strict sequence validation, REST-vs-WS first-touch comparison tapes and daily reports, an event-driven decision
+path (switchable, default off), grouped WAL fsync (intent rows always fsynced first), outbox without fsync, staged-order lookup-first on resume, ESPN/recon worker threads,
+and the MLB-vs-NBA fast-path audit and benchmark (`MLB_FAST_PATH_TO_NBA_V1.md`). Tests: strategy crate 177+ pass; nba-001 216 pass (+5 ignored benchmarks); workspace green.
+Verified on the host this session: SIGKILL recovery on the deployed binary (torn tail repaired, seq continued), duplicate writer refused (exit 78), chrony synchronized,
+fast-tier cadence p50 1.0 s / p95 1.19 s (load test), WS 48/48 books synced with 0 gaps, scratch WS-authority soak (book event → reducer p50 0.18 ms).
+Open: first real game evidence (FIRST78 touch tape, live Q3 cadence, real settlement row, real 25→1 exit on a position); WS promotion gates (see the MLB doc §7).
+
+
 All evidence below was collected **on the AWS host running the new binary**. Local numbers are labelled local.
 
 ```

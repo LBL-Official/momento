@@ -1,14 +1,6 @@
 # FIRST78 Live V1 — performance
 
-No p50/p95/p99 figures are published here. They were not measured on a production host or a recorded feed in this increment.
-
-Intended instruments (when a supervised run is CONNECTED):
-
-- signal → durable intent → (blocked send while compiled out)
-- fill → position update
-- exit trigger → intent
-- recon lag
-- ingest / outbox / alert queue depth
-
-A 1-contract fixture is not 1,500-contract impact evidence.
-Do not treat dashboard latency as an SLO.
+Measured figures (2026-10-03) are in [MLB_FAST_PATH_TO_NBA_V1.md](MLB_FAST_PATH_TO_NBA_V1.md) §6: WS text → canonical book 0.75 µs p50 (Mac) / 1.46 µs (Graviton3);
+book event → order boundary 54 µs p50 (Graviton3, durable intent included) and ≈ 2 ms on the production host once its measured fsync (p50 1.95 ms) is added;
+live shadow soak: book event received → reducer returned p50 0.18 ms, p99 1.09 ms. Fast REST cadence (entry-window games): p50 1.0 s, p95 1.19 s.
+Control Room fields: `fast_poll`, `ws_shadow.hot_path`, `latency`. Not yet measured: whole-path latency on the host with a real order, send+ACK under load, 1,500-contract impact.

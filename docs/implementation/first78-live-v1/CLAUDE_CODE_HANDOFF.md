@@ -1,31 +1,28 @@
 # Claude Code handoff — FIRST78 Live V1 (NBA Bot 001)
 
-Read first: `STATUS.md`, `DEVELOPMENT_LEDGER.md`, `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`, `acceptance/TEST_CATALOG.json`.
-Posture: shadow only. ARMED=false, EXECUTING=false, PRODUCTION_SUBMISSION=false, production orders compiled out. Never enable.
+Read first: `FINAL_ARMING_GATE_REPORT.md`, `MLB_FAST_PATH_TO_NBA_V1.md`, `FEED_FAST_REST_AND_WS_SHADOW.md`, `PRODUCTION_POLICY_V1.md`, `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`.
 
-## Checkpoints
-| Commit | What |
-|---|---|
-| `e96609d` | FIRST78 V1 fixes, tests, deploy-script correction, ESPN mapping + pregame fixes, acceptance records |
+## State (2026-10-03 ~07:30 UTC)
+- Host `i-0f0849d5829476c31`, `us-east-1`. Deployed binary `beae5282f53ae0d9329b92b7f269b0e0123b775daf61305bae9925dffe6e3269` (release commit `8690635`),
+  contract `59e08102…`, policy `5466ce8e…`, config `2c9e259e…`, unit `c517a785…`. Mode `FIRST78_LIVE_V1_PRODUCTION_CAPABLE_SHADOW`, **disarmed**, feed authority **REST**.
+- Arming = `/etc/momento/nba-001/authorization.json` bound to binary/policy/config/contract hashes. Write it with `deploy/nba001-authorize.sh write true <expiry> <by>`
+  (host copy at `/usr/local/libexec/nba001-authorize.sh`). Kill switch: `disarm` (no new entries, positions still managed). The owner arms; this agent was blocked from doing it.
+- Optional WS decision feed: add `"feed_authority": "WS"` to the authorization file (not promoted: gates in `MLB_FAST_PATH_TO_NBA_V1.md` §7).
+- Owner policy (all in `PRODUCTION_POLICY_V1.md`): 20 filled trades/session (04:00 LA), 8 concurrent, collateral reserve 6%+6%, 85¢/Q3-end entry stop,
+  adaptive maker hedge (36¢ trigger, ≤50¢, B≤25¢ exit, 15 s / 60 s), 25→1 reduce-only IOC, 10-completion sizing epochs (01:00–03:00 LA).
+- Account: cash $57.9782, 0 positions/orders, epoch 1 budget $3.47.
 
-## Current work (2026-10-03 01:25 UTC)
-Deployed and verified on the host: `bf6cdc4becf0a7d437305daddf68a5bad815e7f9d52e61a94dc12f8053bffb78`, source `d6a858d`.
-Verified there: WAL replay, scratch-instance snapshots + recovery, 24/24 rotating polling, MIA @ TOR orientation, watchdog, restart
-and SIGKILL recovery, Control Room, account reconciliation, duplicate-writer refusal, restart-gap rule. Evidence:
-`acceptance/evidence/2026-10-03_aws_final_*`. Report: `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`.
-**Rules:** leave the service running; do not restart/deploy during live games before Q3 (in-game history is not rebuilt); a deploy that
-changes the Policy schema quarantines the WAL (set aside, P0 alert). ARMED/EXECUTING/PRODUCTION_SUBMISSION remain false.
-Next: on Oct 3 watch `game_transitions.jsonl` and the Control Room for the first live Q1/Q2/halftime/Q3 payloads; fix normalisation with a
-recorded-replay test if anything differs from fixtures. Owner items: `OWNER_DECISION_PACKETS.md`, chronyd, instance size.
-Build recipe: tar shipped dirs -> S3 -> throwaway ARM64 builder (`cycle.sh`-style) -> `nba001-atomic-deploy.sh <bundle>/ <sha> first78_live_v1`
-via SSM; builder + role must be deleted after.
+## Rules
+Never deploy/restart during a live game before Q3 (in-game history is not rebuilt); a deploy that changes the policy/contract quarantines the WAL
+(stop service, move `replay.jsonl wal_genesis.json snapshot*.json outbox wal-archive` into `quarantine-*`, then `nba001-atomic-deploy.sh`). Any new binary voids the arming:
+re-write the authorization after verifying the gates in the Control Room. Do not commit `.claude/settings.local.json`, `Untitled.rtf`, `research/systimo/state/sessions.json`.
 
-## Deployed
-Host `i-0f0849d5829476c31`, `us-east-1`. Binary `7e781d532f69…fb1e`, mode `first78_live_v1`, contract `f7cd691b…`.
-`momento-live.service` masked. `momento-demo@mlb-002..005` disabled. `momento-demo@atp-001` still running (owner left it).
+## Build/deploy recipe
+1. `git commit`; run the scratchpad `cycle.sh` pattern: tar `Cargo.* rust-toolchain.toml apps crates strategies config deploy research/vital/bots/nba-001` → S3 → throwaway
+   `c7g.xlarge` + role `momento-nba001-builder-ec2` → `NBA001_PRODUCTION=1 deploy/nba001-arm64-build.sh` (also runs the benchmarks) → bundle in S3 → builder and role deleted.
+2. Host via SSM: `nba001-atomic-deploy.sh <bundle>/ <sha256> first78_live_v1`; verify heartbeat sha, gates, WS books, fast_poll.
+3. Dashboard: Momento bracket → Algorithmic Execution → NBA → "Live V1 Control Room" (`scripts/spin_momento_bracket.sh`, observe-only).
 
-## Build/deploy recipe (needs owner-approved AWS permissions each session)
-1. tar `Cargo.* rust-toolchain.toml apps crates strategies config deploy research/vital/bots/nba-001` → `s3://momento-paper-artifacts-895492487332/m10/nba-001/src/`.
-2. Throwaway role `momento-nba001-builder-ec2` (SSM core + S3 get src/* put build/*), `c7g.xlarge` AL2023 arm64, run `deploy/nba001-arm64-build.sh`, upload to `build/<id>/`, terminate + delete role.
-3. Host: `nba001-atomic-deploy.sh <bundle>/ <sha256> first78_live_v1` via SSM. Verify heartbeat sha, ESPN polled/applied, no duplicate writer.
-Do not commit `.claude/settings.local.json`. Unrelated dirty files left alone: `Untitled.rtf`, `research/systimo/state/sessions.json`.
+## Next
+Watch the first real game: `fast_poll` cadence in Q3, `WS_FIRST78_COUNT` and the daily `WS_VS_REST_FIRST78_REPORT_*` in `<state>/reports`, real settlement ingestion, REST/WS convergence.
+Then decide WS promotion with that evidence. Open items: MLB comparison on a real game, live disconnect/fallback exercise, whole-path latency on the host with a real order.
