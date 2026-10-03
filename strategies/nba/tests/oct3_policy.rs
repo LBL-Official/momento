@@ -1638,6 +1638,7 @@ fn a_fee_that_matches_the_model_is_recorded_and_a_mismatch_blocks_entries_until_
     assert!(m.delta_cc != 0 && m.actual_fee_cc == 900, "{m:?}");
     assert!(!e.authority.entries_allowed());
     assert!(touch(&mut e, "F2", t + 5).is_none());
+    assert_eq!(blocked(&e, "F2").as_deref(), Some("PORTFOLIO_ENTRIES_BLOCKED"));
     // only an explicit resolution with evidence clears it
     e.apply(
         t + 6,
@@ -1648,4 +1649,51 @@ fn a_fee_that_matches_the_model_is_recorded_and_a_mismatch_blocks_entries_until_
     )
     .unwrap();
     assert!(e.authority.entries_allowed());
+}
+
+#[test]
+fn the_85_cent_midpoint_boundary_is_exact_at_admission() {
+    // mid2 = bid + ask. 169 admits; exactly 170 (85.0c) is already expired.
+    for (bid, ask, admitted) in [(83u16, 86u16, true), (84, 86, false)] {
+        let mut e = engine(policy());
+        let t = ms(T0);
+        account(&mut e, t, E2, 900_000_000);
+        let id = "B1";
+        e.apply(t, Input::Register { mapping: map(id) }).unwrap();
+        e.apply(t, sp(id, "pre", 0, 0, t)).unwrap();
+        e.apply(t, qt(id, 0, 50, 52, t)).unwrap();
+        e.apply(t, qt(id, 1, 48, 50, t)).unwrap();
+        e.apply(t, sp(id, "pre", 0, 0, t)).unwrap();
+        e.apply(t, sp(id, "in", 3, 700, t)).unwrap();
+        e.apply(t, qt(id, 1, 20, 22, t)).unwrap();
+        let acts = e.apply(t, qt(id, 0, bid, ask, t)).unwrap();
+        assert_eq!(
+            submit_of(&acts, OrderRole::Entry).is_some(),
+            admitted,
+            "bid {bid} ask {ask}: {:?}",
+            blocked(&e, id)
+        );
+        if !admitted {
+            assert_eq!(blocked(&e, id).as_deref(), Some("ENTRY_EXPIRED_PRICE_85"));
+        }
+    }
+}
+
+#[test]
+fn the_36_cent_hedge_trigger_boundary_is_exact() {
+    // opponent mid2 = bid + ask: 71 (35.5c) does not trigger, 72 (36.0c) does.
+    for (bid, ask, triggers) in [(35u16, 36u16, false), (35, 37, true)] {
+        let mut e = engine(policy());
+        let t = ms(T0);
+        account(&mut e, t, E2, 900_000_000);
+        open_position(&mut e, "H1", t);
+        let acts = books(&mut e, "H1", t + 500, bid, ask);
+        let trade = e.games["H1"].trade.as_ref().unwrap();
+        assert_eq!(trade.hedge_trigger_ms.is_some(), triggers, "B {bid}/{ask}: {acts:?}");
+        if triggers {
+            assert!(submit_of(&acts, OrderRole::Hedge).is_some(), "hedge staged at the trigger: {acts:?}");
+        } else {
+            assert!(submit_of(&acts, OrderRole::Hedge).is_none());
+        }
+    }
 }
