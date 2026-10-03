@@ -1622,7 +1622,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             last_alert_delivery_ms = Some(now);
         }
         let ctx = evidence::Context {
-            mode: "FIRST78_LIVE_V1_SHADOW",
+            mode: run_mode(&auth),
             build_id: option_env!("NBA001_BUILD_ID").unwrap_or("local"),
             binary_sha256: &binary_sha256,
             policy_hash: &policy_hash,
@@ -1641,6 +1641,29 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             }
         }
         let write_governor = pipe.gov.snapshot(Instant::now());
+        {
+            let extra = serde_json::json!({
+                "write_governor": write_governor,
+                "alerts_pending": alerts.pending(),
+                "fee_schedule": fee_verifier.status(crate::engine::now_ms()),
+                "econ_counters": econ_counts,
+            });
+            match evidence::write_checkpoints(
+                state_dir,
+                pipe.engine(),
+                &ctx,
+                crate::engine::now_ms(),
+                &extra,
+            ) {
+                Ok(w) => {
+                    evidence_written += w.len();
+                    faults.remove("evidence_checkpoint");
+                }
+                Err(e) => {
+                    faults.insert("evidence_checkpoint".into(), e.chars().take(200).collect());
+                }
+            }
+        }
         let engine = pipe.engine();
         let t_now = crate::engine::now_ms();
         let deploy_guard = {

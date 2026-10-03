@@ -40,8 +40,15 @@ pub struct Context<'a> {
     pub latency: Value,
 }
 
+/// Production = the process may really send or manage orders: ARMED, or AUTHORIZED_DISARMED (still
+/// manages open exposure). Plain SHADOW and PRODUCTION_CAPABLE_SHADOW (the build can, the process
+/// may not) are never production, even though the latter's name contains the word.
+pub fn is_production_mode(mode: &str) -> bool {
+    mode == "PRODUCTION" || mode.ends_with("_ARMED") || mode.ends_with("_AUTHORIZED_DISARMED")
+}
+
 fn class_of(mode: &str, ev: &OrderEvent) -> &'static str {
-    let production = mode.contains("PRODUCTION");
+    let production = is_production_mode(mode);
     match ev {
         OrderEvent::Fill(_) if production => "PRODUCTION_FILL",
         OrderEvent::Fill(_) => "SIMULATED_FILL",
@@ -292,6 +299,103 @@ pub fn write_once(
         .and_then(|_| f.sync_all())
         .map_err(|e| e.to_string())?;
     Ok(Some(path))
+}
+
+/// Completion counts at which an immutable scaling-checkpoint package is captured.
+pub const CHECKPOINTS: [u32; 6] = [1, 5, 10, 20, 50, 100];
+
+pub fn due_checkpoints(completed: u32, already: &[u32]) -> Vec<u32> {
+    CHECKPOINTS
+        .iter()
+        .copied()
+        .filter(|n| completed >= *n && !already.contains(n))
+        .collect()
+}
+
+fn checkpoint_path(state_dir: &Path, n: u32) -> std::path::PathBuf {
+    state_dir
+        .join("evidence")
+        .join(format!("SCALING_CHECKPOINT_{n:03}.json"))
+}
+
+/// Capture the immutable scaling-checkpoint package for every N reached and not yet on disk.
+/// `extra` carries live telemetry the engine cannot know (write governor, alerts, latency, fees).
+pub fn write_checkpoints(
+    state_dir: &Path,
+    engine: &Engine,
+    ctx: &Context,
+    now_ms: i64,
+    extra: &Value,
+) -> Result<Vec<std::path::PathBuf>, String> {
+    let completed: Vec<(&String, &momento_strategy_nba::live_v1::Trade)> = engine
+        .games
+        .iter()
+        .filter_map(|(id, g)| g.trade.as_ref().filter(|t| t.completed).map(|t| (id, t)))
+        .collect();
+    let already: Vec<u32> = CHECKPOINTS
+        .iter()
+        .copied()
+        .filter(|n| checkpoint_path(state_dir, *n).exists())
+        .collect();
+    let mut written = Vec::new();
+    for n in due_checkpoints(u32::try_from(completed.len()).unwrap_or(u32::MAX), &already) {
+        std::fs::create_dir_all(state_dir.join("evidence")).map_err(|e| e.to_string())?;
+        let trades: Vec<Value> = completed
+            .iter()
+            .map(|(id, t)| {
+                json!({
+                    "event_id": id,
+                    "session": t.session,
+                    "initial_contracts": t.initial_contracts,
+                    "net_pnl_centicents": t.net_pnl_centicents,
+                    "exit_kind": t.exit_kind,
+                    "entry_end_reason": t.entry_end_reason,
+                    "orders": t.book.orders.iter().map(|o| json!({
+                        "client_order_id": o.spec.client_order_id,
+                        "role": o.spec.role,
+                        "price_cents": o.spec.price_cents,
+                        "count": o.spec.count,
+                        "status": o.status,
+                        "filled": o.confirmed_filled(),
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        let pkg = json!({
+            "package": "SCALING_CHECKPOINT",
+            "checkpoint_completions": n,
+            "completed_trades_at_capture": completed.len(),
+            "captured_ms": now_ms,
+            "mode": ctx.mode,
+            "evidence_class": if is_production_mode(ctx.mode) { "PRODUCTION" } else { "NON_PRODUCTION" },
+            "build_id": ctx.build_id,
+            "binary_sha256": ctx.binary_sha256,
+            "policy_hash": ctx.policy_hash,
+            "config_hash": ctx.config_hash,
+            "fee_audit": engine.fee_audit,
+            "loss": engine.loss_snapshot(now_ms),
+            "exposure": engine.exposure_report(),
+            "latency": ctx.latency,
+            "telemetry": extra,
+            "trades": trades,
+            "note": "Immutable: written with create_new and fsync; never replaced. Review before raising size.",
+        });
+        let path = checkpoint_path(state_dir, n);
+        let mut f = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        f.write_all(&serde_json::to_vec_pretty(&pkg).map_err(|e| e.to_string())?)
+            .and_then(|_| f.sync_all())
+            .map_err(|e| e.to_string())?;
+        written.push(path);
+    }
+    Ok(written)
 }
 
 /// Write any package that is due and not yet on disk. Returns the files created.
@@ -571,5 +675,28 @@ mod tests {
         });
         assert_eq!(class_of("FIRST78_LIVE_V1_SHADOW", &fill), "SIMULATED_FILL");
         assert_eq!(class_of("PRODUCTION", &fill), "PRODUCTION_FILL");
+        // the live process modes
+        assert_eq!(class_of("FIRST78_LIVE_V1_ARMED", &fill), "PRODUCTION_FILL");
+        assert_eq!(
+            class_of("FIRST78_LIVE_V1_AUTHORIZED_DISARMED", &fill),
+            "PRODUCTION_FILL"
+        );
+        assert_eq!(
+            class_of("FIRST78_LIVE_V1_PRODUCTION_CAPABLE_SHADOW", &fill),
+            "SIMULATED_FILL"
+        );
+    }
+
+    #[test]
+    fn scaling_checkpoints_are_written_once_at_1_5_10_20_50_100_completions() {
+        assert_eq!(due_checkpoints(0, &[]), Vec::<u32>::new());
+        assert_eq!(due_checkpoints(1, &[]), vec![1]);
+        assert_eq!(due_checkpoints(12, &[]), vec![1, 5, 10]);
+        assert_eq!(due_checkpoints(12, &[1, 5]), vec![10]);
+        assert_eq!(due_checkpoints(100, &[1, 5, 10, 20, 50]), vec![100]);
+        assert_eq!(
+            due_checkpoints(250, &[1, 5, 10, 20, 50, 100]),
+            Vec::<u32>::new()
+        );
     }
 }
