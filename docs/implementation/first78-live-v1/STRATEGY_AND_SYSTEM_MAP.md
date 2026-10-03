@@ -26,8 +26,11 @@ Core files: **`strategies/nba/src/live_v1.rs`** (the pure reducer = the whole st
 | Entry stop (85¢ / Q3 end), partial accepted | `manage` terminal block; `close_entry` L:1354 |
 | Hedge trigger (`mid2 >= 72` = 36¢), quantity | `manage` L:1015; `reconciled_residual` `strategies/nba/src/exposure.rs` L:181 |
 | Hedge price, urgency, 15 s / 60 s, ≤25¢, 50¢ ceiling | `manage` hedge supervision block |
-| Pairing vs direct exit (fees, depth) | `pairing_vs_exit` L:1380; fees `strategies/nba/src/fees.rs` L:155 |
-| Direct exit ladder 25→1, residual-only | `emergency_ioc_cents` L:1455; `plan_emergency` `exposure.rs` L:212 |
+| Pairing vs direct exit (fees, depth) | `economic_comparison` → `Available{pairing_cc, exit_cc, depth_qty, depth_age_ms}` / `Unavailable(reason)` (unavailable ⇒ the hedge continues; no fabricated depth); fees `strategies/nba/src/fees.rs` `order_fee_centicents` |
+| Direct exit ladder 25→1, residual-only, finite | `manage` emergency block + `ExitLadderState` (rungs from venue evidence: Filled/Cancelled; `MAX_UNSENT_EXIT_ATTEMPTS`; `FloorExhausted` ⇒ P0 `EXIT_FLOOR_EXHAUSTED` + global `EMERGENCY_EXPOSURE_UNRESOLVED`); `plan_emergency` `exposure.rs` |
+| Portfolio loss circuit breaker (new entries only; thresholds owner-set) | `LossLimits`/`LossState`/`evaluate_loss`/`loss_snapshot`/`Input::BreakerReset` in `live_v1.rs`; `admit` reasons `LOSS_BREAKER_SESSION`/`_EPOCH` |
+| Fee audit (modeled vs exchange fee per fill) | `Engine.fee_audit`, `FeeCompare`; incident `fee-actual-mismatch`; schedule check `apps/nba-001/src/v1/feeverify.rs` |
+| Live-exposure view for the deploy guard | `Engine::exposure_report()` → `status.json.deploy_guard`; `deploy/nba001-deploy-guard.py` |
 | Order state machine (UNKNOWN, late fills, dedupe) | `strategies/nba/src/orders.rs` |
 | Policy values (all owner numbers) | `research/vital/bots/nba-001/strategy/execution_contract_v1.json`, `docs/implementation/first78-live-v1/PRODUCTION_POLICY_V1.md` |
 
@@ -42,6 +45,8 @@ Kalshi REST (events/orderbook, 4 workers)     ESPN scoreboard/summary (worker th
    pipeline.rs feed() → wal.rs apply(): reducer on cloned state → WAL row (hash chain; fsync when it carries an action) → Actions
         │ Action::Submit/Cancel → outbox.rs (projection) → send_submit()
         ▼
+   writegov.rs  write-side rate governor (P0 exit … P4 reprice; token bucket + reserve; 429 backoff; deferral keeps orders Staged)
+        ▼
    venue_switch.rs (live only for trades opened while armed; durable mark in live_trades.json)
         ▼
    kalshi_boundary.rs → crates/kalshi/src/venue.rs (NbaVenue) → ProductionTradingTransport (signed HTTPS; POST create, DELETE cancel)
@@ -51,7 +56,8 @@ Kalshi REST (events/orderbook, 4 workers)     ESPN scoreboard/summary (worker th
 - **Host:** one AWS instance `i-0f0849d5829476c31` (us-east-1), systemd unit `momento-nba-001.service` (watchdog, restart, 190 MiB cap); secrets fetched to `/dev/shm`; chrony time.
 - **Arming:** `/etc/momento/nba-001/authorization.json` bound to binary/policy/config/contract hashes (`authz.rs` L:139); kill switch file `DISARM`.
 - **Observation only:** ROLLER (Python, SSM read-only) → Momento bracket dashboard (TypeScript). Neither can trade.
-- **Build/deploy:** throwaway ARM64 builder → S3 bundle → `deploy/nba001-atomic-deploy.sh` via SSM.
+- **Build/deploy:** throwaway ARM64 builder → S3 bundle → `deploy/nba001-atomic-deploy.sh` via SSM. The script first runs `nba001-deploy-guard.py` (read-only): any live exposure, unknown state or stale heartbeat ⇒ `DEPLOY_ABORT_LIVE_EXPOSURE`, exit 75, nothing modified.
+- **Alerts:** `alerts.rs` durable outbox → journald always; SNS only if the owner writes `<state>/alert_destination.json`.
 
 ## 4. Data map
 | Data | Source | Enters at | Becomes | Stored |
@@ -71,3 +77,5 @@ Kalshi REST (events/orderbook, 4 workers)     ESPN scoreboard/summary (worker th
 
 ## 5. Invariants the code enforces
 Intent row fsynced before any send (`wal.rs`); never blind-retry an UNKNOWN or staged order (`pipeline.rs`); hedge/exit quantity always from reconciled fills, never the request; completion only from exchange evidence; any gap in in-game history ⇒ that game cannot enter; only `ARMED` trades go live, and a live trade keeps being managed even if disarmed.
+
+Added by the hardening pass (see `PRODUCTION_HARDENING_V2.md`): the exit ladder is finite and replay-safe; an exhausted ladder blocks all entries until resolved; every write passes the rate governor and a deferral can never duplicate an order; a fee schedule or per-fill fee mismatch blocks entries; fractional counts anywhere fail closed; no deploy while exposure is live; evidence class follows the process mode.

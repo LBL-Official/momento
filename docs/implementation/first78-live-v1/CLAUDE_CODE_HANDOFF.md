@@ -1,5 +1,11 @@
 # Claude Code handoff — FIRST78 Live V1 (NBA Bot 001)
 
+> **2026-10-03 hardening pass:** read `PRODUCTION_HARDENING_V2.md` and `FULL_CAPITAL_READINESS_AUDIT.md` first; they supersede the "State" block below for the
+> deployed binary (see the audit's DEPLOYMENT section for the current hashes and the exact arming command). Strategy is frozen; do not change
+> entry/hedge/sizing/timeout rules. Owner decision still open: portfolio loss thresholds (`LOSS_BREAKER_OWNER_DECISION.md`).
+> New rules: the deploy script refuses while exposure is live (`DEPLOY_ABORT_LIVE_EXPOSURE`); a new binary is deployed **disarmed** and never armed by the agent;
+> clippy gate = `cargo clippy -p momento-nba-001 -p momento-strategy-nba -p momento-kalshi --all-targets --all-features -- -D warnings`.
+
 Read first: `FINAL_ARMING_GATE_REPORT.md`, `MLB_FAST_PATH_TO_NBA_V1.md`, `FEED_FAST_REST_AND_WS_SHADOW.md`, `PRODUCTION_POLICY_V1.md`, `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`.
 
 ## State (2026-10-03 ~07:30 UTC)

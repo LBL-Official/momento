@@ -146,3 +146,24 @@ ARMED = false
 EXECUTING = false
 PRODUCTION_SUBMISSION = false
 ```
+
+## Addendum 2026-10-03 — production hardening V2 (execution safety)
+Strategy frozen; policy hash unchanged. New acceptance evidence (class FIXTURE / SIMULATED_FILL unless noted):
+
+| Item | Evidence |
+|---|---|
+| Finite 25→1 ladder, floor exhausted ⇒ P0 + global entry block | `live_v1_exits.rs` (incl. randomized bounded/monotone/never-oversell property) |
+| No optimistic depth; comparison Available/Unavailable | `oct3_policy.rs` economic-comparison tests |
+| Write-side rate governor P0–P4, 429, deferral without duplicates | `writegov.rs` unit tests, `pipeline::governor_tests` |
+| Portfolio loss breaker mechanism (thresholds NOT set) | `oct3_policy.rs` breaker tests (realized, open+realized, no auto re-arm, restart, DST session, deposit, epoch reset, inert when unset) |
+| Human alert delivery path | `alerts.rs` tests; **no destination configured** |
+| Fractional quantity = whole-contract only, fail closed | `venue.rs` doc/constant, runtime P0 on fractional holdings, `settlement` UNSUPPORTED_PRECISION tests |
+| Deploy guard `DEPLOY_ABORT_LIVE_EXPOSURE` | `deploy/test_nba001_deploy_guard.py` (6 cases), `oct3_policy::the_deploy_guard_report…` |
+| 25 invariants, adversarial model-based | `live_v1_adversarial.rs` (seeded, deterministic, 3 suites) + 12 mutation runs, all killed |
+| Fee schedule + per-fill fee audit | `feeverify.rs` tests with live KXNBAGAME fixture; `oct3_policy` fee-audit test |
+| Evidence class follows process mode; scaling checkpoints | `evidence.rs` tests |
+| Crash matrix | `pipeline::fault_tests` 17/17 |
+| Latency A/B | no regression (PRODUCTION_HARDENING_V2.md §12) |
+
+Still **PRODUCTION_ONLY_EVIDENCE**: first real ACK, fill, exchange fee vs model, settlement, 429 behavior, send→ACK latency on the host.
+See FULL_CAPITAL_READINESS_AUDIT.md for the gate verdicts and the remaining blockers.
