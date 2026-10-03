@@ -56,6 +56,33 @@ pub struct LossState {
     pub epoch_tripped: Option<String>,
 }
 
+/// One modeled-vs-exchange fee comparison on a real fill.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeeCompare {
+    pub event_id: String,
+    pub client_order_id: String,
+    pub fill_id: String,
+    pub maker: bool,
+    pub count: u32,
+    pub price_cents: u16,
+    pub expected_fee_cc: i64,
+    pub actual_fee_cc: i64,
+    pub delta_cc: i64,
+    pub at_ms: i64,
+}
+
+/// Running record of every fill whose exchange fee was read. A nonzero delta raises a P1
+/// NoNewEntries incident (`fee-actual-mismatch`) that only the owner resolves.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeeAudit {
+    pub compared: u64,
+    pub mismatches: u64,
+    /// Fills whose fee or liquidity flag was not read (never treated as zero).
+    pub unread: u64,
+    pub last: Option<FeeCompare>,
+    pub last_mismatch: Option<FeeCompare>,
+}
+
 /// Deploy-guard view of live exposure (see `Engine::exposure_report`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ExposureReport {
@@ -395,6 +422,8 @@ pub struct Game {
 pub struct Engine {
     #[serde(default)]
     pub loss: LossState,
+    #[serde(default)]
+    pub fee_audit: FeeAudit,
     pub policy: Policy,
     pub authority: crate::portfolio_v1::Authority,
     pub epochs: Option<SizingEpochs>,
@@ -533,6 +562,7 @@ impl Engine {
         utc(now)?;
         Ok(Self {
             policy,
+            fee_audit: Default::default(),
             authority: Default::default(),
             epochs: None,
             games: BTreeMap::new(),
@@ -805,11 +835,77 @@ impl Engine {
                     .get_mut(&event_id)
                     .and_then(|g| g.trade.as_mut())
                     .ok_or("UNKNOWN_TRADE")?;
+                // Fee audit: only a fill not seen before is compared (duplicates are inert).
+                let fresh_fill = match (&evidence, t.book.order_mut(&client_order_id)) {
+                    (OrderEvent::Fill(f), Some(o))
+                        if !o.fills.iter().any(|x| x.fill_id == f.fill_id) =>
+                    {
+                        Some((f.clone(), o.spec.price_cents))
+                    }
+                    _ => None,
+                };
                 let applied = t
                     .book
                     .order_mut(&client_order_id)
                     .ok_or("UNKNOWN_ORDER")?
                     .apply(now, evidence);
+                if let (Some((f, _spec_price)), Ok(_)) = (fresh_fill, &applied) {
+                    let model = self.policy.fee_model;
+                    match (f.fee_centicents, f.is_taker) {
+                        (Some(actual), Some(taker)) => {
+                            let price =
+                                u16::try_from((f.yes_price_centicents + 50) / 100).unwrap_or(0);
+                            let liq = if taker {
+                                Liquidity::Taker
+                            } else {
+                                Liquidity::Maker
+                            };
+                            match model.order_fee_centicents(liq, f.count, price) {
+                                Ok(expected) => {
+                                    let cmp = FeeCompare {
+                                        event_id: event_id.clone(),
+                                        client_order_id: client_order_id.clone(),
+                                        fill_id: f.fill_id.clone(),
+                                        maker: !taker,
+                                        count: f.count,
+                                        price_cents: price,
+                                        expected_fee_cc: expected,
+                                        actual_fee_cc: actual,
+                                        delta_cc: actual - expected,
+                                        at_ms: now,
+                                    };
+                                    self.fee_audit.compared += 1;
+                                    if cmp.delta_cc != 0 {
+                                        self.fee_audit.mismatches += 1;
+                                        self.fee_audit.last_mismatch = Some(cmp.clone());
+                                        let _ = self
+                                            .authority
+                                            .raise(crate::portfolio_v1::Incident {
+                                            id: "fee-actual-mismatch".into(),
+                                            priority: crate::portfolio_v1::Priority::P1,
+                                            state:
+                                                crate::portfolio_v1::PortfolioState::NoNewEntries,
+                                            evidence_id: format!(
+                                                "{}: expected {} actual {} delta {} cc",
+                                                f.fill_id, expected, actual, cmp.delta_cc
+                                            ),
+                                            first_seen_ms: now,
+                                        });
+                                        out.push(Action::Block {
+                                            event_id: event_id.clone(),
+                                            reason: format!(
+                                                "FEE_ACTUAL_MISMATCH:expected={expected}:actual={actual}"
+                                            ),
+                                        });
+                                    }
+                                    self.fee_audit.last = Some(cmp);
+                                }
+                                Err(_) => self.fee_audit.unread += 1,
+                            }
+                        }
+                        _ => self.fee_audit.unread += 1,
+                    }
+                }
                 // Contradictory evidence is recorded by the order (it goes Inconsistent) and must
                 // still re-evaluate staged work; never skip `manage` because evidence was refused.
                 if let Err(e) = applied {

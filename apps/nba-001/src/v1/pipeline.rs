@@ -888,7 +888,16 @@ mod fault_tests {
                 count: k,
                 yes_price_centicents: price * 100,
                 is_taker: Some(false),
-                fee_centicents: Some(0),
+                // the simulated exchange charges exactly what the fee model says
+                fee_centicents: Some(
+                    FeeModel::new(
+                        FeeType::QuadraticWithMakerFees,
+                        1000,
+                        BalancePrecision::Cent,
+                    )
+                    .order_fee_centicents(momento_strategy_nba::Liquidity::Maker, k, price as u16)
+                    .unwrap(),
+                ),
                 ts: 0,
             });
             if o.filled >= o.spec.count {

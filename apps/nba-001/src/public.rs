@@ -103,6 +103,17 @@ pub fn parse_event(e: &Value) -> Option<EventView> {
 /// Resting YES bids, best first, whole contracts. `orderbook_fp.yes_dollars` lists the bids
 /// (`[price_dollars, count_fp]`); fractional contracts are floored because only whole contracts can
 /// be sold. Anything malformed is an error, never a silently shorter ladder.
+pub fn parse_series(ticker: &str, v: &Value) -> Result<SeriesInfo, String> {
+    let sv = v.get("series").ok_or("series missing")?;
+    Ok(SeriesInfo {
+        ticker: ticker.to_string(),
+        exchange_index: sv.get("exchange_index").and_then(|x| x.as_i64()),
+        fee_type: s(sv, "fee_type"),
+        fee_multiplier_raw: sv.get("fee_multiplier").cloned().unwrap_or(Value::Null),
+        last_updated_ts: s(sv, "last_updated_ts"),
+    })
+}
+
 pub fn parse_orderbook_bids(v: &Value) -> Result<Vec<(u16, u32)>, String> {
     let levels = v
         .pointer("/orderbook_fp/yes_dollars")
@@ -198,14 +209,7 @@ impl Public {
 
     pub fn series(&mut self, ticker: &str, now: i64) -> Result<SeriesInfo, String> {
         let v = self.get(&format!("/trade-api/v2/series/{ticker}"), now)?;
-        let sv = v.get("series").ok_or("series missing")?;
-        Ok(SeriesInfo {
-            ticker: ticker.to_string(),
-            exchange_index: sv.get("exchange_index").and_then(|x| x.as_i64()),
-            fee_type: s(sv, "fee_type"),
-            fee_multiplier_raw: sv.get("fee_multiplier").cloned().unwrap_or(Value::Null),
-            last_updated_ts: s(sv, "last_updated_ts"),
-        })
+        parse_series(ticker, &v)
     }
 
     pub fn open_events(&mut self, series: &str, now: i64) -> Result<Vec<EventView>, String> {

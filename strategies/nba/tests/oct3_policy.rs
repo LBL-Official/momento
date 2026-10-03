@@ -173,7 +173,13 @@ fn fill(e: &mut Engine, at: i64, id: &str, cid: &str, n: u32, fid: &str, price: 
             count: n,
             yes_price_centicents: price * 100,
             is_taker: Some(false),
-            fee_centicents: Some(0),
+            // the exchange charges what the model says (a mismatch is its own incident)
+            fee_centicents: Some(
+                policy()
+                    .fee_model
+                    .order_fee_centicents(momento_strategy_nba::Liquidity::Maker, n, price as u16)
+                    .unwrap(),
+            ),
             ts: at,
         }),
     );
@@ -1531,4 +1537,114 @@ fn resize_needs_ten_authoritative_completions_and_the_la_window_and_never_a_depo
         resized(&resize_at(&mut e, window + 60_000, 5_000_000)),
         "20/21: should resize"
     );
+}
+
+// ------------------------------------------------------------------------- fee audit (issue 10)
+
+fn fill_with_fee(
+    e: &mut Engine,
+    at: i64,
+    id: &str,
+    cid: &str,
+    fid: &str,
+    n: u32,
+    fee: Option<i64>,
+    taker: Option<bool>,
+) {
+    ord(
+        e,
+        at,
+        id,
+        cid,
+        OrderEvent::Fill(Fill {
+            fill_id: fid.into(),
+            count: n,
+            yes_price_centicents: 7_800,
+            is_taker: taker,
+            fee_centicents: fee,
+            ts: at,
+        }),
+    );
+}
+
+#[test]
+fn a_fee_that_matches_the_model_is_recorded_and_a_mismatch_blocks_entries_until_the_owner_resolves()
+{
+    let mut e = engine(policy());
+    let t = ms(T0);
+    account(&mut e, t, E2, 900_000_000);
+    let o = touch(&mut e, "F1", t).unwrap();
+    rest(&mut e, t, "F1", &o);
+    let want = policy()
+        .fee_model
+        .order_fee_centicents(momento_strategy_nba::Liquidity::Maker, 3, 78)
+        .unwrap();
+    // exact match: compared, no incident
+    fill_with_fee(
+        &mut e,
+        t + 1,
+        "F1",
+        &o.client_order_id,
+        "a",
+        3,
+        Some(want),
+        Some(false),
+    );
+    assert_eq!((e.fee_audit.compared, e.fee_audit.mismatches), (1, 0));
+    let last = e.fee_audit.last.clone().unwrap();
+    assert_eq!(
+        (last.expected_fee_cc, last.actual_fee_cc, last.delta_cc),
+        (want, want, 0)
+    );
+    // a duplicate delivery of the same fill is inert (not compared twice)
+    fill_with_fee(
+        &mut e,
+        t + 2,
+        "F1",
+        &o.client_order_id,
+        "a",
+        3,
+        Some(want),
+        Some(false),
+    );
+    assert_eq!(e.fee_audit.compared, 1);
+    // an unread fee is counted as unread, never as zero and never as a mismatch
+    fill_with_fee(
+        &mut e,
+        t + 3,
+        "F1",
+        &o.client_order_id,
+        "b",
+        1,
+        None,
+        Some(false),
+    );
+    assert_eq!((e.fee_audit.unread, e.fee_audit.mismatches), (1, 0));
+    assert!(e.authority.entries_allowed());
+    // the exchange charges more than the model: incident, entries blocked
+    fill_with_fee(
+        &mut e,
+        t + 4,
+        "F1",
+        &o.client_order_id,
+        "c",
+        2,
+        Some(900),
+        Some(false),
+    );
+    assert_eq!(e.fee_audit.mismatches, 1);
+    let m = e.fee_audit.last_mismatch.clone().unwrap();
+    assert!(m.delta_cc != 0 && m.actual_fee_cc == 900, "{m:?}");
+    assert!(!e.authority.entries_allowed());
+    assert!(touch(&mut e, "F2", t + 5).is_none());
+    // only an explicit resolution with evidence clears it
+    e.apply(
+        t + 6,
+        Input::ResolveIncident {
+            id: "fee-actual-mismatch".into(),
+            evidence_id: "owner-reviewed-fee-schedule".into(),
+        },
+    )
+    .unwrap();
+    assert!(e.authority.entries_allowed());
 }

@@ -204,6 +204,27 @@ pub fn fill(
         },
     )
     .unwrap();
+    // These fixtures carry synthetic fees; the fee audit has its own tests, so the incident it
+    // raises on a synthetic fee is resolved here and does not change what the fixture exercises.
+    resolve_fee_incident(p, at);
+}
+
+pub fn resolve_fee_incident(p: &mut Pipeline<Rests>, at: &mut i64) {
+    if p.engine()
+        .authority
+        .incidents
+        .contains_key("fee-actual-mismatch")
+    {
+        feed(
+            p,
+            at,
+            Input::ResolveIncident {
+                id: "fee-actual-mismatch".into(),
+                evidence_id: "testkit-synthetic-fee".into(),
+            },
+        )
+        .unwrap();
+    }
 }
 
 pub fn settle_json(

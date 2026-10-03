@@ -5,8 +5,8 @@
 //! Evidence class: FIXTURE / SIMULATED_FILL.
 use momento_strategy_nba::portfolio_v1::{Incident, PortfolioState, Priority};
 use momento_strategy_nba::{
-    BalancePrecision, FeeModel, FeeType, Fill, OrderEvent, OrderRole, OrderStatus, VenueStatus,
-    live_v1::*,
+    BalancePrecision, FeeModel, FeeType, Fill, Liquidity, OrderEvent, OrderRole, OrderStatus,
+    VenueStatus, live_v1::*,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -568,7 +568,16 @@ fn respond(
                                     count: n,
                                     yes_price_centicents: u32::from(order.price_cents) * 100,
                                     is_taker: Some(false),
-                                    fee_centicents: Some(0),
+                                    fee_centicents: Some(
+                                        policy(0, 0)
+                                            .fee_model
+                                            .order_fee_centicents(
+                                                Liquidity::Maker,
+                                                n,
+                                                order.price_cents,
+                                            )
+                                            .unwrap(),
+                                    ),
                                     ts: at,
                                 })
                             };
@@ -628,7 +637,7 @@ fn respond(
                                 count: 1,
                                 yes_price_centicents: u32::from(o.spec.price_cents) * 100,
                                 is_taker: Some(false),
-                                fee_centicents: Some(0),
+                                fee_centicents: None,
                                 ts: at,
                             });
                             push(e, tr, event_id, client_order_id, ev, log);

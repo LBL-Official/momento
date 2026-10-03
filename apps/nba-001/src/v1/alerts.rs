@@ -71,6 +71,7 @@ pub fn is_critical_block(reason: &str) -> bool {
     reason.starts_with("EXIT_FLOOR_EXHAUSTED")
         || reason.starts_with("EXIT_ORDER_REFUSED_REPEATEDLY")
         || reason.starts_with("LOSS_BREAKER_TRIPPED")
+        || reason.starts_with("FEE_ACTUAL_MISMATCH")
 }
 
 /// Owner-configured external destination, read from `<state_dir>/alert_destination.json`.

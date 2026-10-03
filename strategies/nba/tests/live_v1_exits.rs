@@ -231,7 +231,7 @@ fn fill_entry(e: &mut Engine, equity_cents: u64, at: i64) -> u32 {
                 count,
                 yes_price_centicents: 7800,
                 is_taker: Some(false),
-                fee_centicents: Some(0),
+                fee_centicents: None,
                 ts: at,
             }),
         },
@@ -460,7 +460,7 @@ fn cancel_then_late_fill_holds_residual() {
                 count: 1,
                 yes_price_centicents: 3500,
                 is_taker: Some(false),
-                fee_centicents: Some(0),
+                fee_centicents: None,
                 ts: 2502,
             }),
         },
@@ -678,7 +678,7 @@ fn hedge_fill(id: &str, count: u32, at: i64) -> OrderEvent {
         count,
         yes_price_centicents: 3500,
         is_taker: Some(false),
-        fee_centicents: Some(0),
+        fee_centicents: None,
         ts: at,
     })
 }
@@ -848,7 +848,7 @@ fn sim_ioc(e: &mut Engine, at: i64, id: &str, count: u32, price: u16, filled: u3
                 count: filled,
                 yes_price_centicents: u32::from(price) * 100,
                 is_taker: Some(true),
-                fee_centicents: Some(0),
+                fee_centicents: None,
                 ts: at,
             }),
         )
@@ -1102,7 +1102,7 @@ fn a_timeout_at_the_floor_waits_for_the_read_then_exhausts_or_flattens() {
                     count: filled,
                     yes_price_centicents: 100,
                     is_taker: Some(true),
-                    fee_centicents: Some(0),
+                    fee_centicents: None,
                     ts: 3300,
                 }),
             )
@@ -1302,7 +1302,7 @@ fn property_the_ladder_is_bounded_monotone_and_never_oversells() {
                                     count: f,
                                     yes_price_centicents: u32::from(price) * 100,
                                     is_taker: Some(true),
-                                    fee_centicents: Some(0),
+                                    fee_centicents: None,
                                     ts: at,
                                 }),
                             );
@@ -1397,7 +1397,7 @@ fn ladder_timeout_halts_until_snapshot_then_sizes_from_it() {
                 count: 3,
                 yes_price_centicents: 2400,
                 is_taker: Some(true),
-                fee_centicents: Some(0),
+                fee_centicents: None,
                 ts: 4003,
             }),
         )
@@ -1516,7 +1516,7 @@ impl Sim {
             count: k,
             yes_price_centicents: u32::from(price) * 100,
             is_taker: Some(taker),
-            fee_centicents: Some(0),
+            fee_centicents: None,
             ts: self.now,
         })
     }
