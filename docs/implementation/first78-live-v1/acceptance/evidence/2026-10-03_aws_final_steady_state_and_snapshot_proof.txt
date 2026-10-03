@@ -1,0 +1,50 @@
+=== A. exact deployed SHA
+bf6cdc4becf0a7d437305daddf68a5bad815e7f9d52e61a94dc12f8053bffb78
+status.json binary_sha256 = bf6cdc4becf0a7d437305daddf68a5bad815e7f9d52e61a94dc12f8053bffb78
+momento-nba-001 0.1.0 build=nba001-20261003T010812Z submission_adapter_linked=true production_orders_compiled=false
+=== waiting 150 s for several cycles
+=== B. runtime/authorization
+hb_age_s 16 armed False exec False submits False healthy True
+runtime {'heartbeat_ms': 1790990150067, 'pid': 1916375, 'restart_count': 'UNAVAILABLE_FROM_PROCESS_SEE_SYSTEMD_NRestarts', 'tick_seconds': 5, 'ticks_this_process': 14, 'uptime_s': 159}
+identity {'binary_sha256': 'bf6cdc4becf0a7d437305daddf68a5bad815e7f9d52e61a94dc12f8053bffb78', 'build_id': 'nba001-20261003T010812Z', 'git_sha': 'd6a858d0dfa6d83a6a4d9cb871f02362c7805db8', 'host': 'ip-172-31-3-236.ec2.internal', 'mode': 'FIRST78_LIVE_V1_SHADOW', 'service_version': '0.1.0', 'unit': 'momento-nba-001.service'}
+authorization {'ARMED': False, 'EXECUTING': False, 'ORCHESTRA_AUTHORIZED': False, 'PRODUCTION_ADAPTER_ON_HOST': False, 'PRODUCTION_CAPABLE_BUILD': False, 'RUNTIME_AUTHORIZED': False, 'note': 'all authorization fields are constants in this build; none can be set by config or controls'}
+=== C. rotating polling (24 games)
+{"cap_per_cycle": 24, "exposed_game_poll_age_ms": "NO_SUCH_GAMES", "failing_espn": [], "failing_quotes": [], "games_polled_per_cycle_espn": 24, "games_polled_per_cycle_quotes": 24, "kalshi_feed": {"first_touch_granularity_s": 5, "market_state_source": "per-poll event read", "sequence_state": "UNAVAILABLE_NOT_A_STREAM", "transport": "REST_POLL"}, "live_game_poll_age_ms": "NO_SUCH_GAMES", "mapped_games": 24, "max_poll_age_ms_all": 5740, "never_polled_espn": 0, "never_polled_quotes": 0, "rotation_period_ticks": 1}
+games 24 espn_ok_age_max_ms 5740 kalshi_ok_age_max_ms 5837
+history Counter({'COMPLETE': 24}) reasons Counter({'None': 24})
+=== D. MIA@TOR
+mappings Counter({'VERIFIED': 24, 'AMBIGUOUS': 3})
+{"event_id": "KXNBAGAME-26OCT03MIATOR", "status": "VERIFIED", "espn_event_id": "401902644", "espn_team_ids": ["14", "28"], "momento_team_ids": ["MIA", "TOR"], "kalshi_tickers": ["KXNBAGAME-26OCT03MIATOR-MIA", "KXNBAGAME-26OCT03MIATOR-TOR"], "espn_home_id": "28", "espn_away_id": "14", "scheduled_start": "2026-10-03T23:00Z", "season_type": "PRESEASON"}
+control_room game: {"espn": {"clock_seconds": 0, "period": 0, "score": [0, 0], "state_age_ms": 4816, "status": "pre"}, "espn_event_id": "401902644", "espn_last_error": null, "espn_last_success_age_ms": 4816, "event_id": "KXNBAGAME-26OCT03MIATOR", "first78": {"eligible": false, "first_touch": "NONE_YET", "history_status": "COMPLETE", "pregame_ready": true, "reason": null}, "kalshi_book_a": {"age_ms": 4863, "ask": 52, "bid": 50}, "kalshi_book_b": {"age_ms": 4863, "ask": 48, "bid": 47}, "kalshi_last_error": null, "kalshi_last_success_age_ms": 4863, "tickers": ["KXNBAGAME-26OCT03MIATOR-MIA", "KXNBAGAME-26OCT03MIATOR-TOR"], "trade": false}
+=== E. settlement ingestion + account
+settlement {'completed_this_cycle': 0, 'pending': [], 'rows_seen': 0, 'state': 'OBSERVED'}
+last_recon {"cash_centicents": 579782, "equity_centicents": 579782, "error": null, "fills_read": 235, "non_get_sent": false, "observed_ms": 1790990121599, "ok": true, "pages_read": 5, "portfolio_value_cents": 0, "positions": 0, "resting_orders": 0, "settlements_read": 0}
+account {'clean': True, 'cash_centicents': 579782, 'last_reconciliation_age_ms': 28468, 'available_collateral_centicents': 579782, 'position_value_cents': 0, 'hedge_reserve': 'UNAVAILABLE_NOT_MODELLED_IN_V1'}
+=== F. WAL / queue / risk / alerts
+execution {"outbox": {"rows": 0, "unknown_in_outbox": 0, "would_submit": 0}, "real_production_fills": "NONE_PRODUCTION_ORDERS_COMPILED_OUT", "simulated_fills": "NONE_IN_SHADOW", "unknown_orders_engine": 0, "wal": {"archive_files": 0, "healthy": true, "last_snapshot_age_ms": null, "last_snapshot_seq": null, "recovered_from_snapshot_seq": 0, "seq": 6450, "snapshots_taken_this_process": 0, "tail_bytes": 3399228, "tail_rows": 6450}}
+durability {"evidence_error": null, "evidence_packages_written": 0, "last_rejection": null, "recovery_reconciled_orders": 0, "recovery_requeued_intents": 0, "recovery_unknown_left": 0, "rejected_inputs": 0, "repaired_tail_bytes": 0, "wal_healthy": true, "wal_quarantine": null, "wal_seq": 6450}
+queue {"accepted": 1014, "coalesced": 0, "critical": 0, "depth": 0, "dropped": 0, "exposed": 0, "gaps_injected": 0, "market": 0, "max_depth": 2, "risk": 0, "telemetry_dropped": 0}
+risk {"storage_faults": {}, "rejected_inputs": 0, "feed_gaps_injected": 0, "portfolio_state": "Normal", "active_incidents": {}, "mapping": {"accepted_new": 0, "ambiguous": 3, "proposed": 24, "team_catalog_error": null}}
+alerts {'alert_state_note': 'P0/P1 alerts persist durably, are written to the journal and retried; no email/pager/chat connector exists', 'channel': 'journald', 'delivered_now': 0, 'failed_now': 0, 'human_push_channel': 'HUMAN_PUSH_ALERT_CHANNEL_NOT_CONFIGURED'}
+=== G. host latency (monotonic)
+decision {"clock": "monotonic", "max_ms": 0.219, "n": 1015, "p50_ms": 0.057, "p95_ms": 0.148, "p99_ms": 0.172, "window": 1015}
+durable_commit {"clock": "monotonic", "max_ms": 5.158, "n": 1015, "p50_ms": 2.047, "p95_ms": 2.229, "p99_ms": 2.494, "window": 1015}
+fill_to_holdings {"clock": "monotonic", "max_ms": 0.0, "n": 0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0, "window": 0}
+input_to_decision_with_join {"clock": "monotonic", "max_ms": 7.353, "n": 996, "p50_ms": 2.265, "p95_ms": 4.564, "p99_ms": 4.837, "window": 996}
+intent_to_boundary {"clock": "monotonic", "max_ms": 0.0, "n": 0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0, "window": 0}
+queue_age {"clock": "monotonic", "max_ms": 4.901, "n": 1014, "p50_ms": 0.001, "p95_ms": 2.424, "p99_ms": 2.603, "window": 1014}
+reconciliation {"clock": "monotonic", "max_ms": 245.456, "n": 4, "p50_ms": 201.199, "p95_ms": 245.456, "p99_ms": 245.456, "window": 4}
+reconciliation_age_ms 28280
+signal_to_durable_intent {"clock": "monotonic", "max_ms": 0.0, "n": 0, "p50_ms": 0.0, "p95_ms": 0.0, "p99_ms": 0.0, "window": 0}
+=== H. systemd / watchdog / restart semantics
+Restart=always NotifyAccess=main RestartUSec=10s WatchdogUSec=5min RestartPreventExitStatus=78 MainPID=1916375 NRestarts=0 MemoryCurrent=9383936 MemoryMax=100663296 ActiveState=active SubState=running UnitFileState=enabled StartLimitIntervalUSec=0 
+watchdog_ts_us before=3430322663574 after=3430333762881 advancing=yes
+=== I. snapshot proof on the host binary (scratch instance, separate state dir, no secret, public reads only)
+run1 wal {"archive_files": 2, "healthy": true, "last_snapshot_age_ms": 10970, "last_snapshot_seq": 392, "recovered_from_snapshot_seq": 0, "seq": 465, "snapshots_taken_this_process": 2, "tail_bytes": 38363, "tail_rows": 73}
+files ['alerts', 'development.jsonl', 'espn_mappings.json', 'game_transitions.jsonl', 'lease.lock', 'out.1.log', 'outbox', 'pid', 'portfolio.jsonl', 'replay.jsonl', 'snapshot.json', 'snapshot.prev.json', 'status.json', 'v1_control_room.json', 'wal-archive', 'wal_genesis.json']
+archive ['replay.1-172.jsonl', 'replay.173-392.jsonl']
+snapshot schema first78_wal_snapshot_v1 seq 392 build_id nba001-20261003T010812Z sha256 a2a5864985915dfd games 24
+run2 (restart) wal {"archive_files": 3, "healthy": true, "last_snapshot_age_ms": 10826, "last_snapshot_seq": 559, "recovered_from_snapshot_seq": 392, "seq": 632, "snapshots_taken_this_process": 1, "tail_bytes": 38363, "tail_rows": 73}
+quarantine None rejected 0
+scratch removed; main service untouched: active
+	

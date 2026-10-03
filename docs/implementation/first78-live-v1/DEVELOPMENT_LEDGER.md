@@ -44,3 +44,6 @@ Append-only notes. Not an exchange ledger.
 | 2026-10-03 | deploy | binary `1a612391…7031` | built from `5087369` on a throwaway ARM64 builder (terminated, role deleted, permission file removed). DEPLOY_OK, watchdog live, WAL active. |
 | 2026-10-03 | host | recovery | clean restart 12 s, SIGKILL 14 s (23 s to full resume); replay, no quarantine, histories/mapping/epoch/cash preserved; duplicate writer refused. |
 | 2026-10-03 | fix | engine | in-game history lost across unobserved time (quote gap > 30 s, supervisor restart). Committed, not yet deployed. |
+| 2026-10-03 | fix | wal | compaction row override was never wired (reflowed edit no-op); host scratch proof failed, fixed, re-proved on host. |
+| 2026-10-03 | deploy | binary `e5012339…` then `bf6cdc4b…` | first changed Policy fields -> old WAL quarantined (kept), P0 alert delivered; final deploy replayed cleanly. Source `d6a858d`. |
+| 2026-10-03 | host | verification | WAL, snapshots (scratch), 24/24 polling, orientation, watchdog, restart 13/14/14 s, SIGKILL 14 s restart / 23 s resume, Gap rows x3, duplicate writer refused. Evidence in acceptance/evidence. |

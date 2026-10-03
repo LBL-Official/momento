@@ -1,0 +1,11 @@
+gap rows in active WAL: 3
+drwxr-xr-x. 2 momento momento       6 Sep 30 14:50 outbox.quarantined-1790989126095
+-rw-r--r--. 1 momento momento 2833342 Oct  3 00:58 replay.jsonl.quarantined-1790989126095
+-rw-r--r--. 1 momento momento     272 Oct  3 00:43 wal_genesis.json.quarantined-1790989126095
+bin bf6cdc4becf0a7d437305daddf68a5bad815e7f9d52e61a94dc12f8053bffb78 hb_age_s 13 armed False exec False submits False healthy True
+history Counter({'COMPLETE': 24}) polled 24 max_age_ms 6017 account_clean True cash 579782 faults {}
+WatchdogUSec=5min MainPID=1916862 NRestarts=1 ActiveState=active SubState=running ActiveEnterTimestamp=Sat 2026-10-03 01:18:45 UTC 
+0
+disk_free 5.0G
+Mem:             412         164          65           0         183         237
+

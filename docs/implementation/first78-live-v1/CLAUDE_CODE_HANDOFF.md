@@ -8,12 +8,17 @@ Posture: shadow only. ARMED=false, EXECUTING=false, PRODUCTION_SUBMISSION=false,
 |---|---|
 | `e96609d` | FIRST78 V1 fixes, tests, deploy-script correction, ESPN mapping + pregame fixes, acceptance records |
 
-## Current work (2026-10-03 00:55 UTC)
-Deployed to the host: `1a612391fd0b…7031` (source `5087369`). Verified: 24/24 polled, histories complete, MIA @ TOR orientation
-correct, WAL + restart + SIGKILL recovery, watchdog live. Later commit adds the quote-gap/restart-gap rule (374 tests): **not yet
-deployed**; needs the builder permission once more. Do NOT restart the service during live games before Q3.
-Owner packets: `OWNER_DECISION_PACKETS.md`. Report: `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`.
-Host hygiene for the owner: `chronyd` dead since Sep 16 (OOM), 412 MB host.
+## Current work (2026-10-03 01:25 UTC)
+Deployed and verified on the host: `bf6cdc4becf0a7d437305daddf68a5bad815e7f9d52e61a94dc12f8053bffb78`, source `d6a858d`.
+Verified there: WAL replay, scratch-instance snapshots + recovery, 24/24 rotating polling, MIA @ TOR orientation, watchdog, restart
+and SIGKILL recovery, Control Room, account reconciliation, duplicate-writer refusal, restart-gap rule. Evidence:
+`acceptance/evidence/2026-10-03_aws_final_*`. Report: `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`.
+**Rules:** leave the service running; do not restart/deploy during live games before Q3 (in-game history is not rebuilt); a deploy that
+changes the Policy schema quarantines the WAL (set aside, P0 alert). ARMED/EXECUTING/PRODUCTION_SUBMISSION remain false.
+Next: on Oct 3 watch `game_transitions.jsonl` and the Control Room for the first live Q1/Q2/halftime/Q3 payloads; fix normalisation with a
+recorded-replay test if anything differs from fixtures. Owner items: `OWNER_DECISION_PACKETS.md`, chronyd, instance size.
+Build recipe: tar shipped dirs -> S3 -> throwaway ARM64 builder (`cycle.sh`-style) -> `nba001-atomic-deploy.sh <bundle>/ <sha> first78_live_v1`
+via SSM; builder + role must be deleted after.
 
 ## Deployed
 Host `i-0f0849d5829476c31`, `us-east-1`. Binary `7e781d532f69…fb1e`, mode `first78_live_v1`, contract `f7cd691b…`.
