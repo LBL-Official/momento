@@ -83,6 +83,9 @@ def v1_view():
         return {"unreadable": True}
     for k in ("p5", "epochs", "discovery", "authority", "drevo", "positman"):
         room.pop(k, None)
+    wsj = room.get("ws_shadow")
+    if isinstance(wsj, dict) and isinstance(wsj.get("recent_events"), list):
+        wsj["recent_events"] = [str(x)[:180] for x in wsj["recent_events"][-10:]]
     games = []
     for g in room.get("games", []):
         f = g.get("first78") or {}

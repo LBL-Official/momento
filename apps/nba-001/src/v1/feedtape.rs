@@ -91,7 +91,7 @@ impl FeedTapes {
         };
         match res {
             Ok(s) => {
-                if which == 0 && s.bytes > MAX_DAY_BYTES {
+                if which < 2 && s.bytes > MAX_DAY_BYTES {
                     self.rows_dropped += 1;
                     return;
                 }

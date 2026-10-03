@@ -248,6 +248,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut cycles: u64 = 0;
     let mut fed_quotes: BTreeMap<(String, usize), (u16, u16, i64)> = BTreeMap::new();
     let mut fed_status: BTreeMap<(String, usize), (bool, i64)> = BTreeMap::new();
+    let mut rest_tape_last: BTreeMap<(String, usize), (i64, i64, i64)> = BTreeMap::new();
     let mut touch_seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     let mut pool: Vec<Public> = (0..KALSHI_WORKERS)
         .map(|_| {
@@ -660,27 +661,39 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         c.on_rest(t_ms, quote.side, i64::from(quote.bid), i64::from(quote.ask));
                     }
                     let sp = pipe.engine().games.get(&id).and_then(|g| g.sports.clone());
-                    tapes.row(&TapeRow {
-                        t: t_ms,
-                        src: Source::Rest,
-                        game: short,
-                        side: quote.side,
-                        bid_cc: Some(i64::from(quote.bid) * 100),
-                        ask_cc: Some(i64::from(quote.ask) * 100),
-                        mid2: Some(i64::from(quote.bid) + i64::from(quote.ask)),
-                        seq: None,
-                        synced: true,
-                        period: sp.as_ref().map(|s| s.period),
-                        clock: sp.as_ref().map(|s| s.clock_seconds),
-                        status: sp.as_ref().map(|s| s.status.clone()),
-                        history: pipe.engine().games.get(&id).map(|g| {
-                            if g.history_complete {
-                                "COMPLETE"
-                            } else {
-                                "UNCERTAIN"
-                            }
-                        }),
+                    // The replay tape keeps changes plus a 10 s heartbeat; the comparison above
+                    // has already seen every sample.
+                    let key = (id.clone(), quote.side);
+                    let cur = (i64::from(quote.bid), i64::from(quote.ask), t_ms);
+                    let write_row = rest_tape_last.get(&key).is_none_or(|(b, a, at)| {
+                        *b != cur.0 || *a != cur.1 || t_ms - *at >= 10_000
                     });
+                    if write_row {
+                        rest_tape_last.insert(key, cur);
+                    }
+                    if write_row {
+                        tapes.row(&TapeRow {
+                            t: t_ms,
+                            src: Source::Rest,
+                            game: short,
+                            side: quote.side,
+                            bid_cc: Some(i64::from(quote.bid) * 100),
+                            ask_cc: Some(i64::from(quote.ask) * 100),
+                            mid2: Some(i64::from(quote.bid) + i64::from(quote.ask)),
+                            seq: None,
+                            synced: true,
+                            period: sp.as_ref().map(|s| s.period),
+                            clock: sp.as_ref().map(|s| s.clock_seconds),
+                            status: sp.as_ref().map(|s| s.status.clone()),
+                            history: pipe.engine().games.get(&id).map(|g| {
+                                if g.history_complete {
+                                    "COMPLETE"
+                                } else {
+                                    "UNCERTAIN"
+                                }
+                            }),
+                        });
+                    }
                 }
             }
             for input in inputs {
@@ -1380,8 +1393,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "WS_SUBSCRIPTIONS_ACTIVE": st.subscribed && st.expected_tickers > 0,
                 "WS_LAST_MESSAGE_AGE_MS": st.last_msg_age_ms.map_or_else(unavailable, |v| serde_json::json!(v)),
                 "WS_SEQUENCE_GAPS": st.gaps,
-                "WS_RESYNCS": st.stats.resyncs,
-                "WS_RECONNECTS": st.reconnects,
+                "WS_RESYNCS": st.stats.resyncs.saturating_sub(1),
+                "WS_RECONNECTS": st.reconnects.saturating_sub(1),
                 "WS_CONNECT_FAILURES": st.connect_failures,
                 "WS_BOOKS_SYNCED": st.synced,
                 "WS_BOOKS_UNCERTAIN": st.uncertain,

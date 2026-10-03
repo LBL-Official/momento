@@ -231,6 +231,21 @@ export function NbaLiveV1({ body, sessionId }: { body: Json; sessionId: string |
   const latency = obj(room.latency);
   const settlement = obj(room.settlement);
   const games = arr(room.games);
+  const fast = obj(room.fast_poll);
+  const fastRate = obj(fast.rate_limit);
+  const fastEspn = obj(fast.espn);
+  const fastProc = obj(fast.process);
+  const ws = obj(room.ws_shadow);
+  const wsLat = obj(ws.latency);
+  const wsTape = obj(ws.tape);
+  const pctl = (v: unknown) => {
+    const o = obj(v);
+    return o.n ? `p50 ${show(o.p50_ms)} · p95 ${show(o.p95_ms)} · max ${show(o.max_ms)} ms (n=${show(o.n)})` : "UNAVAILABLE";
+  };
+  const us = (v: unknown) => {
+    const o = obj(v);
+    return o.n ? `n=${show(o.n)} · p50 ${show(o.p50_ms)} · p95 ${show(o.p95_ms)} · p99 ${show(o.p99_ms)} · max ${show(o.max_ms)} ms` : "UNAVAILABLE";
+  };
   const failing = gates.filter((g) => g.pass !== true);
   const lat = (k: string) => {
     const h = obj(latency[k]);
@@ -283,6 +298,65 @@ export function NbaLiveV1({ body, sessionId }: { body: Json; sessionId: string |
               ]}
             />
           </div>
+
+          <h2>Fast REST — {show(fast.FAST_REST)}</h2>
+          <div className="grid2">
+            <Table
+              rows={[
+                ["Tiers (games)", fast.tiers],
+                ["Cycle target / cycles / missed or late", `${show(fast.cycle_target_ms)} ms / ${show(fast.cycles)} / ${show(fast.missed_or_late_cycles)}`],
+                ["Kalshi workers", fast.kalshi_workers],
+                ["Per-game Kalshi interval, entry-window games", pctl(fast.kalshi_poll_interval_fast_games)],
+                ["Per-game Kalshi interval, all games", pctl(fast.kalshi_poll_interval_all_games)],
+                ["Kalshi request latency", us(fast.kalshi_request_latency)],
+                ["FIRST78 detection (quote receive → decision)", fast.first78_detection],
+              ]}
+            />
+            <Table
+              rows={[
+                ["Rate limit source / read tokens per s", `${show(fastRate.limit_source)} / ${show(fastRate.read_tokens_per_s)}`],
+                ["Polling allowed / measured (req/s)", `${show(fastRate.poll_requests_per_s_allowed)} / ${show(fastRate.poll_requests_per_s_measured_10s)}`],
+                ["Granted / deferred / HTTP 429", `${show(fastRate.granted)} / ${show(fastRate.deferred)} / ${show(fastRate.http_429)}`],
+                ["Backoff now", `${show(fast.backoff_ms)} ms`],
+                ["ESPN mode", fastEspn.mode],
+                ["ESPN scoreboard requests / errors", `${show(fastEspn.scoreboard_requests)} / ${show(fastEspn.scoreboard_errors)}`],
+                ["ESPN state age (max)", `${show(fastEspn.state_age_ms_max)} ms`],
+                ["Process RSS / CPU seconds / threads", `${show(fastProc.rss_kb)} kB / ${show(fastProc.cpu_seconds_total)} / ${show(fastProc.threads)}`],
+              ]}
+            />
+          </div>
+
+          <h2>WebSocket shadow and REST-vs-WS comparison — {show(ws.WS_SHADOW)}</h2>
+          <p className="muted">Feed authority: {show(ws.feed_authority)} · promotion: {show(ws.promotion)}. Shadow triggers never create fills, slots, or P&amp;L.</p>
+          <div className="grid2">
+            <Table
+              rows={[
+                ["WS_CONNECTED", ws.WS_CONNECTED],
+                ["WS_SUBSCRIPTIONS_ACTIVE", ws.WS_SUBSCRIPTIONS_ACTIVE],
+                ["WS_LAST_MESSAGE_AGE", ws.WS_LAST_MESSAGE_AGE_MS === undefined ? "UNAVAILABLE" : `${show(ws.WS_LAST_MESSAGE_AGE_MS)} ms`],
+                ["WS_SEQUENCE_GAPS / WS_RESYNCS / WS_RECONNECTS", `${show(ws.WS_SEQUENCE_GAPS)} / ${show(ws.WS_RESYNCS)} / ${show(ws.WS_RECONNECTS)}`],
+                ["WS_BOOKS_SYNCED / WS_BOOKS_UNCERTAIN (of expected)", `${show(ws.WS_BOOKS_SYNCED)} / ${show(ws.WS_BOOKS_UNCERTAIN)} (of ${show(ws.WS_EXPECTED_MARKETS)})`],
+                ["Messages / duplicates ignored / malformed / mismatches", `${show(ws.WS_MESSAGES)} / ${show(ws.WS_DUPLICATES_IGNORED)} / ${show(ws.WS_MALFORMED)} / ${show(ws.WS_SNAPSHOT_MISMATCHES)}`],
+                ["Dropped by backpressure", ws.WS_DROPPED_BY_BACKPRESSURE],
+                ["REST_LAST_POLL_AGE", ws.REST_LAST_POLL_AGE_MS === undefined ? "UNAVAILABLE" : `${show(ws.REST_LAST_POLL_AGE_MS)} ms`],
+              ]}
+            />
+            <Table
+              rows={[
+                ["WS_FIRST78_COUNT", ws.WS_FIRST78_COUNT],
+                ["REST_FIRST78_COUNT", ws.REST_FIRST78_COUNT],
+                ["REST_MISSED_FIRST78", ws.REST_MISSED_FIRST78],
+                ["REST_LATE_FIRST78 (late + price-late)", ws.REST_LATE_FIRST78],
+                ["REST false-first / history uncertain (excluded)", `${show(ws.REST_FALSE_FIRST78)} / ${show(ws.FIRST78_HISTORY_UNCERTAIN_EVENTS)}`],
+                ["REST_P95_DETECTION_DELAY", ws.REST_P95_DETECTION_DELAY_MS === undefined ? "UNAVAILABLE" : `${show(ws.REST_P95_DETECTION_DELAY_MS)} ms`],
+                ["Socket receive → parsed", us(wsLat.socket_receive_to_parsed_us)],
+                ["Parsed → canonical book", us(wsLat.parsed_to_canonical_book_us)],
+                ["Book update → shadow decision", us(wsLat.book_update_to_shadow_decision_us)],
+                ["Tape rows written / dropped", `${show(wsTape.rows_written)} / ${show(wsTape.rows_dropped)}`],
+              ]}
+            />
+          </div>
+          <Log title="Recent WebSocket events" lines={ws.recent_events} />
 
           <h2>Games ({games.length})</h2>
           <table>
