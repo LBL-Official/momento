@@ -6,6 +6,8 @@ pub mod discovery;
 pub mod espn;
 pub mod evidence;
 pub mod fastpoll;
+pub mod feedcmp;
+pub mod feedtape;
 pub mod ingest;
 pub mod kalshi;
 pub mod kalshi_boundary;

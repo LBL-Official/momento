@@ -22,11 +22,14 @@ use crate::v1::discovery::pair_from_event;
 use crate::v1::espn;
 use crate::v1::evidence;
 use crate::v1::fastpoll::{self, Intervals, ReadBudget, Tier};
+use crate::v1::feedcmp::{self, Counters, GameCmp, Source, TapeRow};
+use crate::v1::feedtape::{self, FeedTapes};
 use crate::v1::ingest::{Caps, Class, IngestQueue, TelemetryQueue};
 use crate::v1::mapping::{self, MappingStatus, PersistedMapping, TeamCatalog};
 use crate::v1::pipeline::Pipeline;
 use crate::v1::settlement::{self, Verdict};
 use crate::v1::venue_switch::VenueSwitch;
+use crate::v1::ws_shadow::{self, KalshiConnector, WsMsg, WsStatus};
 use crate::venue;
 
 /// systemd watchdog ping. A no-op when not started by systemd or when no watchdog is configured.
@@ -132,6 +135,7 @@ pub struct ControlRoom {
     pub backpressure: Option<String>,
     pub fractional_fills: &'static str,
     pub fast_poll: serde_json::Value,
+    pub ws_shadow: serde_json::Value,
 }
 
 pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> Result<(), String> {
@@ -201,6 +205,37 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
+    // ---- WebSocket shadow feed + REST-vs-WS comparison (telemetry only).
+    let ws_enabled = secret.is_some()
+        && std::env::var("MOMENTO_NBA_V1_WS_SHADOW").ok().as_deref() != Some("off");
+    let ws_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (ws_tx, ws_rx) = std::sync::mpsc::sync_channel::<WsMsg>(200_000);
+    let (tick_tx, tick_rx) = std::sync::mpsc::channel::<std::collections::BTreeSet<String>>();
+    let _ws_thread = match (ws_enabled, secret) {
+        (true, Some(path)) => Some(ws_shadow::spawn(
+            KalshiConnector {
+                secret: path.to_path_buf(),
+            },
+            ws_shadow::Timing::default(),
+            tick_rx,
+            ws_tx,
+            ws_stop.clone(),
+        )),
+        _ => None,
+    };
+    let mut cmp: BTreeMap<String, GameCmp> = BTreeMap::new();
+    let mut ticker_map: BTreeMap<String, (String, usize)> = BTreeMap::new();
+    let mut last_ws_tickers: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut ws_status: Option<WsStatus> = None;
+    let mut ws_parse_lat = crate::v1::pipeline::Hist::default();
+    let mut ws_book_lat = crate::v1::pipeline::Hist::default();
+    let mut ws_decision_lat = crate::v1::pipeline::Hist::default();
+    let mut ws_updates_total = 0u64;
+    let mut ws_events: VecDeque<String> = VecDeque::new();
+    let mut cmp_counters = Counters::default();
+    let mut tapes = FeedTapes::open(state_dir);
+    let mut last_report_ms: i64 = 0;
+    let mut last_report_day = String::new();
     let mut last_recon_ms: i64 = 0;
     let mut last_disc_ms: i64 = 0;
     let mut last_order_recon_ms: i64 = 0;
@@ -618,6 +653,36 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             let k_n = inputs.len();
             let t_ms = crate::engine::now_ms();
             let mut fed = 0usize;
+            for input in &inputs {
+                if let Input::Quote { quote, .. } = input {
+                    let short = id.replace("KXNBAGAME-", "");
+                    if let Some(c) = cmp.get_mut(&short) {
+                        c.on_rest(t_ms, quote.side, i64::from(quote.bid), i64::from(quote.ask));
+                    }
+                    let sp = pipe.engine().games.get(&id).and_then(|g| g.sports.clone());
+                    tapes.row(&TapeRow {
+                        t: t_ms,
+                        src: Source::Rest,
+                        game: short,
+                        side: quote.side,
+                        bid_cc: Some(i64::from(quote.bid) * 100),
+                        ask_cc: Some(i64::from(quote.ask) * 100),
+                        mid2: Some(i64::from(quote.bid) + i64::from(quote.ask)),
+                        seq: None,
+                        synced: true,
+                        period: sp.as_ref().map(|s| s.period),
+                        clock: sp.as_ref().map(|s| s.clock_seconds),
+                        status: sp.as_ref().map(|s| s.status.clone()),
+                        history: pipe.engine().games.get(&id).map(|g| {
+                            if g.history_complete {
+                                "COMPLETE"
+                            } else {
+                                "UNCERTAIN"
+                            }
+                        }),
+                    });
+                }
+            }
             for input in inputs {
                 if coalesced(&input, tier, t_ms, &mut fed_quotes, &mut fed_status) {
                     continue;
@@ -803,6 +868,158 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "after_espn",
                 &pipe.action_log[acts_before.min(pipe.action_log.len())..],
             ));
+        }
+        // ---- WS shadow + comparison. Nothing here reaches the strategy, a trade slot, or P&L.
+        {
+            let wall = crate::engine::now_ms();
+            let mut desired = std::collections::BTreeSet::new();
+            for (id, g) in &pipe.engine().games {
+                let short = id.replace("KXNBAGAME-", "");
+                for (side, t) in g.mapping.tickers.iter().enumerate() {
+                    desired.insert(t.clone());
+                    ticker_map
+                        .entry(t.clone())
+                        .or_insert_with(|| (id.clone(), side));
+                }
+                let c = cmp.entry(short).or_insert_with(|| {
+                    GameCmp::new(
+                        &id.replace("KXNBAGAME-", ""),
+                        g.mapping.sport == momento_strategy_nba::live_v1::Sport::NBA,
+                    )
+                });
+                if let Some(sp) = &g.sports {
+                    c.on_sports(&sp.status, sp.period, sp.clock_seconds);
+                }
+            }
+            if ws_enabled && desired != last_ws_tickers {
+                let _ = tick_tx.send(desired.clone());
+                last_ws_tickers = desired;
+            }
+            for msg in ws_rx.try_iter().take(100_000) {
+                match msg {
+                    WsMsg::Update {
+                        u,
+                        wall_ms,
+                        parse_us,
+                        book_us,
+                    } => {
+                        ws_parse_lat.record(Duration::from_micros(parse_us));
+                        ws_book_lat.record(Duration::from_micros(book_us));
+                        ws_updates_total += 1;
+                        let Some((ev, side)) = ticker_map.get(&u.ticker).cloned() else {
+                            continue;
+                        };
+                        let short = ev.replace("KXNBAGAME-", "");
+                        let t0 = Instant::now();
+                        if let Some(c) = cmp.get_mut(&short) {
+                            c.on_ws(wall_ms, side, u.bid_cc, u.ask_cc, u.synced);
+                        }
+                        ws_decision_lat.record(t0.elapsed());
+                        if u.top_changed || u.kind == crate::v1::ws_book::Kind::Snapshot {
+                            let sp = pipe.engine().games.get(&ev).and_then(|g| g.sports.clone());
+                            tapes.row(&TapeRow {
+                                t: wall_ms,
+                                src: Source::Ws,
+                                game: short,
+                                side,
+                                bid_cc: u.bid_cc,
+                                ask_cc: u.ask_cc,
+                                mid2: match (u.bid_cc, u.ask_cc) {
+                                    (Some(b), Some(a)) => Some(crate::v1::ws_book::mid2(b, a)),
+                                    _ => None,
+                                },
+                                seq: Some(u.seq),
+                                synced: u.synced,
+                                period: sp.as_ref().map(|s| s.period),
+                                clock: sp.as_ref().map(|s| s.clock_seconds),
+                                status: sp.as_ref().map(|s| s.status.clone()),
+                                history: None,
+                            });
+                        }
+                    }
+                    WsMsg::Event { wall_ms, event } => {
+                        use crate::v1::ws_shadow::WsEvent;
+                        let label = format!("{event:?}");
+                        let reason: Option<&'static str> = match &event {
+                            WsEvent::Disconnected { .. } => Some("WS_DISCONNECT"),
+                            WsEvent::Gap { .. } => Some("WS_GAP"),
+                            WsEvent::Malformed { .. } => Some("WS_MALFORMED"),
+                            WsEvent::SubscribeError { .. } => Some("WS_SUBSCRIBE_ERROR"),
+                            _ => None,
+                        };
+                        if let Some(r) = reason {
+                            for c in cmp.values_mut() {
+                                c.on_ws_uncertain(r);
+                            }
+                        }
+                        ws_events.push_back(format!(
+                            "{wall_ms} {}",
+                            label.chars().take(220).collect::<String>()
+                        ));
+                        while ws_events.len() > 60 {
+                            ws_events.pop_front();
+                        }
+                        tapes.event(wall_ms, &serde_json::json!({"kind": "WS_EVENT", "t": wall_ms, "event": label.chars().take(400).collect::<String>()}));
+                    }
+                    WsMsg::Status(st) => ws_status = Some(*st),
+                }
+            }
+            let live_games = pipe
+                .engine()
+                .games
+                .values()
+                .filter(|g| g.sports.as_ref().is_some_and(|s| s.status == "in"))
+                .count();
+            let mut fresh: Vec<feedcmp::Classification> = Vec::new();
+            for (short, c) in cmp.iter_mut() {
+                let rest_iv = intervals
+                    .per_game
+                    .iter()
+                    .find(|(k, _)| k.ends_with(short.as_str()))
+                    .and_then(|(_, v)| v.back().copied());
+                if let Some(cl) = c.poll(wall, live_games, rest_iv) {
+                    fresh.push(cl);
+                }
+            }
+            for cl in fresh {
+                cmp_counters.add(&cl);
+                tapes.event(wall, &serde_json::json!({"kind": "FIRST78_CLASSIFICATION", "t": wall, "classification": cl}));
+                book.tape_push(serde_json::json!({
+                    "t": wall, "src": "MODEL", "game": cl.game, "ok": true,
+                    "detail": format!("WS_VS_REST FIRST78 {:?}: delay {} ms, ws mid2 {}, rest mid2 {}", cl.class, cl.rest_detection_delay_ms.map_or("n/a".to_string(), |d| d.to_string()), cl.ws_first.mid2, cl.rest_first.as_ref().map_or("n/a".to_string(), |r| r.mid2.to_string())),
+                    "actions": [],
+                }));
+            }
+            tapes.flush();
+            let day = feedtape::utc_day(wall);
+            if wall - last_report_ms >= 3_600_000
+                || (day != last_report_day && !last_report_day.is_empty())
+            {
+                if !last_report_day.is_empty() && day != last_report_day {
+                    let _ = feedtape::generate_report(
+                        state_dir,
+                        &last_report_day,
+                        cmp.len(),
+                        cmp.values().filter(|c| c.ws_trust().is_none()).count(),
+                    );
+                }
+                degrade!(
+                    faults,
+                    "feed_report",
+                    feedtape::generate_report(
+                        state_dir,
+                        &day,
+                        cmp.len(),
+                        cmp.values().filter(|c| c.ws_trust().is_none()).count()
+                    )
+                    .map(|_| ())
+                );
+                tapes.prune();
+                last_report_ms = wall;
+                last_report_day = day;
+            } else if last_report_day.is_empty() {
+                last_report_day = day;
+            }
         }
         cycles += 1;
         if saw_429 {
@@ -1149,6 +1366,57 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "tick_seconds": tick.as_secs(),
             "ticks_this_process": ticks,
         });
+        let unavailable = || serde_json::json!("UNAVAILABLE");
+        let ws_shadow_json = if let (true, Some(st)) = (ws_enabled, ws_status.as_ref()) {
+            let rest_last = book
+                .quotes
+                .values()
+                .filter_map(|p| p.last_ok_ms)
+                .max()
+                .map(|t| t_now - t);
+            serde_json::json!({
+                "WS_SHADOW": if st.connected && st.subscribed { "ACTIVE" } else { "CONNECTING_OR_DOWN" },
+                "WS_CONNECTED": st.connected,
+                "WS_SUBSCRIPTIONS_ACTIVE": st.subscribed && st.expected_tickers > 0,
+                "WS_LAST_MESSAGE_AGE_MS": st.last_msg_age_ms.map_or_else(unavailable, |v| serde_json::json!(v)),
+                "WS_SEQUENCE_GAPS": st.gaps,
+                "WS_RESYNCS": st.stats.resyncs,
+                "WS_RECONNECTS": st.reconnects,
+                "WS_CONNECT_FAILURES": st.connect_failures,
+                "WS_BOOKS_SYNCED": st.synced,
+                "WS_BOOKS_UNCERTAIN": st.uncertain,
+                "WS_EXPECTED_MARKETS": st.expected_tickers,
+                "WS_DUPLICATES_IGNORED": st.stats.duplicates,
+                "WS_MALFORMED": st.stats.malformed,
+                "WS_SNAPSHOT_MISMATCHES": st.stats.mismatches,
+                "WS_MESSAGES": st.stats.messages,
+                "WS_DROPPED_BY_BACKPRESSURE": st.dropped_messages,
+                "REST_LAST_POLL_AGE_MS": rest_last.map_or_else(unavailable, |v| serde_json::json!(v)),
+                "WS_FIRST78_COUNT": cmp_counters.ws_first78,
+                "REST_FIRST78_COUNT": cmp_counters.rest_first78,
+                "REST_MISSED_FIRST78": cmp_counters.missed,
+                "REST_LATE_FIRST78": cmp_counters.late + cmp_counters.price_late,
+                "REST_FALSE_FIRST78": cmp_counters.false_first,
+                "FIRST78_HISTORY_UNCERTAIN_EVENTS": cmp_counters.uncertain,
+                "REST_P95_DETECTION_DELAY_MS": cmp_counters.delay_pct(0.95).map_or_else(unavailable, |v| serde_json::json!(v)),
+                "latency": {
+                    "socket_receive_to_parsed_us": ws_parse_lat.summary(),
+                    "parsed_to_canonical_book_us": ws_book_lat.summary(),
+                    "book_update_to_shadow_decision_us": ws_decision_lat.summary(),
+                    "first78_detection_to_durable_intent": "UNAVAILABLE_SHADOW_NEVER_CREATES_INTENT",
+                    "durable_intent_to_order_send_boundary": pipe.metrics.snapshot().get("intent_to_boundary").cloned(),
+                    "send_to_ack": "UNAVAILABLE_NO_LIVE_ORDER_YET",
+                    "clock_note": "monotonic Instant within this process; exchange timestamps are not compared to local clocks",
+                },
+                "ws_updates_applied": ws_updates_total,
+                "tape": {"rows_written": tapes.rows_written, "rows_dropped": tapes.rows_dropped, "last_error": tapes.last_error},
+                "recent_events": ws_events,
+                "promotion": "NOT_ELIGIBLE_SHADOW_ONLY",
+                "feed_authority": "REST (approved); WebSocket is shadow telemetry",
+            })
+        } else {
+            serde_json::json!({"WS_SHADOW": if ws_enabled { "STARTING" } else { "DISABLED_NO_CREDENTIAL" }, "values": "UNAVAILABLE"})
+        };
         let fast_poll = serde_json::json!({
             "FAST_REST": if book.fast_mode { "ACTIVE_ENTRY_WINDOW" } else { "ARMED_IDLE_NO_GAME_IN_WINDOW" },
             "tiers": book.tier_counts,
@@ -1281,6 +1549,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             ingest_queue: queue.len(),
             fractional_fills: "HUNDREDTHS_LEDGER",
             fast_poll,
+            ws_shadow: ws_shadow_json,
             outbox_len: pipe.outbox.len(),
             alerts_pending: alerts.pending(),
             backpressure: queue.pressure().then(|| "INGEST_NEAR_CAPACITY".to_string()),

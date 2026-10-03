@@ -111,6 +111,7 @@ fn main() {
         Some("v1-replay") => v1::replay(&args[1..]),
         Some("v1-kalshi-observe") => v1::kalshi::observe(&args[1..]),
         Some("v1-espn") => v1::espn::probe(&args[1..]),
+        Some("v1-feed-report") => v1::feedtape::report_cli(&args[1..]),
         Some("v1-ws-probe") => v1::ws_shadow::probe(&args[1..]),
         Some("v1-account-limits") => v1::runtime::print_account_limits(),
         Some("evidence") => evidence(),
