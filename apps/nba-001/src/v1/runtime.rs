@@ -134,6 +134,10 @@ pub struct ControlRoom {
     pub fast_poll: serde_json::Value,
     pub write_governor: serde_json::Value,
     pub loss_breaker: serde_json::Value,
+    pub fees: serde_json::Value,
+    pub economic_comparison: serde_json::Value,
+    pub emergency: serde_json::Value,
+    pub quantity: serde_json::Value,
     pub deploy_guard: serde_json::Value,
     pub ws_shadow: serde_json::Value,
 }
@@ -261,6 +265,11 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut last_report_day = String::new();
     let mut last_recon_ms: i64 = 0;
     let mut last_disc_ms: i64 = 0;
+    let mut fee_verifier = crate::v1::feeverify::FeeVerifier::default();
+    let mut last_recon_fractional = serde_json::json!("NONE_OBSERVED");
+    let mut econ_last: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    let mut last_alert_delivery_ms: Option<i64> = None;
+    let mut econ_counts: BTreeMap<String, u64> = BTreeMap::new();
     let mut last_order_recon_ms: i64 = 0;
     let mut last_projection_ms: i64 = 0;
     let mut backoff_ms: u64 = 0;
@@ -747,6 +756,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             last_recon_positions = report.positions.clone();
             last_recon_resting = report.resting_orders;
             if report.fractional_holdings {
+                last_recon_fractional =
+                    serde_json::json!({"at_ms": now, "positions_hundredths": report.positions});
                 // V1 is whole-contract only (quantity policy B): a fractional holding cannot be
                 // sized, hedged or exited exactly, so it is a P0 incident and blocks new entries.
                 let evidence = "FRACTIONAL_HOLDINGS_UNSUPPORTED".to_string();
@@ -1386,6 +1397,61 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 )
             );
         }
+        // Fee schedule verification: one public GET per 10 min, only while the engine is flat (a
+        // blocking read never competes with live risk management).
+        if fee_verifier.due(now) && pipe.engine().exposure_report().flat {
+            use crate::v1::feeverify::FeeAction;
+            let model = pipe.engine().policy.fee_model;
+            let read = public.series(&cfg.series, now / 1000);
+            let action = fee_verifier.observe(now, &model, read);
+            let have = |id: &str, e: &Engine| e.authority.incidents.contains_key(id);
+            let mut incident =
+                |id: &str, p: Priority, st, why: &str, staged: &mut VecDeque<Input>| {
+                    staged.push_back(Input::Incident {
+                        incident: Incident {
+                            id: id.into(),
+                            priority: p,
+                            state: st,
+                            evidence_id: why.chars().take(160).collect(),
+                            first_seen_ms: now,
+                        },
+                    });
+                    let _ = alerts.raise(Alert::new(
+                        &format!("{id}-{now}"),
+                        now,
+                        p,
+                        why,
+                        "fee-schedule",
+                    ));
+                };
+            match action {
+                FeeAction::RaiseMismatch(why) => incident(
+                    "fee-model-mismatch",
+                    Priority::P0,
+                    momento_strategy_nba::portfolio_v1::PortfolioState::NoNewEntries,
+                    &why,
+                    &mut staged,
+                ),
+                FeeAction::RaiseUnverified(why) => incident(
+                    "fee-unverified",
+                    Priority::P1,
+                    momento_strategy_nba::portfolio_v1::PortfolioState::NoNewEntries,
+                    &why,
+                    &mut staged,
+                ),
+                FeeAction::Clear => {
+                    for id in ["fee-model-mismatch", "fee-unverified"] {
+                        if have(id, pipe.engine()) {
+                            staged.push_back(Input::ResolveIncident {
+                                id: id.into(),
+                                evidence_id: "series metadata re-verified".into(),
+                            });
+                        }
+                    }
+                }
+                FeeAction::None => {}
+            }
+        }
         staged.push_back(Input::Tick);
         // Receipt time is taken when the data enters the queue.
         let exposed: Vec<String> = pipe
@@ -1414,6 +1480,40 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         // Writes the governor held back go out now, most urgent class first.
         pipe.drain_deferred(crate::engine::now_ms().max(last_at))?;
         for (at, action) in pipe.action_log.drain(..) {
+            if let momento_strategy_nba::live_v1::Action::HedgeDecision {
+                event_id,
+                at_ms,
+                pairing_value_centicents,
+                direct_exit_value_centicents,
+                exit_priced_from_depth,
+                decision,
+                comparison_unavailable,
+                depth_qty,
+                depth_age_ms,
+                ..
+            } = &action
+            {
+                let key = match comparison_unavailable {
+                    Some(code) => format!("ECONOMIC_COMPARE_UNAVAILABLE:{code}"),
+                    None => "ECONOMIC_COMPARE_AVAILABLE".to_string(),
+                };
+                *econ_counts.entry(key).or_default() += 1;
+                let un = || serde_json::json!("UNAVAILABLE");
+                econ_last.insert(
+                    event_id.clone(),
+                    serde_json::json!({
+                        "at_ms": at_ms,
+                        "status": if comparison_unavailable.is_some() { "UNAVAILABLE" } else { "AVAILABLE" },
+                        "reason": comparison_unavailable,
+                        "decision": decision,
+                        "pairing_value_centicents": if comparison_unavailable.is_some() { un() } else { serde_json::json!(pairing_value_centicents) },
+                        "exit_value_centicents": if comparison_unavailable.is_some() { un() } else { serde_json::json!(direct_exit_value_centicents) },
+                        "exit_priced_from_depth": exit_priced_from_depth,
+                        "depth_age_ms": depth_age_ms.map_or_else(un, |v| serde_json::json!(v)),
+                        "depth_qty_available": if comparison_unavailable.is_some() { un() } else { serde_json::json!(depth_qty) },
+                    }),
+                );
+            }
             exec.append(
                 at,
                 "V1_ACTION",
@@ -1518,6 +1618,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 .ok();
         }
         let (delivered, failed) = alerts.deliver_pending(&mut human_sink, now);
+        if delivered > 0 {
+            last_alert_delivery_ms = Some(now);
+        }
         let ctx = evidence::Context {
             mode: "FIRST78_LIVE_V1_SHADOW",
             build_id: option_env!("NBA001_BUILD_ID").unwrap_or("local"),
@@ -1880,6 +1983,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "alert_state_note": "P0/P1 alerts persist durably, are journaled and retried; external push only when alert_destination.json is configured by the owner (never guessed)",
                 "delivered_now": delivered,
                 "failed_now": failed,
+                "pending": alerts.pending(),
+                "health": if failed > 0 { "DELIVERY_FAILING" } else if human_sink.dest.is_some() { "OK" } else { "JOURNAL_ONLY_NO_HUMAN_CHANNEL" },
+                "last_delivery_age_ms": last_alert_delivery_ms.map_or_else(|| serde_json::json!("NEVER"), |t| serde_json::json!(now - t)),
             }),
             account: serde_json::json!({
                 "clean": engine.account_clean,
@@ -1922,6 +2028,77 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             write_governor,
             loss_breaker,
             deploy_guard: deploy_guard.clone(),
+            economic_comparison: serde_json::json!({
+                "counters": econ_counts,
+                "last_by_game": econ_last,
+            }),
+            emergency: serde_json::Value::Array(
+                engine
+                    .games
+                    .iter()
+                    .filter_map(|(id, g)| g.trade.as_ref().map(|t| (id, t)))
+                    .filter(|(_, t)| !t.completed && (t.emergency || t.exit_state != momento_strategy_nba::live_v1::ExitLadderState::default()))
+                    .map(|(id, t)| {
+                        let ex = t.book.exposure();
+                        let exits: Vec<&momento_strategy_nba::OrderRecord> = t
+                            .book
+                            .orders
+                            .iter()
+                            .filter(|o| o.spec.role == momento_strategy_nba::OrderRole::Emergency)
+                            .collect();
+                        let rungs_done = exits
+                            .iter()
+                            .filter(|o| matches!(o.status, momento_strategy_nba::OrderStatus::Filled | momento_strategy_nba::OrderStatus::Cancelled))
+                            .count();
+                        serde_json::json!({
+                            "event_id": id,
+                            "exit_state": t.exit_state,
+                            "exit_kind": t.exit_kind,
+                            "current_ladder_rung": exits.last().map_or_else(|| serde_json::json!("NONE_YET"), |o| serde_json::json!(o.spec.price_cents)),
+                            "rungs_completed": rungs_done,
+                            "floor_attempted": exits.iter().any(|o| o.spec.price_cents == 1),
+                            "floor_exhausted": t.exit_state == momento_strategy_nba::live_v1::ExitLadderState::FloorExhausted,
+                            "residual_unpaired_a": ex.unhedged_original,
+                            "last_exit_order": exits.last().map(|o| serde_json::json!({
+                                "client_order_id": o.spec.client_order_id,
+                                "price_cents": o.spec.price_cents,
+                                "count": o.spec.count,
+                                "status": o.status,
+                                "fills": o.confirmed_filled(),
+                            })),
+                            "reconciliation_state": if !ex.inconsistent.is_empty() { "INCONSISTENT" } else if t.book.orders.iter().all(|o| o.is_settled()) { "SETTLED" } else { "ORDERS_IN_FLIGHT_OR_UNRECONCILED" },
+                        })
+                    })
+                    .collect(),
+            ),
+            quantity: serde_json::json!({
+                "precision": "WHOLE_CONTRACTS",
+                "policy": "B: whole contracts only; fractional evidence fails closed",
+                "fractional_compatible": false,
+                "wire_parse": "count_fp parsed exactly in hundredths",
+                "fractional_holdings_incident": engine.authority.incidents.contains_key("fractional-holdings"),
+                "last_incompatible_evidence": last_recon_fractional.clone(),
+            }),
+            fees: {
+                let m = engine.policy.fee_model;
+                serde_json::json!({
+                    "model": {
+                        "fee_type": format!("{:?}", m.fee_type),
+                        "multiplier_milli": m.multiplier_milli,
+                        "precision": format!("{:?}", m.precision),
+                        "fee_version": engine.policy.fee_version,
+                    },
+                    "schedule_verification": fee_verifier.status(t_now),
+                    "actual_vs_expected": {
+                        "fills_compared": engine.fee_audit.compared,
+                        "mismatches": engine.fee_audit.mismatches,
+                        "fills_fee_unread": engine.fee_audit.unread,
+                        "last": engine.fee_audit.last,
+                        "last_mismatch": engine.fee_audit.last_mismatch,
+                        "note": "EXPECTED_FEE_CC / ACTUAL_FEE_CC / DELTA_CC per fill; a nonzero delta blocks new entries until the owner resolves fee-actual-mismatch",
+                    },
+                })
+            },
             ws_shadow: ws_shadow_json,
             outbox_len: pipe.outbox.len(),
             alerts_pending: alerts.pending(),
