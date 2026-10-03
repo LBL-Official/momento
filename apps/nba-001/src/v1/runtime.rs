@@ -137,6 +137,7 @@ pub struct ControlRoom {
     pub fast_poll: serde_json::Value,
     pub write_governor: serde_json::Value,
     pub loss_breaker: serde_json::Value,
+    pub deploy_guard: serde_json::Value,
     pub ws_shadow: serde_json::Value,
 }
 
@@ -747,6 +748,27 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             });
             last_recon_positions = report.positions.clone();
             last_recon_resting = report.resting_orders;
+            if report.fractional_holdings {
+                // V1 is whole-contract only (quantity policy B): a fractional holding cannot be
+                // sized, hedged or exited exactly, so it is a P0 incident and blocks new entries.
+                let evidence = "FRACTIONAL_HOLDINGS_UNSUPPORTED".to_string();
+                staged.push_back(Input::Incident {
+                    incident: Incident {
+                        id: "fractional-holdings".into(),
+                        priority: Priority::P0,
+                        state: momento_strategy_nba::portfolio_v1::PortfolioState::NoNewEntries,
+                        evidence_id: evidence.clone(),
+                        first_seen_ms: now,
+                    },
+                });
+                let _ = alerts.raise(Alert::new(
+                    &format!("fractional-holdings-{now}"),
+                    now,
+                    Priority::P0,
+                    &evidence,
+                    "positions",
+                ));
+            }
             degrade!(
                 faults,
                 "portfolio_ledger",
@@ -1521,6 +1543,30 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         let write_governor = pipe.gov.snapshot(Instant::now());
         let engine = pipe.engine();
         let t_now = crate::engine::now_ms();
+        let deploy_guard = {
+            let rep = engine.exposure_report();
+            let recon_ok = last_recon.get("ok").and_then(|v| v.as_bool()) == Some(true);
+            let recon_age = engine.account_observed_ms.map(|m| crate::engine::now_ms() - m);
+            let staged_len = staged.len();
+            let recon_fresh = recon_ok && recon_age.is_some_and(|a| a <= 60_000);
+            let account_flat = last_recon_positions.iter().all(|(_, q)| *q == 0) && last_recon_resting == 0;
+            let state = if !recon_fresh {
+                "UNKNOWN"
+            } else if rep.flat && account_flat && staged_len == 0 {
+                "FLAT"
+            } else {
+                "EXPOSED"
+            };
+            serde_json::json!({
+                "state": state,
+                "engine": rep,
+                "account_positions_nonzero": last_recon_positions.iter().filter(|(_, q)| *q != 0).count(),
+                "account_resting_orders": last_recon_resting,
+                "reconciliation_fresh": recon_fresh,
+                "reconciliation_age_ms": recon_age,
+                "staged_inputs": staged_len,
+            })
+        };
         let loss_breaker = serde_json::to_value(engine.loss_snapshot(t_now))
             .unwrap_or_else(|_| serde_json::json!("UNAVAILABLE"));
         let age = |ms: Option<i64>| ms.map(|m| t_now - m);
@@ -1871,10 +1917,11 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             deployed: true,
             healthy: engine.account_clean && pipe.wal.is_healthy() && !queue.pressure(),
             ingest_queue: queue.len(),
-            fractional_fills: "HUNDREDTHS_LEDGER",
+            fractional_fills: "WHOLE_CONTRACTS_ONLY_FAIL_CLOSED",
             fast_poll,
             write_governor,
             loss_breaker,
+            deploy_guard: deploy_guard.clone(),
             ws_shadow: ws_shadow_json,
             outbox_len: pipe.outbox.len(),
             alerts_pending: alerts.pending(),
@@ -1908,6 +1955,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     "mode": run_mode(&auth),
                     "armed": auth.entries_armed && pipe.venue.authority.entries_armed,
                     "executing": pipe.venue.authority.manage_live,
+                    "deploy_guard": deploy_guard,
                 }),
             )
         );

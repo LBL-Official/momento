@@ -56,6 +56,17 @@ pub struct LossState {
     pub epoch_tripped: Option<String>,
 }
 
+/// Deploy-guard view of live exposure (see `Engine::exposure_report`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct ExposureReport {
+    pub flat: bool,
+    pub open_positions: Vec<String>,
+    pub nonfinal_orders: Vec<String>,
+    pub unknown_orders: Vec<String>,
+    pub unsettled: Vec<String>,
+    pub open_entries: Vec<String>,
+}
+
 /// A point-in-time view for the Control Room.
 #[derive(Clone, Debug, Serialize)]
 pub struct LossSnapshot {
@@ -993,6 +1004,44 @@ impl Engine {
             }
         }
         (proceeds + pairs * 10_000 + residual_value - cost, unmarked)
+    }
+
+    /// Deploy-guard view: is this engine provably flat with nothing in flight? Computed only
+    /// from engine/WAL state. `flat` is true only when every trade is completed or has no
+    /// position, no order, and no open entry.
+    pub fn exposure_report(&self) -> ExposureReport {
+        let mut r = ExposureReport::default();
+        for (id, g) in &self.games {
+            let Some(t) = g.trade.as_ref() else { continue };
+            if t.completed {
+                continue;
+            }
+            let ex = t.book.exposure();
+            if ex.original_long != 0 || ex.opponent_long != 0 {
+                r.open_positions.push(id.clone());
+            }
+            for o in &t.book.orders {
+                match &o.status {
+                    crate::OrderStatus::Unknown { .. } | crate::OrderStatus::Inconsistent { .. } => {
+                        r.unknown_orders.push(o.spec.client_order_id.clone());
+                    }
+                    s if !s.is_terminal() => r.nonfinal_orders.push(o.spec.client_order_id.clone()),
+                    _ => {}
+                }
+            }
+            if !ex.unsettled.is_empty() || !ex.inconsistent.is_empty() {
+                r.unsettled.push(id.clone());
+            }
+            if !t.entry_closed {
+                r.open_entries.push(id.clone());
+            }
+        }
+        r.flat = r.open_positions.is_empty()
+            && r.nonfinal_orders.is_empty()
+            && r.unknown_orders.is_empty()
+            && r.unsettled.is_empty()
+            && r.open_entries.is_empty();
+        r
     }
 
     /// Everything the loss breaker looks at, computed from engine state only.

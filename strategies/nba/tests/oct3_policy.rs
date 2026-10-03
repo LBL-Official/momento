@@ -1403,3 +1403,17 @@ fn epoch_drawdown_latches_until_the_owner_resets_or_a_new_epoch_starts() {
     assert!(touch(&mut e, "d4", t + 3_100).is_some(), "{:?}", blocked(&e, "d4"));
     assert!(e.apply(t + 3_200, Input::BreakerReset { scope: "NOPE".into() }).is_err());
 }
+
+#[test]
+fn the_deploy_guard_report_is_flat_only_when_nothing_is_open_or_in_flight() {
+    let mut e = engine(policy());
+    let t = ms(T0);
+    assert!(e.exposure_report().flat, "no trades at all");
+    account(&mut e, t, E2, 200_000_000);
+    let q = open_position(&mut e, "x1", t);
+    let r = e.exposure_report();
+    assert!(!r.flat);
+    assert_eq!(r.open_positions, vec!["x1".to_string()]);
+    complete_pnl(&mut e, t + 10, "x1", q, 1_000);
+    assert!(e.exposure_report().flat, "{:?}", e.exposure_report());
+}

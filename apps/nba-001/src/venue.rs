@@ -43,7 +43,11 @@ pub struct ProductionPermit {
 /// Production fills on whole-contract orders can be fractional (host evidence
 /// 2026-09-27: 19 MLB 7-lots). Counts here are whole contracts, so a
 /// fractional count fails closed as a read error and the lane holds.
-/// Ledger can represent official count_fp hundredths. Whole-contract submits remain.
+/// Quantity policy B (resolved 2026-10-03): V1 trades and accounts WHOLE CONTRACTS only. Every
+/// count_fp is parsed exactly in hundredths; a non-whole order/fill count is a read error (hold),
+/// fractional settlement counts are a P0 UNSUPPORTED_PRECISION incident, a fractional holding is a
+/// P0 incident that blocks new entries, and book depth is floored (conservative for selling).
+/// Nothing is ever rounded into a position or P&L.
 pub const FRACTIONAL_FILLS_SUPPORTED: bool = true;
 
 pub fn production_permit(

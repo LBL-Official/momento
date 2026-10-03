@@ -40,7 +40,7 @@ aws s3 cp "${BUNDLE}SHA256" "$STAGE/SHA256" --region "$REGION" --only-show-error
 for f in $(awk '{print $2}' "$STAGE/SHA256"); do
   aws s3 cp "${BUNDLE}${f}" "$STAGE/$f" --region "$REGION" --only-show-errors
 done
-for f in momento-nba-001 nba-001.toml momento-nba-001.service nba001-fetch-secret.sh; do
+for f in momento-nba-001 nba-001.toml momento-nba-001.service nba001-fetch-secret.sh nba001-deploy-guard.py; do
   test -f "$STAGE/$f"
 done
 test -f "$STAGE/execution_contract.json"
@@ -56,6 +56,13 @@ fi
 test "$(sha256sum "$STAGE/momento-nba-001" | awk '{print $1}')" = "$EXPECTED"
 file "$STAGE/momento-nba-001" | grep -q "ARM aarch64"
 CONTRACT_SHA=$(sha256sum "$STAGE/execution_contract.json" | awk '{print $1}')
+
+# DEPLOYMENT GUARD: never replace the binary while there is live exposure or the state is not
+# provably flat. Runs before anything on the host is modified; read-only. Exit 75.
+if ! python3 "$STAGE/nba001-deploy-guard.py" "$STATE" >&2; then
+  echo "DEPLOY_ABORT_LIVE_EXPOSURE: refusing to deploy; nothing was modified" >&2
+  exit 75
+fi
 
 install -d -o momento -g momento -m 0750 "$STATE"
 install -d -o root -g momento -m 0750 "$CONTRACT_DIR"
