@@ -1,5 +1,9 @@
 # FIRST78 Live V1 — owner decision packets
 
+> **RESOLVED 2026-10-02/03.** All five fields below were answered by the owner and are implemented and tested; the
+> authoritative statement is `PRODUCTION_POLICY_V1.md` and `execution_contract_v1.json` (`unresolved_owner_input` is
+> empty). The text below is kept as the historical question record.
+
 Five owner-policy fields remain unnamed (`execution_contract_v1.json`, `owner_blanks`). They block **ARMED**
 only. They do not block DEPLOYED, HEALTHY, CONNECTED, POLLING or SHADOW. No choice is made here.
 Shadow keeps today's behaviour (shown as "current"). Every option below that says *supported* is already a

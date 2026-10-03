@@ -471,6 +471,8 @@ impl<V: VenueBoundary> Pipeline<V> {
         let mut done = 0;
         for (event_id, cid, status, known_fills, ticker) in open {
             match self.venue.lookup(&cid, &ticker) {
+                // Just acknowledged, not readable yet: look again next time, no incident.
+                Err(e) if e == crate::v1::kalshi_boundary::READ_LAG_AFTER_ACK => {}
                 Err(e) => {
                     self.raise_incident(at_ms, &format!("recon-unreadable-{cid}"), &e)?;
                 }

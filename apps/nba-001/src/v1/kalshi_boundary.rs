@@ -8,6 +8,7 @@
 //! retried blind and a cancel the venue refused is never assumed to have worked.
 
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use momento_kalshi::KalshiTransport;
 use momento_strategy_nba::{OrderEvent, OrderSpec};
@@ -19,13 +20,23 @@ pub struct KalshiBoundary<T: KalshiTransport> {
     venue: NbaVenue<T>,
     /// client order id -> (venue order id, ticker), for orders this process created or found.
     known: BTreeMap<String, (String, String)>,
+    /// When each order was acknowledged. The exchange's reads lag its writes (demo evidence: an
+    /// acknowledged order is invisible to list and get for ~0.9 s), so an order this process just
+    /// created is never reported absent.
+    acked_at: BTreeMap<String, Instant>,
 }
+
+/// Longest an acknowledged order may stay invisible before that is treated as a real anomaly.
+const READ_LAG_GRACE: Duration = Duration::from_secs(15);
+/// Marker the pipeline recognises: skip this order for now, raise nothing.
+pub const READ_LAG_AFTER_ACK: &str = "READ_LAG_AFTER_ACK";
 
 impl<T: KalshiTransport> KalshiBoundary<T> {
     pub fn new(venue: NbaVenue<T>) -> Self {
         Self {
             venue,
             known: BTreeMap::new(),
+            acked_at: BTreeMap::new(),
         }
     }
 
@@ -66,6 +77,8 @@ impl<T: KalshiTransport> VenueBoundary for KalshiBoundary<T> {
                     spec.client_order_id.clone(),
                     (venue_order_id.clone(), spec.ticker.clone()),
                 );
+                self.acked_at
+                    .insert(spec.client_order_id.clone(), Instant::now());
                 // Fill details (price, fee, venue fill id) are not in the create response. The
                 // pipeline reconciles them by client id right after; until then the order carries
                 // the venue's own fill count.
@@ -83,7 +96,12 @@ impl<T: KalshiTransport> VenueBoundary for KalshiBoundary<T> {
                 Boundary::Events(vec![OrderEvent::LocalRefusal { reason }])
             }
             // Timeout, 409, 429, 5xx, transport failure, unparseable 2xx: outcome unknown.
-            CreateOutcome::Ambiguous { reason } => Boundary::Unknown(reason),
+            CreateOutcome::Ambiguous { reason } => {
+                // It may have landed: until reads catch up, absence proves nothing.
+                self.acked_at
+                    .insert(spec.client_order_id.clone(), Instant::now());
+                Boundary::Unknown(reason)
+            }
         }
     }
 
@@ -116,8 +134,19 @@ impl<T: KalshiTransport> VenueBoundary for KalshiBoundary<T> {
     ) -> Result<Option<VenueOrderView>, String> {
         let order = match self.venue.find_by_client_id(ticker, client_order_id) {
             Ok(Some(o)) => o,
-            // `find_by_client_id` pages every order on the ticker, so this is proof of absence.
-            Ok(None) => return Ok(None),
+            Ok(None) => {
+                // Proof of absence only for an order this process never saw acknowledged. One it
+                // did acknowledge is merely not readable yet (or, after the grace, an anomaly).
+                return match self.acked_at.get(client_order_id) {
+                    None => Ok(None),
+                    Some(t) if t.elapsed() < READ_LAG_GRACE => Err(READ_LAG_AFTER_ACK.into()),
+                    Some(_) if self.known.contains_key(client_order_id) => {
+                        Err("ACKED_ORDER_NOT_VISIBLE_ON_VENUE".into())
+                    }
+                    // An ambiguous create that is still absent after the grace did not land.
+                    Some(_) => Ok(None),
+                };
+            }
             Err(e) => return Err(format!("{e:?}")),
         };
         self.known.insert(
@@ -429,6 +458,27 @@ mod tests {
         );
         let mut b = boundary(vec![TransportOutcome::Timeout]);
         assert!(b.lookup("v1-g-0", "T").is_err());
+    }
+
+    #[test]
+    fn an_order_just_acknowledged_is_never_reported_absent_by_a_lagging_read() {
+        let empty = r#"{"orders":[],"cursor":""}"#;
+        let mut b = boundary(vec![http(201, ACK), http(200, empty)]);
+        b.submit(&entry());
+        assert_eq!(
+            b.lookup("v1-g-0", "KXNBAGAME-26OCT03MIATOR-MIA")
+                .unwrap_err(),
+            READ_LAG_AFTER_ACK
+        );
+        // after the grace the same absence is an anomaly (an error), never silent proof of absence
+        let mut b = boundary(vec![http(201, ACK), http(200, empty)]);
+        b.submit(&entry());
+        b.acked_at
+            .insert("v1-g-0".into(), Instant::now() - Duration::from_secs(60));
+        let e = b
+            .lookup("v1-g-0", "KXNBAGAME-26OCT03MIATOR-MIA")
+            .unwrap_err();
+        assert!(e.starts_with("ACKED_ORDER_NOT_VISIBLE"));
     }
 
     #[test]

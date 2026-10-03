@@ -881,7 +881,17 @@ fn v1_boundary(run: &mut Run, t: &Target, creds_path: &str) {
     let cid = spec.client_order_id.clone();
     let submit = b.submit(&spec);
     let acked = matches!(&submit, Boundary::Events(v) if matches!(v.first(), Some(OrderEvent::Acked { .. })));
-    let read1 = b.lookup(&cid, &t.ticker);
+    // Reads lag writes (~1 s on demo): an immediate read must say "not readable yet", never "absent".
+    let immediate = b.lookup(&cid, &t.ticker);
+    let lag_handled = !matches!(&immediate, Ok(None));
+    let mut read1 = immediate;
+    for _ in 0..20 {
+        if matches!(&read1, Ok(Some(_))) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        read1 = b.lookup(&cid, &t.ticker);
+    }
     let resting =
         matches!(&read1, Ok(Some(v)) if v.status == momento_strategy_nba::VenueStatus::Resting);
     let cancel = b.cancel(&cid, &t.ticker);
@@ -894,7 +904,7 @@ fn v1_boundary(run: &mut Run, t: &Target, creds_path: &str) {
     };
     let ghost = b.cancel("nba001-v1-never-existed-0000", &t.ticker);
     let ghost_ok = matches!(&ghost, Boundary::Events(v) if matches!(v.first(), Some(OrderEvent::CancelNotFound)));
-    let verdict = if acked && resting && cancelled && gone && ghost_ok {
+    let verdict = if acked && resting && cancelled && gone && ghost_ok && lag_handled {
         "PASS"
     } else {
         "FAIL"
@@ -904,7 +914,7 @@ fn v1_boundary(run: &mut Run, t: &Target, creds_path: &str) {
         verdict,
         json!({
             "post_only_price": spec.price_cents, "acked": acked, "read_by_client_id_resting": resting,
-            "cancel_acked": cancelled, "after_cancel_not_resting": gone, "cancel_unknown_is_not_found": ghost_ok,
+            "cancel_acked": cancelled, "after_cancel_not_resting": gone, "cancel_unknown_is_not_found": ghost_ok, "immediate_read_never_absent": lag_handled,
             "mutations_sent": b.mutations_sent(),
             "submit": format!("{submit:?}"), "cancel": format!("{cancel:?}"),
         }),
