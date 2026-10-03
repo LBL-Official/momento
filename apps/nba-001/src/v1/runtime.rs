@@ -539,7 +539,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     snapshots_taken += 1;
                     last_snapshot = Some((seq, t_now));
                     faults.remove("wal_snapshot");
-                    let pruned = pipe.wal.prune_archives(t_now, 72 * 3_600_000);
+                    let pruned = pipe.wal.prune_archives(t_now, 24 * 3_600_000);
                     degrade!(
                         faults,
                         "development_ledger",
@@ -621,6 +621,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "games_polled_per_cycle_espn": book.espn_this_cycle.len(),
             "games_polled_per_cycle_quotes": book.quotes_this_cycle.len(),
             "cap_per_cycle": ESPN_PER_TICK,
+            "kalshi_feed": {"transport": "REST_POLL", "sequence_state": "UNAVAILABLE_NOT_A_STREAM", "market_state_source": "per-poll event read", "first_touch_granularity_s": tick.as_secs()},
             "rotation_period_ticks": cold.div_ceil(ESPN_PER_TICK).max(1),
             "max_poll_age_ms_all": max_age(&all_ids),
             "live_game_poll_age_ms": max_age(&live_ids),
@@ -791,6 +792,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             settlement: settlement_status.clone(),
             alert_delivery: serde_json::json!({
                 "channel": "journald",
+                "human_push_channel": "HUMAN_PUSH_ALERT_CHANNEL_NOT_CONFIGURED",
+                "alert_state_note": "P0/P1 alerts persist durably, are written to the journal and retried; no email/pager/chat connector exists",
                 "delivered_now": delivered,
                 "failed_now": failed,
             }),
@@ -1202,6 +1205,10 @@ fn load_explicit_mappings(state_dir: &Path) -> Vec<PersistedMapping> {
         state_dir.join("espn_mappings.json"),
         Path::new("research/vital/bots/nba-001/strategy/espn_mappings.json").to_path_buf(),
     ];
+    // Without the team catalog nothing can be validated, so nothing is trusted.
+    let Ok(cat) = TeamCatalog::load() else {
+        return Vec::new();
+    };
     for p in candidates {
         let rows = mapping::load_store(&p);
         if !rows.is_empty() || p.exists() {
@@ -1213,6 +1220,7 @@ fn load_explicit_mappings(state_dir: &Path) -> Vec<PersistedMapping> {
                         && !m.espn_event_id.is_empty()
                         && m.espn_team_ids[0] != m.espn_team_ids[1]
                 })
+                .filter(|m| mapping::is_oriented(m, &cat))
                 .collect();
         }
     }
@@ -1297,11 +1305,11 @@ fn discover_and_register(
                 }
             }
         }
-        let Some(map) = mappings
-            .iter()
-            .chain(store.iter())
-            .find(|m| m.event_id == pair.event_ticker && m.status == MappingStatus::Verified)
-        else {
+        let Some(map) = mappings.iter().chain(store.iter()).find(|m| {
+            m.event_id == pair.event_ticker
+                && m.status == MappingStatus::Verified
+                && catalog.as_ref().is_some_and(|c| mapping::is_oriented(m, c))
+        }) else {
             refused += 1;
             continue;
         };
@@ -1374,6 +1382,10 @@ mod tests {
             quote_max_age_ms: 5000,
             sports_max_age_ms: 5000,
             account_max_age_ms: 120_000,
+            max_trades_per_session: 8,
+            session_start_hour_la: 0,
+            deterioration_margin_mid2: 0,
+            max_reserved_budget_cents: None,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),

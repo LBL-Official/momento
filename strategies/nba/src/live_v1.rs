@@ -26,6 +26,22 @@ pub struct Policy {
     /// Engineering default = two reconciliation cycles; flagged for owner review.
     #[serde(default = "default_account_max_age_ms")]
     pub account_max_age_ms: i64,
+    /// Owner choice pending. Defaults reproduce the shadow behaviour exactly.
+    /// Combined NBA + NCAAB cap on initiated trades per session.
+    #[serde(default = "default_max_trades_per_session")]
+    pub max_trades_per_session: u32,
+    /// Session boundary: hour (America/Los_Angeles, 0-23) at which a new session starts.
+    /// 0 = the LA calendar day.
+    #[serde(default)]
+    pub session_start_hour_la: u8,
+    /// Deterioration comparator: the hedge is deteriorating when the opponent midpoint (in
+    /// half-cents, mid2) exceeds its post-trigger low by MORE than this margin. 0 = any rise.
+    #[serde(default)]
+    pub deterioration_margin_mid2: u32,
+    /// Exposure limit: refuse admission when reserved trade budgets (open trades) plus the new
+    /// budget would exceed this many cents. None = no limit beyond cash and the session cap.
+    #[serde(default)]
+    pub max_reserved_budget_cents: Option<u64>,
     pub entry_reprice_ms: i64,
     /// First residual-A reduce-only IOC limit. Owner-named with floor.
     #[serde(default)]
@@ -38,11 +54,16 @@ pub struct Policy {
 pub fn default_account_max_age_ms() -> i64 {
     120_000
 }
+pub fn default_max_trades_per_session() -> u32 {
+    8
+}
 impl Policy {
     pub fn validate(&self) -> Result<(), String> {
         if self.quote_max_age_ms <= 0
             || self.sports_max_age_ms <= 0
             || self.account_max_age_ms <= 0
+            || self.max_trades_per_session == 0
+            || self.session_start_hour_la > 23
             || self.entry_reprice_ms <= 0
             || self.fee_version.is_empty()
         {
@@ -578,10 +599,11 @@ impl Engine {
         now: i64,
         out: &mut Vec<Action>,
     ) -> Result<(), String> {
-        let day = utc(now)?
-            .with_timezone(&Los_Angeles)
-            .date_naive()
-            .to_string();
+        // Session = LA calendar day shifted by the configured start hour (0 = the calendar day).
+        let day = (utc(now)?.with_timezone(&Los_Angeles)
+            - chrono::Duration::hours(i64::from(self.policy.session_start_hour_la)))
+        .date_naive()
+        .to_string();
         let Some(epochs) = self.epochs.as_ref() else {
             out.push(Action::Block {
                 event_id: id.into(),
@@ -607,7 +629,7 @@ impl Engine {
             Some("PORTFOLIO_ENTRIES_BLOCKED")
         } else if g.quotes[side].as_ref().unwrap().mid2() >= 172 {
             Some("MID_86_WITHOUT_FILL")
-        } else if used >= 8 {
+        } else if used >= self.policy.max_trades_per_session {
             Some("DAILY_CAP")
         } else if !self.account_clean
             || self
@@ -615,6 +637,10 @@ impl Engine {
                 .is_none_or(|ts| now < ts || now - ts > self.policy.account_max_age_ms)
         {
             Some("ACCOUNT_UNRECONCILED")
+        } else if self.policy.max_reserved_budget_cents.is_some_and(|max| {
+            reserved + budget.acquisition_budget_cents as i64 * 100 > max as i64 * 100
+        }) {
+            Some("EXPOSURE_LIMIT")
         } else if self.account_cash_centicents - reserved
             < budget.acquisition_budget_cents as i64 * 100
         {
@@ -736,7 +762,7 @@ impl Engine {
                 if q.mid2() <= 50 {
                     t.exit_kind = ExitKind::Floor25;
                     t.emergency = true;
-                } else if q.mid2() > low {
+                } else if q.mid2() > low + self.policy.deterioration_margin_mid2 {
                     t.exit_kind = ExitKind::Deterioration;
                     t.emergency = true;
                 }
