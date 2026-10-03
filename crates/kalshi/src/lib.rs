@@ -93,7 +93,7 @@ pub use types::{
     MARKETS_PATH, MarketCandlestick, ORDERS_PATH, OrderbookDeltaMsg, OrderbookSnapshotMsg,
     POSITIONS_PATH, REST_DEMO, REST_DEMO_ORIGIN, REST_DEMO_SHARED, REST_DEMO_SHARED_ORIGIN,
     REST_PRODUCTION, REST_PRODUCTION_ORIGIN, SETTLEMENTS_PATH, SubscribedMsg, TRADES_PATH, WS_DEMO,
-    WS_DEMO_SHARED, WS_PRODUCTION, WS_SIGN_PATH,
+    WS_DEMO_SHARED, WS_PRODUCTION, WS_SIGN_PATH, WsEnvelope,
 };
 pub use venue::{KalshiVenue, ReduceOnlyAck};
 pub use ws::{

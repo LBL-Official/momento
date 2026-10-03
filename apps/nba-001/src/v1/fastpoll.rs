@@ -237,13 +237,21 @@ pub fn parse_limits(limits: &Value, costs: Option<&Value>) -> (Option<f64>, f64)
             _ => None,
         }
     }
-    let read = find(limits, &|k| {
-        (k.contains("read")
-            && (k.contains("rate")
-                || k.contains("limit")
-                || k.contains("per_second")
-                || k.contains("refill")))
-            && !k.contains("write")
+    // Observed on the production account (2026-10-03): {"read": {"bucket_capacity": 600,
+    // "refill_rate": 200}, "usage_tier": "basic", "write": {...}}.
+    let nested = limits
+        .get("read")
+        .and_then(|r| r.get("refill_rate"))
+        .and_then(Value::as_f64);
+    let read = nested.or_else(|| {
+        find(limits, &|k| {
+            (k.contains("read")
+                && (k.contains("rate")
+                    || k.contains("limit")
+                    || k.contains("per_second")
+                    || k.contains("refill")))
+                && !k.contains("write")
+        })
     });
     let cost = costs
         .and_then(|c| find(c, &|k| k.contains("default")))
@@ -568,6 +576,8 @@ mod tests {
             None,
         );
         assert_eq!((r, c), (Some(200.0), DEFAULT_COST));
+        let real = serde_json::json!({"grants": [], "read": {"bucket_capacity": 600, "refill_rate": 200}, "usage_tier": "basic", "write": {"bucket_capacity": 100, "refill_rate": 100}});
+        assert_eq!(parse_limits(&real, None).0, Some(200.0));
         let (r, _) = parse_limits(&serde_json::json!({"tier": "x"}), None);
         assert_eq!(r, None);
         let (_, c) = parse_limits(

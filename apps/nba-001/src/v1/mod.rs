@@ -18,6 +18,8 @@ pub mod settlement;
 pub mod testkit;
 pub mod venue_switch;
 mod wal;
+pub mod ws_book;
+pub mod ws_shadow;
 use momento_strategy_nba::live_v1::{Engine, Input, Policy};
 use serde::{Deserialize, Serialize};
 use std::io::BufRead;

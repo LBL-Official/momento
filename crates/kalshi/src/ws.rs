@@ -109,6 +109,7 @@ pub enum WsRead {
 pub struct ProductionWs {
     socket: WebSocket<MaybeTlsStream<TcpStream>>,
     next_id: u64,
+    last_frame: std::time::Instant,
 }
 
 impl ProductionWs {
@@ -133,7 +134,11 @@ impl ProductionWs {
         let (mut socket, _resp) = tungstenite::connect(request)
             .map_err(|e| VenueError::MalformedResponse(redact_secrets(&e.to_string())))?;
         set_read_timeout(socket.get_mut(), WS_IDLE_TIMEOUT)?;
-        Ok(Self { socket, next_id: 1 })
+        Ok(Self {
+            socket,
+            next_id: 1,
+            last_frame: std::time::Instant::now(),
+        })
     }
 
     pub fn subscribe_orderbook(&mut self, market_tickers: &[String]) -> Result<u64, VenueError> {
@@ -211,8 +216,18 @@ impl ProductionWs {
         Ok(id)
     }
 
+    /// Time since any frame (data, ping, pong) arrived. Kalshi pings every ~10 s, so a long
+    /// silence means the connection is dead even if no market moved.
+    pub fn idle_for(&self) -> Duration {
+        self.last_frame.elapsed()
+    }
+
     pub fn read(&mut self) -> Result<WsRead, VenueError> {
-        match self.socket.read() {
+        let frame = self.socket.read();
+        if frame.is_ok() {
+            self.last_frame = std::time::Instant::now();
+        }
+        match frame {
             Ok(Message::Text(text)) => Ok(WsRead::Text(text.to_string())),
             Ok(Message::Ping(p)) => {
                 let _ = self.socket.send(Message::Pong(p));
