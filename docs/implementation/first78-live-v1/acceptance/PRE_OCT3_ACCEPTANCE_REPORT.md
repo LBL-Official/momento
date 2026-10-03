@@ -1,16 +1,20 @@
 # Pre-October-3 acceptance report (updated 2026-10-02 ~17:45 PDT / 2026-10-03 00:45 UTC)
 
 ## Headline
-The hardened build is **committed and tested but NOT deployed**. The AWS service is running and polling, but it is
-still the previous binary. The deployment is blocked at one permission boundary (the temporary builder rule);
-the exact action is at the end of this report. Until it is deployed, the success definition for this pass is **not met**:
-the host keeps engine state in memory only, polls at most 8 games per pass, stores MIA @ TOR with the wrong team
-orientation, and has no snapshotting, settlement ingestion or evidence capture.
+**Deployed and verified on AWS:** binary `1a612391fd0b758845c2bf7afe00d509258a2f166e7e320a9a7d8984da637031`
+(source `5087369`, tree clean for all shipped directories, Cargo.lock sha256 `1d1ddfeb0e52b2555430e8427983ac494af57a095a6a73106379229f9a12928d`,
+Rust 1.98.0, built on a throwaway ARM64 builder that was terminated and had its role deleted before deploy;
+the temporary permission file was removed immediately after). It is production-disabled and running now.
+
+**One more deploy is recommended before the slate:** commit `e15b53c`+ adds the quote-gap / restart-gap rule (below). It is
+committed and tested (374 pass) but not on the host. Without it, a restart or outage during a game leaves that game claiming
+complete FIRST78 history across the unobserved time. It needs the builder permission once more (one-liner at the end).
+Do not restart the service during live games before Q3: in-game history cannot be rebuilt.
 
 ```
 ARMED = false   EXECUTING = false   PRODUCTION_SUBMISSION = false (compiled out)
 PRODUCTION_ORDER = none   PRODUCTION_FILL = none
-READINESS: PRE_PRODUCTION_ACCEPTANCE_BLOCKED  (deploy pending; owner policy fields pending)
+READINESS: PRE_PRODUCTION_ACCEPTANCE_BLOCKED  (owner policy fields; second deploy recommended)
 ```
 
 ## Source
@@ -66,37 +70,49 @@ Ordered by what they would have cost on Oct 3.
 - **Owner-choice parameters** (defaults = shadow behaviour): `max_trades_per_session`, `session_start_hour_la`,
   `deterioration_margin_mid2`, `max_reserved_budget_cents`. See `OWNER_DECISION_PACKETS.md`.
 
-## AWS (verified read-only, 2026-10-03 00:42 UTC)
+## AWS (verified on the host after deploy, 2026-10-03 00:50 UTC)
 | Item | Value |
 |---|---|
-| Account / region / instance | `895492487332` / `us-east-1` / `i-0f0849d5829476c31` (t4g.nano, 412 MB RAM) |
-| Unit | `momento-nba-001.service` active/running, `UnitFileState=enabled`, `Restart=always`, `RestartSec=10`, `User=momento` |
-| PID / restarts | 1869121 / `NRestarts=1` (the deliberate SIGKILL test) |
-| Heartbeat | 21 s old; `armed=false executing=false submits=false`; production orders compiled out |
-| Disk / memory | 5.0 GB free of 8 GB; 242 MB available; unit `MemoryMax=96M`, `CPUQuota=25%` |
+| Account / region / instance | `895492487332` / `us-east-1` / `i-0f0849d5829476c31` (t4g.nano, 412 MB) |
+| Unit | `momento-nba-001.service` active/running, enabled, `Restart=always`, `RestartSec=10`, `NotifyAccess=main`, **`WatchdogUSec=5min` (live, `WatchdogTimestamp` advancing)**, `StartLimitIntervalSec=0` |
+| Deploy | `DEPLOY_OK sha=1a612391… mode=first78_live_v1 contract=f7cd691b909e`, backup `momento-nba-001.7e781d53.bak`, `momento-live` fingerprint unchanged (inactive/masked) |
+| Memory / CPU | RSS ~11.8 MB under `MemoryMax=96M`; 5.0 GB disk free |
 | Production MLB/WNBA | `momento-live.service` masked; `momento-demo@mlb-002..005` stopped/disabled; `momento-demo@atp-001` running (ATP demo) |
-| Host clock | within ~1 s of Kalshi, ESPN and AWS Date headers, **but `chronyd` has been dead since Sep 16 (OOM-killed); NTP inactive** |
-| Watchdog | `WatchdogUSec=0` on the deployed unit (new unit file adds it) |
-Survives SSH/SSM disconnect, laptop sleep, internet loss and Claude closing: yes (systemd unit on EC2, no local dependency).
+| Host clock | within ~1 s of Kalshi/ESPN/AWS, but `chronyd` dead since Sep 16 (OOM-killed); owner action recommended |
+Survives SSH/SSM disconnect, laptop sleep, internet loss and Claude closing: yes.
 
-## Feeds and mappings (host, old build)
+### Host recovery proof (new build; evidence/2026-10-03_aws_new_build_restart_sigkill.txt)
+| | Clean restart | SIGKILL |
+|---|---|---|
+| systemd restart | immediate | **14 s** |
+| heartbeat / ESPN resumed / account clean | 12 s / 12 s / 12 s | 23 s / 23 s / 23 s |
+| WAL | replayed, seq 941 -> 1057, no tail repair, **no quarantine** | seq -> 1266, same |
+| FIRST78 history | 24/24 COMPLETE preserved* | 24/24 COMPLETE preserved* |
+| mapping MIA @ TOR | `espn_team_ids [14,28]` = tickers `[MIA,TOR]` persisted | same |
+| epoch / cash | epoch 1 start 5797 c, cash 579782 c, recon clean | same |
+| writers | second instance refused `ALREADY_RUNNING`, exit 78, 1 process | 1 process |
+| duplicate intent | outbox empty, 0 alerts, 0 would-submit | same |
+| ledgers | development 680 rows and transitions 72 rows, hash chains intact | |
+\* "preserved" is exactly what the gap rule corrects: a restart is unobserved time. Pregame games re-establish at their next
+observed pregame state; in-game games would become uncertain. Not yet on the host.
+Replay shows no order-bearing or exposed state because none exists in shadow; that is covered by the simulated-venue suites.
+
+## Feeds and mappings (host, new build)
 | Item | Value |
 |---|---|
-| Mapped / VERIFIED / AMBIGUOUS | 27 rows: 24 VERIFIED, 3 AMBIGUOUS (Oct 20 games, not yet on ESPN) |
-| Discovered / proposed / rejected | 16 KXNBAGAME events at first look today (24 now); 3 AMBIGUOUS are refused, never entry eligible |
-| ESPN | polled 8 / applied 8 / errors 0 per pass (old build is capped at 8) |
-| Kalshi | public reads OK; signed account reads OK (`recon clean`) |
-| Oct 3 game | `KXNBAGAME-26OCT03MIATOR` -> ESPN `401902644`, MIA @ TOR (away 14, home 28), 2026-10-03 23:00Z, PRESEASON, both contracts `-MIA`/`-TOR`, `exchange_index 3`, mutually exclusive, rules "If Miami wins ... resolves to Yes". **Host row has `espn_team_ids=[28,14]` vs tickers `[MIA,TOR]` (old order) — corrected by the new build.** |
-| Local (new build, live public feeds) | 24/24 games polled within 4 cycles, 0 never polled, 0 failing; all 24 histories COMPLETE |
-Only one game falls on Oct 3 (UTC); the rest are Oct 4–7.
+| Mapped / VERIFIED / AMBIGUOUS | 27 rows: **24 VERIFIED**, 3 AMBIGUOUS (Oct 20 games not yet on ESPN; refused, never entry eligible) |
+| Rotating polling on host | `mapped_games 24`, **24 polled per cycle**, `never_polled 0`, `max_poll_age 6.1 s`, `failing_espn []`, `failing_quotes []` |
+| Live / exposed poll age | `NO_SUCH_GAMES` (nothing live yet) |
+| ESPN / Kalshi | 0 errors; signed account reads clean; account age <60 s |
+| FIRST78 | 24/24 history COMPLETE, 0 first touches, 0 blocked reasons |
+| Oct 3 game | `KXNBAGAME-26OCT03MIATOR` -> ESPN `401902644`, MIA (away, id 14) @ TOR (home, id 28), 2026-10-03T23:00Z, PRESEASON, contracts `-MIA`/`-TOR`, `exchange_index 3`, mutually exclusive, rules "If Miami wins ... resolves to Yes". Orientation verified by ticker suffix, team ids and start time (not by name similarity). |
+Only one game falls on Oct 3 (UTC); the other 23 are Oct 4-8. Queue on host: depth 0, accepted 721, dropped 0, gaps 0, critical drops 0.
 
-## Persistence (old build on host / new build local)
-| Item | Host now | New build |
-|---|---|---|
-| WAL | not used by the supervisor | `replay.jsonl`, commit-before-publish, replay at start |
-| Snapshots | none | at 16 MiB or 30 000 rows (~2–5 h), archive retention 24 h |
-| Replay result | n/a | 20 000 rows in 0.6 s locally; 3 consecutive local supervisor runs replayed cleanly |
-| Recovery tests on AWS | clean restart + SIGKILL + duplicate writer (process-level only) | **to be repeated on the host after deploy** |
+## Persistence (host, new build)
+WAL `/var/lib/momento/nba-001/replay.jsonl` active (seq 721 after ~2 min; ~383 KB). Snapshot: `SNAPSHOT_ACTIVE` as designed but none
+taken yet (threshold 16 MiB / 30 000 rows, expected in roughly 2-5 h); first real compaction on the host is still to be observed.
+Replay: proven by the restart and SIGKILL above; large-log replay (20 000 rows, 593 ms, 16 MB RSS) proven locally.
+Ledgers: execution, portfolio, development, `game_transitions.jsonl` (hash chained), `evidence/` (none due yet).
 
 ## Account (authenticated, read-only)
 cash **579782 centicents = $57.9782** (not $20), `portfolio_value=0`, positions 0, resting orders 0, `clean=true`;
@@ -119,8 +135,8 @@ across restarts, deduplicate by id and show in the Control Room. Execution never
 topic and subscribing an address is an owner decision (it sends mail to a person).
 
 ## Remaining engineering (only unfinished engineering)
-1. **Deploy** (permission boundary below), then repeat on the host: normal start, clean restart, SIGKILL, WAL/snapshot,
-   rotation proof, host latency, rotating-poll proof, queue telemetry.
+1. **Second deploy** for the quote-gap / restart-gap rule (permission needed again), then observe the first host snapshot/rotation and
+   host decision-path latencies once a signal exists.
 2. First live in-game ESPN observation and the transition ledger on real Q1–Q4/halftime/final payloads (Oct 3).
 3. Settlement ingestion has never seen a real settlement row (fixtures follow the documented schema); first real trade
    will be the first live proof. Fractional production holdings remain unsupported for submit.
@@ -134,26 +150,26 @@ topic and subscribing an address is an owner decision (it sends mail to a person
 - HOST HYGIENE (owner): `chronyd` dead since Sep 16 (see below).
 - PRODUCTION_ONLY_EVIDENCE: first real ACK/fill/fee/settlement.
 
-## Action required to finish the pass
-Install the narrow temporary rule (creates `.claude/settings.local.json` only if absent), then say "go":
+## Action required
+1. Recommended: one more deploy for the gap rule. Install the rule, then say "go":
 ```
 [ -e /Users/user/Desktop/Momento/.claude/settings.local.json ] && echo "EXISTS - merge manually" || { mkdir -p /Users/user/Desktop/Momento/.claude && cp /Users/user/Desktop/Momento/docs/implementation/first78-live-v1/acceptance/builder-permissions.snippet.json /Users/user/Desktop/Momento/.claude/settings.local.json && echo "created"; }
 ```
-Recommended host fix (owner; I did not touch host services outside the NBA unit): `sudo systemctl restart chronyd` on the
-instance, and consider a larger instance type: chronyd was OOM-killed on a 412 MB host.
+2. Owner host hygiene: `sudo systemctl restart chronyd` (dead since an OOM kill on Sep 16); consider a larger instance than 412 MB.
+3. Owner: the five policy fields (`OWNER_DECISION_PACKETS.md`) before any arming.
 
-## OCT_3_SHADOW_STATUS (as of this report, deployed binary = previous build)
+## OCT_3_SHADOW_STATUS (host, deployed build 1a612391)
 ```
-SERVICE_RUNNING = true            (momento-nba-001, previous binary)
-ESPN_POLLING = true               (8 games per pass cap on the deployed build)
-KALSHI_POLLING = true
-MAPPINGS_VERIFIED = 24 of 27      (MIA @ TOR verified but with the old orientation on the host)
-FIRST78_HISTORY_RECORDING = true  (in memory only; lost on restart on the deployed build)
+SERVICE_RUNNING = true
+ESPN_POLLING = true               (24/24 games per cycle, 0 errors)
+KALSHI_POLLING = true             (REST, 5 s tick)
+MAPPINGS_VERIFIED = 24            (MIA @ TOR verified, correct orientation; 3 Oct-20 rows AMBIGUOUS and refused)
+FIRST78_HISTORY_RECORDING = true  (24/24 complete, durable via WAL; restart gap rule pending second deploy)
 ACCOUNT_RECONCILED = true         ($57.9782, clean)
-WAL_ACTIVE = false                (deployed build does not use it)
-SNAPSHOT_ACTIVE = false
-CONTROL_ROOM_ACTIVE = true        (previous shape)
-ALERT_PIPELINE_ACTIVE = false     (queued only; no delivery on the deployed build; no human channel exists)
+WAL_ACTIVE = true
+SNAPSHOT_ACTIVE = true            (configured; none taken yet)
+CONTROL_ROOM_ACTIVE = true        (/var/lib/momento/nba-001/v1_control_room.json)
+ALERT_PIPELINE_ACTIVE = true      (durable + journal + retry; HUMAN_PUSH_ALERT_CHANNEL_NOT_CONFIGURED)
 
 ARMED = false
 EXECUTING = false

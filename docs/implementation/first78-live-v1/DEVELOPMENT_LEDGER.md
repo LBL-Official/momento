@@ -41,3 +41,6 @@ Append-only notes. Not an exchange ledger.
 | 2026-10-02 | add | wal | snapshot+compaction, 8 crash points tested. |
 | 2026-10-02 | commit | `6fc872e` `f349098` `e15b53c` | see PRE_OCT3_ACCEPTANCE_REPORT.md. Not deployed (permission boundary). |
 | 2026-10-02 | host | audit | chronyd OOM-killed Sep 16, NTP inactive, skew <= ~1 s; unit has no watchdog; deployed binary holds state in memory only. |
+| 2026-10-03 | deploy | binary `1a612391…7031` | built from `5087369` on a throwaway ARM64 builder (terminated, role deleted, permission file removed). DEPLOY_OK, watchdog live, WAL active. |
+| 2026-10-03 | host | recovery | clean restart 12 s, SIGKILL 14 s (23 s to full resume); replay, no quarantine, histories/mapping/epoch/cash preserved; duplicate writer refused. |
+| 2026-10-03 | fix | engine | in-game history lost across unobserved time (quote gap > 30 s, supervisor restart). Committed, not yet deployed. |

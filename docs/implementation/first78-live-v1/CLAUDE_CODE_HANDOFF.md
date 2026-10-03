@@ -8,13 +8,11 @@ Posture: shadow only. ARMED=false, EXECUTING=false, PRODUCTION_SUBMISSION=false,
 |---|---|
 | `e96609d` | FIRST78 V1 fixes, tests, deploy-script correction, ESPN mapping + pregame fixes, acceptance records |
 
-## Current work (2026-10-02 evening PDT)
-Last commits: `6fc872e`, `f349098`, `e15b53c` (on top of `8a2ffe9`, `07e5ec8`). 371 tests pass, 2 ignored.
-**The host still runs the previous binary `7e781d53…`.** The new build is waiting on the temporary builder permission
-(owner installs `acceptance/builder-permissions.snippet.json` as `.claude/settings.local.json`, then I run the recipe below,
-then delete the file). After deploy: verify WAL/snapshot/restart/SIGKILL on the host, rotating polling, queue telemetry,
-and confirm the MIA @ TOR row is regenerated with `espn_team_ids` in ticker order.
-Open items: `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`. Owner packets: `OWNER_DECISION_PACKETS.md`.
+## Current work (2026-10-03 00:55 UTC)
+Deployed to the host: `1a612391fd0b…7031` (source `5087369`). Verified: 24/24 polled, histories complete, MIA @ TOR orientation
+correct, WAL + restart + SIGKILL recovery, watchdog live. Later commit adds the quote-gap/restart-gap rule (374 tests): **not yet
+deployed**; needs the builder permission once more. Do NOT restart the service during live games before Q3.
+Owner packets: `OWNER_DECISION_PACKETS.md`. Report: `acceptance/PRE_OCT3_ACCEPTANCE_REPORT.md`.
 Host hygiene for the owner: `chronyd` dead since Sep 16 (OOM), 412 MB host.
 
 ## Deployed

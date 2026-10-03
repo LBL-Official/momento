@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(aws iam create-role --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam attach-role-policy --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam put-role-policy --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam create-instance-profile --instance-profile-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam add-role-to-instance-profile --instance-profile-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam remove-role-from-instance-profile --instance-profile-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam delete-instance-profile --instance-profile-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam delete-role-policy --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam detach-role-policy --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam delete-role --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws ec2 run-instances*nba001-throwaway-builder*)",
+      "Bash(aws ec2 terminate-instances*)",
+      "Bash(aws ec2 wait instance-terminated*)"
+    ]
+  }
+}
