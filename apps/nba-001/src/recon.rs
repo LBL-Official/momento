@@ -85,6 +85,19 @@ impl Reconciler {
         }
     }
 
+    /// The account's real API tier and per-endpoint token costs (both GET, read-only).
+    pub fn account_limits(&mut self) -> Result<(Value, Option<Value>), String> {
+        let Some(t) = self.transport.as_mut() else {
+            return Err(self
+                .load_error
+                .clone()
+                .unwrap_or_else(|| "no transport".into()));
+        };
+        let limits = Self::get(t, "/trade-api/v2/account/limits")?;
+        let costs = Self::get(t, "/trade-api/v2/account/endpoint_costs").ok();
+        Ok((limits, costs))
+    }
+
     fn get(t: &mut ProductionObserveTransport, path: &str) -> Result<Value, String> {
         match t.execute(KalshiHttpRequest {
             method: "GET".into(),

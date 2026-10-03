@@ -147,6 +147,7 @@ pub fn production_observe_allows(method: &str, path: &str) -> bool {
         || path == "/trade-api/v2/portfolio/subaccounts/netting"
         || path == "/trade-api/v2/portfolio/target_balance_allocation"
         || path == "/trade-api/v2/account/limits"
+        || path == "/trade-api/v2/account/endpoint_costs"
         || path == "/trade-api/v2/historical/cutoff"
 }
 

@@ -21,6 +21,7 @@ use crate::v1::authz;
 use crate::v1::discovery::pair_from_event;
 use crate::v1::espn;
 use crate::v1::evidence;
+use crate::v1::fastpoll::{self, Intervals, ReadBudget, Tier};
 use crate::v1::ingest::{Caps, Class, IngestQueue, TelemetryQueue};
 use crate::v1::mapping::{self, MappingStatus, PersistedMapping, TeamCatalog};
 use crate::v1::pipeline::Pipeline;
@@ -77,6 +78,17 @@ const QUOTES_PER_TICK: usize = 24;
 /// Wall-clock budget for one polling pass; leaves room in the tick for reconciliation.
 const ESPN_TICK_BUDGET: Duration = Duration::from_secs(8);
 const TELEMETRY_CAP: usize = 1024;
+/// Concurrent Kalshi readers and ESPN readers.
+const KALSHI_WORKERS: usize = 4;
+const ESPN_WORKERS: usize = 6;
+/// Non-entry-window games served per cycle while any game is in fast mode.
+const FAST_MODE_OTHER_QUOTA: usize = 6;
+const RECON_EVERY_MS: i64 = 20_000;
+const DISCOVERY_EVERY_MS: i64 = 100_000;
+const ORDER_RECON_EVERY_MS: i64 = 1_000;
+const PROJECTION_EVERY_MS: i64 = 1_000;
+/// Longest the supervisor pauses after a 429. Must stay well under `max_quote_gap_ms` (30 s).
+const BACKOFF_MAX_MS: u64 = 8_000;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ControlRoom {
@@ -119,6 +131,7 @@ pub struct ControlRoom {
     pub alerts_pending: usize,
     pub backpressure: Option<String>,
     pub fractional_fills: &'static str,
+    pub fast_poll: serde_json::Value,
 }
 
 pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> Result<(), String> {
@@ -184,6 +197,53 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut snapshots_taken = 0u64;
     let mut last_snapshot: Option<(u64, i64)> = None;
     let mut last_recon = serde_json::json!({"state": "UNAVAILABLE"});
+    let force_fast_n: usize = std::env::var("MOMENTO_NBA_V1_FORCE_FAST_POLL")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    let mut last_recon_ms: i64 = 0;
+    let mut last_disc_ms: i64 = 0;
+    let mut last_order_recon_ms: i64 = 0;
+    let mut last_projection_ms: i64 = 0;
+    let mut backoff_ms: u64 = 0;
+    let mut intervals = Intervals::default();
+    let mut kalshi_latency = crate::v1::pipeline::Hist::default();
+    let mut espn_latency = crate::v1::pipeline::Hist::default();
+    let mut missed_cycles: u64 = 0;
+    let mut cycles: u64 = 0;
+    let mut fed_quotes: BTreeMap<(String, usize), (u16, u16, i64)> = BTreeMap::new();
+    let mut fed_status: BTreeMap<(String, usize), (bool, i64)> = BTreeMap::new();
+    let mut touch_seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut pool: Vec<Public> = (0..KALSHI_WORKERS)
+        .map(|_| {
+            let mut p = Public::production();
+            p.call_delay = Duration::ZERO;
+            p
+        })
+        .collect();
+    let mut budget = {
+        let (limits, costs) = match recon.account_limits() {
+            Ok((l, c)) => (Some(l), c),
+            Err(_) => (None, None),
+        };
+        let (read, cost) = limits
+            .as_ref()
+            .map(|l| fastpoll::parse_limits(l, costs.as_ref()))
+            .unwrap_or((None, fastpoll::DEFAULT_COST));
+        if let Some(l) = &limits {
+            let _ = write_json_atomic(
+                &state_dir.join("account_limits.json"),
+                &serde_json::json!({"read_at_ms": crate::engine::now_ms(), "limits": l, "endpoint_costs": costs}),
+            );
+        }
+        ReadBudget::new(
+            read.unwrap_or(fastpoll::FALLBACK_READ_TOKENS_PER_S),
+            read.is_some(),
+            cost,
+        )
+    };
+    let mut last_positions_placeholder = 0u8;
+    let _ = &mut last_positions_placeholder;
     let mut last_recon_positions: Vec<(String, i64)> = Vec::new();
     let mut last_recon_resting: usize = 0;
     let mut auth: authz::Authorization;
@@ -309,7 +369,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 .map_err(|e| faults.insert("alert_outbox".into(), e))
                 .ok();
         }
-        if ticks == 1 || ticks % 4 == 0 {
+        if last_recon_ms == 0 || now - last_recon_ms >= RECON_EVERY_MS {
+            last_recon_ms = now;
             recon.settlement_min_ts = Some(now / 1000 - 7 * 86_400);
             let started = Instant::now();
             let report = recon.reconcile(now, format!("recon-{now}"));
@@ -475,44 +536,93 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
         }
         drain!();
-        // Per game: books, then ESPN, each applied the moment it arrives. Nothing waits in a
-        // batch long enough to look stale to the engine, and a pregame state always sees books
-        // that are milliseconds old.
+        // ---- Market-data phase. Tiers decide cadence and concurrency; the engine sees exactly
+        // the same inputs as before. Open risk first, then the entry window, then the rest.
         book.espn_this_cycle.clear();
         book.quotes_this_cycle.clear();
         let mut espn_stats = EspnStats::default();
-        let poll_started = Instant::now();
         let cycle_started = Instant::now();
-        let urgent = urgent_games(pipe.engine());
-        book.urgent_mode = !urgent.is_empty();
-        public.call_delay = if book.urgent_mode {
-            Duration::from_millis(60)
+        let tiers = fastpoll::classify_forcing(pipe.engine(), force_fast_n);
+        let tier_of: BTreeMap<String, Tier> = tiers.iter().cloned().collect();
+        let any_exposure = tiers.iter().any(|t| t.1 == Tier::Exposure);
+        let any_fast = tiers.iter().any(|t| t.1.fast());
+        book.urgent_mode = any_exposure;
+        book.fast_mode = any_fast;
+        book.tier_counts = tiers.iter().fold(BTreeMap::new(), |mut m, (_, t)| {
+            *m.entry(t.name()).or_insert(0usize) += 1;
+            m
+        });
+        let mut wanted: Vec<(String, Tier)> =
+            tiers.iter().filter(|t| t.1.fast()).cloned().collect();
+        let fast_n = wanted.len();
+        let quota = if any_fast {
+            FAST_MODE_OTHER_QUOTA
         } else {
-            Duration::from_millis(150)
+            ESPN_PER_TICK
         };
-        let mut order = service_order(pipe.engine(), book.cursor, ESPN_PER_TICK);
-        if book.urgent_mode {
-            // Unfilled pregame games re-establish history later; open risk cannot wait for them.
-            order.retain(|(_, hot)| *hot);
-        }
-        let mut cold_served = 0usize;
-        for (id, hot) in order {
-            if poll_started.elapsed() > ESPN_TICK_BUDGET {
+        let mut cold_ids: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for (id, hot) in service_order(pipe.engine(), book.cursor, ESPN_PER_TICK) {
+            if tier_of.get(&id).is_some_and(|t| t.fast()) {
+                continue;
+            }
+            if wanted.len() - fast_n >= quota {
                 break;
             }
             if !hot {
-                cold_served += 1;
+                cold_ids.insert(id.clone());
             }
+            wanted.push((id, Tier::Other));
+        }
+        let risk_n = wanted.iter().filter(|w| w.1 == Tier::Exposure).count();
+        let granted = budget.grant(Instant::now(), wanted.len() - risk_n, risk_n);
+        wanted.truncate(risk_n + granted);
+        // The rotation advances by what was actually served, never by what was merely wanted.
+        let cold_served = wanted.iter().filter(|w| cold_ids.contains(&w.0)).count();
+        let jobs: Vec<(String, Tier, Mapping)> = wanted
+            .iter()
+            .filter_map(|(id, t)| {
+                pipe.engine()
+                    .games
+                    .get(id)
+                    .map(|g| (id.clone(), *t, g.mapping.clone()))
+            })
+            .collect();
+        let kalshi_results = fastpoll::run_parallel(&mut pool, &jobs, |p, (id, tier, m)| {
+            let started = Instant::now();
+            let r = p.event(&m.event_id, crate::engine::now_ms());
+            (
+                id.clone(),
+                *tier,
+                r,
+                started.elapsed().as_millis() as u64,
+                Instant::now(),
+            )
+        });
+        let mut saw_429 = false;
+        for (id, tier, result, k_ms, done) in kalshi_results {
             let Some(m) = pipe.engine().games.get(&id).map(|g| g.mapping.clone()) else {
                 continue;
             };
+            if let Err(e) = &result {
+                if e.contains("HTTP 429") {
+                    saw_429 = true;
+                    budget.note_429();
+                }
+            } else {
+                intervals.record(&id, done, tier);
+                kalshi_latency.record(Duration::from_millis(k_ms));
+            }
             book.quotes_this_cycle.push(id.clone());
-            let k_started = Instant::now();
-            let k_inputs = quotes_fetch_one(&mut public, &m, &id, &mut book);
-            let k_ms = k_started.elapsed().as_millis() as u64;
-            let k_err = book.quotes.get(&id).and_then(|g| g.last_err.clone());
-            let k_n = k_inputs.len();
-            for input in k_inputs {
+            let k_err = result.as_ref().err().cloned();
+            let inputs = quotes_inputs(result, &m, &id, &mut book);
+            let k_n = inputs.len();
+            let t_ms = crate::engine::now_ms();
+            let mut fed = 0usize;
+            for input in inputs {
+                if coalesced(&input, tier, t_ms, &mut fed_quotes, &mut fed_status) {
+                    continue;
+                }
+                fed += 1;
                 queue
                     .push(input, Instant::now())
                     .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
@@ -522,11 +632,29 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             let short = id.replace("KXNBAGAME-", "");
             book.tape_push(serde_json::json!({
                 "t": crate::engine::now_ms(), "src": "KALSHI", "game": short, "ok": k_err.is_none(),
-                "ms": k_ms, "detail": k_err.unwrap_or_else(|| format!("{k_n} book/status inputs applied")),
+                "ms": k_ms, "tier": tier.name(),
+                "detail": k_err.unwrap_or_else(|| format!("{k_n} book/status inputs, {fed} fed")),
             }));
-            book.tape_push(tape_model_row(pipe.engine(), &id, &short, "after_quotes", &pipe.action_log[acts_before.min(pipe.action_log.len())..]));
-            // Real exit depth for any game with unpaired exposure (prices the direct-exit side of
-            // the hedge ceiling from executable bids, not from the top of book alone).
+            book.tape_push(tape_model_row(
+                pipe.engine(),
+                &id,
+                &short,
+                "after_quotes",
+                &pipe.action_log[acts_before.min(pipe.action_log.len())..],
+            ));
+            if let Some(g) = pipe.engine().games.get(&id)
+                && let Some(f) = &g.first_touch
+                && touch_seen.insert(id.clone())
+            {
+                book.tape_push(serde_json::json!({
+                    "t": crate::engine::now_ms(), "src": "MODEL", "game": short, "ok": true,
+                    "detail": format!("FIRST78 TOUCH observed: mid2={} quote_receive_to_decision_ms={} reason={}", f.quote.mid2(), crate::engine::now_ms() - f.quote.receive_ms, f.reason.clone().unwrap_or_else(|| "ELIGIBLE".into())),
+                    "actions": [],
+                }));
+                book.touch_decision_ms
+                    .push_back(crate::engine::now_ms() - f.quote.receive_ms);
+            }
+            // Real exit depth for any game with unpaired exposure.
             let depth_target = pipe.engine().games.get(&id).and_then(|g| {
                 g.trade
                     .as_ref()
@@ -548,14 +676,112 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     drain!();
                 }
             }
-            if m.espn_event_id.is_empty() {
-                espn_stats.skipped_empty += 1;
-                continue;
+        }
+        // ---- ESPN: one scoreboard read per date covers the whole slate; per-game summaries only
+        // for games the scoreboard did not return.
+        let espn_now = crate::engine::now_ms();
+        let board_due = espn_now - book.last_board_ms >= 3_000;
+        let mut board: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+        let mut board_ms = 0u64;
+        let mut board_failed = false;
+        if board_due {
+            let mut wanted_boards: std::collections::BTreeSet<(&'static str, String)> =
+                std::collections::BTreeSet::new();
+            for g in pipe.engine().games.values() {
+                let sport = match g.mapping.sport {
+                    momento_strategy_nba::live_v1::Sport::NBA => "nba",
+                    momento_strategy_nba::live_v1::Sport::NCAAB => "mens-college-basketball",
+                };
+                for d in fastpoll::scoreboard_dates(espn_now) {
+                    wanted_boards.insert((sport, d));
+                }
+                if let Some(d) = fastpoll::ticker_date_ymd(&g.mapping.event_id) {
+                    wanted_boards.insert((sport, d));
+                }
             }
+            let board_jobs: Vec<(&'static str, String)> = wanted_boards.into_iter().collect();
+            let mut units = vec![(); ESPN_WORKERS];
+            let started = Instant::now();
+            let results = fastpoll::run_parallel(&mut units, &board_jobs, |_, (sp, d)| {
+                espn::fetch_scoreboard(sp, d)
+            });
+            board_ms = started.elapsed().as_millis() as u64;
+            espn_latency.record(Duration::from_millis(board_ms));
+            for r in results {
+                match r {
+                    Ok(raw) => board.extend(fastpoll::scoreboard_index(&raw)),
+                    Err(_) => board_failed = true,
+                }
+            }
+            book.board_requests += board_jobs.len() as u64;
+            book.board_errors += u64::from(board_failed);
+            book.last_board_ms = espn_now;
+            book.last_board_ok = !board_failed && !board.is_empty();
+        }
+        let served: std::collections::BTreeSet<&str> =
+            wanted.iter().map(|w| w.0.as_str()).collect();
+        let mut summary_jobs: Vec<(String, Mapping)> = Vec::new();
+        if board_due || !book.last_board_ok {
+            for (id, tier) in &tiers {
+                let Some(g) = pipe.engine().games.get(id) else {
+                    continue;
+                };
+                let m = &g.mapping;
+                if m.espn_event_id.is_empty() || board.contains_key(&m.espn_event_id) {
+                    continue;
+                }
+                let age = book
+                    .espn
+                    .get(id)
+                    .and_then(|p| p.last_ok_ms)
+                    .map(|t| espn_now - t);
+                let limit = if tier.fast() { 3_000 } else { 12_000 };
+                if (tier.fast() || served.contains(id.as_str())) && age.is_none_or(|a| a > limit) {
+                    summary_jobs.push((id.clone(), m.clone()));
+                }
+            }
+        }
+        let mut units = vec![(); ESPN_WORKERS];
+        let summaries = fastpoll::run_parallel(&mut units, &summary_jobs, |_, (id, m)| {
+            let started = Instant::now();
+            (
+                id.clone(),
+                espn::fetch(m),
+                started.elapsed().as_millis() as u64,
+            )
+        });
+        let mut sports_jobs: Vec<(
+            String,
+            Mapping,
+            Result<serde_json::Value, String>,
+            u64,
+            &'static str,
+        )> = Vec::new();
+        for (id, _) in &tiers {
+            let Some(g) = pipe.engine().games.get(id) else {
+                continue;
+            };
+            let m = g.mapping.clone();
+            if let Some(shaped) = board.get(&m.espn_event_id) {
+                sports_jobs.push((id.clone(), m, Ok(shaped.clone()), board_ms, "scoreboard"));
+            }
+        }
+        for (id, raw, ms) in summaries {
+            if let Some(m) = pipe.engine().games.get(&id).map(|g| g.mapping.clone()) {
+                sports_jobs.push((id, m, raw, ms, "summary"));
+            }
+        }
+        for (id, m, raw, ms, how) in sports_jobs {
+            let rx = crate::engine::now_ms();
             book.espn_this_cycle.push(id.clone());
-            let e_started = Instant::now();
-            let e_input = espn_fetch_one(&m, &id, &mut book, &mut espn_stats);
-            let e_ms = e_started.elapsed().as_millis() as u64;
+            let e_input = match raw {
+                Ok(raw) => espn_apply(&raw, &m, &id, rx, &mut book, &mut espn_stats),
+                Err(e) => {
+                    espn_stats.errors += 1;
+                    PollBook::note(&mut book.espn, &id, Err(e));
+                    None
+                }
+            };
             let e_err = book.espn.get(&id).and_then(|g| g.last_err.clone());
             let e_applied = e_input.is_some();
             if let Some(input) = e_input {
@@ -568,9 +794,25 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             let short = id.replace("KXNBAGAME-", "");
             book.tape_push(serde_json::json!({
                 "t": crate::engine::now_ms(), "src": "ESPN", "game": short, "ok": e_err.is_none(),
-                "ms": e_ms, "detail": e_err.unwrap_or_else(|| if e_applied { "state applied".into() } else { "no state".into() }),
+                "ms": ms, "detail": e_err.unwrap_or_else(|| format!("{how}: {}", if e_applied { "state applied" } else { "no state" })),
             }));
-            book.tape_push(tape_model_row(pipe.engine(), &id, &short, "after_espn", &pipe.action_log[acts_before.min(pipe.action_log.len())..]));
+            book.tape_push(tape_model_row(
+                pipe.engine(),
+                &id,
+                &short,
+                "after_espn",
+                &pipe.action_log[acts_before.min(pipe.action_log.len())..],
+            ));
+        }
+        cycles += 1;
+        if saw_429 {
+            backoff_ms = (backoff_ms * 2).clamp(500, BACKOFF_MAX_MS);
+        } else {
+            backoff_ms = 0;
+        }
+        let cycle_target = fastpoll::cycle_target(any_exposure, any_fast, tick);
+        if cycle_started.elapsed() > cycle_target * 2 && any_fast {
+            missed_cycles += 1;
         }
         book.cursor = book.cursor.wrapping_add(cold_served);
         book.cycle_ms
@@ -578,16 +820,19 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         if book.cycle_ms.len() > 50 {
             book.cycle_ms.pop_front();
         }
-        degrade!(
-            faults,
-            "poll_tape",
-            write_json_atomic(
-                &state_dir.join("poll_tape.json"),
-                &serde_json::json!({"written_ms": crate::engine::now_ms(), "cap": TAPE_CAP, "rows": book.tape}),
-            )
-        );
+        if crate::engine::now_ms() - last_projection_ms >= PROJECTION_EVERY_MS {
+            degrade!(
+                faults,
+                "poll_tape",
+                write_json_atomic(
+                    &state_dir.join("poll_tape.json"),
+                    &serde_json::json!({"written_ms": crate::engine::now_ms(), "cap": TAPE_CAP, "rows": book.tape}),
+                )
+            );
+        }
         let espn_obs = espn_stats.to_json(&book);
-        if ticks == 1 || ticks % 20 == 0 {
+        if last_disc_ms == 0 || now - last_disc_ms >= DISCOVERY_EVERY_MS {
+            last_disc_ms = now;
             let discovered = discover_and_register(
                 &mut public,
                 pipe.engine(),
@@ -633,7 +878,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
         }
         drain!();
-        pipe.reconcile_orders(crate::engine::now_ms().max(last_at))?;
+        if crate::engine::now_ms() - last_order_recon_ms >= ORDER_RECON_EVERY_MS {
+            last_order_recon_ms = crate::engine::now_ms();
+            pipe.reconcile_orders(crate::engine::now_ms().max(last_at))?;
+        }
         for (at, action) in pipe.action_log.drain(..) {
             exec.append(
                 at,
@@ -901,6 +1149,29 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "tick_seconds": tick.as_secs(),
             "ticks_this_process": ticks,
         });
+        let fast_poll = serde_json::json!({
+            "FAST_REST": if book.fast_mode { "ACTIVE_ENTRY_WINDOW" } else { "ARMED_IDLE_NO_GAME_IN_WINDOW" },
+            "tiers": book.tier_counts,
+            "cycles": cycles,
+            "missed_or_late_cycles": missed_cycles,
+            "cycle_target_ms": fastpoll::cycle_target(book.urgent_mode, book.fast_mode, tick).as_millis() as u64,
+            "kalshi_workers": KALSHI_WORKERS,
+            "kalshi_poll_interval_fast_games": fastpoll::summary(&intervals.fast),
+            "kalshi_poll_interval_all_games": fastpoll::summary(&intervals.all),
+            "kalshi_request_latency": kalshi_latency.summary(),
+            "espn": {
+                "mode": "SCOREBOARD_PER_DATE_WITH_SUMMARY_FALLBACK",
+                "scoreboard_requests": book.board_requests,
+                "scoreboard_errors": book.board_errors,
+                "scoreboard_request_latency": espn_latency.summary(),
+                "state_age_ms_max": engine.games.values().filter_map(|g| g.sports.as_ref()).map(|s| t_now - s.received_ms).max(),
+            },
+            "rate_limit": budget.snapshot(),
+            "backoff_ms": backoff_ms,
+            "first78_detection": if book.touch_decision_ms.is_empty() { serde_json::json!("UNAVAILABLE_NO_TOUCH_YET") } else { serde_json::json!({"n": book.touch_decision_ms.len(), "quote_receive_to_decision_ms_max": book.touch_decision_ms.iter().max()}) },
+            "queue_age": pipe.metrics.snapshot().get("queue_age").cloned(),
+            "process": fastpoll::process_usage(),
+        });
         let room = ControlRoom {
             runtime,
             polling,
@@ -1009,17 +1280,24 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             healthy: engine.account_clean && pipe.wal.is_healthy() && !queue.pressure(),
             ingest_queue: queue.len(),
             fractional_fills: "HUNDREDTHS_LEDGER",
+            fast_poll,
             outbox_len: pipe.outbox.len(),
             alerts_pending: alerts.pending(),
             backpressure: queue.pressure().then(|| "INGEST_NEAR_CAPACITY".to_string()),
         };
+        let write_now = crate::engine::now_ms() - last_projection_ms >= PROJECTION_EVERY_MS;
         let room_v = serde_json::to_value(&room).map_err(|e| e.to_string())?;
-        degrade!(
-            faults,
-            "control_room_projection",
-            write_json_atomic(&state_dir.join("v1_control_room.json"), &room_v)
-        );
+        if write_now {
+            degrade!(
+                faults,
+                "control_room_projection",
+                write_json_atomic(&state_dir.join("v1_control_room.json"), &room_v)
+            );
+        }
         let contract_file_sha = hex(&std::fs::read(&cfg.contract_path).unwrap_or_default());
+        if write_now {
+            last_projection_ms = crate::engine::now_ms();
+        }
         degrade!(
             faults,
             "status_projection",
@@ -1062,11 +1340,12 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         if std::env::var("MOMENTO_NBA_V1_ONCE").ok().as_deref() == Some("1") {
             return Ok(());
         }
-        std::thread::sleep(if book.urgent_mode {
-            Duration::from_secs(1)
-        } else {
-            tick
-        });
+        // Pace to the cycle target (entry-window games ~1 s, open risk ~0.5 s, idle = tick), after
+        // any 429 backoff. Whatever the cycle already spent counts towards the target.
+        let target = fastpoll::cycle_target(book.urgent_mode, book.fast_mode, tick);
+        let spent = cycle_started.elapsed();
+        let pause = target.saturating_sub(spent).max(Duration::from_millis(50));
+        std::thread::sleep(pause.max(Duration::from_millis(backoff_ms)));
     }
 }
 
@@ -1089,10 +1368,19 @@ fn tape_model_row(
     let sports = g
         .sports
         .as_ref()
-        .map(|s| format!("{} Q{} {}s {:?}", s.status, s.period, s.clock_seconds, s.scores))
+        .map(|s| {
+            format!(
+                "{} Q{} {}s {:?}",
+                s.status, s.period, s.clock_seconds, s.scores
+            )
+        })
         .unwrap_or_else(|| "no sports state".into());
     let first78 = if let Some(f) = &g.first_touch {
-        format!("TOUCH mid2={} {}", f.quote.mid2(), f.reason.clone().unwrap_or_default())
+        format!(
+            "TOUCH mid2={} {}",
+            f.quote.mid2(),
+            f.reason.clone().unwrap_or_default()
+        )
     } else if g.history_complete {
         match &g.blocker {
             Some(b) => format!("WAIT {b}"),
@@ -1110,6 +1398,20 @@ fn tape_model_row(
         "detail": format!("{first78} | A {} B {} | {sports} | trade={}", q(&g.quotes[0]), q(&g.quotes[1]), g.trade.is_some()),
         "actions": acts,
     })
+}
+
+/// `momento-nba-001 v1-account-limits`: print the account's API tier and endpoint costs (GET only).
+pub fn print_account_limits() -> Result<(), (i32, String)> {
+    let secret = std::env::var("MOMENTO_KALSHI_SECRET_FILE")
+        .map(std::path::PathBuf::from)
+        .ok();
+    let mut recon = Reconciler::from_secret_file(secret.as_deref());
+    let (limits, costs) = recon.account_limits().map_err(|e| (78, e))?;
+    println!(
+        "{}",
+        serde_json::json!({"limits": limits, "endpoint_costs": costs})
+    );
+    Ok(())
 }
 
 fn run_mode(a: &authz::Authorization) -> &'static str {
@@ -1414,6 +1716,13 @@ struct PollBook {
     tape: VecDeque<serde_json::Value>,
     tape_seq: u64,
     urgent_mode: bool,
+    fast_mode: bool,
+    tier_counts: BTreeMap<&'static str, usize>,
+    touch_decision_ms: VecDeque<i64>,
+    last_board_ms: i64,
+    last_board_ok: bool,
+    board_requests: u64,
+    board_errors: u64,
     /// Where the cold rotation resumes. Advances by what was actually served, so a time-budget
     /// cut can never leave the same games at the back of the line forever.
     cursor: usize,
@@ -1474,47 +1783,43 @@ impl EspnStats {
     }
 }
 
-/// One ESPN request for one game. Receipt time is when the response arrived. A broken game only
-/// records its own failure.
-fn espn_fetch_one(m: &Mapping, id: &str, book: &mut PollBook, st: &mut EspnStats) -> Option<Input> {
-    match espn::fetch(m) {
-        Ok(raw) => {
-            let rx = crate::engine::now_ms();
-            st.polled += 1;
-            if let Some(label) = espn::season_type(&raw) {
-                st.season.push(serde_json::json!({
-                    "event_id": m.event_id,
-                    "espn_event_id": m.espn_event_id,
-                    "season_type": label,
-                }));
-            }
-            book.raw.insert(
-                id.to_string(),
-                serde_json::json!({
-                    "status": raw.pointer("/header/competitions/0/status"),
-                    "competitors": raw.pointer("/header/competitions/0/competitors").map(|c| {
-                        c.as_array().map(|a| a.iter().map(|t| serde_json::json!({
-                            "id": t.pointer("/team/id"),
-                            "homeAway": t.get("homeAway"),
-                            "score": t.get("score"),
-                        })).collect::<Vec<_>>())
-                    }),
-                    "date": raw.pointer("/header/competitions/0/date"),
-                    "received_ms": rx,
-                }),
-            );
-            match espn::parse_summary(&raw, m, rx) {
-                Ok(state) => {
-                    st.applied += 1;
-                    PollBook::note(&mut book.espn, id, Ok(()));
-                    Some(Input::Sports { state })
-                }
-                Err(e) => {
-                    st.errors += 1;
-                    PollBook::note(&mut book.espn, id, Err(e));
-                    None
-                }
-            }
+/// Apply one ESPN document (summary, or a scoreboard event in summary shape) for one game.
+fn espn_apply(
+    raw: &serde_json::Value,
+    m: &Mapping,
+    id: &str,
+    rx: i64,
+    book: &mut PollBook,
+    st: &mut EspnStats,
+) -> Option<Input> {
+    st.polled += 1;
+    if let Some(label) = espn::season_type(raw) {
+        st.season.push(serde_json::json!({
+            "event_id": m.event_id,
+            "espn_event_id": m.espn_event_id,
+            "season_type": label,
+        }));
+    }
+    book.raw.insert(
+        id.to_string(),
+        serde_json::json!({
+            "status": raw.pointer("/header/competitions/0/status"),
+            "competitors": raw.pointer("/header/competitions/0/competitors").map(|c| {
+                c.as_array().map(|a| a.iter().map(|t| serde_json::json!({
+                    "id": t.pointer("/team/id"),
+                    "homeAway": t.get("homeAway"),
+                    "score": t.get("score"),
+                })).collect::<Vec<_>>())
+            }),
+            "date": raw.pointer("/header/competitions/0/date"),
+            "received_ms": rx,
+        }),
+    );
+    match espn::parse_summary(raw, m, rx) {
+        Ok(state) => {
+            st.applied += 1;
+            PollBook::note(&mut book.espn, id, Ok(()));
+            Some(Input::Sports { state })
         }
         Err(e) => {
             st.errors += 1;
@@ -1524,20 +1829,66 @@ fn espn_fetch_one(m: &Mapping, id: &str, book: &mut PollBook, st: &mut EspnStats
     }
 }
 
-/// Both sides' books for one game, stamped with their own receipt time.
-fn quotes_fetch_one(
-    public: &mut crate::public::Public,
+/// Unchanged books are not re-committed to the log every cycle: a quote is fed when it changed,
+/// or when the last one fed is old enough that the model's freshness bounds need a refresh. Open
+/// risk always feeds.
+fn coalesced(
+    input: &Input,
+    tier: Tier,
+    now_ms: i64,
+    quotes: &mut BTreeMap<(String, usize), (u16, u16, i64)>,
+    status: &mut BTreeMap<(String, usize), (bool, i64)>,
+) -> bool {
+    if tier == Tier::Exposure {
+        return false;
+    }
+    match input {
+        Input::Quote { event_id, quote } => {
+            let key = (event_id.clone(), quote.side);
+            if let Some((b, a, at)) = quotes.get(&key)
+                && *b == quote.bid
+                && *a == quote.ask
+                && now_ms - *at < 1_500
+            {
+                return true;
+            }
+            quotes.insert(key, (quote.bid, quote.ask, now_ms));
+            false
+        }
+        Input::MarketStatus {
+            event_id,
+            side,
+            active,
+            ..
+        } => {
+            let key = (event_id.clone(), *side);
+            if let Some((was, at)) = status.get(&key)
+                && was == active
+                && now_ms - *at < 10_000
+            {
+                return true;
+            }
+            status.insert(key, (*active, now_ms));
+            false
+        }
+        _ => false,
+    }
+}
+
+/// Both sides' books for one game from an already fetched event, stamped with receipt time.
+fn quotes_inputs(
+    ev: Result<crate::public::EventView, String>,
     m: &Mapping,
     id: &str,
     book: &mut PollBook,
 ) -> Vec<Input> {
-    let ev = match public.event(&m.event_id, crate::engine::now_ms()) {
+    let ev = match ev {
         Ok(ev) => {
             PollBook::note(&mut book.quotes, id, Ok(()));
             ev
         }
         Err(e) => {
-            PollBook::note(&mut book.quotes, id, Err(e.to_string()));
+            PollBook::note(&mut book.quotes, id, Err(e));
             return Vec::new();
         }
     };
@@ -1760,12 +2111,17 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 #[cfg(test)]
+pub fn test_policy() -> Policy {
+    tests::policy()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use momento_strategy_nba::live_v1::SportsState;
     use momento_strategy_nba::{BalancePrecision, FeeModel, FeeType};
 
-    fn policy() -> Policy {
+    pub(super) fn policy() -> Policy {
         Policy {
             quote_max_age_ms: 5000,
             sports_max_age_ms: 5000,
@@ -1885,6 +2241,70 @@ mod tests {
         ));
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn unchanged_books_are_coalesced_but_open_risk_always_feeds() {
+        use momento_strategy_nba::live_v1::Quote;
+        let q = |bid, ask, rx| Input::Quote {
+            event_id: "g".into(),
+            quote: Quote {
+                side: 0,
+                bid,
+                ask,
+                receive_ms: rx,
+                exchange_ms: None,
+            },
+        };
+        let mut quotes = BTreeMap::new();
+        let mut status = BTreeMap::new();
+        assert!(!coalesced(
+            &q(70, 72, 1),
+            Tier::WindowLive,
+            1_000,
+            &mut quotes,
+            &mut status
+        ));
+        assert!(
+            coalesced(
+                &q(70, 72, 2),
+                Tier::WindowLive,
+                1_200,
+                &mut quotes,
+                &mut status
+            ),
+            "same book soon after"
+        );
+        assert!(
+            !coalesced(
+                &q(71, 72, 3),
+                Tier::WindowLive,
+                1_300,
+                &mut quotes,
+                &mut status
+            ),
+            "a change always feeds"
+        );
+        assert!(
+            !coalesced(
+                &q(71, 72, 4),
+                Tier::WindowLive,
+                3_000,
+                &mut quotes,
+                &mut status
+            ),
+            "a refresh is due"
+        );
+        assert!(
+            !coalesced(
+                &q(71, 72, 5),
+                Tier::Exposure,
+                3_100,
+                &mut quotes,
+                &mut status
+            ),
+            "open risk is never coalesced"
+        );
     }
 
     /// A production-capable build refuses to start on an untrusted log rather than start fresh.

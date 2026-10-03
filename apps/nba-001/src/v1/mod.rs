@@ -5,6 +5,7 @@ pub mod authz;
 pub mod discovery;
 pub mod espn;
 pub mod evidence;
+pub mod fastpoll;
 pub mod ingest;
 pub mod kalshi;
 pub mod kalshi_boundary;
