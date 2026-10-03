@@ -238,6 +238,8 @@ export function NbaLiveV1({ body, sessionId }: { body: Json; sessionId: string |
   const ws = obj(room.ws_shadow);
   const wsLat = obj(ws.latency);
   const wsTape = obj(ws.tape);
+  const hot = obj(ws.hot_path);
+  const hotVerify = obj(hot.rest_verification);
   const pctl = (v: unknown) => {
     const o = obj(v);
     return o.n ? `p50 ${show(o.p50_ms)} · p95 ${show(o.p95_ms)} · max ${show(o.max_ms)} ms (n=${show(o.n)})` : "UNAVAILABLE";
@@ -353,6 +355,29 @@ export function NbaLiveV1({ body, sessionId }: { body: Json; sessionId: string |
                 ["Parsed → canonical book", us(wsLat.parsed_to_canonical_book_us)],
                 ["Book update → shadow decision", us(wsLat.book_update_to_shadow_decision_us)],
                 ["Tape rows written / dropped", `${show(wsTape.rows_written)} / ${show(wsTape.rows_dropped)}`],
+              ]}
+            />
+          </div>
+          <h3>Event-driven hot path (feed authority: {show(hot.FEED_AUTHORITY)})</h3>
+          <div className="grid2">
+            <Table
+              rows={[
+                ["FEED_AUTHORITY / requested by authorization", `${show(hot.FEED_AUTHORITY)} / ${show(hot.authority_requested_by_authorization)}`],
+                ["Authority switches (REST⇄WS)", hot.authority_switches],
+                ["WS quotes fed to the reducer / refresh feeds", `${show(hot.ws_quotes_fed_to_reducer)} / ${show(hot.ws_refresh_feeds)}`],
+                ["Sub-cent levels rounded against us", hot.ws_subcent_levels_rounded_against_us],
+                ["REST verification converged / diverged", `${show(hotVerify.converged)} / ${show(hotVerify.diverged)}`],
+                ["REST fallback games", hot.rest_fallback_games],
+              ]}
+            />
+            <Table
+              rows={[
+                ["Book event received → reducer returned", us(hot.ws_receive_to_reducer_returned)],
+                ["Book event → order send boundary (incl. ACK)", us(hot.pipeline_event_to_send_boundary)],
+                ["Reducer decision", us(hot.pipeline_decision)],
+                ["Durable commit", us(hot.pipeline_durable_commit)],
+                ["Signal → durable intent", us(hot.pipeline_signal_to_durable_intent)],
+                ["Intent → boundary (send + ACK)", us(hot.pipeline_intent_to_boundary_includes_ack)],
               ]}
             />
           </div>
