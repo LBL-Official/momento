@@ -1,6 +1,6 @@
 //! Supervised FIRST78 Live V1 loop. Production orders stay compiled out.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -23,7 +23,27 @@ use crate::v1::evidence;
 use crate::v1::ingest::{Caps, Class, IngestQueue, TelemetryQueue};
 use crate::v1::mapping::{self, MappingStatus, PersistedMapping, TeamCatalog};
 use crate::v1::pipeline::{Pipeline, ShadowBoundary};
+use crate::v1::settlement::{self, Verdict};
 use crate::venue;
+
+/// Non-economic persistence (audit projections, evidence, dashboards, alerts) degrades visibly
+/// instead of stopping observation. Economic state (WAL, order outbox, execution ledger) never
+/// goes through this macro: it fails closed.
+macro_rules! degrade {
+    ($faults:expr, $name:expr, $res:expr) => {
+        match $res {
+            Ok(_) => {
+                $faults.remove($name);
+            }
+            Err(e) => {
+                $faults.insert(
+                    $name.to_string(),
+                    format!("{e}").chars().take(200).collect(),
+                );
+            }
+        }
+    };
+}
 
 const ORDER_CAP: usize = 1024;
 const ESPN_PER_TICK: usize = 24;
@@ -46,6 +66,12 @@ pub struct ControlRoom {
     pub queue: serde_json::Value,
     pub durability: serde_json::Value,
     pub alert_delivery: serde_json::Value,
+    pub settlement: serde_json::Value,
+    pub runtime: serde_json::Value,
+    pub polling: serde_json::Value,
+    pub games: serde_json::Value,
+    pub execution: serde_json::Value,
+    pub risk: serde_json::Value,
     pub account: serde_json::Value,
     pub authority: serde_json::Value,
     pub epochs: serde_json::Value,
@@ -112,14 +138,62 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut telemetry = TelemetryQueue::new(256);
     let mut staged: VecDeque<Input> = VecDeque::new();
     let mut ticks = 0u64;
+    let mut book = PollBook::default();
+    let mut faults: BTreeMap<String, String> = BTreeMap::new();
+    let mut last_at = 0i64;
+    let process_started = Instant::now();
+    let mut last_phase: BTreeMap<String, (String, u8)> = BTreeMap::new();
+    let mut transitions = Ledger::open(state_dir, "game_transitions.jsonl")?;
+    let mut snapshots_taken = 0u64;
+    let mut last_snapshot: Option<(u64, i64)> = None;
+    let mut last_recon = serde_json::json!({"state": "UNAVAILABLE"});
+    let mut last_discovery = serde_json::json!({"state": "UNAVAILABLE"});
+    let mut completed_fp = settlement::completed_fingerprints(state_dir);
+    let mut settlement_status =
+        serde_json::json!({"state": "UNAVAILABLE", "note": "no clean reconciliation yet"});
     let mut evidence_error: Option<String> = None;
     let mut evidence_written = 0usize;
+    let mut rejected_inputs = 0u64;
+    let mut last_rejection: Option<String> = None;
     let tick = Duration::from_secs(cfg.tick_seconds.max(5));
     let binary_sha256 = std::env::current_exe()
         .ok()
         .and_then(|exe| std::fs::read(exe).ok())
         .map(|b| hex(&b))
         .unwrap_or_else(|| "UNAVAILABLE".into());
+    macro_rules! drain {
+        () => {
+        while let Some((input, recv)) = queue.pop() {
+            pipe.metrics.queue_age.record(recv.elapsed());
+            // Feed time is the present moment (never earlier than data already received, never
+            // earlier than the previous feed); the WAL requires non-decreasing time.
+            let at = crate::engine::now_ms().max(last_at);
+            last_at = at;
+            match pipe.feed(at, input, recv) {
+                Ok(()) => {}
+                // Refused before commit: nothing changed. Record it and keep observing.
+                Err(e) if e.starts_with("INPUT_REJECTED:") => {
+                    rejected_inputs += 1;
+                    last_rejection = Some(e.chars().take(200).collect());
+                    degrade!(
+                        faults,
+                        "development_ledger",
+                        dev.append(
+                            at,
+                            "V1_INPUT_REJECTED",
+                            serde_json::json!({"reason": e.chars().take(200).collect::<String>()}),
+                            &policy_hash,
+                            &config_hash,
+                            "nba-001",
+                        )
+                    );
+                }
+                Err(e) => return Err(e),
+            }
+            persist_epochs(pipe.engine(), state_dir)?;
+        }
+        };
+    }
     loop {
         ticks += 1;
         let now = crate::engine::now_ms();
@@ -145,9 +219,11 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     "INGEST_BACKPRESSURE",
                     &evidence,
                 ))
+                .map_err(|e| faults.insert("alert_outbox".into(), e))
                 .ok();
         }
         if ticks == 1 || ticks % 4 == 0 {
+            recon.settlement_min_ts = Some(now / 1000 - 7 * 86_400);
             let started = Instant::now();
             let report = recon.reconcile(now, format!("recon-{now}"));
             if report.ok {
@@ -173,19 +249,176 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     observed_ms: now,
                 });
             }
-            port.append(
-                now,
-                "ACCOUNT_RECON",
-                serde_json::to_value(&report).unwrap_or_default(),
-                &policy_hash,
-                &config_hash,
-                "nba-001",
-            )?;
+            last_recon = serde_json::json!({
+                "observed_ms": report.observed_ms,
+                "ok": report.ok,
+                "error": report.error,
+                "cash_centicents": report.cash_centicents,
+                "portfolio_value_cents": report.portfolio_value_cents,
+                "equity_centicents": report.equity_centicents,
+                "positions": report.position_rows,
+                "resting_orders": report.resting_orders,
+                "fills_read": report.fills,
+                "settlements_read": report.settlements,
+                "pages_read": report.pages_read,
+                "non_get_sent": report.non_get_sent,
+            });
+            degrade!(
+                faults,
+                "portfolio_ledger",
+                port.append(
+                    now,
+                    "ACCOUNT_RECON",
+                    serde_json::to_value(&report).unwrap_or_default(),
+                    &policy_hash,
+                    &config_hash,
+                    "nba-001",
+                )
+            );
+            if report.ok {
+                let genesis_ms = pipe
+                    .engine()
+                    .epochs
+                    .as_ref()
+                    .and_then(|e| serde_json::to_value(e).ok())
+                    .and_then(|v| {
+                        v["epochs"][0]["effective_at"]
+                            .as_str()
+                            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                            .map(|d| d.timestamp_millis())
+                    })
+                    .unwrap_or(now);
+                let mut pending: Vec<serde_json::Value> = Vec::new();
+                let mut completed_now = 0usize;
+                let mut incident =
+                    |id: &str, reason: &str, p0: bool, staged: &mut VecDeque<Input>| {
+                        let (priority, state) = if p0 {
+                            (
+                                Priority::P0,
+                                momento_strategy_nba::portfolio_v1::PortfolioState::NoNewEntries,
+                            )
+                        } else {
+                            (
+                                Priority::P1,
+                                momento_strategy_nba::portfolio_v1::PortfolioState::Caution,
+                            )
+                        };
+                        staged.push_back(Input::Incident {
+                            incident: Incident {
+                                id: id.into(),
+                                priority,
+                                state,
+                                evidence_id: reason.chars().take(160).collect(),
+                                first_seen_ms: now,
+                            },
+                        });
+                        let _ = alerts.raise(Alert::new(id, now, priority, reason, id));
+                    };
+                match settlement::parse_rows(&report.settlement_rows) {
+                    Err(e) => incident("settle-response-malformed", &e, false, &mut staged),
+                    Ok(rows) => {
+                        let ev = settlement::Evidence {
+                            rows: &rows,
+                            positions: &report.positions,
+                            genesis_ms,
+                        };
+                        for v in settlement::evaluate(pipe.engine(), &ev, &completed_fp) {
+                            match v {
+                                Verdict::Complete { event_id, input } => {
+                                    if let Input::Complete {
+                                        reconciliation_id, ..
+                                    } = &input
+                                    {
+                                        if let Some(fp) = reconciliation_id.rsplit(':').next() {
+                                            completed_fp.insert(event_id, fp.to_string());
+                                        }
+                                    }
+                                    staged.push_back(input);
+                                    completed_now += 1;
+                                }
+                                Verdict::Pending { event_id, reason } => {
+                                    pending.push(
+                                        serde_json::json!({"event_id": event_id, "reason": reason}),
+                                    );
+                                }
+                                Verdict::Incident { id, reason, p0 } => {
+                                    incident(&id, &reason, p0, &mut staged)
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(snap) = report.snapshot.as_ref() {
+                    if let Ok(eq) = snap.equity() {
+                        if let Some(r) = settlement::resize_due(
+                            pipe.engine(),
+                            now,
+                            u64::try_from(eq / 100).unwrap_or(0),
+                            &snap.id,
+                            snap.observed_ms,
+                            report.ok,
+                        ) {
+                            staged.push_back(r);
+                        }
+                    }
+                }
+                settlement_status = serde_json::json!({
+                    "state": "OBSERVED",
+                    "rows_seen": report.settlements,
+                    "completed_this_cycle": completed_now,
+                    "pending": pending,
+                });
+            } else {
+                settlement_status = serde_json::json!({"state": "UNAVAILABLE", "note": "last reconciliation was not clean"});
+            }
         }
-        let espn_obs = poll_espn(pipe.engine(), now, ticks, &mut staged);
-        if ticks == 1 || ticks % 2 == 0 {
-            refresh_quotes(&mut public, pipe.engine(), now, ticks, &mut staged);
+        // Account/settlement/resize inputs from reconciliation go in first.
+        for input in staged.drain(..) {
+            queue
+                .push(input, Instant::now())
+                .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
         }
+        drain!();
+        // Per game: books, then ESPN, each applied the moment it arrives. Nothing waits in a
+        // batch long enough to look stale to the engine, and a pregame state always sees books
+        // that are milliseconds old.
+        book.espn_this_cycle.clear();
+        book.quotes_this_cycle.clear();
+        let mut espn_stats = EspnStats::default();
+        let poll_started = Instant::now();
+        let order = service_order(pipe.engine(), book.cursor, ESPN_PER_TICK);
+        let mut cold_served = 0usize;
+        for (id, hot) in order {
+            if poll_started.elapsed() > ESPN_TICK_BUDGET {
+                break;
+            }
+            if !hot {
+                cold_served += 1;
+            }
+            let Some(m) = pipe.engine().games.get(&id).map(|g| g.mapping.clone()) else {
+                continue;
+            };
+            book.quotes_this_cycle.push(id.clone());
+            for input in quotes_fetch_one(&mut public, &m, &id, &mut book) {
+                queue
+                    .push(input, Instant::now())
+                    .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
+            }
+            drain!();
+            if m.espn_event_id.is_empty() {
+                espn_stats.skipped_empty += 1;
+                continue;
+            }
+            book.espn_this_cycle.push(id.clone());
+            if let Some(input) = espn_fetch_one(&m, &id, &mut book, &mut espn_stats) {
+                queue
+                    .push(input, Instant::now())
+                    .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
+            }
+            drain!();
+        }
+        book.cursor = book.cursor.wrapping_add(cold_served);
+        let espn_obs = espn_stats.to_json(&book);
         if ticks == 1 || ticks % 20 == 0 {
             let discovered = discover_and_register(
                 &mut public,
@@ -197,14 +430,19 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 &mut staged,
                 &state_dir.join("espn_mappings.json"),
             );
-            dev.append(
-                now,
-                "V1_DISCOVERY",
-                discovered,
-                &policy_hash,
-                &config_hash,
-                "nba-001",
-            )?;
+            last_discovery = discovered.clone();
+            degrade!(
+                faults,
+                "development_ledger",
+                dev.append(
+                    now,
+                    "V1_DISCOVERY",
+                    discovered,
+                    &policy_hash,
+                    &config_hash,
+                    "nba-001",
+                )
+            );
         }
         staged.push_back(Input::Tick);
         // Receipt time is taken when the data enters the queue.
@@ -226,12 +464,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 .push(input, Instant::now())
                 .map_err(|e| format!("INGEST_CRITICAL_OVERFLOW:{e:?}"))?;
         }
-        while let Some((input, recv)) = queue.pop() {
-            pipe.metrics.queue_age.record(recv.elapsed());
-            pipe.feed(now, input, recv)?;
-            persist_epochs(pipe.engine(), state_dir)?;
-        }
-        pipe.reconcile_orders(now)?;
+        drain!();
+        pipe.reconcile_orders(crate::engine::now_ms().max(last_at))?;
         for (at, action) in pipe.action_log.drain(..) {
             exec.append(
                 at,
@@ -241,6 +475,91 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 &config_hash,
                 "nba-001",
             )?;
+        }
+        // Game phase transitions: the evidence that live ESPN states reach the reducer.
+        let t_now = crate::engine::now_ms();
+        for (id, g) in &pipe.engine().games {
+            let Some(s) = g.sports.as_ref() else { continue };
+            let key = (s.status.clone(), s.period);
+            if last_phase.get(id) == Some(&key) {
+                continue;
+            }
+            let from = last_phase.insert(id.clone(), key.clone());
+            let age = |q: &Option<momento_strategy_nba::live_v1::Quote>| {
+                q.as_ref().map(|q| serde_json::json!({"bid": q.bid, "ask": q.ask, "age_ms": t_now - q.receive_ms}))
+            };
+            let first_touch_reason = g.first_touch.as_ref().map(|f| f.reason.clone());
+            let eligible = g.history_complete
+                && g.first_touch.is_none()
+                && momento_strategy_nba::live_v1::window(g.mapping.sport, s);
+            let body = serde_json::json!({
+                "event_id": id,
+                "espn_event_id": g.mapping.espn_event_id,
+                "from": from.map(|(st, p)| serde_json::json!({"status": st, "period": p})),
+                "to": {"status": s.status, "period": s.period},
+                "provider_state": s,
+                "sports_receive_ms": s.received_ms,
+                "sports_age_ms": t_now - s.received_ms,
+                "espn_raw_status_block": book.raw.get(id),
+                "book_a": age(&g.quotes[0]),
+                "book_b": age(&g.quotes[1]),
+                "mapping": g.mapping,
+                "first78": {
+                    "history_complete": g.history_complete,
+                    "pregame_ready": g.pregame_ready,
+                    "first_touch_seen": g.first_touch.is_some(),
+                    "first_touch_reason": first_touch_reason,
+                    "eligible_now": eligible,
+                    "blocker": g.blocker,
+                },
+                "trade_present": g.trade.is_some(),
+                "would_submit_actions_this_tick": pipe.action_log.iter().filter(|(_, a)| matches!(a, momento_strategy_nba::live_v1::Action::Submit { event_id, .. } if event_id == id)).count(),
+                "evidence_class": "LIVE_PUBLIC_MARKET",
+            });
+            degrade!(
+                faults,
+                "transition_ledger",
+                transitions.append(
+                    t_now,
+                    "V1_GAME_TRANSITION",
+                    body,
+                    &policy_hash,
+                    &config_hash,
+                    "nba-001"
+                )
+            );
+        }
+        // Compaction: snapshot only after a durable commit, then archive the old log.
+        if pipe.wal.should_compact() {
+            match pipe
+                .wal
+                .snapshot_and_rotate(t_now, option_env!("NBA001_BUILD_ID").unwrap_or("local"))
+            {
+                Ok(seq) => {
+                    snapshots_taken += 1;
+                    last_snapshot = Some((seq, t_now));
+                    faults.remove("wal_snapshot");
+                    let pruned = pipe.wal.prune_archives(t_now, 72 * 3_600_000);
+                    degrade!(
+                        faults,
+                        "development_ledger",
+                        dev.append(
+                            t_now,
+                            "V1_WAL_SNAPSHOT",
+                            serde_json::json!({"seq": seq, "archives_pruned": pruned}),
+                            &policy_hash,
+                            &config_hash,
+                            "nba-001",
+                        )
+                    );
+                }
+                // The log itself is unhealthy only for injected crashes; real I/O errors leave it
+                // usable. Record and retry next tick.
+                Err(e) if pipe.wal.is_healthy() => {
+                    faults.insert("wal_snapshot".into(), e.chars().take(200).collect());
+                }
+                Err(e) => return Err(e),
+            }
         }
         telemetry.push(serde_json::json!({"tick": ticks, "queue": queue.len()}));
         let _ = telemetry.drain_some(64);
@@ -254,11 +573,170 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             latency: pipe.metrics.snapshot(),
         };
         match evidence::write_due(state_dir, pipe.engine(), &ctx) {
-            Ok(w) => evidence_written += w.len(),
-            Err(e) => evidence_error = Some(e),
+            Ok(w) => {
+                evidence_written += w.len();
+                evidence_error = None;
+                faults.remove("evidence");
+            }
+            Err(e) => {
+                faults.insert("evidence".into(), e.chars().take(200).collect());
+                evidence_error = Some(e);
+            }
         }
         let engine = pipe.engine();
+        let t_now = crate::engine::now_ms();
+        let age = |ms: Option<i64>| ms.map(|m| t_now - m);
+        let live_ids: Vec<&String> = engine
+            .games
+            .iter()
+            .filter(|(_, g)| g.sports.as_ref().is_some_and(|s| s.status == "in"))
+            .map(|(i, _)| i)
+            .collect();
+        let exposed_ids: Vec<&String> = engine
+            .games
+            .iter()
+            .filter(|(_, g)| g.trade.is_some())
+            .map(|(i, _)| i)
+            .collect();
+        let max_age = |ids: &[&String]| -> serde_json::Value {
+            if ids.is_empty() {
+                return serde_json::json!("NO_SUCH_GAMES");
+            }
+            let mut worst: Option<i64> = None;
+            for id in ids {
+                match book.espn.get(*id).and_then(|g| g.last_ok_ms) {
+                    Some(ms) => worst = Some(worst.map_or(t_now - ms, |w| w.max(t_now - ms))),
+                    None => return serde_json::json!("NEVER_POLLED"),
+                }
+            }
+            serde_json::json!(worst)
+        };
+        let all_ids: Vec<&String> = engine.games.keys().collect();
+        let cold = engine
+            .games
+            .len()
+            .saturating_sub(live_ids.len().max(exposed_ids.len()));
+        let polling = serde_json::json!({
+            "mapped_games": engine.games.len(),
+            "games_polled_per_cycle_espn": book.espn_this_cycle.len(),
+            "games_polled_per_cycle_quotes": book.quotes_this_cycle.len(),
+            "cap_per_cycle": ESPN_PER_TICK,
+            "rotation_period_ticks": cold.div_ceil(ESPN_PER_TICK).max(1),
+            "max_poll_age_ms_all": max_age(&all_ids),
+            "live_game_poll_age_ms": max_age(&live_ids),
+            "exposed_game_poll_age_ms": max_age(&exposed_ids),
+            "never_polled_espn": all_ids.iter().filter(|i| !book.espn.contains_key(**i)).count(),
+            "never_polled_quotes": all_ids.iter().filter(|i| !book.quotes.contains_key(**i)).count(),
+            "failing_espn": book.espn.iter().filter(|(_, g)| g.last_err.is_some()).map(|(i, g)| serde_json::json!({"event_id": i, "error": g.last_err, "errors": g.errors})).collect::<Vec<_>>(),
+            "failing_quotes": book.quotes.iter().filter(|(_, g)| g.last_err.is_some()).map(|(i, g)| serde_json::json!({"event_id": i, "error": g.last_err, "errors": g.errors})).collect::<Vec<_>>(),
+        });
+        let games: Vec<serde_json::Value> = engine
+            .games
+            .iter()
+            .map(|(id, g)| {
+                let q = |q: &Option<momento_strategy_nba::live_v1::Quote>| match q {
+                    Some(q) => serde_json::json!({"bid": q.bid, "ask": q.ask, "age_ms": t_now - q.receive_ms}),
+                    None => serde_json::json!("UNAVAILABLE"),
+                };
+                serde_json::json!({
+                    "event_id": id,
+                    "espn_event_id": g.mapping.espn_event_id,
+                    "tickers": g.mapping.tickers,
+                    "espn": match &g.sports {
+                        Some(s) => serde_json::json!({
+                            "status": s.status, "period": s.period, "clock_seconds": s.clock_seconds,
+                            "score": s.scores, "state_age_ms": t_now - s.received_ms,
+                        }),
+                        None => serde_json::json!("UNAVAILABLE"),
+                    },
+                    "espn_last_success_age_ms": age(book.espn.get(id).and_then(|p| p.last_ok_ms)),
+                    "espn_last_error": book.espn.get(id).and_then(|p| p.last_err.clone()),
+                    "kalshi_book_a": q(&g.quotes[0]),
+                    "kalshi_book_b": q(&g.quotes[1]),
+                    "kalshi_last_success_age_ms": age(book.quotes.get(id).and_then(|p| p.last_ok_ms)),
+                    "kalshi_last_error": book.quotes.get(id).and_then(|p| p.last_err.clone()),
+                    "first78": {
+                        "history_status": if g.history_complete { "COMPLETE" } else { "UNCERTAIN_OR_NOT_YET_ESTABLISHED" },
+                        "pregame_ready": g.pregame_ready,
+                        "first_touch": match &g.first_touch {
+                            Some(f) => serde_json::json!({"mid2": f.quote.mid2(), "reason": f.reason}),
+                            None => serde_json::json!("NONE_YET"),
+                        },
+                        "eligible": g.history_complete && g.first_touch.is_none()
+                            && g.sports.as_ref().is_some_and(|s| momento_strategy_nba::live_v1::window(g.mapping.sport, s)),
+                        "reason": g.blocker,
+                    },
+                    "trade": g.trade.is_some(),
+                })
+            })
+            .collect();
+        let unknown_engine = engine
+            .games
+            .values()
+            .filter_map(|g| g.trade.as_ref())
+            .flat_map(|t| t.book.orders.iter())
+            .filter(|o| matches!(o.status, momento_strategy_nba::OrderStatus::Unknown { .. }))
+            .count();
+        let reserved_cc: i64 = engine
+            .games
+            .values()
+            .filter_map(|g| g.trade.as_ref())
+            .filter(|t| !t.completed)
+            .map(|t| t.budget.acquisition_budget_cents as i64 * 100)
+            .sum();
+        let (tail_rows, tail_bytes) = pipe.wal.tail_stats();
+        let archive_files = std::fs::read_dir(state_dir.join("wal-archive"))
+            .map(|d| d.count())
+            .unwrap_or(0);
+        let execution = serde_json::json!({
+            "wal": {
+                "seq": pipe.wal.seq(), "healthy": pipe.wal.is_healthy(),
+                "tail_rows": tail_rows, "tail_bytes": tail_bytes,
+                "snapshots_taken_this_process": snapshots_taken,
+                "last_snapshot_seq": last_snapshot.map(|s| s.0),
+                "last_snapshot_age_ms": last_snapshot.map(|s| t_now - s.1),
+                "recovered_from_snapshot_seq": pipe.wal.recovered_from_snapshot_seq,
+                "archive_files": archive_files,
+            },
+            "outbox": {
+                "rows": pipe.outbox.len(),
+                "would_submit": pipe.outbox.count_state(&crate::v1::outbox::OutboxState::SendingBlockedProductionCompiledOut),
+                "unknown_in_outbox": pipe.outbox.count_state(&crate::v1::outbox::OutboxState::Unknown),
+            },
+            "unknown_orders_engine": unknown_engine,
+            "simulated_fills": "NONE_IN_SHADOW",
+            "real_production_fills": "NONE_PRODUCTION_ORDERS_COMPILED_OUT",
+        });
+        let disc_n = |k: &str| {
+            last_discovery
+                .get(k)
+                .cloned()
+                .unwrap_or(serde_json::json!("UNAVAILABLE"))
+        };
+        let risk = serde_json::json!({
+            "active_incidents": engine.authority.incidents,
+            "portfolio_state": format!("{:?}", engine.authority.state()),
+            "feed_gaps_injected": queue.stats.gaps_injected,
+            "mapping": {"proposed": disc_n("proposed"), "ambiguous": disc_n("ambiguous"), "accepted_new": disc_n("accepted"), "team_catalog_error": disc_n("team_catalog_error")},
+            "storage_faults": faults,
+            "account_mismatch": !engine.account_clean,
+            "duplicate_writer": {"lease_held_by_this_process": true, "second_instance_refused": "ALREADY_RUNNING (exit 78)"},
+            "rejected_inputs": rejected_inputs,
+        });
+        let runtime = serde_json::json!({
+            "pid": std::process::id(),
+            "uptime_s": process_started.elapsed().as_secs(),
+            "heartbeat_ms": t_now,
+            "restart_count": "UNAVAILABLE_FROM_PROCESS_SEE_SYSTEMD_NRestarts",
+            "tick_seconds": tick.as_secs(),
+            "ticks_this_process": ticks,
+        });
         let room = ControlRoom {
+            runtime,
+            polling,
+            games: serde_json::Value::Array(games),
+            execution,
+            risk,
             mode: "FIRST78_LIVE_V1_SHADOW",
             production_orders_compiled: venue::PRODUCTION_ORDERS_COMPILED,
             armed: false,
@@ -307,7 +785,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "wal_quarantine": wal_recovery,
                 "evidence_packages_written": evidence_written,
                 "evidence_error": evidence_error,
+                "rejected_inputs": rejected_inputs,
+                "last_rejection": last_rejection,
             }),
+            settlement: settlement_status.clone(),
             alert_delivery: serde_json::json!({
                 "channel": "journald",
                 "delivered_now": delivered,
@@ -317,6 +798,12 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "clean": engine.account_clean,
                 "cash_centicents": engine.account_cash_centicents,
                 "epochs": engine.epochs.is_some(),
+                "last_reconciliation": last_recon,
+                "last_reconciliation_age_ms": age(engine.account_observed_ms),
+                "reserved_trade_budgets_centicents": reserved_cc,
+                "available_collateral_centicents": engine.account_cash_centicents - reserved_cc,
+                "hedge_reserve": "UNAVAILABLE_NOT_MODELLED_IN_V1",
+                "position_value_cents": last_recon.get("portfolio_value_cents").cloned().unwrap_or(serde_json::json!("UNAVAILABLE")),
             }),
             authority: serde_json::to_value(&engine.authority).unwrap_or_default(),
             epochs: serde_json::to_value(&engine.epochs).unwrap_or_default(),
@@ -355,36 +842,48 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             backpressure: queue.pressure().then(|| "INGEST_NEAR_CAPACITY".to_string()),
         };
         let room_v = serde_json::to_value(&room).map_err(|e| e.to_string())?;
-        write_json_atomic(&state_dir.join("v1_control_room.json"), &room_v)?;
+        degrade!(
+            faults,
+            "control_room_projection",
+            write_json_atomic(&state_dir.join("v1_control_room.json"), &room_v)
+        );
         let contract_file_sha = hex(&std::fs::read(&cfg.contract_path).unwrap_or_default());
-        write_json_atomic(
-            &state_dir.join("status.json"),
-            &serde_json::json!({
-                "heartbeat_at": now / 1000,
-                "binary_sha256": binary_sha256,
-                "config_mode": "first78_live_v1",
-                "contract_sha256": contract_file_sha,
-                "submits": false,
-                "production_orders_compiled": venue::PRODUCTION_ORDERS_COMPILED,
-                "mode": "FIRST78_LIVE_V1_SHADOW",
-                "armed": false,
-                "executing": false,
-            }),
-        )?;
-        if ticks == 1 {
-            dev.append(
-                now,
-                "V1_SUPERVISOR_START",
-                serde_json::json!({
-                    "production_orders_compiled": false,
-                    "wal_seq": pipe.wal.seq(),
-                    "repaired_tail_bytes": pipe.recovery.repaired_tail_bytes,
-                    "wal_quarantine": wal_recovery,
+        degrade!(
+            faults,
+            "status_projection",
+            write_json_atomic(
+                &state_dir.join("status.json"),
+                &serde_json::json!({
+                    "heartbeat_at": now / 1000,
+                    "binary_sha256": binary_sha256,
+                    "config_mode": "first78_live_v1",
+                    "contract_sha256": contract_file_sha,
+                    "submits": false,
+                    "production_orders_compiled": venue::PRODUCTION_ORDERS_COMPILED,
+                    "mode": "FIRST78_LIVE_V1_SHADOW",
+                    "armed": false,
+                    "executing": false,
                 }),
-                &policy_hash,
-                &config_hash,
-                "nba-001",
-            )?;
+            )
+        );
+        if ticks == 1 {
+            degrade!(
+                faults,
+                "development_ledger",
+                dev.append(
+                    now,
+                    "V1_SUPERVISOR_START",
+                    serde_json::json!({
+                        "production_orders_compiled": false,
+                        "wal_seq": pipe.wal.seq(),
+                        "repaired_tail_bytes": pipe.recovery.repaired_tail_bytes,
+                        "wal_quarantine": wal_recovery,
+                    }),
+                    &policy_hash,
+                    &config_hash,
+                    "nba-001",
+                )
+            );
         }
         if std::env::var("MOMENTO_NBA_V1_ONCE").ok().as_deref() == Some("1") {
             return Ok(());
@@ -514,7 +1013,7 @@ fn restore_epochs(engine: &mut Engine, state_dir: &Path) {
 /// Games to service this tick. Games that are live or hold exposure are always first; the rest
 /// rotate so no game is starved by sort order. (A fixed 8-game cut-off used to leave the later
 /// half of a slate permanently unpolled.)
-fn service_order(engine: &Engine, ticks: u64, cap: usize) -> Vec<String> {
+fn service_order(engine: &Engine, cursor: usize, cap: usize) -> Vec<(String, bool)> {
     let (mut hot, mut cold): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for (id, g) in &engine.games {
         let live = g.sports.as_ref().is_some_and(|s| s.status == "in") || g.trade.is_some();
@@ -526,109 +1025,168 @@ fn service_order(engine: &Engine, ticks: u64, cap: usize) -> Vec<String> {
     }
     if !cold.is_empty() {
         let n = cold.len();
-        cold.rotate_left((ticks as usize).wrapping_mul(cap.max(1)) % n);
+        cold.rotate_left(cursor % n);
     }
-    hot.extend(cold);
-    hot.truncate(cap);
-    hot
+    let mut out: Vec<(String, bool)> = hot.into_iter().map(|i| (i, true)).collect();
+    out.extend(cold.into_iter().map(|i| (i, false)));
+    out.truncate(cap.max(1));
+    out
 }
 
-fn poll_espn(
-    engine: &Engine,
-    now: i64,
-    ticks: u64,
-    ingest: &mut VecDeque<Input>,
-) -> serde_json::Value {
-    let mut polled = 0u32;
-    let mut applied = 0u32;
-    let mut season: Vec<serde_json::Value> = Vec::new();
-    let mut errors = 0u32;
-    let mut skipped_empty = 0u32;
-    let started = Instant::now();
-    for id in service_order(engine, ticks, ESPN_PER_TICK) {
-        let Some(game) = engine.games.get(&id) else {
-            continue;
-        };
-        if started.elapsed() > ESPN_TICK_BUDGET {
-            break;
+#[derive(Default, Clone)]
+struct GamePoll {
+    last_ok_ms: Option<i64>,
+    last_err: Option<String>,
+    polls: u64,
+    errors: u64,
+}
+
+/// Per-game service bookkeeping: proves rotation reaches every game and makes failures visible.
+#[derive(Default)]
+struct PollBook {
+    espn: BTreeMap<String, GamePoll>,
+    quotes: BTreeMap<String, GamePoll>,
+    /// Sanitized ESPN status block per game (no PII), for phase-transition evidence.
+    raw: BTreeMap<String, serde_json::Value>,
+    espn_this_cycle: Vec<String>,
+    quotes_this_cycle: Vec<String>,
+    /// Where the cold rotation resumes. Advances by what was actually served, so a time-budget
+    /// cut can never leave the same games at the back of the line forever.
+    cursor: usize,
+}
+
+impl PollBook {
+    fn note(map: &mut BTreeMap<String, GamePoll>, id: &str, ok: Result<(), String>) {
+        let g = map.entry(id.to_string()).or_default();
+        g.polls += 1;
+        match ok {
+            Ok(()) => {
+                g.last_ok_ms = Some(crate::engine::now_ms());
+                g.last_err = None;
+            }
+            Err(e) => {
+                g.errors += 1;
+                g.last_err = Some(e.chars().take(120).collect());
+            }
         }
-        if game.mapping.espn_event_id.is_empty() {
-            skipped_empty += 1;
-            continue;
-        }
-        let event_id = game.mapping.espn_event_id.as_str();
-        match espn::fetch(&game.mapping) {
-            Ok(raw) => {
-                polled += 1;
-                if let Some(label) = espn::season_type(&raw) {
-                    season.push(serde_json::json!({
-                        "event_id": game.mapping.event_id,
-                        "espn_event_id": event_id,
-                        "season_type": label,
-                    }));
+    }
+}
+
+#[derive(Default)]
+struct EspnStats {
+    polled: u32,
+    applied: u32,
+    errors: u32,
+    skipped_empty: u32,
+    season: Vec<serde_json::Value>,
+}
+
+impl EspnStats {
+    fn to_json(&self, book: &PollBook) -> serde_json::Value {
+        serde_json::json!({
+            "authority": "ESPN_SPORTS_CLOCK",
+            "exchange_authority": "KALSHI",
+            "name_join": "REFUSED",
+            "polled": self.polled,
+            "applied": self.applied,
+            "errors": self.errors,
+            "games_this_cycle": book.espn_this_cycle,
+            "skipped_empty_espn_id": self.skipped_empty,
+            "season_observation": self.season,
+            "calendar_switch": "REFUSED",
+            "note": "PRESEASON and REGULAR use the same Q3 window. October 20 is not a rule change.",
+        })
+    }
+}
+
+/// One ESPN request for one game. Receipt time is when the response arrived. A broken game only
+/// records its own failure.
+fn espn_fetch_one(m: &Mapping, id: &str, book: &mut PollBook, st: &mut EspnStats) -> Option<Input> {
+    match espn::fetch(m) {
+        Ok(raw) => {
+            let rx = crate::engine::now_ms();
+            st.polled += 1;
+            if let Some(label) = espn::season_type(&raw) {
+                st.season.push(serde_json::json!({
+                    "event_id": m.event_id,
+                    "espn_event_id": m.espn_event_id,
+                    "season_type": label,
+                }));
+            }
+            book.raw.insert(
+                id.to_string(),
+                serde_json::json!({
+                    "status": raw.pointer("/header/competitions/0/status"),
+                    "competitors": raw.pointer("/header/competitions/0/competitors").map(|c| {
+                        c.as_array().map(|a| a.iter().map(|t| serde_json::json!({
+                            "id": t.pointer("/team/id"),
+                            "homeAway": t.get("homeAway"),
+                            "score": t.get("score"),
+                        })).collect::<Vec<_>>())
+                    }),
+                    "date": raw.pointer("/header/competitions/0/date"),
+                    "received_ms": rx,
+                }),
+            );
+            match espn::parse_summary(&raw, m, rx) {
+                Ok(state) => {
+                    st.applied += 1;
+                    PollBook::note(&mut book.espn, id, Ok(()));
+                    Some(Input::Sports { state })
                 }
-                match espn::parse_summary(&raw, &game.mapping, now) {
-                    Ok(state) => {
-                        ingest.push_back(Input::Sports { state });
-                        applied += 1;
-                    }
-                    Err(_) => errors += 1,
+                Err(e) => {
+                    st.errors += 1;
+                    PollBook::note(&mut book.espn, id, Err(e));
+                    None
                 }
             }
-            Err(_) => errors += 1,
+        }
+        Err(e) => {
+            st.errors += 1;
+            PollBook::note(&mut book.espn, id, Err(e));
+            None
         }
     }
-    serde_json::json!({
-        "authority": "ESPN_SPORTS_CLOCK",
-        "exchange_authority": "KALSHI",
-        "name_join": "REFUSED",
-        "polled": polled,
-        "applied": applied,
-        "errors": errors,
-        "skipped_empty_espn_id": skipped_empty,
-        "season_observation": season,
-        "calendar_switch": "REFUSED",
-        "note": "PRESEASON and REGULAR use the same Q3 window. October 20 is not a rule change.",
-    })
 }
 
-fn refresh_quotes(
+/// Both sides' books for one game, stamped with their own receipt time.
+fn quotes_fetch_one(
     public: &mut crate::public::Public,
-    engine: &Engine,
-    now: i64,
-    ticks: u64,
-    ingest: &mut VecDeque<Input>,
-) {
-    let started = Instant::now();
-    for id in service_order(engine, ticks, QUOTES_PER_TICK) {
-        let Some(game) = engine.games.get(&id) else {
+    m: &Mapping,
+    id: &str,
+    book: &mut PollBook,
+) -> Vec<Input> {
+    let ev = match public.event(&m.event_id, crate::engine::now_ms()) {
+        Ok(ev) => {
+            PollBook::note(&mut book.quotes, id, Ok(()));
+            ev
+        }
+        Err(e) => {
+            PollBook::note(&mut book.quotes, id, Err(e.to_string()));
+            return Vec::new();
+        }
+    };
+    let rx = crate::engine::now_ms();
+    let mut out = Vec::new();
+    for (side, ticker) in m.tickers.iter().enumerate() {
+        let Some(mk) = ev.markets.iter().find(|x| x.desc.ticker == *ticker) else {
             continue;
         };
-        if started.elapsed() > ESPN_TICK_BUDGET {
-            break;
-        }
-        let Ok(ev) = public.event(&game.mapping.event_id, now) else {
+        let (Some(bid), Some(ask)) = (mk.yes_bid_cents, mk.yes_ask_cents) else {
             continue;
         };
-        for (side, ticker) in game.mapping.tickers.iter().enumerate() {
-            let Some(m) = ev.markets.iter().find(|m| m.desc.ticker == *ticker) else {
-                continue;
-            };
-            let (Some(bid), Some(ask)) = (m.yes_bid_cents, m.yes_ask_cents) else {
-                continue;
-            };
-            ingest.push_back(Input::Quote {
-                event_id: game.mapping.event_id.clone(),
-                quote: Quote {
-                    side,
-                    bid,
-                    ask,
-                    receive_ms: now,
-                    exchange_ms: None,
-                },
-            });
-        }
+        out.push(Input::Quote {
+            event_id: m.event_id.clone(),
+            quote: Quote {
+                side,
+                bid,
+                ask,
+                receive_ms: rx,
+                exchange_ms: None,
+            },
+        });
     }
+    out
 }
 
 fn persist_epochs(engine: &Engine, state_dir: &Path) -> Result<(), String> {
@@ -815,6 +1373,7 @@ mod tests {
         Policy {
             quote_max_age_ms: 5000,
             sports_max_age_ms: 5000,
+            account_max_age_ms: 120_000,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),
@@ -873,17 +1432,39 @@ mod tests {
     fn rotation_never_starves_a_game_and_live_games_are_always_first() {
         let e = engine_with(16, &[13]);
         let mut seen = std::collections::BTreeSet::new();
-        for tick in 1..=4u64 {
-            let order = service_order(&e, tick, 8);
+        let mut cursor = 0usize;
+        for _ in 0..4 {
+            let order = service_order(&e, cursor, 8);
             assert!(order.len() <= 8);
-            assert_eq!(order[0], "g13", "live game first every tick");
-            seen.extend(order);
+            assert_eq!(
+                order[0],
+                ("g13".to_string(), true),
+                "live game first every cycle"
+            );
+            cursor += order.iter().filter(|(_, hot)| !hot).count();
+            seen.extend(order.into_iter().map(|(i, _)| i));
         }
         assert_eq!(
             seen.len(),
             16,
-            "every game serviced within a few ticks: {seen:?}"
+            "every game serviced within a few cycles: {seen:?}"
         );
+    }
+
+    /// The failure that shipped in the first fix: the cap exceeds the game count but a time budget
+    /// stops each cycle early. The cursor must follow what was served, not the cycle number.
+    #[test]
+    fn a_time_budget_cut_still_rotates_every_game_into_service() {
+        let e = engine_with(24, &[]);
+        let mut served = std::collections::BTreeSet::new();
+        let mut cursor = 0usize;
+        for _ in 0..4 {
+            let order = service_order(&e, cursor, 24);
+            let cut = &order[..10]; // only 10 fit in the time budget this cycle
+            cursor += cut.iter().filter(|(_, hot)| !hot).count();
+            served.extend(cut.iter().map(|(i, _)| i.clone()));
+        }
+        assert_eq!(served.len(), 24, "no game starved: {}", served.len());
     }
 
     fn tmp(tag: &str) -> std::path::PathBuf {

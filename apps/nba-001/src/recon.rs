@@ -46,11 +46,18 @@ pub struct ReconReport {
     pub non_get_sent: bool,
     /// True only when cash and portfolio_value were proven disjoint.
     pub fields_disjoint: bool,
+    /// Raw evidence kept for settlement/flatness checks. Never serialized into ledgers.
+    #[serde(skip)]
+    pub positions: Vec<(String, i64)>,
+    #[serde(skip)]
+    pub settlement_rows: Vec<Value>,
 }
 
 pub struct Reconciler {
     transport: Option<ProductionObserveTransport>,
     load_error: Option<String>,
+    /// Only settlements at or after this unix time are fetched (bounds the page count).
+    pub settlement_min_ts: Option<i64>,
 }
 
 impl Reconciler {
@@ -59,6 +66,7 @@ impl Reconciler {
             return Self {
                 transport: None,
                 load_error: Some("MOMENTO_KALSHI_SECRET_FILE unset".into()),
+                settlement_min_ts: None,
             };
         };
         match credentials_from_secret_file(KalshiEnvironment::Production, path)
@@ -67,10 +75,12 @@ impl Reconciler {
             Ok(t) => Self {
                 transport: Some(t),
                 load_error: None,
+                settlement_min_ts: None,
             },
             Err(e) => Self {
                 transport: None,
                 load_error: Some(redact_secrets(&e.to_string())),
+                settlement_min_ts: None,
             },
         }
     }
@@ -170,6 +180,8 @@ impl Reconciler {
             pages_read: 0,
             non_get_sent: false,
             fields_disjoint: false,
+            positions: Vec::new(),
+            settlement_rows: Vec::new(),
         };
         let Some(t) = self.transport.as_mut() else {
             return report;
@@ -233,6 +245,18 @@ impl Reconciler {
                 let mut total = 0i64;
                 let mut frac = false;
                 for row in &rows {
+                    if let (Some(tk), Some(raw)) = (
+                        row.get("ticker").and_then(|x| x.as_str()),
+                        row.get("position_fp")
+                            .or_else(|| row.get("position"))
+                            .and_then(|x| x.as_str()),
+                    ) {
+                        if let Ok(q) =
+                            momento_strategy_nba::quantity::QtyHundredths::parse_count_fp(raw)
+                        {
+                            report.positions.push((tk.to_string(), q.hundredths()));
+                        }
+                    }
                     if let Some(raw) = row
                         .get("position_fp")
                         .or_else(|| row.get("position"))
@@ -272,13 +296,15 @@ impl Reconciler {
             Ok(rows) => report.fills = rows.len(),
             Err(e) => errors.push(e),
         }
-        match Self::paged(
-            t,
-            &format!("{SETTLEMENTS_PATH}?limit=200"),
-            "settlements",
-            &mut report.pages_read,
-        ) {
-            Ok(rows) => report.settlements = rows.len(),
+        let settle_path = match self.settlement_min_ts {
+            Some(ts) => format!("{SETTLEMENTS_PATH}?limit=200&min_ts={ts}"),
+            None => format!("{SETTLEMENTS_PATH}?limit=200"),
+        };
+        match Self::paged(t, &settle_path, "settlements", &mut report.pages_read) {
+            Ok(rows) => {
+                report.settlements = rows.len();
+                report.settlement_rows = rows;
+            }
             Err(e) => errors.push(format!("settlements:{e}")),
         }
 

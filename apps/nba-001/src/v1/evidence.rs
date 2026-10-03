@@ -329,6 +329,7 @@ mod tests {
         Policy {
             quote_max_age_ms: 5000,
             sports_max_age_ms: 5000,
+            account_max_age_ms: 120_000,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),

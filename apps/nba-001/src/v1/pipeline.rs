@@ -245,7 +245,19 @@ impl<V: VenueBoundary> Pipeline<V> {
             }
         );
         let is_market = matches!(&input, Input::Quote { .. } | Input::Sports { .. });
-        let actions = self.wal.apply(Envelope { at_ms, input })?;
+        let actions = match self.wal.apply(Envelope { at_ms, input }) {
+            Ok(a) => a,
+            // Storage and ordering failures stop the process (fail closed).
+            Err(e)
+                if e.starts_with("WAL_")
+                    || e.starts_with("EVENT_TIME")
+                    || e.starts_with("SEQUENCE") =>
+            {
+                return Err(e);
+            }
+            // The engine refused this input before anything was committed: state is untouched.
+            Err(e) => return Err(format!("INPUT_REJECTED:{e}")),
+        };
         self.metrics
             .decision
             .record(Duration::from_micros(self.wal.last_timing.apply_us));
@@ -777,6 +789,7 @@ mod fault_tests {
         Policy {
             quote_max_age_ms: 5000,
             sports_max_age_ms: 5000,
+            account_max_age_ms: 120_000,
             entry_reprice_ms: 1000,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),

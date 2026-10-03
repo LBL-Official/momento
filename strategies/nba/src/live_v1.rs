@@ -20,6 +20,12 @@ pub enum Sport {
 pub struct Policy {
     pub quote_max_age_ms: i64,
     pub sports_max_age_ms: i64,
+    /// Maximum age of the reconciled account snapshot at admission, resize and management.
+    /// Deliberately NOT the sports bound: the account is read on a slower cycle (60 s), and a
+    /// terminal first touch must not be lost to a snapshot that is merely a few seconds old.
+    /// Engineering default = two reconciliation cycles; flagged for owner review.
+    #[serde(default = "default_account_max_age_ms")]
+    pub account_max_age_ms: i64,
     pub entry_reprice_ms: i64,
     /// First residual-A reduce-only IOC limit. Owner-named with floor.
     #[serde(default)]
@@ -29,10 +35,14 @@ pub struct Policy {
     pub fee_model: FeeModel,
     pub fee_version: String,
 }
+pub fn default_account_max_age_ms() -> i64 {
+    120_000
+}
 impl Policy {
     pub fn validate(&self) -> Result<(), String> {
         if self.quote_max_age_ms <= 0
             || self.sports_max_age_ms <= 0
+            || self.account_max_age_ms <= 0
             || self.entry_reprice_ms <= 0
             || self.fee_version.is_empty()
         {
@@ -313,7 +323,7 @@ impl Engine {
                     && !snapshot_id.trim().is_empty()
                     && equity_cents <= (i64::MAX / 100) as u64
                     && observed_ms <= now
-                    && now - observed_ms <= self.policy.sports_max_age_ms;
+                    && now - observed_ms <= self.policy.account_max_age_ms;
                 if self.account_clean && self.epochs.is_none() {
                     self.epochs = Some(
                         SizingEpochs::new(equity_cents, utc(now)?, snapshot_id)
@@ -328,11 +338,38 @@ impl Engine {
                 if state.received_ms > now {
                     return Err("FUTURE_SPORTS_TIMESTAMP".into());
                 }
+                // A provider timestamp, when one exists, is authoritative about the state's age:
+                // a state the provider itself dated as stale is not a fresh observation, however
+                // recently we received it.
+                if state
+                    .provider_ms
+                    .is_some_and(|p| state.received_ms - p > self.policy.sports_max_age_ms)
+                {
+                    g.sports = None;
+                    g.blocker = Some("SPORTS_PROVIDER_STALE".into());
+                    let id = state.event_id.clone();
+                    self.manage(&id, now, &mut out)?;
+                    return Ok(out);
+                }
                 if let Some(prev) = &g.sports {
                     if state.received_ms < prev.received_ms {
                         return Ok(out);
                     }
-                    if state.period < prev.period
+                    // An older provider state delivered later never replaces a newer one.
+                    if state
+                        .provider_ms
+                        .zip(prev.provider_ms)
+                        .is_some_and(|(new, old)| new < old)
+                    {
+                        return Ok(out);
+                    }
+                    let rank = |s: &str| match s {
+                        "pre" => 0u8,
+                        "in" => 1,
+                        _ => 2,
+                    };
+                    if rank(&state.status) < rank(&prev.status)
+                        || state.period < prev.period
                         || state.scores.iter().zip(prev.scores).any(|(a, b)| *a < b)
                         || (state.period == prev.period
                             && state.clock_seconds > prev.clock_seconds
@@ -342,6 +379,9 @@ impl Engine {
                         g.history_complete = false;
                         g.pregame_ready = false;
                         g.blocker = Some("SPORTS_STATE_REGRESSION".into());
+                        // An open trade must close entry now, not at the next quote.
+                        let id = state.event_id.clone();
+                        self.manage(&id, now, &mut out)?;
                         return Ok(out);
                     }
                 }
@@ -514,7 +554,7 @@ impl Engine {
                                 observed_at: utc(observed_ms)?,
                                 reconciliation_clean: clean,
                             },
-                            self.policy.sports_max_age_ms,
+                            self.policy.account_max_age_ms,
                             constructing,
                         )
                         .map_err(|e| format!("{e:?}"))?,
@@ -572,7 +612,7 @@ impl Engine {
         } else if !self.account_clean
             || self
                 .account_observed_ms
-                .is_none_or(|ts| now < ts || now - ts > self.policy.sports_max_age_ms)
+                .is_none_or(|ts| now < ts || now - ts > self.policy.account_max_age_ms)
         {
             Some("ACCOUNT_UNRECONCILED")
         } else if self.account_cash_centicents - reserved
@@ -624,7 +664,7 @@ impl Engine {
             || !self.account_clean
             || self
                 .account_observed_ms
-                .is_none_or(|ts| now < ts || now - ts > self.policy.sports_max_age_ms)
+                .is_none_or(|ts| now < ts || now - ts > self.policy.account_max_age_ms)
         {
             t.entry_closed = true;
         }

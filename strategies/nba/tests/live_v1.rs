@@ -5,6 +5,7 @@ fn policy() -> Policy {
     Policy {
         quote_max_age_ms: 5000,
         sports_max_age_ms: 5000,
+        account_max_age_ms: 120_000,
         entry_reprice_ms: 1000,
         emergency_start_cents: Some(1),
         emergency_floor_cents: Some(1),
@@ -140,12 +141,13 @@ fn same_policy_and_lifecycle_at_twenty_and_twenty_thousand() {
 fn no_reference_bankroll_and_stale_account_cannot_bootstrap() {
     let mut e = Engine::new(policy(), 0).unwrap();
     assert!(e.epochs.is_none());
-    e.apply(10_000, account(2000, 0)).unwrap();
+    // 200 s old: beyond two reconciliation cycles, so it cannot bootstrap sizing.
+    e.apply(200_000, account(2000, 0)).unwrap();
     assert!(e.epochs.is_none());
     assert!(!e.account_clean);
-    e.apply(10_000, account(2000, 10_000)).unwrap();
+    e.apply(200_000, account(2000, 200_000)).unwrap();
     assert_eq!(e.epochs.as_ref().unwrap().active().trade_budget_cents, 120);
-    e.apply(10_001, account(2_000_000, 10_001)).unwrap();
+    e.apply(200_001, account(2_000_000, 200_001)).unwrap();
     assert_eq!(e.epochs.as_ref().unwrap().active().trade_budget_cents, 120); // deposits do not bypass frozen epoch
 }
 #[test]

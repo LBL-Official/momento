@@ -10,6 +10,9 @@ pub mod mapping;
 pub mod outbox;
 pub mod pipeline;
 pub mod runtime;
+pub mod settlement;
+#[cfg(test)]
+pub mod testkit;
 mod wal;
 use momento_strategy_nba::live_v1::{Engine, Input, Policy};
 use serde::{Deserialize, Serialize};

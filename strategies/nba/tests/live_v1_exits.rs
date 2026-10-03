@@ -7,6 +7,7 @@ fn policy(floor: Option<u16>) -> Policy {
     Policy {
         quote_max_age_ms: 5000,
         sports_max_age_ms: 5000,
+        account_max_age_ms: 120_000,
         entry_reprice_ms: 1000,
         emergency_start_cents: floor,
         emergency_floor_cents: floor,

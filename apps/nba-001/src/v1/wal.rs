@@ -50,24 +50,149 @@ pub struct Timing {
     pub commit_us: u64,
 }
 
-/// Committed rows as (seq, event, actions). The log's integrity is verified by `open`; this is a
-/// plain read for evidence packages.
+const SNAPSHOT_SCHEMA: &str = "first78_wal_snapshot_v1";
+/// Compact when the active log passes either bound. At the observed ~14 KB per 15 s tick this is
+/// roughly every 5 hours, which keeps restart replay to seconds.
+pub const COMPACT_TAIL_BYTES: u64 = 16 * 1024 * 1024;
+pub const COMPACT_TAIL_ROWS: u64 = 30_000;
+
+/// Points at which a snapshot/compaction can die. `None` in production use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnapCrash {
+    BeforeWrite,
+    /// Half of the snapshot bytes are on disk.
+    DuringWrite,
+    /// Temporary snapshot complete and fsynced, not yet renamed.
+    AfterFsync,
+    /// Previous snapshot moved aside; the new one is not yet in place.
+    BeforeRename,
+    AfterRename,
+    BeforeRotation,
+    /// Old log archived; the new empty log not yet created.
+    DuringRotation,
+    AfterRotation,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Snapshot {
+    schema: String,
+    seq: u64,
+    last_hash: String,
+    last_ms: Option<i64>,
+    policy_hash: String,
+    config_hash: String,
+    build_id: String,
+    created_ms: i64,
+    engine: Engine,
+    body_sha256: String,
+}
+
+fn snapshot_hash(s: &Snapshot) -> Result<String, String> {
+    serde_json::to_vec(&(
+        &s.schema,
+        s.seq,
+        &s.last_hash,
+        s.last_ms,
+        &s.policy_hash,
+        &s.config_hash,
+        &s.build_id,
+        s.created_ms,
+        &s.engine,
+    ))
+    .map(|v| digest(&v))
+    .map_err(|e| e.to_string())
+}
+
+enum SnapErr {
+    /// Absent, unparsable or failing its checksum: fall back to an older state.
+    Unusable,
+    /// Valid, but written under different rules: never silently reused.
+    Identity,
+}
+
+fn load_snapshot(path: &Path, policy_hash: &str, config_hash: &str) -> Result<Snapshot, SnapErr> {
+    let bytes = std::fs::read(path).map_err(|_| SnapErr::Unusable)?;
+    let s: Snapshot = serde_json::from_slice(&bytes).map_err(|_| SnapErr::Unusable)?;
+    if s.schema != SNAPSHOT_SCHEMA
+        || snapshot_hash(&s).map_err(|_| SnapErr::Unusable)? != s.body_sha256
+    {
+        return Err(SnapErr::Unusable);
+    }
+    if s.policy_hash != policy_hash || s.config_hash != config_hash {
+        return Err(SnapErr::Identity);
+    }
+    Ok(s)
+}
+
+fn sync_dir(dir: &Path) -> Result<(), String> {
+    File::open(dir)
+        .and_then(|f| f.sync_all())
+        .map_err(|e| e.to_string())
+}
+
+fn archive_dir(dir: &Path) -> std::path::PathBuf {
+    dir.join("wal-archive")
+}
+
+/// `replay.<first>-<last>.jsonl` archives, oldest first.
+fn archives(dir: &Path) -> Vec<(u64, u64, std::path::PathBuf)> {
+    let mut v: Vec<(u64, u64, std::path::PathBuf)> = std::fs::read_dir(archive_dir(dir))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let range = name.strip_prefix("replay.")?.strip_suffix(".jsonl")?;
+            let (a, b) = range.split_once('-')?;
+            Some((a.parse().ok()?, b.parse().ok()?, e.path()))
+        })
+        .collect();
+    v.sort();
+    v
+}
+
+fn parse_rows(bytes: &[u8]) -> Result<Vec<Row>, String> {
+    bytes
+        .split(|b| *b == b'\n')
+        .filter(|l| !l.is_empty())
+        .map(|l| serde_json::from_slice::<Row>(l).map_err(|e| format!("WAL_ROW:{e}")))
+        .collect()
+}
+
+/// Committed rows as (seq, event, actions) across archives and the active log, oldest first.
+/// Integrity is verified by `open`; this is a plain read for evidence packages.
 pub fn read_rows(dir: &Path) -> Result<Vec<(u64, Envelope, Vec<Action>)>, String> {
-    let bytes = match std::fs::read(dir.join("replay.jsonl")) {
-        Ok(b) => b,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e.to_string()),
-    };
+    read_rows_matching(dir, |_| true)
+}
+
+/// As `read_rows`, but only parses lines the predicate accepts (cheap pre-filter on the raw line).
+pub fn read_rows_matching(
+    dir: &Path,
+    keep: impl Fn(&str) -> bool,
+) -> Result<Vec<(u64, Envelope, Vec<Action>)>, String> {
+    let mut files: Vec<std::path::PathBuf> = archives(dir).into_iter().map(|(_, _, p)| p).collect();
+    files.push(dir.join("replay.jsonl"));
     let mut out = Vec::new();
-    for line in bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
-        let row: Row = serde_json::from_slice(line).map_err(|e| format!("WAL_ROW:{e}"))?;
-        out.push((row.seq, row.event, row.actions));
+    for f in files {
+        let bytes = match std::fs::read(&f) {
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e.to_string()),
+        };
+        for line in bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+            if !keep(&String::from_utf8_lossy(line)) {
+                continue;
+            }
+            let row: Row = serde_json::from_slice(line).map_err(|e| format!("WAL_ROW:{e}"))?;
+            out.push((row.seq, row.event, row.actions));
+        }
     }
     Ok(out)
 }
 
 pub struct ReplayLog {
     _lease: crate::lease::Lease,
+    dir: std::path::PathBuf,
     file: File,
     state: Engine,
     seq: u64,
@@ -76,9 +201,15 @@ pub struct ReplayLog {
     config_hash: String,
     healthy: bool,
     last_ms: Option<i64>,
+    tail_first_seq: Option<u64>,
+    tail_rows: u64,
+    tail_bytes: u64,
     /// Bytes of an uncommitted partial row removed at open (crash during commit).
     pub repaired_tail_bytes: usize,
+    /// Sequence of the snapshot recovery started from (0 = full replay from genesis).
+    pub recovered_from_snapshot_seq: u64,
     pub fault: Option<CommitFault>,
+    pub snap_crash: Option<SnapCrash>,
     pub last_timing: Timing,
 }
 impl ReplayLog {
@@ -94,19 +225,14 @@ impl ReplayLog {
         let lease = crate::lease::Lease::acquire(dir)?;
         let policy_hash = digest(&serde_json::to_vec(&initial.policy).map_err(|e| e.to_string())?);
         let path = dir.join("replay.jsonl");
-        let mut seq = 0;
-        let mut previous = String::new();
-        let mut last_ms = None;
         let mut repaired_tail_bytes = 0usize;
+        // A crash mid-commit leaves a partial final row that was never acted on: remove exactly
+        // that tail. Everything before it is still hash-verified below.
         if path.exists() {
-            let mut bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+            let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
             if !bytes.is_empty() && bytes.last() != Some(&b'\n') {
-                // A row is written and fsynced before its state is published, so a partial final
-                // row was never acted on. Remove exactly that tail; everything before it is
-                // still hash-verified below.
                 let keep = bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1);
                 repaired_tail_bytes = bytes.len() - keep;
-                bytes.truncate(keep);
                 let f = OpenOptions::new()
                     .write(true)
                     .open(&path)
@@ -114,28 +240,70 @@ impl ReplayLog {
                 f.set_len(keep as u64).map_err(|e| e.to_string())?;
                 f.sync_all().map_err(|e| e.to_string())?;
             }
-            for line in std::io::BufReader::new(bytes.as_slice()).lines() {
-                let row: Row = serde_json::from_str(&line.map_err(|e| e.to_string())?)
-                    .map_err(|e| e.to_string())?;
-                if row.seq != seq + 1
-                    || row.previous != previous
-                    || row.policy_hash != policy_hash
-                    || row.config_hash != config_hash
-                    || row.hash != row_hash(&row)?
-                    || last_ms.is_some_and(|last| row.event.at_ms < last)
-                {
-                    return Err("WAL_INTEGRITY_FAILURE".into());
+        }
+        // Newest usable snapshot wins. A corrupt one falls back to an older one, then to genesis
+        // (which needs every archived row). Identity mismatch is never reused.
+        let mut base_seq = 0u64;
+        let mut previous = String::new();
+        let mut last_ms = None;
+        for name in ["snapshot.json", "snapshot.prev.json"] {
+            match load_snapshot(&dir.join(name), &policy_hash, config_hash) {
+                Ok(s) => {
+                    base_seq = s.seq;
+                    previous = s.last_hash.clone();
+                    last_ms = s.last_ms;
+                    initial = s.engine;
+                    break;
                 }
-                let actions = initial.apply(row.event.at_ms, row.event.input.clone())?;
-                if serde_json::to_value(&actions).unwrap()
-                    != serde_json::to_value(&row.actions).unwrap()
-                {
-                    return Err("REPLAY_DIVERGENCE".into());
+                Err(SnapErr::Identity) => {
+                    return Err("WAL_INTEGRITY_FAILURE:snapshot identity".into());
                 }
-                seq = row.seq;
-                previous = row.hash;
-                last_ms = Some(row.event.at_ms);
+                Err(SnapErr::Unusable) => continue,
             }
+        }
+        let recovered_from_snapshot_seq = base_seq;
+        let tail_bytes_raw = std::fs::read(&path).unwrap_or_default();
+        let tail_rows_parsed = parse_rows(&tail_bytes_raw)?;
+        let tail_first_seq = tail_rows_parsed.first().map(|r| r.seq);
+        let tail_rows = tail_rows_parsed.len() as u64;
+        let tail_bytes = tail_bytes_raw.len() as u64;
+        // Rows to consider: archives that still contain anything newer than the snapshot, then the
+        // active log.
+        let mut rows: Vec<Row> = Vec::new();
+        for (_, last, p) in archives(dir) {
+            if last > base_seq {
+                rows.extend(parse_rows(&std::fs::read(&p).map_err(|e| e.to_string())?)?);
+            }
+        }
+        rows.extend(tail_rows_parsed);
+        let mut seq = base_seq;
+        for row in rows {
+            if row.seq <= base_seq {
+                // Already inside the snapshot (a crash can leave them in the log). Never applied
+                // twice; the snapshot's anchor row must agree with the chain.
+                if row.seq == base_seq && row.hash != previous {
+                    return Err("WAL_INTEGRITY_FAILURE:snapshot anchor".into());
+                }
+                continue;
+            }
+            if row.seq != seq + 1
+                || row.previous != previous
+                || row.policy_hash != policy_hash
+                || row.config_hash != config_hash
+                || row.hash != row_hash(&row)?
+                || last_ms.is_some_and(|last| row.event.at_ms < last)
+            {
+                return Err("WAL_INTEGRITY_FAILURE".into());
+            }
+            let actions = initial.apply(row.event.at_ms, row.event.input.clone())?;
+            if serde_json::to_value(&actions).unwrap()
+                != serde_json::to_value(&row.actions).unwrap()
+            {
+                return Err("REPLAY_DIVERGENCE".into());
+            }
+            seq = row.seq;
+            previous = row.hash;
+            last_ms = Some(row.event.at_ms);
         }
         let file = OpenOptions::new()
             .create(true)
@@ -143,11 +311,10 @@ impl ReplayLog {
             .open(path)
             .map_err(|e| e.to_string())?;
         file.sync_all().map_err(|e| e.to_string())?;
-        File::open(dir)
-            .and_then(|f| f.sync_all())
-            .map_err(|e| e.to_string())?;
+        sync_dir(dir)?;
         Ok(Self {
             _lease: lease,
+            dir: dir.to_path_buf(),
             file,
             state: initial,
             seq,
@@ -156,10 +323,124 @@ impl ReplayLog {
             config_hash: config_hash.to_string(),
             healthy: true,
             last_ms,
+            tail_first_seq,
+            tail_rows,
+            tail_bytes,
             repaired_tail_bytes,
+            recovered_from_snapshot_seq,
             fault: None,
+            snap_crash: None,
             last_timing: Timing::default(),
         })
+    }
+    pub fn should_compact(&self) -> bool {
+        self.healthy
+            && (self.tail_bytes >= COMPACT_TAIL_BYTES || self.tail_rows >= COMPACT_TAIL_ROWS)
+    }
+    pub fn tail_stats(&self) -> (u64, u64) {
+        (self.tail_rows, self.tail_bytes)
+    }
+    fn snap_point(&mut self, p: SnapCrash) -> Result<(), String> {
+        if self.snap_crash == Some(p) {
+            self.snap_crash = None;
+            self.healthy = false;
+            return Err(format!("CRASH:Snap{p:?}"));
+        }
+        Ok(())
+    }
+    /// Durable snapshot first, then archive and restart the log. At every instant at least one
+    /// recoverable state exists: snapshot.json, snapshot.prev.json, or the unrotated log.
+    pub fn snapshot_and_rotate(&mut self, now_ms: i64, build_id: &str) -> Result<u64, String> {
+        if !self.healthy {
+            return Err("WAL_UNHEALTHY_REOPEN_REQUIRED".into());
+        }
+        self.snap_point(SnapCrash::BeforeWrite)?;
+        let mut snap = Snapshot {
+            schema: SNAPSHOT_SCHEMA.into(),
+            seq: self.seq,
+            last_hash: self.previous.clone(),
+            last_ms: self.last_ms,
+            policy_hash: self.policy_hash.clone(),
+            config_hash: self.config_hash.clone(),
+            build_id: build_id.into(),
+            created_ms: now_ms,
+            engine: self.state.clone(),
+            body_sha256: String::new(),
+        };
+        snap.body_sha256 = snapshot_hash(&snap)?;
+        let bytes = serde_json::to_vec(&snap).map_err(|e| e.to_string())?;
+        let dir = self.dir.clone();
+        let tmp = dir.join("snapshot.tmp");
+        {
+            let mut f = File::create(&tmp).map_err(|e| e.to_string())?;
+            if self.snap_crash == Some(SnapCrash::DuringWrite) {
+                f.write_all(&bytes[..bytes.len() / 2])
+                    .map_err(|e| e.to_string())?;
+                return self.snap_point(SnapCrash::DuringWrite).map(|_| 0);
+            }
+            f.write_all(&bytes).map_err(|e| e.to_string())?;
+            f.sync_all().map_err(|e| e.to_string())?;
+        }
+        self.snap_point(SnapCrash::AfterFsync)?;
+        sync_dir(&dir)?;
+        let cur = dir.join("snapshot.json");
+        if cur.exists() {
+            std::fs::rename(&cur, dir.join("snapshot.prev.json")).map_err(|e| e.to_string())?;
+            sync_dir(&dir)?;
+        }
+        self.snap_point(SnapCrash::BeforeRename)?;
+        std::fs::rename(&tmp, &cur).map_err(|e| e.to_string())?;
+        sync_dir(&dir)?;
+        self.snap_point(SnapCrash::AfterRename)?;
+        // Rotation: only now is the old log redundant. It is archived, not deleted.
+        self.snap_point(SnapCrash::BeforeRotation)?;
+        if let Some(first) = self.tail_first_seq {
+            self.file.sync_all().map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(archive_dir(&dir)).map_err(|e| e.to_string())?;
+            let to = archive_dir(&dir).join(format!("replay.{first}-{}.jsonl", self.seq));
+            std::fs::rename(dir.join("replay.jsonl"), &to).map_err(|e| e.to_string())?;
+            sync_dir(&archive_dir(&dir))?;
+            sync_dir(&dir)?;
+            self.snap_point(SnapCrash::DuringRotation)?;
+            self.file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(dir.join("replay.jsonl"))
+                .map_err(|e| e.to_string())?;
+            self.file.sync_all().map_err(|e| e.to_string())?;
+            sync_dir(&dir)?;
+            self.tail_first_seq = None;
+            self.tail_rows = 0;
+            self.tail_bytes = 0;
+        }
+        self.snap_point(SnapCrash::AfterRotation)?;
+        Ok(self.seq)
+    }
+    /// Remove archives that neither valid snapshot needs and that are older than `retain_ms`.
+    /// Evidence/execution/portfolio/development ledgers are separate files and are never touched.
+    pub fn prune_archives(&self, now_ms: i64, retain_ms: i64) -> usize {
+        let needed_after = ["snapshot.json", "snapshot.prev.json"]
+            .iter()
+            .filter_map(|n| {
+                load_snapshot(&self.dir.join(n), &self.policy_hash, &self.config_hash).ok()
+            })
+            .map(|s| s.seq)
+            .min();
+        let Some(floor) = needed_after else {
+            return 0; // without a valid snapshot every archive is needed
+        };
+        let mut n = 0;
+        for (_, last, p) in archives(&self.dir) {
+            let old = std::fs::metadata(&p)
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .is_some_and(|t| now_ms - (t.as_millis() as i64) > retain_ms);
+            if last <= floor && old && std::fs::remove_file(&p).is_ok() {
+                n += 1;
+            }
+        }
+        n
     }
     pub fn engine(&self) -> &Engine {
         &self.state
@@ -217,6 +498,9 @@ impl ReplayLog {
             apply_us,
             commit_us: t1.elapsed().as_micros() as u64,
         };
+        self.tail_rows += 1;
+        self.tail_bytes += bytes.len() as u64;
+        self.tail_first_seq.get_or_insert(row.seq);
         self.state = next;
         self.seq = row.seq;
         self.previous = row.hash;
@@ -236,6 +520,7 @@ mod tests {
             Policy {
                 quote_max_age_ms: 1000,
                 sports_max_age_ms: 1000,
+                account_max_age_ms: 120_000,
                 entry_reprice_ms: 1000,
                 emergency_start_cents: None,
                 emergency_floor_cents: None,
@@ -289,5 +574,308 @@ mod tests {
         std::fs::write(&p, raw).unwrap();
         assert!(ReplayLog::open(&dir, engine()).is_err());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    // ---------------- snapshot + compaction ----------------
+    use momento_strategy_nba::live_v1::{Mapping, Quote, Sport, SportsState};
+
+    fn tmpdir(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!(
+            "nba001-snap-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn mapping(g: &str) -> Mapping {
+        Mapping {
+            event_id: g.into(),
+            sport: Sport::NBA,
+            tickers: [format!("{g}-A"), format!("{g}-B")],
+            espn_event_id: "1".into(),
+            espn_team_ids: ["1".into(), "2".into()],
+            season: "2026-27".into(),
+            membership_evidence: None,
+            both_p5: false,
+            complement_evidence: "fixture".into(),
+        }
+    }
+
+    /// Deterministic, valid input stream. `i` is the position in the stream.
+    fn input(i: u64) -> Envelope {
+        let at = 1000 + i as i64 * 10;
+        let g = "g0";
+        let inp = match i {
+            0 => Input::Account {
+                clean: true,
+                cash_centicents: 5_797_820,
+                equity_cents: 57_978,
+                snapshot_id: "s0".into(),
+                observed_ms: at,
+            },
+            1 => Input::Register {
+                mapping: mapping(g),
+            },
+            n => match n % 5 {
+                0 => Input::Account {
+                    clean: true,
+                    cash_centicents: 5_797_820,
+                    equity_cents: 57_978,
+                    snapshot_id: format!("s{n}"),
+                    observed_ms: at,
+                },
+                1 => Input::Sports {
+                    state: SportsState {
+                        event_id: g.into(),
+                        status: "pre".into(),
+                        period: 0,
+                        clock_seconds: 0,
+                        scores: [0, 0],
+                        received_ms: at,
+                        provider_ms: None,
+                    },
+                },
+                2 => Input::Quote {
+                    event_id: g.into(),
+                    quote: Quote {
+                        side: 0,
+                        bid: 40 + (n % 7) as u16,
+                        ask: 42 + (n % 7) as u16,
+                        receive_ms: at,
+                        exchange_ms: Some(at),
+                    },
+                },
+                3 => Input::Quote {
+                    event_id: g.into(),
+                    quote: Quote {
+                        side: 1,
+                        bid: 50,
+                        ask: 52,
+                        receive_ms: at,
+                        exchange_ms: Some(at),
+                    },
+                },
+                _ => Input::Tick,
+            },
+        };
+        Envelope {
+            at_ms: at,
+            input: inp,
+        }
+    }
+
+    fn feed(w: &mut ReplayLog, from: u64, to: u64) {
+        for i in from..to {
+            w.apply(input(i)).unwrap();
+        }
+    }
+
+    fn state(w: &ReplayLog) -> serde_json::Value {
+        serde_json::to_value(w.engine()).unwrap()
+    }
+
+    fn open_at(d: &Path) -> Result<ReplayLog, String> {
+        ReplayLog::open_with_config(d, engine(), "cfg")
+    }
+
+    #[test]
+    fn compacted_log_replays_to_exactly_the_uncompacted_state() {
+        let (da, db) = (tmpdir("a"), tmpdir("b"));
+        let mut a = open_at(&da).unwrap();
+        let mut b = open_at(&db).unwrap();
+        feed(&mut a, 0, 25);
+        feed(&mut b, 0, 25);
+        assert_eq!(a.snapshot_and_rotate(5_000, "build-x").unwrap(), 25);
+        feed(&mut a, 25, 40);
+        feed(&mut b, 25, 40);
+        assert_eq!(state(&a), state(&b));
+        let (rows, _) = a.tail_stats();
+        assert_eq!(
+            rows, 15,
+            "active log holds only the tail after the snapshot"
+        );
+        assert_eq!(archives(&da).len(), 1);
+        drop(a);
+        let a = open_at(&da).unwrap();
+        assert_eq!(a.recovered_from_snapshot_seq, 25);
+        assert_eq!(state(&a), state(&b), "snapshot + tail == full replay");
+        assert_eq!(a.seq(), 40);
+        drop(a);
+        // replaying again changes nothing (no duplicated economic effect)
+        let a2 = open_at(&da).unwrap();
+        assert_eq!(state(&a2), state(&b));
+    }
+
+    #[test]
+    fn every_crash_point_in_snapshot_and_rotation_recovers_the_same_state() {
+        for p in [
+            SnapCrash::BeforeWrite,
+            SnapCrash::DuringWrite,
+            SnapCrash::AfterFsync,
+            SnapCrash::BeforeRename,
+            SnapCrash::AfterRename,
+            SnapCrash::BeforeRotation,
+            SnapCrash::DuringRotation,
+            SnapCrash::AfterRotation,
+        ] {
+            for prior_snapshot in [false, true] {
+                let d = tmpdir("crash");
+                let twin = tmpdir("twin");
+                let mut w = open_at(&d).unwrap();
+                let mut t = open_at(&twin).unwrap();
+                feed(&mut w, 0, 20);
+                feed(&mut t, 0, 20);
+                if prior_snapshot {
+                    w.snapshot_and_rotate(1, "b").unwrap();
+                    feed(&mut w, 20, 30);
+                    feed(&mut t, 20, 30);
+                }
+                let (from, seq) = if prior_snapshot { (30, 30) } else { (20, 20) };
+                let before = state(&w);
+                w.snap_crash = Some(p);
+                let r = w.snapshot_and_rotate(2, "b");
+                assert!(
+                    r.as_ref()
+                        .err()
+                        .is_some_and(|e| e.starts_with("CRASH:Snap")),
+                    "{p:?}: {r:?}"
+                );
+                assert!(
+                    w.apply(input(from)).is_err(),
+                    "{p:?}: a dead process commits nothing"
+                );
+                drop(w);
+                let mut w =
+                    open_at(&d).unwrap_or_else(|e| panic!("{p:?} prior={prior_snapshot}: {e}"));
+                assert_eq!(w.seq(), seq, "{p:?} prior={prior_snapshot}");
+                assert_eq!(
+                    state(&w),
+                    before,
+                    "{p:?} prior={prior_snapshot}: state lost"
+                );
+                // service continues, and a later compaction succeeds despite leftovers
+                feed(&mut w, from, from + 5);
+                feed(&mut t, from, from + 5);
+                assert_eq!(state(&w), state(&t), "{p:?}");
+                w.snapshot_and_rotate(3, "b")
+                    .unwrap_or_else(|e| panic!("{p:?}: retry: {e}"));
+                drop(w);
+                let w = open_at(&d).unwrap();
+                assert_eq!(state(&w), state(&t), "{p:?}: after retry and restart");
+                std::fs::remove_dir_all(&d).ok();
+                std::fs::remove_dir_all(&twin).ok();
+            }
+        }
+    }
+
+    #[test]
+    fn corrupt_snapshots_fall_back_to_older_state_then_to_genesis() {
+        let d = tmpdir("fallback");
+        let twin = tmpdir("fbt");
+        let mut w = open_at(&d).unwrap();
+        let mut t = open_at(&twin).unwrap();
+        feed(&mut w, 0, 20);
+        feed(&mut t, 0, 20);
+        w.snapshot_and_rotate(1, "b").unwrap();
+        feed(&mut w, 20, 30);
+        feed(&mut t, 20, 30);
+        w.snapshot_and_rotate(2, "b").unwrap();
+        feed(&mut w, 30, 35);
+        feed(&mut t, 30, 35);
+        drop(w);
+        // newest snapshot damaged: older snapshot + archived rows + tail
+        let cur = d.join("snapshot.json");
+        let mut b = std::fs::read(&cur).unwrap();
+        let mid = b.len() / 2;
+        b[mid] ^= 0xff;
+        std::fs::write(&cur, b).unwrap();
+        let w = open_at(&d).unwrap();
+        assert_eq!(
+            w.recovered_from_snapshot_seq, 20,
+            "fell back to snapshot.prev"
+        );
+        assert_eq!(state(&w), state(&t));
+        drop(w);
+        // both damaged: genesis replay from every archived row
+        std::fs::write(d.join("snapshot.prev.json"), b"not json").unwrap();
+        let w = open_at(&d).unwrap();
+        assert_eq!(w.recovered_from_snapshot_seq, 0);
+        assert_eq!(state(&w), state(&t));
+        assert_eq!(w.seq(), 35);
+    }
+
+    #[test]
+    fn a_snapshot_written_under_other_rules_is_never_reused_and_missing_history_fails_closed() {
+        let d = tmpdir("ident");
+        let mut w = open_at(&d).unwrap();
+        feed(&mut w, 0, 12);
+        w.snapshot_and_rotate(1, "b").unwrap();
+        drop(w);
+        assert!(
+            ReplayLog::open_with_config(&d, engine(), "cfg-OTHER")
+                .err()
+                .expect("identity")
+                .contains("WAL_INTEGRITY_FAILURE")
+        );
+        // snapshot lost but the archive kept: genesis replay recovers everything
+        std::fs::remove_file(d.join("snapshot.json")).unwrap();
+        let w = open_at(&d).unwrap();
+        assert_eq!((w.recovered_from_snapshot_seq, w.seq()), (0, 12));
+        drop(w);
+        // lose the snapshot AND the archive: the tail starts mid-history, nothing to trust
+        let d2 = tmpdir("gap");
+        let mut w2 = open_at(&d2).unwrap();
+        feed(&mut w2, 0, 12);
+        w2.snapshot_and_rotate(1, "b").unwrap();
+        feed(&mut w2, 12, 15);
+        drop(w2);
+        std::fs::remove_file(d2.join("snapshot.json")).unwrap();
+        std::fs::remove_dir_all(d2.join("wal-archive")).unwrap();
+        assert!(
+            open_at(&d2)
+                .err()
+                .expect("gap")
+                .contains("WAL_INTEGRITY_FAILURE"),
+            "history gap must fail closed"
+        );
+    }
+
+    #[test]
+    fn thresholds_and_pruning_keep_what_recovery_needs() {
+        let d = tmpdir("prune");
+        let mut w = open_at(&d).unwrap();
+        feed(&mut w, 0, 10);
+        assert!(!w.should_compact());
+        w.tail_bytes = COMPACT_TAIL_BYTES;
+        assert!(w.should_compact());
+        w.tail_bytes = 0;
+        w.tail_rows = COMPACT_TAIL_ROWS;
+        assert!(w.should_compact());
+        w.tail_rows = 10;
+        w.snapshot_and_rotate(1, "b").unwrap();
+        feed(&mut w, 10, 20);
+        w.snapshot_and_rotate(2, "b").unwrap();
+        feed(&mut w, 20, 30);
+        w.snapshot_and_rotate(3, "b").unwrap();
+        feed(&mut w, 30, 33);
+        assert_eq!(archives(&d).len(), 3);
+        // Too recent to prune.
+        assert_eq!(w.prune_archives(i64::MAX / 4, i64::MAX / 2), 0);
+        // Old enough: only archives wholly covered by the OLDER valid snapshot (seq 20) go.
+        let n = w.prune_archives(i64::MAX / 4, -1);
+        assert_eq!(
+            n, 2,
+            "archives 1-10 and 11-20 are redundant; 21-30 is still needed by snapshot.prev"
+        );
+        drop(w);
+        let w = open_at(&d).unwrap();
+        assert_eq!(w.seq(), 33, "recovery still works after pruning");
+        // ledgers outside the engine WAL are untouched by compaction
+        assert!(d.join("replay.jsonl").exists());
     }
 }

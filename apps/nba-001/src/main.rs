@@ -19,6 +19,7 @@ mod account;
 mod config;
 mod controls;
 mod demo;
+mod durable;
 mod engine;
 mod epoch_store;
 #[cfg(test)]

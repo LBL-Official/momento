@@ -29,6 +29,10 @@ pub struct Ledger {
     path: PathBuf,
     seq: u64,
     previous: String,
+    poisoned: bool,
+    /// Bytes of an uncommitted partial row removed at open.
+    pub repaired_tail_bytes: usize,
+    pub fault: Option<crate::durable::IoFault>,
 }
 
 impl Ledger {
@@ -37,11 +41,10 @@ impl Ledger {
         let path = dir.join(name);
         let mut seq = 0;
         let mut previous = String::new();
+        // A crash mid-append leaves a partial final row that was never acknowledged.
+        let repaired_tail_bytes = crate::durable::repair_tail(&path)?;
         if path.exists() {
             let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-            if !bytes.is_empty() && bytes.last() != Some(&b'\n') {
-                return Err("LEDGER_TORN_TAIL".into());
-            }
             for line in bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
                 let env: Envelope =
                     serde_json::from_slice(line).map_err(|e| format!("LEDGER_CORRUPT:{e}"))?;
@@ -57,6 +60,9 @@ impl Ledger {
             path,
             seq,
             previous,
+            poisoned: false,
+            repaired_tail_bytes,
+            fault: None,
         })
     }
 
@@ -88,17 +94,18 @@ impl Ledger {
         };
         env.hash = hash_of(&env);
         let line = serde_json::to_vec(&env).map_err(|e| e.to_string())?;
-        let mut f = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-            .map_err(|e| e.to_string())?;
-        f.write_all(&line).map_err(|e| e.to_string())?;
-        f.write_all(b"\n").map_err(|e| e.to_string())?;
-        f.sync_all().map_err(|e| e.to_string())?;
-        File::open(self.path.parent().unwrap_or(Path::new(".")))
-            .and_then(|d| d.sync_all())
-            .ok();
+        if self.poisoned {
+            return Err(format!(
+                "{}: ledger poisoned by an earlier failed rollback",
+                crate::durable::POISONED
+            ));
+        }
+        if let Err(e) = crate::durable::append_line(&self.path, &line, self.fault.take()) {
+            if e.starts_with(crate::durable::POISONED) {
+                self.poisoned = true;
+            }
+            return Err(e);
+        }
         self.seq = env.seq;
         self.previous = env.hash.clone();
         Ok(env)
@@ -132,9 +139,25 @@ mod tests {
         l.append(1, "TEST", serde_json::json!({"n":1}), "p", "c", "b")
             .unwrap();
         drop(l);
+        // A torn tail (crash mid-append) is repaired: that row was never acknowledged.
         let mut bytes = std::fs::read(dir.join("exec.jsonl")).unwrap();
         bytes.pop();
         std::fs::write(dir.join("exec.jsonl"), bytes).unwrap();
+        let l = Ledger::open(&dir, "exec.jsonl").unwrap();
+        assert!(l.repaired_tail_bytes > 0);
+        drop(l);
+        // Corruption before the tail is never repaired.
+        let mut l = Ledger::open(&dir, "exec.jsonl").unwrap();
+        l.append(1, "TEST", serde_json::json!({"n":1}), "p", "c", "b")
+            .unwrap();
+        l.append(2, "TEST", serde_json::json!({"n":2}), "p", "c", "b")
+            .unwrap();
+        drop(l);
+        let p = dir.join("exec.jsonl");
+        let raw = std::fs::read_to_string(&p)
+            .unwrap()
+            .replacen("\"n\":1", "\"n\":9", 1);
+        std::fs::write(&p, raw).unwrap();
         assert!(Ledger::open(&dir, "exec.jsonl").is_err());
         std::fs::remove_dir_all(&dir).ok();
     }

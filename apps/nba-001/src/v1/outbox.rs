@@ -44,6 +44,8 @@ pub struct OrderOutbox {
     path: PathBuf,
     items: VecDeque<OutboxItem>,
     cap: usize,
+    poisoned: bool,
+    pub fault: Option<crate::durable::IoFault>,
 }
 
 impl OrderOutbox {
@@ -71,7 +73,13 @@ impl OrderOutbox {
                 items.push_back(item);
             }
         }
-        Ok(Self { path, items, cap })
+        Ok(Self {
+            path,
+            items,
+            cap,
+            poisoned: false,
+            fault: None,
+        })
     }
 
     pub fn enqueue(&mut self, at_ms: i64, action: Action) -> Result<OutboxItem, String> {
@@ -118,6 +126,16 @@ impl OrderOutbox {
         state: OutboxState,
     ) -> Result<OutboxState, String> {
         self.transition_client(client_order_id, state)
+    }
+
+    pub fn count_state(&self, state: &OutboxState) -> usize {
+        let mut latest: std::collections::BTreeMap<&str, &OutboxState> = Default::default();
+        for i in &self.items {
+            if let Some(c) = i.client_order_id.as_deref() {
+                latest.insert(c, &i.state);
+            }
+        }
+        latest.values().filter(|s| **s == state).count()
     }
 
     pub fn contains_client(&self, client_order_id: &str) -> bool {
@@ -213,20 +231,19 @@ impl OrderOutbox {
         Ok(state)
     }
 
-    fn append(&self, item: &OutboxItem) -> Result<(), String> {
+    fn append(&mut self, item: &OutboxItem) -> Result<(), String> {
+        if self.poisoned {
+            return Err(format!(
+                "{}: order outbox poisoned",
+                crate::durable::POISONED
+            ));
+        }
         let line = serde_json::to_vec(item).map_err(|e| e.to_string())?;
-        let mut f = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-            .map_err(|e| e.to_string())?;
-        f.write_all(&line).map_err(|e| e.to_string())?;
-        f.write_all(b"\n").map_err(|e| e.to_string())?;
-        f.sync_all().map_err(|e| e.to_string())?;
-        File::open(self.path.parent().unwrap_or(Path::new(".")))
-            .and_then(|d| d.sync_all())
-            .ok();
-        Ok(())
+        crate::durable::append_line(&self.path, &line, self.fault.take()).inspect_err(|e| {
+            if e.starts_with(crate::durable::POISONED) {
+                self.poisoned = true;
+            }
+        })
     }
 }
 

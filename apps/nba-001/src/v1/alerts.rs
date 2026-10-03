@@ -76,6 +76,9 @@ pub struct AlertOutbox {
     path: PathBuf,
     items: VecDeque<Alert>,
     cap: usize,
+    poisoned: bool,
+    pub repaired_tail_bytes: usize,
+    pub fault: Option<crate::durable::IoFault>,
 }
 
 impl AlertOutbox {
@@ -83,11 +86,9 @@ impl AlertOutbox {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let path = dir.join("alert_outbox.jsonl");
         let mut items: VecDeque<Alert> = VecDeque::new();
+        let repaired_tail_bytes = crate::durable::repair_tail(&path)?;
         if path.exists() {
             let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
-            if !bytes.is_empty() && bytes.last() != Some(&b'\n') {
-                return Err("ALERT_OUTBOX_TORN_TAIL".into());
-            }
             for line in bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
                 let a: Alert =
                     serde_json::from_slice(line).map_err(|e| format!("ALERT_CORRUPT:{e}"))?;
@@ -98,7 +99,14 @@ impl AlertOutbox {
                 }
             }
         }
-        Ok(Self { path, items, cap })
+        Ok(Self {
+            path,
+            items,
+            cap,
+            poisoned: false,
+            repaired_tail_bytes,
+            fault: None,
+        })
     }
 
     pub fn raise(&mut self, alert: Alert) -> Result<(), String> {
@@ -169,20 +177,19 @@ impl AlertOutbox {
         self.items.iter().filter(|a| !a.delivered).count()
     }
 
-    fn append(&self, alert: &Alert) -> Result<(), String> {
+    fn append(&mut self, alert: &Alert) -> Result<(), String> {
+        if self.poisoned {
+            return Err(format!(
+                "{}: alert outbox poisoned",
+                crate::durable::POISONED
+            ));
+        }
         let line = serde_json::to_vec(alert).map_err(|e| e.to_string())?;
-        let mut f = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)
-            .map_err(|e| e.to_string())?;
-        f.write_all(&line).map_err(|e| e.to_string())?;
-        f.write_all(b"\n").map_err(|e| e.to_string())?;
-        f.sync_all().map_err(|e| e.to_string())?;
-        File::open(self.path.parent().unwrap_or(Path::new(".")))
-            .and_then(|d| d.sync_all())
-            .ok();
-        Ok(())
+        crate::durable::append_line(&self.path, &line, self.fault.take()).inspect_err(|e| {
+            if e.starts_with(crate::durable::POISONED) {
+                self.poisoned = true;
+            }
+        })
     }
 }
 
