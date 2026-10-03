@@ -976,6 +976,7 @@ mod fault_tests {
                 BalancePrecision::Cent,
             ),
             fee_version: "TEST_ONLY".into(),
+            loss: Default::default(),
         }
     }
 

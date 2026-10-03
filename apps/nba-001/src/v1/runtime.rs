@@ -136,6 +136,7 @@ pub struct ControlRoom {
     pub fractional_fills: &'static str,
     pub fast_poll: serde_json::Value,
     pub write_governor: serde_json::Value,
+    pub loss_breaker: serde_json::Value,
     pub ws_shadow: serde_json::Value,
 }
 
@@ -1509,6 +1510,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         let write_governor = pipe.gov.snapshot(Instant::now());
         let engine = pipe.engine();
         let t_now = crate::engine::now_ms();
+        let loss_breaker = serde_json::to_value(engine.loss_snapshot(t_now))
+            .unwrap_or_else(|_| serde_json::json!("UNAVAILABLE"));
         let age = |ms: Option<i64>| ms.map(|m| t_now - m);
         let live_ids: Vec<&String> = engine
             .games
@@ -1859,6 +1862,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             fractional_fills: "HUNDREDTHS_LEDGER",
             fast_poll,
             write_governor,
+            loss_breaker,
             ws_shadow: ws_shadow_json,
             outbox_len: pipe.outbox.len(),
             alerts_pending: alerts.pending(),
@@ -2832,6 +2836,7 @@ mod tests {
                 BalancePrecision::Cent,
             ),
             fee_version: "TEST_ONLY".into(),
+            loss: Default::default(),
         }
     }
 

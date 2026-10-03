@@ -134,5 +134,101 @@
     "sport": "NBA",
     "source_node_id": "node:quad-1:algorithmic_execution",
     "created_at": "2026-09-30T12:16:38.840729+00:00"
+  },
+  {
+    "session_id": "99955abd74fc192e822455f9b39d0784",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T05:17:22.251780+00:00"
+  },
+  {
+    "session_id": "4c656d72b44c1373b2366efa5ea1248f",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T05:17:34.050645+00:00"
+  },
+  {
+    "session_id": "003e9b873d3b55f250a9f92c6be0b744",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T05:20:20.559904+00:00"
+  },
+  {
+    "session_id": "96df885a375d61b8cda2fdf9fc0a13d3",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T05:20:20.559964+00:00"
+  },
+  {
+    "session_id": "0c4461503a8c9a69740635121109d2e4",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T05:33:20.309336+00:00"
+  },
+  {
+    "session_id": "0fe2c32e6c186efccba669489e51a943",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T05:33:30.447360+00:00"
+  },
+  {
+    "session_id": "bc97b512c53269d8dc06f4215f14ea1d",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T05:33:40.208458+00:00"
+  },
+  {
+    "session_id": "c2a11f7344f6a8be2275c5b6c6b07ea7",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T05:33:40.211083+00:00"
+  },
+  {
+    "session_id": "3825d9259ba1c2cb662bd94bd124a8bc",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T06:22:47.995981+00:00"
+  },
+  {
+    "session_id": "753381a69bdb58af27346cc83984d44b",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T07:03:13.271991+00:00"
+  },
+  {
+    "session_id": "151b34c6b6ffb000ca996d5f6931c961",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T07:03:13.272053+00:00"
+  },
+  {
+    "session_id": "e0bd8a18522d4ca58810502053c0dec4",
+    "scope_level": "quadrant",
+    "quadrant_id": "quad-1",
+    "sport": "NBA",
+    "source_node_id": "node:quad-1:algorithmic_execution",
+    "created_at": "2026-10-03T07:12:17.476537+00:00"
   }
 ]

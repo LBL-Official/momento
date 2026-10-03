@@ -1,0 +1,99 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(aws sts get-caller-identity*)",
+
+      "Bash(aws iam create-role --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam attach-role-policy --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam put-role-policy --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam create-instance-profile --instance-profile-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam add-role-to-instance-profile --instance-profile-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam remove-role-from-instance-profile --instance-profile-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam delete-instance-profile --instance-profile-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam delete-role-policy --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam detach-role-policy --role-name momento-nba001-builder-ec2*)",
+      "Bash(aws iam delete-role --role-name momento-nba001-builder-ec2*)",
+
+      "Bash(aws ec2 describe-instances*)",
+      "Bash(aws ec2 describe-instance-status*)",
+      "Bash(aws ec2 run-instances*nba001-throwaway-builder*)",
+      "Bash(aws ec2 terminate-instances*)",
+      "Bash(aws ec2 wait instance-running*)",
+      "Bash(aws ec2 wait instance-status-ok*)",
+      "Bash(aws ec2 wait instance-terminated*)",
+
+      "Bash(aws s3 cp*)",
+      "Bash(aws s3 rm*)",
+      "Bash(aws s3 ls*)",
+
+      "Bash(aws ssm describe-instance-information*)",
+      "Bash(aws ssm send-command --instance-ids i-0f0849d5829476c31*)",
+      "Bash(aws ssm get-command-invocation*)",
+      "Bash(aws ssm list-command-invocations*)",
+      "Bash(aws ssm list-commands*)",
+
+      "Bash(bash deploy/nba001-atomic-deploy.sh*)",
+      "Bash(bash deploy/nba001-*)",
+      "Bash(python* deploy/nba001-v1-preflight.py*)",
+
+      "Bash(cargo build*)",
+      "Bash(cargo test*)",
+      "Bash(cargo fmt*)",
+      "Bash(cargo check*)",
+      "Bash(rustc*)",
+      "Bash(rustup*)",
+
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git rev-parse*)",
+      "Bash(git branch*)",
+      "Bash(git fetch*)",
+      "Bash(git add*)",
+      "Bash(git commit*)",
+
+      "Bash(systemctl status momento-nba-001.service*)",
+      "Bash(systemctl start momento-nba-001.service*)",
+      "Bash(systemctl stop momento-nba-001.service*)",
+      "Bash(systemctl restart momento-nba-001.service*)",
+      "Bash(systemctl enable momento-nba-001.service*)",
+      "Bash(systemctl disable momento-nba-001.service*)",
+      "Bash(systemctl daemon-reload*)",
+
+      "Bash(systemctl status momento-live.service*)",
+      "Bash(systemctl start momento-live.service*)",
+      "Bash(systemctl stop momento-live.service*)",
+      "Bash(systemctl restart momento-live.service*)",
+      "Bash(systemctl enable momento-live.service*)",
+      "Bash(systemctl disable momento-live.service*)",
+      "Bash(systemctl mask momento-live.service*)",
+      "Bash(systemctl unmask momento-live.service*)",
+
+      "Bash(systemctl status momento-demo@*)",
+      "Bash(systemctl stop momento-demo@*)",
+      "Bash(systemctl disable momento-demo@*)",
+
+      "Bash(systemctl status chronyd*)",
+      "Bash(systemctl restart chronyd*)",
+      "Bash(systemctl start chronyd*)",
+
+      "Bash(journalctl -u momento-nba-001.service*)",
+      "Bash(journalctl -u momento-live.service*)",
+
+      "Bash(sudo systemctl*)",
+      "Bash(sudo journalctl*)",
+      "Bash(sudo install*)",
+      "Bash(sudo cp*)",
+      "Bash(sudo mv*)",
+      "Bash(sudo mkdir*)",
+      "Bash(sudo chmod*)",
+      "Bash(sudo chown*)",
+
+      "Bash(sha256sum*)",
+      "Bash(shasum*)",
+      "Bash(tar*)",
+      "Bash(curl*)"
+    ]
+  }
+}

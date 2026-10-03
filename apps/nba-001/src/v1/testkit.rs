@@ -51,6 +51,7 @@ pub fn policy() -> Policy {
             BalancePrecision::Cent,
         ),
         fee_version: "TEST_ONLY".into(),
+        loss: Default::default(),
     }
 }
 

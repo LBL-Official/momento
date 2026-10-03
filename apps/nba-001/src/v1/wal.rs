@@ -613,6 +613,7 @@ mod tests {
                 emergency_floor_cents: None,
                 fee_model: FeeModel::new(FeeType::Quadratic, 1000, BalancePrecision::Cent),
                 fee_version: "fixture".into(),
+                loss: Default::default(),
             },
             0,
         )

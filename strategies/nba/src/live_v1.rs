@@ -16,6 +16,66 @@ pub enum Sport {
     NBA,
     NCAAB,
 }
+/// Portfolio loss limits, in basis points of the frozen epoch's starting equity. **Owner economic
+/// decision**: no value exists in the owner's instructions, so every limit is unset (`None`) and the
+/// breaker is inert until the owner names them. Unset fields are not serialized, so adding the
+/// mechanism does not change the policy hash.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LossLimits {
+    /// Realized (completed, reconciled) loss in one session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_session_realized_loss_bps: Option<u32>,
+    /// Realized plus conservatively marked open loss in one session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_session_total_loss_bps: Option<u32>,
+    /// Realized drawdown from the epoch's peak cumulative P&L.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_epoch_drawdown_bps: Option<u32>,
+}
+
+impl LossLimits {
+    pub fn is_unset(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn resolved(&self) -> bool {
+        self.max_session_realized_loss_bps.is_some()
+            && self.max_session_total_loss_bps.is_some()
+            && self.max_epoch_drawdown_bps.is_some()
+    }
+}
+
+/// Latched loss-breaker state. Replay-deterministic (rebuilt from the WAL).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LossState {
+    /// Session the session latch belongs to; a new session clears it.
+    pub session: String,
+    pub session_tripped: Option<String>,
+    pub epoch_number: u64,
+    pub epoch_realized_cc: i64,
+    pub epoch_peak_cc: i64,
+    pub epoch_tripped: Option<String>,
+}
+
+/// A point-in-time view for the Control Room.
+#[derive(Clone, Debug, Serialize)]
+pub struct LossSnapshot {
+    pub session: String,
+    pub limits: LossLimits,
+    pub limits_resolved: bool,
+    pub session_realized_cc: i64,
+    pub open_conservative_cc: i64,
+    pub session_total_cc: i64,
+    pub unmarked_positions: usize,
+    pub epoch_realized_cc: i64,
+    pub epoch_peak_cc: i64,
+    pub epoch_drawdown_cc: i64,
+    pub session_threshold_realized_cc: Option<i64>,
+    pub session_threshold_total_cc: Option<i64>,
+    pub epoch_threshold_cc: Option<i64>,
+    pub session_state: String,
+    pub epoch_state: String,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Policy {
     pub quote_max_age_ms: i64,
@@ -69,6 +129,9 @@ pub struct Policy {
     pub emergency_floor_cents: Option<u16>,
     pub fee_model: FeeModel,
     pub fee_version: String,
+    /// Portfolio loss limits (owner decision; unset = breaker inert).
+    #[serde(default, skip_serializing_if = "LossLimits::is_unset")]
+    pub loss: LossLimits,
 }
 pub fn default_account_max_age_ms() -> i64 {
     120_000
@@ -319,6 +382,8 @@ pub struct Game {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Engine {
+    #[serde(default)]
+    pub loss: LossState,
     pub policy: Policy,
     pub authority: crate::portfolio_v1::Authority,
     pub epochs: Option<SizingEpochs>,
@@ -383,6 +448,10 @@ pub enum Input {
     },
     Incident {
         incident: crate::portfolio_v1::Incident,
+    },
+    /// Owner action: clear a latched loss breaker (`SESSION`, `EPOCH` or `ALL`).
+    BreakerReset {
+        scope: String,
     },
     ResolveIncident {
         id: String,
@@ -459,6 +528,7 @@ impl Engine {
             account_clean: false,
             account_observed_ms: None,
             account_cash_centicents: 0,
+            loss: LossState::default(),
         })
     }
     /// Worker calls on a clone, journals input + actions durably, then publishes.
@@ -777,6 +847,9 @@ impl Engine {
                     .ok_or("ACCOUNT_BASELINE_REQUIRED")?
                     .record_completion(&event_id, true)
                     .map_err(|e| format!("{e:?}"))?;
+                self.roll_epoch_ledger();
+                self.loss.epoch_realized_cc = self.loss.epoch_realized_cc.saturating_add(net_pnl_centicents);
+                self.loss.epoch_peak_cc = self.loss.epoch_peak_cc.max(self.loss.epoch_realized_cc);
                 out.push(Action::Completed { event_id });
             }
             Input::Resize {
@@ -819,14 +892,203 @@ impl Engine {
                     epoch: self.epochs.as_ref().unwrap().active().number,
                 });
             }
+            Input::BreakerReset { scope } => {
+                match scope.as_str() {
+                    // Only the epoch latch is owner-resettable: the reset rebases the peak to the
+                    // current realized level so the same drawdown cannot re-trip it at once. A
+                    // session latch ends only with its session (never by decree mid-session).
+                    "EPOCH" => {
+                        self.loss.epoch_tripped = None;
+                        self.loss.epoch_peak_cc = self.loss.epoch_realized_cc;
+                    }
+                    _ => return Err("BREAKER_RESET_SCOPE_INVALID".into()),
+                }
+                out.push(Action::Block {
+                    event_id: "*".into(),
+                    reason: format!("LOSS_BREAKER_RESET_BY_OWNER:{scope}"),
+                });
+            }
             Input::Tick => {
                 for id in self.games.keys().cloned().collect::<Vec<_>>() {
                     self.manage(&id, now, &mut out)?;
                 }
             }
         }
+        self.evaluate_loss(now, &mut out);
         Ok(out)
     }
+    /// A new sizing epoch starts a new drawdown ledger and clears its latch.
+    fn roll_epoch_ledger(&mut self) {
+        let number = self.epochs.as_ref().map_or(0, |e| e.active().number);
+        if self.loss.epoch_number != number {
+            self.loss.epoch_number = number;
+            self.loss.epoch_realized_cc = 0;
+            self.loss.epoch_peak_cc = 0;
+            self.loss.epoch_tripped = None;
+        }
+    }
+
+    fn loss_base_cc(&self) -> Option<i64> {
+        self.epochs
+            .as_ref()
+            .and_then(|e| i64::try_from(e.active().starting_equity_cents).ok())
+            .and_then(|c| c.checked_mul(100))
+    }
+
+    fn bps_cc(base: Option<i64>, bps: Option<u32>) -> Option<i64> {
+        let (b, n) = (base?, bps?);
+        i64::try_from(i128::from(b) * i128::from(n) / 10_000).ok()
+    }
+
+    /// Conservative open P&L of one trade (centicents) and whether any part could not be marked.
+    /// Pairs are worth their certain 100c; the unpaired residual is worth what the *fresh* depth
+    /// ladder would pay a taker, net of fees; with no fresh depth it is worth zero. Never a midpoint.
+    fn trade_open_pnl_cc(&self, g: &Game, t: &Trade, now: i64) -> (i64, bool) {
+        if t.completed {
+            return (0, false);
+        }
+        let cost = cashflow_cc(t, OrderRole::Entry).unwrap_or(0) + cashflow_cc(t, OrderRole::Hedge).unwrap_or(0);
+        if cost == 0 {
+            return (0, false);
+        }
+        let mut unmarked = false;
+        let mut proceeds = 0i64;
+        for o in t.book.orders.iter().filter(|o| o.spec.role == OrderRole::Emergency) {
+            for f in &o.fills {
+                if f.fee_centicents.is_none() {
+                    unmarked = true;
+                }
+                proceeds += i64::from(f.count) * i64::from(f.yes_price_centicents) - f.fee_centicents.unwrap_or(0);
+            }
+        }
+        let x = t.book.exposure();
+        let pairs = x.original_long.min(x.opponent_long).max(0);
+        let resid = u32::try_from(x.unhedged_original.max(0)).unwrap_or(u32::MAX);
+        let mut residual_value = 0i64;
+        if resid > 0 {
+            let fresh = g.depth[t.selected]
+                .as_ref()
+                .filter(|d| now >= d.receive_ms && now - d.receive_ms <= self.policy.hedge_stale_ms);
+            match fresh {
+                Some(d) => {
+                    let mut left = resid;
+                    for (price, size) in &d.bids {
+                        if left == 0 {
+                            break;
+                        }
+                        let take = left.min(*size);
+                        let fee = self
+                            .policy
+                            .fee_model
+                            .order_fee_centicents(Liquidity::Taker, take, *price)
+                            .unwrap_or(0);
+                        residual_value += i64::from(take) * i64::from(*price) * 100 - fee;
+                        left -= take;
+                    }
+                    if left > 0 {
+                        unmarked = true; // visible depth cannot absorb it all: the rest is worth 0
+                    }
+                }
+                None => unmarked = true,
+            }
+        }
+        (proceeds + pairs * 10_000 + residual_value - cost, unmarked)
+    }
+
+    /// Everything the loss breaker looks at, computed from engine state only.
+    pub fn loss_snapshot(&self, now: i64) -> LossSnapshot {
+        let key = self.session_key(now).unwrap_or_default();
+        let base = self.loss_base_cc();
+        let (mut realized, mut open, mut unmarked) = (0i64, 0i64, 0usize);
+        for g in self.games.values() {
+            let Some(t) = g.trade.as_ref() else { continue };
+            if t.session != key {
+                continue;
+            }
+            if t.completed {
+                realized += t.net_pnl_centicents.unwrap_or(0);
+            } else {
+                let (o, u) = self.trade_open_pnl_cc(g, t, now);
+                open += o;
+                unmarked += usize::from(u);
+            }
+        }
+        let l = &self.policy.loss;
+        let epoch_dd = (self.loss.epoch_peak_cc - self.loss.epoch_realized_cc).max(0);
+        let state = |t: &Option<String>| match (t, l.resolved()) {
+            (Some(r), _) => format!("TRIPPED:{r}"),
+            (None, true) => "NORMAL".to_string(),
+            (None, false) => "THRESHOLDS_UNRESOLVED".to_string(),
+        };
+        LossSnapshot {
+            session: key,
+            limits: l.clone(),
+            limits_resolved: l.resolved(),
+            session_realized_cc: realized,
+            open_conservative_cc: open,
+            session_total_cc: realized + open,
+            unmarked_positions: unmarked,
+            epoch_realized_cc: self.loss.epoch_realized_cc,
+            epoch_peak_cc: self.loss.epoch_peak_cc,
+            epoch_drawdown_cc: epoch_dd,
+            session_threshold_realized_cc: Self::bps_cc(base, l.max_session_realized_loss_bps),
+            session_threshold_total_cc: Self::bps_cc(base, l.max_session_total_loss_bps),
+            epoch_threshold_cc: Self::bps_cc(base, l.max_epoch_drawdown_bps),
+            session_state: state(&self.loss.session_tripped),
+            epoch_state: state(&self.loss.epoch_tripped),
+        }
+    }
+
+    /// Latch the loss breaker. It only ever blocks NEW entries (`admit`); cancels, hedges, exits,
+    /// reconciliation and settlement are untouched. A latch is cleared only by a new session
+    /// (session limits), a new epoch (drawdown) or an explicit owner reset: an improving mark never
+    /// re-arms it.
+    fn evaluate_loss(&mut self, now: i64, out: &mut Vec<Action>) {
+        if self.policy.loss.is_unset() {
+            return;
+        }
+        let Ok(key) = self.session_key(now) else { return };
+        if self.loss.session != key {
+            self.loss.session = key;
+            self.loss.session_tripped = None;
+        }
+        self.roll_epoch_ledger();
+        let snap = self.loss_snapshot(now);
+        let mut tripped: Option<(&str, bool)> = None; // (reason, is_session)
+        if self.loss.session_tripped.is_none() {
+            if let Some(thr) = snap.session_threshold_realized_cc
+                && -snap.session_realized_cc >= thr
+                && thr > 0
+            {
+                tripped = Some(("SESSION_REALIZED_LOSS", true));
+            } else if let Some(thr) = snap.session_threshold_total_cc
+                && -snap.session_total_cc >= thr
+                && thr > 0
+            {
+                tripped = Some(("SESSION_TOTAL_LOSS", true));
+            }
+        }
+        if tripped.is_none()
+            && self.loss.epoch_tripped.is_none()
+            && let Some(thr) = snap.epoch_threshold_cc
+            && snap.epoch_drawdown_cc >= thr
+            && thr > 0
+        {
+            tripped = Some(("EPOCH_DRAWDOWN", false));
+        }
+        if let Some((reason, is_session)) = tripped {
+            if is_session {
+                self.loss.session_tripped = Some(reason.into());
+            } else {
+                self.loss.epoch_tripped = Some(reason.into());
+            }
+            out.push(Action::Block {
+                event_id: "*".into(),
+                reason: format!("LOSS_BREAKER_TRIPPED:{reason}"),
+            });
+        }
+    }
+
     /// Session key: America/Los_Angeles local time shifted back by the session start hour, so
     /// a session runs from `session_start_hour_la:00` to the same time the next day (DST-aware).
     fn session_key(&self, now: i64) -> Result<String, String> {
@@ -890,6 +1152,10 @@ impl Engine {
         let g = self.games.get_mut(id).unwrap();
         let reason = if !self.authority.entries_allowed() {
             Some("PORTFOLIO_ENTRIES_BLOCKED")
+        } else if self.loss.session_tripped.is_some() {
+            Some("LOSS_BREAKER_SESSION")
+        } else if self.loss.epoch_tripped.is_some() {
+            Some("LOSS_BREAKER_EPOCH")
         } else if emergency_unresolved {
             Some("EMERGENCY_EXPOSURE_UNRESOLVED")
         } else if g.quotes[side].as_ref().unwrap().mid2() >= self.policy.entry_abandon_mid2 {

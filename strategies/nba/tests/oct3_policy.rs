@@ -29,6 +29,7 @@ fn policy() -> Policy {
             BalancePrecision::Cent,
         ),
         fee_version: "TEST_ONLY".into(),
+        loss: Default::default(),
     }
 }
 
@@ -1266,4 +1267,139 @@ fn a_skewed_pair_keeps_the_hedge_alive_and_records_why_the_comparison_is_unavail
     );
     let h = submit_of(&acts, OrderRole::Hedge).expect("hedge staged despite the skew");
     assert_eq!(h.count, qty);
+}
+
+// ----------------------------------------------------------------------- portfolio loss breaker
+
+use momento_strategy_nba::live_v1::LossLimits;
+
+fn limits(session_real: u32, session_total: u32, epoch_dd: u32) -> Policy {
+    let mut p = policy();
+    p.loss = LossLimits {
+        max_session_realized_loss_bps: Some(session_real),
+        max_session_total_loss_bps: Some(session_total),
+        max_epoch_drawdown_bps: Some(epoch_dd),
+    };
+    p
+}
+
+/// Complete a fully-settled trade with an explicit authoritative P&L.
+fn complete_pnl(e: &mut Engine, at: i64, id: &str, n: u32, pnl_cc: i64) {
+    e.apply(
+        at,
+        Input::Complete {
+            event_id: id.into(),
+            net_pnl_centicents: pnl_cc,
+            initial_contracts: n,
+            reconciliation_id: format!("settle:{id}:p"),
+        },
+    )
+    .unwrap();
+}
+
+const E2: u64 = 2_000_000; // $20,000 epoch equity: 1 bps = 20,000 cc
+
+#[test]
+fn a_breaker_with_no_thresholds_is_inert_and_reports_unresolved() {
+    let mut e = engine(policy());
+    let t = ms(T0);
+    account(&mut e, t, E2, 200_000_000);
+    let q = open_position(&mut e, "i1", t);
+    complete_pnl(&mut e, t + 10, "i1", q, -999_000_000);
+    account(&mut e, t + 20, E2, 200_000_000);
+    assert!(touch(&mut e, "i2", t + 20).is_some(), "no limits resolved: nothing is blocked");
+    let snap = e.loss_snapshot(t + 30);
+    assert!(!snap.limits_resolved);
+    assert_eq!(snap.session_state, "THRESHOLDS_UNRESOLVED");
+}
+
+#[test]
+fn realized_loss_crossing_the_threshold_blocks_new_entries_only() {
+    // 100 bps of $20,000 = $200 = 2,000,000 cc
+    let mut e = engine(limits(100, 10_000, 10_000));
+    let t = ms(T0);
+    account(&mut e, t, E2, 200_000_000);
+    let q = open_position(&mut e, "r1", t);
+    // a still-open second position that must remain managed
+    account(&mut e, t + 1, E2, 200_000_000);
+    let _q2 = open_position(&mut e, "r2", t + 1_000);
+    complete_pnl(&mut e, t + 2_000, "r1", q, -2_500_000);
+    assert_eq!(e.loss.session_tripped.as_deref(), Some("SESSION_REALIZED_LOSS"));
+    // new entry: blocked with the breaker reason
+    account(&mut e, t + 3_000, E2, 200_000_000);
+    assert!(touch(&mut e, "r3", t + 3_000).is_none());
+    assert_eq!(blocked(&e, "r3").as_deref(), Some("LOSS_BREAKER_SESSION"));
+    // the open position r2 is still managed: B reaches 36c and the hedge is staged
+    let acts = books(&mut e, "r2", t + 4_000, 36, 38);
+    assert!(submit_of(&acts, OrderRole::Hedge).is_some(), "management continues: {acts:?}");
+}
+
+#[test]
+fn open_loss_marked_conservatively_counts_and_an_improving_mark_never_rearms() {
+    let mut e = engine(limits(10_000, 100, 10_000));
+    let t = ms(T0);
+    account(&mut e, t, E2, 200_000_000);
+    let q = open_position(&mut e, "o1", t);
+    // a filled, unhedged position with NO fresh depth: the residual is marked at zero, so the whole
+    // cost is an open loss and the total threshold ($200) is crossed
+    let snap = e.loss_snapshot(t + 100);
+    assert_eq!(snap.unmarked_positions, 1, "no depth: unmarked, never a midpoint");
+    assert!(snap.open_conservative_cc < -2_000_000, "{snap:?}");
+    assert_eq!(e.loss.session_tripped.as_deref(), Some("SESSION_TOTAL_LOSS"));
+    // the mark improves a lot (deep bid at 90c): the latch stays
+    e.apply(t + 200, Input::Depth { event_id: "o1".into(), side: 0, bids: vec![(90, q)], receive_ms: t + 200 }).unwrap();
+    let snap = e.loss_snapshot(t + 210);
+    assert!(snap.open_conservative_cc > 0, "now a gain: {snap:?}");
+    assert!(e.loss.session_tripped.is_some(), "an improving mark does not re-arm the session");
+    account(&mut e, t + 300, E2, 200_000_000);
+    assert!(touch(&mut e, "o2", t + 300).is_none());
+    assert_eq!(blocked(&e, "o2").as_deref(), Some("LOSS_BREAKER_SESSION"));
+}
+
+#[test]
+fn the_latch_survives_restart_deposits_and_ends_with_the_session() {
+    let mut e = engine(limits(100, 10_000, 10_000));
+    let t = ms("2026-10-05T10:00:00Z"); // 03:00 PDT: still the previous session
+    account(&mut e, t, E2, 200_000_000);
+    let q = open_position(&mut e, "s1", t);
+    complete_pnl(&mut e, t + 10, "s1", q, -3_000_000);
+    assert!(e.loss.session_tripped.is_some());
+    // restart: engine state round-trips through serde exactly as snapshots/WAL replay do
+    let bytes = serde_json::to_vec(&e).unwrap();
+    let mut e: Engine = serde_json::from_slice(&bytes).unwrap();
+    assert!(e.loss.session_tripped.is_some(), "restart preserves the breaker");
+    // a deposit (higher equity and cash) cannot erase a session loss
+    account(&mut e, t + 1_000, 3_000_000, 300_000_000);
+    assert!(touch(&mut e, "s2", t + 1_000).is_none());
+    assert_eq!(blocked(&e, "s2").as_deref(), Some("LOSS_BREAKER_SESSION"));
+    assert_eq!(e.loss_snapshot(t + 1_100).session_realized_cc, -3_000_000);
+    // 04:30 LA: a new session, a clean slate
+    let morning = ms("2026-10-05T11:30:00Z");
+    account(&mut e, morning, 3_000_000, 300_000_000);
+    assert!(touch(&mut e, "s3", morning).is_some(), "{:?}", blocked(&e, "s3"));
+    assert!(e.loss.session_tripped.is_none());
+}
+
+#[test]
+fn epoch_drawdown_latches_until_the_owner_resets_or_a_new_epoch_starts() {
+    // 50 bps of $20,000 = $100 = 1,000,000 cc peak-to-trough
+    let mut e = engine(limits(10_000, 10_000, 50));
+    let t = ms(T0);
+    account(&mut e, t, E2, 200_000_000);
+    let q1 = open_position(&mut e, "d1", t);
+    complete_pnl(&mut e, t + 10, "d1", q1, 3_000_000); // +$300: peak
+    assert!(e.loss.epoch_tripped.is_none());
+    account(&mut e, t + 20, E2, 200_000_000);
+    let q2 = open_position(&mut e, "d2", t + 1_000);
+    complete_pnl(&mut e, t + 1_010, "d2", q2, -1_500_000); // -$150: drawdown from the peak
+    assert_eq!(e.loss.epoch_tripped.as_deref(), Some("EPOCH_DRAWDOWN"));
+    assert_eq!(e.loss_snapshot(t + 1_020).epoch_drawdown_cc, 1_500_000);
+    account(&mut e, t + 2_000, E2, 200_000_000);
+    assert!(touch(&mut e, "d3", t + 2_000).is_none());
+    assert_eq!(blocked(&e, "d3").as_deref(), Some("LOSS_BREAKER_EPOCH"));
+    // only an explicit owner reset clears it inside the epoch
+    e.apply(t + 3_000, Input::BreakerReset { scope: "EPOCH".into() }).unwrap();
+    account(&mut e, t + 3_100, E2, 200_000_000);
+    assert!(touch(&mut e, "d4", t + 3_100).is_some(), "{:?}", blocked(&e, "d4"));
+    assert!(e.apply(t + 3_200, Input::BreakerReset { scope: "NOPE".into() }).is_err());
 }
