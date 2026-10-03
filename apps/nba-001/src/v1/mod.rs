@@ -2,6 +2,8 @@
 //! production order transport from this module.
 pub mod alerts;
 pub mod authz;
+#[cfg(test)]
+mod bench;
 pub mod discovery;
 pub mod espn;
 pub mod evidence;
@@ -21,6 +23,8 @@ pub mod testkit;
 pub mod venue_switch;
 mod wal;
 pub mod ws_book;
+#[cfg(test)]
+mod ws_path_tests;
 pub mod ws_shadow;
 use momento_strategy_nba::live_v1::{Engine, Input, Policy};
 use serde::{Deserialize, Serialize};

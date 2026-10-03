@@ -1133,9 +1133,9 @@ impl Engine {
                     t.entry_closed
                         || t.entry_paused
                         || (now - t.last_entry_ms >= policy.entry_reprice_ms
-                            && selected
-                                .as_ref()
-                                .is_some_and(|q| entry_improvement(q, o.spec.price_cents).is_some()))
+                            && selected.as_ref().is_some_and(|q| {
+                                entry_improvement(q, o.spec.price_cents).is_some()
+                            }))
                 }
                 OrderRole::Hedge => {
                     t.emergency

@@ -143,6 +143,8 @@ pub struct Metrics {
     pub signal_to_durable_intent: Hist,
     /// Durable intent -> venue boundary returned.
     pub intent_to_boundary: Hist,
+    /// Input receipt -> venue boundary returned: the whole path for an order-producing input.
+    pub event_to_send: Hist,
     /// Fill evidence receipt -> holdings updated.
     pub fill_to_holdings: Hist,
     /// Time an input waited in the ingest queue.
@@ -165,6 +167,7 @@ impl Metrics {
             "input_to_decision_with_join": self.input_to_decision.summary(),
             "signal_to_durable_intent": self.signal_to_durable_intent.summary(),
             "intent_to_boundary": self.intent_to_boundary.summary(),
+            "event_to_send": self.event_to_send.summary(),
             "fill_to_holdings": self.fill_to_holdings.summary(),
             "queue_age": self.queue_age.summary(),
             "reconciliation": self.reconciliation.summary(),
@@ -310,6 +313,7 @@ impl<V: VenueBoundary> Pipeline<V> {
                 let t = Instant::now();
                 let r = self.send_submit(at_ms, event_id, order);
                 self.metrics.intent_to_boundary.record(t.elapsed());
+                self.metrics.event_to_send.record(recv.elapsed());
                 r
             }
             Action::Cancel {
@@ -643,9 +647,36 @@ impl<V: VenueBoundary> Pipeline<V> {
             .collect();
         let n = staged.len();
         for (event_id, spec) in staged {
-            if self.locate(&spec.client_order_id).map(|(_, s)| s) == Some(OrderStatus::Staged) {
-                self.send_submit(at_ms, &event_id, &spec)?;
+            if self.locate(&spec.client_order_id).map(|(_, s)| s) != Some(OrderStatus::Staged) {
+                continue;
             }
+            // The `Sending` row is written before the request but not fsynced on its own, so after
+            // an OS crash a staged order may already be on the venue. Look first; never blind-send.
+            if !self.shadow {
+                match self.venue.lookup(&spec.client_order_id, &spec.ticker) {
+                    Ok(Some(_)) => {
+                        // It exists: mark it sending so the reconciliation below adopts it (and its
+                        // fills) instead of sending a second copy.
+                        self.order_event(
+                            at_ms,
+                            &event_id,
+                            &spec.client_order_id,
+                            OrderEvent::Sending,
+                        )?;
+                        continue;
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        self.raise_incident(
+                            at_ms,
+                            &format!("resume-lookup-{}", spec.client_order_id),
+                            &e,
+                        )?;
+                        continue;
+                    }
+                }
+            }
+            self.send_submit(at_ms, &event_id, &spec)?;
         }
         Ok(n)
     }
@@ -1177,6 +1208,41 @@ mod fault_tests {
         assert_eq!(h.venue.0.borrow().submit_calls.values().sum::<u32>(), 1);
         check(&h, &p, "after_enqueue");
         reopen_is_idempotent(&mut h, p, "after_enqueue");
+    }
+
+    /// The `Sending` row is not fsynced on its own. If an OS crash loses it after the request already
+    /// reached the venue, resume must find the order by client id and adopt it, never send a copy.
+    #[test]
+    fn a_staged_order_that_already_reached_the_venue_is_adopted_not_resent() {
+        let mut h = H::new("c4b");
+        let mut p = h.open().unwrap();
+        prelude(&mut h, &mut p);
+        p.crash = Some(CrashPoint::AfterEnqueueBeforeSend);
+        let t = trigger(&mut h);
+        assert!(h.feed(&mut p, t).unwrap_err().starts_with("CRASH:"));
+        let spec = entry_orders(&p)[0].spec.clone();
+        // the request had already left the process (and its Sending row was lost with the OS)
+        h.venue.create(&spec, 0);
+        h.venue
+            .0
+            .borrow_mut()
+            .submit_calls
+            .insert(spec.client_order_id.clone(), 1);
+        drop(p);
+        let mut p = h.open().unwrap();
+        settle(&mut h, &mut p);
+        assert_eq!(
+            h.venue.0.borrow().submit_calls.values().sum::<u32>(),
+            1,
+            "no second copy was sent"
+        );
+        let o = &entry_orders(&p)[0];
+        assert!(
+            matches!(o.status, OrderStatus::Resting),
+            "adopted from the venue: {:?}",
+            o.status
+        );
+        check(&h, &p, "staged_but_sent");
     }
 
     // ---- 5. crash during send: Sending committed, request never issued ----

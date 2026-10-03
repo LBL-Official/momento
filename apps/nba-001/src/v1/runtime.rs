@@ -209,6 +209,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let ws_enabled = secret.is_some()
         && std::env::var("MOMENTO_NBA_V1_WS_SHADOW").ok().as_deref() != Some("off");
     let ws_stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let ws_resync = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let (ws_tx, ws_rx) = std::sync::mpsc::sync_channel::<WsMsg>(200_000);
     let (tick_tx, tick_rx) = std::sync::mpsc::channel::<std::collections::BTreeSet<String>>();
     let _ws_thread = match (ws_enabled, secret) {
@@ -220,9 +221,27 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             tick_rx,
             ws_tx,
             ws_stop.clone(),
+            ws_resync.clone(),
         )),
         _ => None,
     };
+    // Feed authority: REST unless the (hash-bound) authorization file says WS AND the stream is healthy.
+    let mut ws_authoritative = false;
+    let mut ws_status_at: Option<Instant> = None;
+    let mut ws_book_state: BTreeMap<String, WsBookState> = BTreeMap::new();
+    let mut ws_fed_at: BTreeMap<(String, usize), i64> = BTreeMap::new();
+    let mut ws_hot_lat = crate::v1::pipeline::Hist::default();
+    let mut ws_fed_total = 0u64;
+    let mut ws_fed_refresh = 0u64;
+    let mut ws_subcent = 0u64;
+    let mut ws_gap_fed = false;
+    let mut ws_rest_converged = 0u64;
+    let mut ws_rest_diverged = 0u64;
+    let mut ws_diverge_streak: BTreeMap<String, u32> = BTreeMap::new();
+    let mut ws_verify_at: BTreeMap<String, i64> = BTreeMap::new();
+    let mut ws_model_row_at: BTreeMap<String, i64> = BTreeMap::new();
+    let mut feed_switches = 0u64;
+    let mut last_authority = "REST";
     let mut cmp: BTreeMap<String, GameCmp> = BTreeMap::new();
     let mut ticker_map: BTreeMap<String, (String, usize)> = BTreeMap::new();
     let mut last_ws_tickers: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
@@ -278,8 +297,33 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             cost,
         )
     };
-    let mut last_positions_placeholder = 0u8;
-    let _ = &mut last_positions_placeholder;
+    // Account reconciliation and ESPN reads run on their own threads. Only the supervisor thread
+    // owns the engine, the WAL and the venue; workers send back plain results.
+    let (recon_req_tx, recon_req_rx) = std::sync::mpsc::channel::<(i64, i64)>();
+    let (recon_res_tx, recon_res_rx) =
+        std::sync::mpsc::channel::<(i64, Duration, crate::recon::ReconReport)>();
+    {
+        let mut worker_recon = recon;
+        std::thread::spawn(move || {
+            for (req_now, min_ts) in recon_req_rx {
+                worker_recon.settlement_min_ts = Some(min_ts);
+                let started = Instant::now();
+                let report = worker_recon.reconcile(req_now, format!("recon-{req_now}"));
+                if recon_res_tx
+                    .send((req_now, started.elapsed(), report))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+    }
+    let mut recon_in_flight = false;
+    let (espn_req_tx, espn_req_rx) = std::sync::mpsc::channel::<EspnJob>();
+    let (espn_res_tx, espn_res_rx) = std::sync::mpsc::channel::<EspnResult>();
+    std::thread::spawn(move || espn_worker(espn_req_rx, espn_res_tx));
+    let mut espn_in_flight = false;
+    let mut last_board_ids: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     let mut last_recon_positions: Vec<(String, i64)> = Vec::new();
     let mut last_recon_resting: usize = 0;
     let mut auth: authz::Authorization;
@@ -301,6 +345,15 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         () => {
         while let Some((input, recv)) = queue.pop() {
             pipe.metrics.queue_age.record(recv.elapsed());
+            // Market data cannot change sizing epochs; only account/settlement inputs can.
+            let may_change_epochs = !matches!(
+                input,
+                Input::Quote { .. }
+                    | Input::Sports { .. }
+                    | Input::MarketStatus { .. }
+                    | Input::Depth { .. }
+                    | Input::Tick
+            );
             // Feed time is the present moment (never earlier than data already received, never
             // earlier than the previous feed); the WAL requires non-decreasing time.
             let at = crate::engine::now_ms().max(last_at);
@@ -326,8 +379,225 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 }
                 Err(e) => return Err(e),
             }
-            persist_epochs(pipe.engine(), state_dir)?;
+            if may_change_epochs {
+                persist_epochs(pipe.engine(), state_dir)?;
+            }
         }
+        };
+    }
+    // One WebSocket message, handled the moment it is read. While the stream is the authority a
+    // synchronized book change becomes a Quote input and goes straight into the reducer: no polling
+    // timer sits between the exchange event and the decision.
+    macro_rules! ws_handle {
+        ($msg:expr) => {
+            match $msg {
+                WsMsg::Update {
+                    u,
+                    wall_ms,
+                    parse_us,
+                    book_us,
+                    recv,
+                } => {
+                    ws_parse_lat.record(Duration::from_micros(parse_us));
+                    ws_book_lat.record(Duration::from_micros(book_us));
+                    ws_updates_total += 1;
+                    ws_book_state.insert(
+                        u.ticker.clone(),
+                        WsBookState {
+                            bid_cc: u.bid_cc,
+                            ask_cc: u.ask_cc,
+                            synced: u.synced,
+                        },
+                    );
+                    if let Some((ev, side)) = ticker_map.get(&u.ticker).cloned() {
+                        let short = ev.replace("KXNBAGAME-", "");
+                        let t0 = Instant::now();
+                        if let Some(c) = cmp.get_mut(&short) {
+                            c.on_ws(wall_ms, side, u.bid_cc, u.ask_cc, u.synced);
+                        }
+                        ws_decision_lat.record(t0.elapsed());
+                        let changed = u.top_changed || u.kind == crate::v1::ws_book::Kind::Snapshot;
+                        if changed {
+                            let sp = pipe.engine().games.get(&ev).and_then(|g| g.sports.clone());
+                            tapes.row(&TapeRow {
+                                t: wall_ms,
+                                src: Source::Ws,
+                                game: short.clone(),
+                                side,
+                                bid_cc: u.bid_cc,
+                                ask_cc: u.ask_cc,
+                                mid2: match (u.bid_cc, u.ask_cc) {
+                                    (Some(b), Some(a)) => Some(crate::v1::ws_book::mid2(b, a)),
+                                    _ => None,
+                                },
+                                seq: Some(u.seq),
+                                synced: u.synced,
+                                period: sp.as_ref().map(|s| s.period),
+                                clock: sp.as_ref().map(|s| s.clock_seconds),
+                                status: sp.as_ref().map(|s| s.status.clone()),
+                                history: None,
+                            });
+                        }
+                        if ws_authoritative && u.synced && changed {
+                            if let (Some(b), Some(a)) = (u.bid_cc, u.ask_cc)
+                                && let Some((bc, ac, sub)) = cents_conservative(b, a)
+                            {
+                                if sub {
+                                    ws_subcent += 1;
+                                }
+                                let at = crate::engine::now_ms().max(last_at);
+                                last_at = at;
+                                let acts_before = pipe.action_log.len();
+                                let input = Input::Quote {
+                                    event_id: ev.clone(),
+                                    quote: Quote {
+                                        side,
+                                        bid: bc,
+                                        ask: ac,
+                                        receive_ms: wall_ms.min(at),
+                                        exchange_ms: None,
+                                    },
+                                };
+                                match pipe.feed(at, input, recv) {
+                                    Ok(()) => {
+                                        ws_fed_total += 1;
+                                        ws_hot_lat.record(recv.elapsed());
+                                        ws_fed_at.insert((ev.clone(), side), at);
+                                    }
+                                    Err(e) if e.starts_with("INPUT_REJECTED:") => {
+                                        rejected_inputs += 1;
+                                        last_rejection = Some(e.chars().take(200).collect());
+                                    }
+                                    Err(e) => return Err(e),
+                                }
+                                let new_actions = pipe.action_log.len() > acts_before;
+                                if new_actions
+                                    || at - ws_model_row_at.get(&short).copied().unwrap_or(0) >= 1_000
+                                {
+                                    ws_model_row_at.insert(short.clone(), at);
+                                    book.tape_push(tape_model_row(
+                                        pipe.engine(),
+                                        &ev,
+                                        &short,
+                                        "ws_book_event",
+                                        &pipe.action_log[acts_before.min(pipe.action_log.len())..],
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
+                WsMsg::Event { wall_ms, event } => {
+                    use crate::v1::ws_shadow::WsEvent;
+                    let label = format!("{event:?}");
+                    let reason: Option<&'static str> = match &event {
+                        WsEvent::Disconnected { .. } => Some("WS_DISCONNECT"),
+                        WsEvent::Gap { .. } => Some("WS_GAP"),
+                        WsEvent::Malformed { .. } => Some("WS_MALFORMED"),
+                        WsEvent::SubscribeError { .. } => Some("WS_SUBSCRIBE_ERROR"),
+                        _ => None,
+                    };
+                    if let Some(r) = reason {
+                        for c in cmp.values_mut() {
+                            c.on_ws_uncertain(r);
+                        }
+                        for b in ws_book_state.values_mut() {
+                            b.synced = false;
+                        }
+                        // The stream the model was reading just lost continuity: whatever happened
+                        // inside the gap is unknowable. The reducer marks every game's FIRST78
+                        // history uncertain (in-game games stay blocked; pre-game re-establishes).
+                        if ws_authoritative && !ws_gap_fed {
+                            ws_gap_fed = true;
+                            let at = crate::engine::now_ms().max(last_at);
+                            last_at = at;
+                            match pipe.feed(at, Input::Gap { reason: r.to_string() }, Instant::now()) {
+                                Ok(()) => {}
+                                Err(e) if e.starts_with("INPUT_REJECTED:") => rejected_inputs += 1,
+                                Err(e) => return Err(e),
+                            }
+                        }
+                    }
+                    ws_events.push_back(format!(
+                        "{wall_ms} {}",
+                        label.chars().take(220).collect::<String>()
+                    ));
+                    while ws_events.len() > 60 {
+                        ws_events.pop_front();
+                    }
+                    tapes.event(
+                        wall_ms,
+                        &serde_json::json!({"kind": "WS_EVENT", "t": wall_ms, "event": label.chars().take(400).collect::<String>()}),
+                    );
+                }
+                WsMsg::Status(st) => {
+                    if st.uncertain == 0 && st.synced > 0 {
+                        ws_gap_fed = false;
+                    }
+                    ws_status = Some(*st);
+                    ws_status_at = Some(Instant::now());
+                }
+            }
+        };
+    }
+    // The model's view of an unchanged, synchronized book is still "true now". Re-feed it on a
+    // schedule (1 s with open risk, 2 s in game, 4 s otherwise) so freshness bounds hold and a quiet
+    // side never looks like a feed gap. Only while the stream is healthy and both books are synced.
+    macro_rules! ws_refresh {
+        () => {
+            if ws_authoritative {
+                let now_r = crate::engine::now_ms();
+                let mut due: Vec<(String, usize, i64, i64)> = Vec::new();
+                for (id, g) in &pipe.engine().games {
+                    if !ws_game_ok(pipe.engine(), &ws_book_state, id, true) {
+                        continue;
+                    }
+                    let every = if g.trade.as_ref().is_some_and(|t| !t.completed) {
+                        1_000
+                    } else if g.sports.as_ref().is_some_and(|s| s.status == "in") {
+                        2_000
+                    } else {
+                        4_000
+                    };
+                    for (side, t) in g.mapping.tickers.iter().enumerate() {
+                        let last = ws_fed_at.get(&(id.clone(), side)).copied().unwrap_or(0);
+                        if now_r - last < every {
+                            continue;
+                        }
+                        if let Some(b) = ws_book_state.get(t)
+                            && let (Some(bc), Some(ac)) = (b.bid_cc, b.ask_cc)
+                        {
+                            due.push((id.clone(), side, bc, ac));
+                        }
+                    }
+                }
+                for (id, side, bc, ac) in due {
+                    let Some((b, a, _)) = cents_conservative(bc, ac) else {
+                        continue;
+                    };
+                    let at = crate::engine::now_ms().max(last_at);
+                    last_at = at;
+                    let started = Instant::now();
+                    let input = Input::Quote {
+                        event_id: id.clone(),
+                        quote: Quote {
+                            side,
+                            bid: b,
+                            ask: a,
+                            receive_ms: at,
+                            exchange_ms: None,
+                        },
+                    };
+                    match pipe.feed(at, input, started) {
+                        Ok(()) => {
+                            ws_fed_refresh += 1;
+                            ws_fed_at.insert((id, side), at);
+                        }
+                        Err(e) if e.starts_with("INPUT_REJECTED:") => rejected_inputs += 1,
+                        Err(e) => return Err(e),
+                    }
+                }
+            }
         };
     }
     loop {
@@ -365,6 +635,20 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             inp.foreign_account_state =
                 foreign_state(pipe.engine(), &last_recon_positions, last_recon_resting);
             auth = authz::evaluate(&inp);
+            let ws_healthy = ws_status
+                .as_ref()
+                .is_some_and(|s| s.connected && s.subscribed)
+                && ws_status_at.is_some_and(|t| t.elapsed() < Duration::from_secs(5));
+            ws_authoritative = ws_enabled && auth.feed_authority == "WS" && ws_healthy;
+            let authority_now = if ws_authoritative { "WS" } else { "REST" };
+            if authority_now != last_authority {
+                feed_switches += 1;
+                last_authority = authority_now;
+                ws_events.push_back(format!(
+                    "{} FEED_AUTHORITY {authority_now}",
+                    crate::engine::now_ms()
+                ));
+            }
             // A real boundary is built only from a permit, and only when it is needed: for a new
             // armed entry, or to keep managing trades that already went live.
             if !pipe.venue.live_ready()
@@ -405,13 +689,16 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 .map_err(|e| faults.insert("alert_outbox".into(), e))
                 .ok();
         }
-        if last_recon_ms == 0 || now - last_recon_ms >= RECON_EVERY_MS {
+        if !recon_in_flight && (last_recon_ms == 0 || now - last_recon_ms >= RECON_EVERY_MS) {
             last_recon_ms = now;
-            recon.settlement_min_ts = Some(now / 1000 - 7 * 86_400);
-            let started = Instant::now();
-            let report = recon.reconcile(now, format!("recon-{now}"));
+            recon_in_flight = true;
+            let _ = recon_req_tx.send((now, now / 1000 - 7 * 86_400));
+        }
+        if let Ok((req_now, took, report)) = recon_res_rx.try_recv() {
+            recon_in_flight = false;
+            let now = req_now;
             if report.ok {
-                pipe.metrics.recon_succeeded(started.elapsed());
+                pipe.metrics.recon_succeeded(took);
             }
             if let Some(snap) = report.snapshot.clone() {
                 if let Ok(eq) = snap.equity() {
@@ -609,6 +896,25 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             }
             wanted.push((id, Tier::Other));
         }
+        // While the stream is the authority, a game whose two books are synchronized is not polled for
+        // its market data; REST only re-reads it every 10 s (30 s for quiet games) to verify the book.
+        let mut verify_only: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        if ws_authoritative {
+            let now_v = crate::engine::now_ms();
+            wanted.retain(|(id, tier)| {
+                if !ws_game_ok(pipe.engine(), &ws_book_state, id, true) {
+                    return true;
+                }
+                let every = if tier.fast() { 10_000 } else { 30_000 };
+                if now_v - ws_verify_at.get(id).copied().unwrap_or(0) >= every {
+                    verify_only.insert(id.clone());
+                    ws_verify_at.insert(id.clone(), now_v);
+                    true
+                } else {
+                    false
+                }
+            });
+        }
         let risk_n = wanted.iter().filter(|w| w.1 == Tier::Exposure).count();
         let granted = budget.grant(Instant::now(), wanted.len() - risk_n, risk_n);
         wanted.truncate(risk_n + granted);
@@ -650,6 +956,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             }
             book.quotes_this_cycle.push(id.clone());
             let k_err = result.as_ref().err().cloned();
+            let is_verify = verify_only.contains(&id);
             let inputs = quotes_inputs(result, &m, &id, &mut book);
             let k_n = inputs.len();
             let t_ms = crate::engine::now_ms();
@@ -696,6 +1003,36 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     }
                 }
             }
+            let inputs = if is_verify {
+                // Convergence check only: REST must not feed a game the stream owns.
+                let mut diverged = false;
+                for input in &inputs {
+                    if let Input::Quote { quote, .. } = input
+                        && let Some(b) = ws_book_state.get(&m.tickers[quote.side])
+                        && let (Some(bc), Some(ac)) = (b.bid_cc, b.ask_cc)
+                        && let Some((wb, wa, _)) = cents_conservative(bc, ac)
+                        && (wb.abs_diff(quote.bid) > 1 || wa.abs_diff(quote.ask) > 1)
+                    {
+                        diverged = true;
+                    }
+                }
+                if diverged {
+                    ws_rest_diverged += 1;
+                    let streak = ws_diverge_streak.entry(id.clone()).or_insert(0);
+                    *streak += 1;
+                    if *streak >= 2 {
+                        // Two checks in a row: the stream's book is not the exchange's. Rebuild it.
+                        ws_resync.store(true, std::sync::atomic::Ordering::Relaxed);
+                        *streak = 0;
+                    }
+                } else if k_err.is_none() {
+                    ws_rest_converged += 1;
+                    ws_diverge_streak.remove(&id);
+                }
+                Vec::new()
+            } else {
+                inputs
+            };
             for input in inputs {
                 if coalesced(&input, tier, t_ms, &mut fed_quotes, &mut fed_status) {
                     continue;
@@ -755,14 +1092,11 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 }
             }
         }
-        // ---- ESPN: one scoreboard read per date covers the whole slate; per-game summaries only
-        // for games the scoreboard did not return.
+        // ---- ESPN: requested here, answered by the worker thread, applied when the answer is back.
+        // One scoreboard read per date covers the slate; per-game summaries only for games it did
+        // not return. Nothing here can delay a book event.
         let espn_now = crate::engine::now_ms();
-        let board_due = espn_now - book.last_board_ms >= 3_000;
-        let mut board: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-        let mut board_ms = 0u64;
-        let mut board_failed = false;
-        if board_due {
+        if !espn_in_flight && espn_now - book.last_board_ms >= 3_000 {
             let mut wanted_boards: std::collections::BTreeSet<(&'static str, String)> =
                 std::collections::BTreeSet::new();
             for g in pipe.engine().games.values() {
@@ -777,35 +1111,17 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     wanted_boards.insert((sport, d));
                 }
             }
-            let board_jobs: Vec<(&'static str, String)> = wanted_boards.into_iter().collect();
-            let mut units = vec![(); ESPN_WORKERS];
-            let started = Instant::now();
-            let results = fastpoll::run_parallel(&mut units, &board_jobs, |_, (sp, d)| {
-                espn::fetch_scoreboard(sp, d)
-            });
-            board_ms = started.elapsed().as_millis() as u64;
-            espn_latency.record(Duration::from_millis(board_ms));
-            for r in results {
-                match r {
-                    Ok(raw) => board.extend(fastpoll::scoreboard_index(&raw)),
-                    Err(_) => board_failed = true,
-                }
-            }
-            book.board_requests += board_jobs.len() as u64;
-            book.board_errors += u64::from(board_failed);
-            book.last_board_ms = espn_now;
-            book.last_board_ok = !board_failed && !board.is_empty();
-        }
-        let served: std::collections::BTreeSet<&str> =
-            wanted.iter().map(|w| w.0.as_str()).collect();
-        let mut summary_jobs: Vec<(String, Mapping)> = Vec::new();
-        if board_due || !book.last_board_ok {
+            let served: std::collections::BTreeSet<&str> =
+                wanted.iter().map(|w| w.0.as_str()).collect();
+            let mut summary_jobs: Vec<(String, Mapping)> = Vec::new();
             for (id, tier) in &tiers {
                 let Some(g) = pipe.engine().games.get(id) else {
                     continue;
                 };
                 let m = &g.mapping;
-                if m.espn_event_id.is_empty() || board.contains_key(&m.espn_event_id) {
+                if m.espn_event_id.is_empty()
+                    || (book.last_board_ok && last_board_ids.contains(&m.espn_event_id))
+                {
                     continue;
                 }
                 let age = book
@@ -818,16 +1134,13 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     summary_jobs.push((id.clone(), m.clone()));
                 }
             }
+            book.last_board_ms = espn_now;
+            espn_in_flight = true;
+            let _ = espn_req_tx.send(EspnJob {
+                boards: wanted_boards.into_iter().collect(),
+                summaries: summary_jobs,
+            });
         }
-        let mut units = vec![(); ESPN_WORKERS];
-        let summaries = fastpoll::run_parallel(&mut units, &summary_jobs, |_, (id, m)| {
-            let started = Instant::now();
-            (
-                id.clone(),
-                espn::fetch(m),
-                started.elapsed().as_millis() as u64,
-            )
-        });
         let mut sports_jobs: Vec<(
             String,
             Mapping,
@@ -835,18 +1148,32 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             u64,
             &'static str,
         )> = Vec::new();
-        for (id, _) in &tiers {
-            let Some(g) = pipe.engine().games.get(id) else {
-                continue;
-            };
-            let m = g.mapping.clone();
-            if let Some(shaped) = board.get(&m.espn_event_id) {
-                sports_jobs.push((id.clone(), m, Ok(shaped.clone()), board_ms, "scoreboard"));
+        if let Ok(res) = espn_res_rx.try_recv() {
+            espn_in_flight = false;
+            espn_latency.record(Duration::from_millis(res.board_ms));
+            book.board_requests += res.board_requests;
+            book.board_errors += u64::from(res.board_failed);
+            book.last_board_ok = !res.board_failed && !res.board.is_empty();
+            last_board_ids = res.board.keys().cloned().collect();
+            for (id, _) in &tiers {
+                let Some(g) = pipe.engine().games.get(id) else {
+                    continue;
+                };
+                let m = g.mapping.clone();
+                if let Some(shaped) = res.board.get(&m.espn_event_id) {
+                    sports_jobs.push((
+                        id.clone(),
+                        m,
+                        Ok(shaped.clone()),
+                        res.board_ms,
+                        "scoreboard",
+                    ));
+                }
             }
-        }
-        for (id, raw, ms) in summaries {
-            if let Some(m) = pipe.engine().games.get(&id).map(|g| g.mapping.clone()) {
-                sports_jobs.push((id, m, raw, ms, "summary"));
+            for (id, raw, ms) in res.summaries {
+                if let Some(m) = pipe.engine().games.get(&id).map(|g| g.mapping.clone()) {
+                    sports_jobs.push((id, m, raw, ms, "summary"));
+                }
             }
         }
         for (id, m, raw, ms, how) in sports_jobs {
@@ -909,73 +1236,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 last_ws_tickers = desired;
             }
             for msg in ws_rx.try_iter().take(100_000) {
-                match msg {
-                    WsMsg::Update {
-                        u,
-                        wall_ms,
-                        parse_us,
-                        book_us,
-                    } => {
-                        ws_parse_lat.record(Duration::from_micros(parse_us));
-                        ws_book_lat.record(Duration::from_micros(book_us));
-                        ws_updates_total += 1;
-                        let Some((ev, side)) = ticker_map.get(&u.ticker).cloned() else {
-                            continue;
-                        };
-                        let short = ev.replace("KXNBAGAME-", "");
-                        let t0 = Instant::now();
-                        if let Some(c) = cmp.get_mut(&short) {
-                            c.on_ws(wall_ms, side, u.bid_cc, u.ask_cc, u.synced);
-                        }
-                        ws_decision_lat.record(t0.elapsed());
-                        if u.top_changed || u.kind == crate::v1::ws_book::Kind::Snapshot {
-                            let sp = pipe.engine().games.get(&ev).and_then(|g| g.sports.clone());
-                            tapes.row(&TapeRow {
-                                t: wall_ms,
-                                src: Source::Ws,
-                                game: short,
-                                side,
-                                bid_cc: u.bid_cc,
-                                ask_cc: u.ask_cc,
-                                mid2: match (u.bid_cc, u.ask_cc) {
-                                    (Some(b), Some(a)) => Some(crate::v1::ws_book::mid2(b, a)),
-                                    _ => None,
-                                },
-                                seq: Some(u.seq),
-                                synced: u.synced,
-                                period: sp.as_ref().map(|s| s.period),
-                                clock: sp.as_ref().map(|s| s.clock_seconds),
-                                status: sp.as_ref().map(|s| s.status.clone()),
-                                history: None,
-                            });
-                        }
-                    }
-                    WsMsg::Event { wall_ms, event } => {
-                        use crate::v1::ws_shadow::WsEvent;
-                        let label = format!("{event:?}");
-                        let reason: Option<&'static str> = match &event {
-                            WsEvent::Disconnected { .. } => Some("WS_DISCONNECT"),
-                            WsEvent::Gap { .. } => Some("WS_GAP"),
-                            WsEvent::Malformed { .. } => Some("WS_MALFORMED"),
-                            WsEvent::SubscribeError { .. } => Some("WS_SUBSCRIBE_ERROR"),
-                            _ => None,
-                        };
-                        if let Some(r) = reason {
-                            for c in cmp.values_mut() {
-                                c.on_ws_uncertain(r);
-                            }
-                        }
-                        ws_events.push_back(format!(
-                            "{wall_ms} {}",
-                            label.chars().take(220).collect::<String>()
-                        ));
-                        while ws_events.len() > 60 {
-                            ws_events.pop_front();
-                        }
-                        tapes.event(wall_ms, &serde_json::json!({"kind": "WS_EVENT", "t": wall_ms, "event": label.chars().take(400).collect::<String>()}));
-                    }
-                    WsMsg::Status(st) => ws_status = Some(*st),
-                }
+                ws_handle!(msg);
             }
             let live_games = pipe
                 .engine()
@@ -1422,6 +1683,22 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     "clock_note": "monotonic Instant within this process; exchange timestamps are not compared to local clocks",
                 },
                 "ws_updates_applied": ws_updates_total,
+                "hot_path": {
+                    "FEED_AUTHORITY": if ws_authoritative { "WS" } else { "REST" },
+                    "authority_requested_by_authorization": auth.feed_authority,
+                    "authority_switches": feed_switches,
+                    "ws_quotes_fed_to_reducer": ws_fed_total,
+                    "ws_refresh_feeds": ws_fed_refresh,
+                    "ws_subcent_levels_rounded_against_us": ws_subcent,
+                    "ws_receive_to_reducer_returned": ws_hot_lat.summary(),
+                    "pipeline_event_to_send_boundary": pipe.metrics.snapshot().get("event_to_send").cloned(),
+                    "pipeline_decision": pipe.metrics.snapshot().get("decision").cloned(),
+                    "pipeline_durable_commit": pipe.metrics.snapshot().get("durable_commit").cloned(),
+                    "pipeline_signal_to_durable_intent": pipe.metrics.snapshot().get("signal_to_durable_intent").cloned(),
+                    "pipeline_intent_to_boundary_includes_ack": pipe.metrics.snapshot().get("intent_to_boundary").cloned(),
+                    "rest_verification": {"converged": ws_rest_converged, "diverged": ws_rest_diverged, "resync_requests_pending": ws_resync.load(std::sync::atomic::Ordering::Relaxed)},
+                    "rest_fallback_games": if ws_authoritative { serde_json::json!(engine.games.keys().filter(|id| !ws_game_ok(engine, &ws_book_state, id, true)).count()) } else { serde_json::json!("ALL_GAMES_REST_AUTHORITY") },
+                },
                 "tape": {"rows_written": tapes.rows_written, "rows_dropped": tapes.rows_dropped, "last_error": tapes.last_error},
                 "recent_events": ws_events,
                 "promotion": "NOT_ELIGIBLE_SHADOW_ONLY",
@@ -1624,10 +1901,38 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         }
         // Pace to the cycle target (entry-window games ~1 s, open risk ~0.5 s, idle = tick), after
         // any 429 backoff. Whatever the cycle already spent counts towards the target.
-        let target = fastpoll::cycle_target(book.urgent_mode, book.fast_mode, tick);
+        // While the stream is the authority the housekeeping cycle only needs to run often enough to
+        // collect worker results and fallback reads: 250 ms. Book events never wait for it.
+        let target = if ws_authoritative {
+            Duration::from_millis(250)
+        } else {
+            fastpoll::cycle_target(book.urgent_mode, book.fast_mode, tick)
+        };
         let spent = cycle_started.elapsed();
         let pause = target.saturating_sub(spent).max(Duration::from_millis(50));
-        std::thread::sleep(pause.max(Duration::from_millis(backoff_ms)));
+        let deadline = Instant::now() + pause.max(Duration::from_millis(backoff_ms));
+        // Wait for the next WebSocket message instead of sleeping: an event is handled the moment
+        // it arrives, and the loop falls through to housekeeping only when the deadline passes.
+        loop {
+            ws_refresh!();
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            match ws_rx.recv_timeout(left.min(Duration::from_millis(50))) {
+                Ok(msg) => {
+                    ws_handle!(msg);
+                    for msg in ws_rx.try_iter().take(5_000) {
+                        ws_handle!(msg);
+                    }
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    std::thread::sleep(left);
+                    break;
+                }
+            }
+        }
     }
 }
 
@@ -1694,6 +1999,85 @@ pub fn print_account_limits() -> Result<(), (i32, String)> {
         serde_json::json!({"limits": limits, "endpoint_costs": costs})
     );
     Ok(())
+}
+
+/// Last WebSocket book per market, as the supervisor sees it.
+#[derive(Clone, Debug)]
+pub(crate) struct WsBookState {
+    pub(crate) bid_cc: Option<i64>,
+    pub(crate) ask_cc: Option<i64>,
+    pub(crate) synced: bool,
+}
+
+/// Whole-cent quote for the reducer from exact centicent prices. A sub-cent level is rounded
+/// against us (bid down, ask up) and flagged, so the reducer never sees a better price than exists.
+pub(crate) fn cents_conservative(bid_cc: i64, ask_cc: i64) -> Option<(u16, u16, bool)> {
+    let bid = u16::try_from(bid_cc.div_euclid(100)).ok()?;
+    let ask = u16::try_from((ask_cc + 99).div_euclid(100)).ok()?;
+    let sub = bid_cc.rem_euclid(100) != 0 || ask_cc.rem_euclid(100) != 0;
+    (bid >= 1 && ask <= 100 && bid <= ask).then_some((bid, ask, sub))
+}
+
+/// Both of a game's books are synchronized on the stream (and the stream itself is healthy).
+pub(crate) fn ws_game_ok(
+    engine: &Engine,
+    books: &BTreeMap<String, WsBookState>,
+    event_id: &str,
+    stream_healthy: bool,
+) -> bool {
+    stream_healthy
+        && engine.games.get(event_id).is_some_and(|g| {
+            g.mapping.tickers.iter().all(|t| {
+                books
+                    .get(t)
+                    .is_some_and(|b| b.synced && b.bid_cc.is_some() && b.ask_cc.is_some())
+            })
+        })
+}
+
+struct EspnJob {
+    boards: Vec<(&'static str, String)>,
+    summaries: Vec<(String, Mapping)>,
+}
+
+struct EspnResult {
+    board: BTreeMap<String, serde_json::Value>,
+    board_ms: u64,
+    board_failed: bool,
+    board_requests: u64,
+    summaries: Vec<(String, Result<serde_json::Value, String>, u64)>,
+}
+
+/// ESPN reads run here, never on the thread that decides: a slow HTTP call cannot delay a book event.
+fn espn_worker(rx: std::sync::mpsc::Receiver<EspnJob>, tx: std::sync::mpsc::Sender<EspnResult>) {
+    for job in rx {
+        let mut units = vec![(); ESPN_WORKERS];
+        let started = Instant::now();
+        let results = fastpoll::run_parallel(&mut units, &job.boards, |_, (sp, d)| {
+            espn::fetch_scoreboard(sp, d)
+        });
+        let board_ms = started.elapsed().as_millis() as u64;
+        let mut board = BTreeMap::new();
+        let mut board_failed = false;
+        for r in results {
+            match r {
+                Ok(raw) => board.extend(fastpoll::scoreboard_index(&raw)),
+                Err(_) => board_failed = true,
+            }
+        }
+        let mut units = vec![(); ESPN_WORKERS];
+        let summaries = fastpoll::run_parallel(&mut units, &job.summaries, |_, (id, m)| {
+            let t = Instant::now();
+            (id.clone(), espn::fetch(m), t.elapsed().as_millis() as u64)
+        });
+        let _ = tx.send(EspnResult {
+            board,
+            board_ms,
+            board_failed,
+            board_requests: job.boards.len() as u64,
+            summaries,
+        });
+    }
 }
 
 fn run_mode(a: &authz::Authorization) -> &'static str {

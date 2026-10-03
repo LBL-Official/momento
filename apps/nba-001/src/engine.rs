@@ -1139,6 +1139,9 @@ mod clock_tests {
         // aligned with the wall clock at start (a test process runs seconds, not hours)
         assert!(clock_skew_ms().abs() < 2_000, "{}", clock_skew_ms());
         std::thread::sleep(std::time::Duration::from_millis(30));
-        assert!(now_ms() >= prev + 25, "advances with elapsed monotonic time");
+        assert!(
+            now_ms() >= prev + 25,
+            "advances with elapsed monotonic time"
+        );
     }
 }

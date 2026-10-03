@@ -106,6 +106,8 @@ pub enum WsMsg {
         /// Monotonic microseconds: socket receive -> parsed, parsed -> canonical book updated.
         parse_us: u64,
         book_us: u64,
+        /// Monotonic instant the frame was read: the start of every latency measurement downstream.
+        recv: Instant,
     },
     Event {
         wall_ms: i64,
@@ -133,6 +135,8 @@ pub struct Core<K: Connector> {
     tx: SyncSender<WsMsg>,
     wall: fn() -> i64,
     jitter_ms: fn() -> u64,
+    /// Set by the supervisor when REST verification found a book diverged: rebuild from snapshots.
+    pub resync_requested: Arc<AtomicBool>,
 }
 
 impl<K: Connector> Core<K> {
@@ -164,6 +168,7 @@ impl<K: Connector> Core<K> {
             tx,
             wall,
             jitter_ms,
+            resync_requested: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -207,6 +212,13 @@ impl<K: Connector> Core<K> {
 
     /// One non-blocking unit of work. Returns true if a frame was handled.
     pub fn step(&mut self, now: Instant) -> bool {
+        if self.resync_requested.swap(false, Ordering::Relaxed) && self.conn.is_some() {
+            self.event(WsEvent::Malformed {
+                ticker: None,
+                why: "book diverged from REST verification".into(),
+            });
+            self.drop_conn("resync requested: book diverged from REST".into());
+        }
         if self.conn.is_none() {
             if now < self.next_attempt || self.desired.is_empty() {
                 self.maybe_status(now);
@@ -312,6 +324,7 @@ impl<K: Connector> Core<K> {
                         wall_ms,
                         parse_us,
                         book_us,
+                        recv: t0,
                     });
                 }
                 Out::Gap {
@@ -386,6 +399,7 @@ pub fn spawn<K: Connector + Send + 'static>(
     tickers: Receiver<BTreeSet<String>>,
     tx: SyncSender<WsMsg>,
     stop: Arc<AtomicBool>,
+    resync: Arc<AtomicBool>,
 ) -> std::thread::JoinHandle<()>
 where
     K::Conn: Send,
@@ -404,6 +418,7 @@ where
             },
             Instant::now(),
         );
+        core.resync_requested = resync;
         while !stop.load(Ordering::Relaxed) {
             loop {
                 match tickers.try_recv() {

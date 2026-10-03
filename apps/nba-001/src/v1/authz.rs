@@ -39,6 +39,10 @@ pub struct AuthorizationFile {
     pub expires_at: String,
     #[serde(default)]
     pub note: Option<String>,
+    /// `"WS"` makes the Kalshi WebSocket the market-data authority (REST becomes the fallback and
+    /// the verifier). Anything else, or a file that is not bound to this build, means REST.
+    #[serde(default)]
+    pub feed_authority: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
@@ -59,6 +63,8 @@ pub struct Authorization {
     pub armed_requested: bool,
     pub live_boundary_allowed: bool,
     pub entries_armed: bool,
+    /// "REST" or "WS": which feed drives the model. Derived, never a config flag.
+    pub feed_authority: &'static str,
     pub gates: Vec<Gate>,
 }
 
@@ -333,6 +339,20 @@ pub fn evaluate(i: &Inputs) -> Authorization {
                 || r.starts_with("FRACTIONAL")
         });
     let entries_armed = live_boundary_allowed && gates.iter().all(|g| g.pass);
+    let bound = gates
+        .iter()
+        .filter(|g| g.name.starts_with("BOUND_"))
+        .all(|g| g.pass);
+    let feed_authority = if bound
+        && file
+            .as_ref()
+            .is_some_and(|f| f.feed_authority.as_deref() == Some("WS"))
+        && i.production_capable_build
+    {
+        "WS"
+    } else {
+        "REST"
+    };
     Authorization {
         production_capable_build: i.production_capable_build,
         production_adapter_present: i.production_capable_build,
@@ -341,6 +361,7 @@ pub fn evaluate(i: &Inputs) -> Authorization {
         armed_requested: file.as_ref().is_some_and(|f| f.armed),
         live_boundary_allowed,
         entries_armed,
+        feed_authority,
         gates,
     }
 }
@@ -406,6 +427,7 @@ mod tests {
             authorized_at: "2026-09-01T00:00:00Z".into(),
             expires_at: "2099-01-01T00:00:00Z".into(),
             note: None,
+            feed_authority: None,
         }
     }
 
@@ -491,6 +513,36 @@ mod tests {
                     "{name} must keep management authority"
                 );
             }
+        }
+
+        #[test]
+        fn ws_feed_authority_needs_a_file_bound_to_this_exact_build() {
+            let c = contract(true);
+            let mut f = file();
+            f.feed_authority = Some("WS".into());
+            let mut i = ok_inputs(&c, &[]);
+            i.file = Ok(Some(f.clone()));
+            assert_eq!(evaluate(&i).feed_authority, "WS");
+            // no file, wrong binary, or any other value: REST
+            i.file = Ok(None);
+            assert_eq!(evaluate(&i).feed_authority, "REST");
+            let mut i = ok_inputs(&c, &[]);
+            i.file = Ok(Some(f.clone()));
+            i.binary_sha256 = "other".into();
+            assert_eq!(evaluate(&i).feed_authority, "REST");
+            let mut g = f;
+            g.feed_authority = Some("REST".into());
+            let mut i = ok_inputs(&c, &[]);
+            i.file = Ok(Some(g));
+            assert_eq!(evaluate(&i).feed_authority, "REST");
+            // authority is independent of arming: disarmed, WS may still drive the model
+            let mut f2 = file();
+            f2.feed_authority = Some("WS".into());
+            f2.armed = false;
+            let mut i = ok_inputs(&c, &[]);
+            i.file = Ok(Some(f2));
+            let a = evaluate(&i);
+            assert!(!a.entries_armed && a.feed_authority == "WS");
         }
 
         #[test]

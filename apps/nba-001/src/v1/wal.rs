@@ -1,7 +1,7 @@
 //! Replay-only WAL: hash-chain integrity, deterministic recovery, single writer.
 //! fsync precedes state publication. Not an exchange order dispatcher.
 use super::Envelope;
-use momento_strategy_nba::live_v1::{Action, Engine};
+use momento_strategy_nba::live_v1::{Action, Engine, Input};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
@@ -239,8 +239,24 @@ pub struct ReplayLog {
     pub fault: Option<CommitFault>,
     pub snap_crash: Option<SnapCrash>,
     pub last_timing: Timing,
+    /// When the log was last made durable (fsync).
+    last_sync: std::time::Instant,
+    /// Rows appended since the last fsync (market data only; bounded by `GROUP_SYNC_INTERVAL`).
+    unsynced_rows: u64,
+    pub fsyncs_skipped: u64,
 }
+
+/// Pure market-data rows that produced no action may wait for the next fsync, but never longer
+/// than this: an OS crash loses at most this much unacted market data, and a process crash loses
+/// none. Every row that carries an economic action, order/fill/account/settlement evidence or a
+/// gap is fsynced before anything is sent, exactly as before.
+pub const GROUP_SYNC_INTERVAL: std::time::Duration = std::time::Duration::from_millis(1000);
+
 impl ReplayLog {
+    pub fn unsynced_rows(&self) -> u64 {
+        self.unsynced_rows
+    }
+
     pub fn open(dir: &Path, initial: Engine) -> Result<Self, String> {
         Self::open_with_config(dir, initial, "")
     }
@@ -360,6 +376,9 @@ impl ReplayLog {
             fault: None,
             snap_crash: None,
             last_timing: Timing::default(),
+            last_sync: std::time::Instant::now(),
+            unsynced_rows: 0,
+            fsyncs_skipped: 0,
         })
     }
     pub fn should_compact(&self) -> bool {
@@ -486,6 +505,23 @@ impl ReplayLog {
         if self.last_ms.is_some_and(|last| event.at_ms < last) {
             return Err("EVENT_TIME_REGRESSION".into());
         }
+        // Rows that may wait for the next fsync (at most GROUP_SYNC_INTERVAL): pure market data and
+        // every order-state row (`Sending`, `Acked`, fills, cancels...). The *intent* is the row
+        // that carries the `Submit`/`Cancel` action, and that row is always fsynced before anything
+        // is sent. Order-state rows are re-derivable after a crash because recovery reads every
+        // order and its fills back from the venue by client order id before it acts: an unsynced
+        // tail can only make an order look un-sent, and a "staged" order is looked up (never
+        // blindly re-sent) on resume. Process crashes lose none of these rows (they are written
+        // before the request leaves); only an OS crash can, and then at most the last second.
+        let lazy_ok = matches!(
+            event.input,
+            Input::Quote { .. }
+                | Input::Sports { .. }
+                | Input::MarketStatus { .. }
+                | Input::Depth { .. }
+                | Input::Tick
+                | Input::Order { .. }
+        );
         let t0 = std::time::Instant::now();
         let mut next = self.state.clone();
         let actions = next.apply(event.at_ms, event.input.clone())?;
@@ -513,10 +549,22 @@ impl ReplayLog {
                 .file
                 .write_all(&bytes)
                 .and_then(|_| Err(std::io::Error::other("injected: fsync failed"))),
-            None => self
-                .file
-                .write_all(&bytes)
-                .and_then(|_| self.file.sync_all()),
+            None => {
+                let must_sync = !lazy_ok
+                    || !actions.is_empty()
+                    || self.last_sync.elapsed() >= GROUP_SYNC_INTERVAL;
+                self.file.write_all(&bytes).and_then(|_| {
+                    if must_sync {
+                        self.last_sync = std::time::Instant::now();
+                        self.unsynced_rows = 0;
+                        self.file.sync_all()
+                    } else {
+                        self.unsynced_rows += 1;
+                        self.fsyncs_skipped += 1;
+                        Ok(())
+                    }
+                })
+            }
         };
         if let Err(e) = written {
             self.healthy = false;
@@ -570,6 +618,54 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn pure_market_rows_group_their_fsync_but_economic_rows_never_wait() {
+        let dir = std::env::temp_dir().join(format!("momento-v1-wal-gs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir(&dir).unwrap();
+        let mut w = ReplayLog::open(&dir, engine()).unwrap();
+        // market-only rows that produce no action are appended, not synced one by one
+        for i in 0..50 {
+            w.apply(Envelope {
+                at_ms: 100 + i,
+                input: Input::Tick,
+            })
+            .unwrap();
+        }
+        assert!(w.fsyncs_skipped >= 40, "{}", w.fsyncs_skipped);
+        assert!(w.unsynced_rows() > 0);
+        // an account/economic input makes everything before it durable first
+        w.apply(Envelope {
+            at_ms: 200,
+            input: Input::Account {
+                clean: true,
+                cash_centicents: 200_000,
+                equity_cents: 2000,
+                snapshot_id: "a".into(),
+                observed_ms: 200,
+            },
+        })
+        .unwrap();
+        assert_eq!(
+            w.unsynced_rows(),
+            0,
+            "a non-market row syncs the whole file"
+        );
+        // the interval bound: after it elapses even market rows sync
+        std::thread::sleep(GROUP_SYNC_INTERVAL + std::time::Duration::from_millis(50));
+        w.apply(Envelope {
+            at_ms: 300,
+            input: Input::Tick,
+        })
+        .unwrap();
+        assert_eq!(w.unsynced_rows(), 0);
+        // and every row is on disk and replayable regardless of when it was synced
+        let seq = w.seq();
+        drop(w);
+        let w2 = ReplayLog::open(&dir, engine()).unwrap();
+        assert_eq!(w2.seq(), seq);
+    }
+
     #[test]
     fn restart_replays_and_corruption_fails_closed() {
         let dir = std::env::temp_dir().join(format!("momento-v1-wal-{}", std::process::id()));

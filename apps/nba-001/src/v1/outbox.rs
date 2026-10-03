@@ -239,7 +239,9 @@ impl OrderOutbox {
             ));
         }
         let line = serde_json::to_vec(item).map_err(|e| e.to_string())?;
-        crate::durable::append_line(&self.path, &line, self.fault.take()).inspect_err(|e| {
+        // The WAL is the durable source of truth for every intent (recovery re-persists any intent
+        // missing here), so the outbox is written but not fsynced.
+        crate::durable::append_line_nosync(&self.path, &line, self.fault.take()).inspect_err(|e| {
             if e.starts_with(crate::durable::POISONED) {
                 self.poisoned = true;
             }

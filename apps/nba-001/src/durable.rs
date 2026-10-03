@@ -63,6 +63,44 @@ pub fn append_line(path: &Path, line: &[u8], fault: Option<IoFault>) -> Result<(
         .map_err(|e| format!("{}: directory fsync: {e}", path.display()))
 }
 
+/// Append without fsync. For projections whose source of truth is durable elsewhere (the order
+/// outbox: the WAL holds every intent and recovery re-persists any intent missing here). The write
+/// still reaches the OS before the caller proceeds, so a process crash loses nothing; only an OS
+/// crash can lose the tail, and that tail is rebuilt from the WAL. A failed write is rolled back.
+pub fn append_line_nosync(path: &Path, line: &[u8], fault: Option<IoFault>) -> Result<(), String> {
+    let before = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let mut f = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut buf = Vec::with_capacity(line.len() + 1);
+    buf.extend_from_slice(line);
+    buf.push(b'\n');
+    let result = match fault {
+        Some(IoFault::WriteFails) => {
+            Err(std::io::Error::other("injected: no space left on device"))
+        }
+        Some(IoFault::PartialThenFails(n)) => f
+            .write_all(&buf[..n.min(buf.len().saturating_sub(1))])
+            .and_then(|_| Err(std::io::Error::other("injected: write failed mid-row"))),
+        Some(IoFault::FsyncFails) | None => f.write_all(&buf),
+    };
+    if let Err(e) = result {
+        return match f.set_len(before).and_then(|_| f.sync_all()) {
+            Ok(()) => Err(format!(
+                "{}: append failed and was rolled back: {e}",
+                path.display()
+            )),
+            Err(t) => Err(format!(
+                "{POISONED}:{}: {e}; rollback failed: {t}",
+                path.display()
+            )),
+        };
+    }
+    Ok(())
+}
+
 /// Remove a partial final row (no trailing newline). Returns the bytes removed.
 pub fn repair_tail(path: &Path) -> Result<usize, String> {
     let bytes = match std::fs::read(path) {
@@ -201,6 +239,12 @@ mod tests {
             a.raise(Alert::new("a2", 3, Priority::P0, "R", "e"))
                 .unwrap();
 
+            // The order outbox is written without fsync (the WAL is the durable source of truth for
+            // intents), so an fsync fault has nothing to fail there; write faults still roll back.
+            if matches!(f, IoFault::FsyncFails) {
+                std::fs::remove_dir_all(&d).ok();
+                continue;
+            }
             let mut o = OrderOutbox::open(&d.join("outbox"), 8).unwrap();
             let block = |r: &str| Action::Block {
                 event_id: "g".into(),
