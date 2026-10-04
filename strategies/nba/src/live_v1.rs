@@ -326,6 +326,8 @@ pub struct GameFirst78 {
     pub first78_timestamp_ms: Option<i64>,
     pub first78_period: Option<u8>,
     pub first78_clock_seconds: Option<u16>,
+    /// A high quote seen while the sports state could not say pre-vs-in-game (NOT a touch).
+    pub unverified_high_quote_ms: Option<i64>,
     /// OUTSIDE_WINDOW | NBA_Q2_4 | NBA_Q3_6 | NCAAB_H1_SECOND10_4 | NCAAB_H2_FIRST10_6 | NOT_TOUCHED
     pub classification: &'static str,
     pub strategy_id: Option<&'static str>,
@@ -685,6 +687,12 @@ pub struct Game {
     pub first_touch: Option<FirstTouch>,
     pub trade: Option<Trade>,
     pub blocker: Option<String>,
+    /// Receive time of the first midpoint >= 78c seen while the sports state could not say whether
+    /// the game had started (stale, or none yet). It is NOT a FIRST78 touch: it only means the
+    /// interval is unverifiable. A later fresh `pre` proves it was pregame and clears it; a later
+    /// fresh in-game state proves the interval may contain the tip and makes history uncertain.
+    #[serde(default)]
+    pub unverified_touch_ms: Option<i64>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Engine {
@@ -889,6 +897,7 @@ impl Engine {
                             history_complete: false,
                             pregame_ready: false,
                             first_touch: None,
+                            unverified_touch_ms: None,
                             trade: None,
                             blocker: None,
                         },
@@ -1018,6 +1027,22 @@ impl Engine {
                         return Ok(out);
                     }
                 }
+                if state.status == "pre" {
+                    // A fresh pregame state proves any earlier unverified high quote was pregame
+                    // (status only moves forward), so it can never have been a first touch.
+                    g.unverified_touch_ms = None;
+                }
+                if state.status != "pre"
+                    && g.unverified_touch_ms.is_some()
+                    && g.first_touch.is_none()
+                {
+                    // A high quote arrived while we could not tell pre from in-game, and the game
+                    // has now provably started: it may have been the real first touch. Fail closed.
+                    g.history_complete = false;
+                    g.pregame_ready = false;
+                    g.blocker =
+                        Some("FIRST78_HISTORY_UNCERTAIN:UNVERIFIED_INTERVAL_SPANS_TIP".into());
+                }
                 if state.status == "pre"
                     && g.quotes.iter().all(|q| {
                         q.as_ref()
@@ -1068,9 +1093,22 @@ impl Engine {
                     }
                 }
                 g.quotes[quote.side] = Some(quote.clone());
-                let in_game = g.sports.as_ref().is_none_or(|s| {
-                    s.status != "pre" || now - s.received_ms > self.policy.sports_max_age_ms
+                // What the sports state can verify right now. Pregame prices never consume FIRST78;
+                // a stale (or missing) state whose last word was `pre` is NOT proof the game
+                // started, so it neither burns the touch nor counts as in-game; a stale state
+                // whose last word was in-game still is in-game (the touch is taken and refused).
+                let fresh_state = g.sports.as_ref().is_some_and(|s| {
+                    now >= s.received_ms && now - s.received_ms <= self.policy.sports_max_age_ms
                 });
+                let last_status_pre = g.sports.as_ref().is_none_or(|s| s.status == "pre");
+                if quote.mid2() >= 156 && g.first_touch.is_none() && !fresh_state && last_status_pre
+                {
+                    if g.unverified_touch_ms.is_none() {
+                        g.unverified_touch_ms = Some(quote.receive_ms);
+                    }
+                    g.blocker = Some("UNVERIFIED_SPORTS_STATE_HIGH_QUOTE".into());
+                }
+                let in_game = g.sports.as_ref().is_some_and(|s| s.status != "pre");
                 if in_game && quote.mid2() >= 156 && g.first_touch.is_none() {
                     let sports = g.sports.clone();
                     // The lane is decided by the sports window of THIS first touch, once. A touch
@@ -1526,6 +1564,7 @@ impl Engine {
                     first78_clock_seconds: ft
                         .and_then(|f| f.sports.as_ref())
                         .map(|s| s.clock_seconds),
+                    unverified_high_quote_ms: g.unverified_touch_ms,
                     classification: match ft {
                         None => "NOT_TOUCHED",
                         Some(f) => f.lane.map_or("OUTSIDE_WINDOW", lane_label),

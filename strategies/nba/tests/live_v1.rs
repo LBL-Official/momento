@@ -202,10 +202,13 @@ fn gap_and_stale_pregame_cannot_create_a_second_chance() {
         &e.apply(1000, quote(0, 77, 79, 1000)).unwrap()[0],
         Action::Block { .. }
     ));
+    // A stale PRE state is not proof the game started: the high quote is unverifiable, it does
+    // not burn FIRST78, and nothing is admitted from it (see tests/first78_pregame.rs).
     let mut e = ready(2000, Sport::NBA, false);
     e.apply(7000, quote(0, 77, 79, 7000)).unwrap();
-    assert!(e.games["game"].first_touch.is_some());
+    assert!(e.games["game"].first_touch.is_none());
     assert!(e.games["game"].trade.is_none());
+    assert_eq!(e.games["game"].unverified_touch_ms, Some(7000));
 }
 
 fn submits(a: &[Action]) -> usize {

@@ -469,6 +469,11 @@ fn check_state(seed: u64, step: usize, e: &Engine, tr: &mut Track) {
     );
     for (id, g) in &e.games {
         if let Some(f) = &g.first_touch {
+            assert!(
+                f.sports.as_ref().is_none_or(|s| s.status != "pre"),
+                "{}",
+                ctx("a pregame state can never hold the FIRST78 touch")
+            );
             let key = (f.quote.mid2(), f.quote.receive_ms);
             if !tr.first_touch.contains_key(id) && f.reason.is_none() {
                 // The touch was accepted: its history must have been complete at that moment.
