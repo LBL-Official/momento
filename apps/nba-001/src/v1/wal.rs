@@ -404,7 +404,16 @@ impl ReplayLog {
             {
                 return Err("WAL_INTEGRITY_FAILURE".into());
             }
-            let actions = initial.apply(row.event.at_ms, row.event.input.clone())?;
+            // Recovery applies each row through the same path the live commit uses, so replaying
+            // a log written by any earlier binary proves (against the recorded actions) that the
+            // in-place path decides exactly as the original did.
+            let actions = if initial.confined_game(&row.event.input).is_some() {
+                initial
+                    .apply_confined(row.event.at_ms, row.event.input.clone())?
+                    .0
+            } else {
+                initial.apply(row.event.at_ms, row.event.input.clone())?
+            };
             if serde_json::to_value(&actions).unwrap()
                 != serde_json::to_value(&row.actions).unwrap()
             {
