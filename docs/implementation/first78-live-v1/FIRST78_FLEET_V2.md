@@ -114,3 +114,19 @@ The policy hash and the execution-contract hash change by design (lane table, `m
 the WAL rows carry the old policy hash, so recovery would fail closed; the established procedure quarantines the WAL (stop service, move `replay.jsonl wal_genesis.json snapshot*.json outbox wal-archive`
 into `quarantine-*`, deploy). That is acceptable only with **no live exposure, no UNKNOWN order, no unresolved intent**, and **no game in progress** (in-game history cannot be rebuilt). The deploy guard
 (`DEPLOY_ABORT_LIVE_EXPOSURE`) stays mandatory. The new binary comes up DISARMED; the old authorization is not copied; the owner authorizes the new binary explicitly.
+
+## 11. Release candidate (built, NOT deployed)
+Built on the throwaway ARM64 builder from the committed tree (`NBA001_PRODUCTION=1`, build id `nba001-20261004T061033Z`, bundle `s3://momento-paper-artifacts-895492487332/m10/nba-001/build/20261004T061033Z/`):
+
+| | value |
+|---|---|
+| binary sha256 | `f95e59b4f0b2f2f8699ecd89d94db17f737600ed313e8030dd259e76a8f0249b` |
+| policy hash | `63353115465e55a781c8c370a9084de46fcbce1ecd5c553dbc3da9198a9c7e29` (computed by running the release binary on the new contract) |
+| execution-contract sha256 | `5f49aca586ab0cf202a3d5352a0cfacd6dfa320e3d4ab3d55f18f3d1212e4eec` (`execution_contract_v1.json`) |
+| config hash | unchanged template ⇒ expected `2c9e259e7731d4bfc0f5420ec27dcd964fa1a7e0902ab9827bd75cfacac60807` on the host (computed from the installed toml at deploy) |
+| running production binary | untouched: `f3010e4a6997e1a3…`, armed, 0 restarts since 2026-10-03 20:03Z |
+
+Deploy only when: flat (deploy guard `FLAT`/`DEPLOY_GUARD_OK`), no order/UNKNOWN/intent, **no game in progress**, current canary evidence preserved. Because the policy hash changes, quarantine the WAL first
+(`systemctl stop`; move `replay.jsonl wal_genesis.json snapshot.json snapshot.prev.json outbox wal-archive` to `quarantine-fleet-<ts>/`), then `nba001-atomic-deploy.sh <bundle>/ f95e59b4…0249b first78_live_v1`.
+The new binary starts DISARMED; the old authorization is not copied. After the owner has verified the gates in the Control Room:
+`/tmp/ssm.sh "/usr/local/libexec/nba001-authorize.sh write true <expiry> owner-chat-approval"`.
