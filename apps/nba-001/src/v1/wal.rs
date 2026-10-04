@@ -19,7 +19,14 @@ struct Row {
     hash: String,
 }
 fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let d = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for b in d {
+        out.push(HEX[usize::from(b >> 4)] as char);
+        out.push(HEX[usize::from(b & 15)] as char);
+    }
+    out
 }
 fn row_hash(r: &Row) -> Result<String, String> {
     serde_json::to_vec(&(
@@ -33,49 +40,66 @@ fn row_hash(r: &Row) -> Result<String, String> {
     .map(|v| digest(&v))
     .map_err(|e| e.to_string())
 }
+/// Reusable buffers for row encoding: the commit path allocates nothing for them after warm-up.
+#[derive(Default)]
+struct RowScratch {
+    ev: Vec<u8>,
+    ac: Vec<u8>,
+    h: Vec<u8>,
+    row: Vec<u8>,
+}
+
 /// Encode one WAL row and its chain hash from a single serialization of the event and the
-/// actions. Byte-for-byte identical to `serde_json::to_vec(&Row{..})` plus `row_hash` (the golden
-/// equivalence test and `encode_row_matches_the_reference_encoding` pin this).
+/// actions; the row bytes are left in `sc.row`. Byte-for-byte identical to
+/// `serde_json::to_vec(&Row{..})` plus `row_hash` (the golden equivalence test and
+/// `encode_row_matches_the_reference_encoding` pin this).
 fn encode_row(
+    sc: &mut RowScratch,
     seq: u64,
     previous: &str,
     policy_hash: &str,
     config_hash: &str,
     event: &Envelope,
     actions: &[Action],
-) -> Result<(Vec<u8>, String), String> {
-    let ev = serde_json::to_vec(event).map_err(|e| e.to_string())?;
-    let ac = serde_json::to_vec(actions).map_err(|e| e.to_string())?;
-    let js = |s: &str| serde_json::to_vec(s).map_err(|e| e.to_string());
-    let (js_prev, js_pol, js_cfg) = (js(previous)?, js(policy_hash)?, js(config_hash)?);
+) -> Result<String, String> {
+    sc.ev.clear();
+    sc.ac.clear();
+    sc.h.clear();
+    sc.row.clear();
+    serde_json::to_writer(&mut sc.ev, event).map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut sc.ac, actions).map_err(|e| e.to_string())?;
+    let js = |out: &mut Vec<u8>, v: &str| serde_json::to_writer(out, v).map_err(|e| e.to_string());
     // hash input: [seq,previous,policy_hash,config_hash,event,actions]
-    let seq_s = seq.to_string();
-    let mut h = Vec::with_capacity(ev.len() + ac.len() + 224);
-    h.push(b'[');
-    h.extend_from_slice(seq_s.as_bytes());
-    for part in [&js_prev, &js_pol, &js_cfg, &ev, &ac] {
-        h.push(b',');
-        h.extend_from_slice(part);
-    }
-    h.push(b']');
-    let hash = digest(&h);
-    let mut row = Vec::with_capacity(ev.len() + ac.len() + 320);
-    row.extend_from_slice(b"{\"seq\":");
-    row.extend_from_slice(seq_s.as_bytes());
-    row.extend_from_slice(b",\"previous\":");
-    row.extend_from_slice(&js_prev);
-    row.extend_from_slice(b",\"policy_hash\":");
-    row.extend_from_slice(&js_pol);
-    row.extend_from_slice(b",\"config_hash\":");
-    row.extend_from_slice(&js_cfg);
-    row.extend_from_slice(b",\"event\":");
-    row.extend_from_slice(&ev);
-    row.extend_from_slice(b",\"actions\":");
-    row.extend_from_slice(&ac);
-    row.extend_from_slice(b",\"hash\":\"");
-    row.extend_from_slice(hash.as_bytes());
-    row.extend_from_slice(b"\"}\n");
-    Ok((row, hash))
+    sc.h.push(b'[');
+    let _ = write!(sc.h, "{seq}");
+    sc.h.push(b',');
+    js(&mut sc.h, previous)?;
+    sc.h.push(b',');
+    js(&mut sc.h, policy_hash)?;
+    sc.h.push(b',');
+    js(&mut sc.h, config_hash)?;
+    sc.h.push(b',');
+    sc.h.extend_from_slice(&sc.ev);
+    sc.h.push(b',');
+    sc.h.extend_from_slice(&sc.ac);
+    sc.h.push(b']');
+    let hash = digest(&sc.h);
+    sc.row.extend_from_slice(b"{\"seq\":");
+    let _ = write!(sc.row, "{seq}");
+    sc.row.extend_from_slice(b",\"previous\":");
+    js(&mut sc.row, previous)?;
+    sc.row.extend_from_slice(b",\"policy_hash\":");
+    js(&mut sc.row, policy_hash)?;
+    sc.row.extend_from_slice(b",\"config_hash\":");
+    js(&mut sc.row, config_hash)?;
+    sc.row.extend_from_slice(b",\"event\":");
+    sc.row.extend_from_slice(&sc.ev);
+    sc.row.extend_from_slice(b",\"actions\":");
+    sc.row.extend_from_slice(&sc.ac);
+    sc.row.extend_from_slice(b",\"hash\":\"");
+    sc.row.extend_from_slice(hash.as_bytes());
+    sc.row.extend_from_slice(b"\"}\n");
+    Ok(hash)
 }
 
 /// Injected durable-write failures for fault testing. `None` in production use.
@@ -295,6 +319,7 @@ pub struct ReplayLog {
     /// Rows appended since the last fsync (market data only; bounded by `GROUP_SYNC_INTERVAL`).
     unsynced_rows: u64,
     pub fsyncs_skipped: u64,
+    scratch: RowScratch,
 }
 
 /// Pure market-data rows that produced no action may wait for the next fsync, but never longer
@@ -430,6 +455,7 @@ impl ReplayLog {
             last_sync: std::time::Instant::now(),
             unsynced_rows: 0,
             fsyncs_skipped: 0,
+            scratch: RowScratch::default(),
         })
     }
     pub fn should_compact(&self) -> bool {
@@ -594,7 +620,8 @@ impl ReplayLog {
             a
         };
         let t_reduced = t0.elapsed();
-        let (bytes, hash) = match encode_row(
+        let hash = match encode_row(
+            &mut self.scratch,
             seq,
             &self.previous,
             &self.policy_hash,
@@ -610,6 +637,7 @@ impl ReplayLog {
                 return Err(e);
             }
         };
+        let bytes = std::mem::take(&mut self.scratch.row);
         let t_encoded = t0.elapsed();
         let apply_us = t_encoded.as_micros() as u64;
         let t1 = std::time::Instant::now();
@@ -644,6 +672,8 @@ impl ReplayLog {
                 })
             }
         };
+        let row_len = bytes.len() as u64;
+        self.scratch.row = bytes;
         if let Err(e) = written {
             self.healthy = false;
             return Err(format!("WAL_COMMIT_FAILED:{e}"));
@@ -659,7 +689,7 @@ impl ReplayLog {
             sync_ns,
         };
         self.tail_rows += 1;
-        self.tail_bytes += bytes.len() as u64;
+        self.tail_bytes += row_len;
         self.tail_first_seq.get_or_insert(seq);
         if let Some(next) = staged {
             self.state = next;
@@ -704,16 +734,22 @@ mod tests {
             row.hash = row_hash(&row).unwrap();
             let mut want = serde_json::to_vec(&row).unwrap();
             want.push(b'\n');
-            let (got, hash) = encode_row(
-                seq,
-                &row.previous,
-                &row.policy_hash,
-                &row.config_hash,
-                &ev,
-                &actions,
-            )
-            .unwrap();
-            assert_eq!(got, want);
+            let mut sc = RowScratch::default();
+            // twice: the second call exercises buffer reuse
+            let mut hash = String::new();
+            for _ in 0..2 {
+                hash = encode_row(
+                    &mut sc,
+                    seq,
+                    &row.previous,
+                    &row.policy_hash,
+                    &row.config_hash,
+                    &ev,
+                    &actions,
+                )
+                .unwrap();
+                assert_eq!(sc.row, want);
+            }
             assert_eq!(hash, row.hash);
         }
     }

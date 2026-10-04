@@ -902,8 +902,7 @@ impl Engine {
             Input::Quote { event_id, quote } => self.games.get(event_id).is_some_and(|g| {
                 quote.side < 2 && idle(g) && (quote.mid2() < 156 || g.first_touch.is_some())
             }),
-            Input::Depth { event_id, .. }
-            | Input::MarketStatus { event_id, .. } => {
+            Input::Depth { event_id, .. } | Input::MarketStatus { event_id, .. } => {
                 self.games.get(event_id).is_some_and(idle)
             }
             Input::Sports { state } => self.games.get(&state.event_id).is_some_and(idle),

@@ -621,12 +621,18 @@ fn bench_hot_path_profile() {
 #[ignore]
 fn bench_fsync_primitives() {
     use std::io::Write;
-    let dir = std::env::var("BENCH_DIR").unwrap_or_else(|_| std::env::temp_dir().display().to_string());
+    let dir =
+        std::env::var("BENCH_DIR").unwrap_or_else(|_| std::env::temp_dir().display().to_string());
     let row = vec![b'x'; 420];
     let mut out = serde_json::Map::new();
     for mode in ["sync_all", "sync_data"] {
-        let path = std::path::PathBuf::from(&dir).join(format!("fsync-{mode}-{}", std::process::id()));
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path).unwrap();
+        let path =
+            std::path::PathBuf::from(&dir).join(format!("fsync-{mode}-{}", std::process::id()));
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .unwrap();
         let mut ns = Vec::new();
         for _ in 0..400 {
             let t = Instant::now();
@@ -641,5 +647,8 @@ fn bench_fsync_primitives() {
         std::fs::remove_file(&path).ok();
         out.insert(mode.into(), stats(ns));
     }
-    println!("BENCH {}", serde_json::json!({"bench": "fsync_primitives", "dir": dir, "result": out}));
+    println!(
+        "BENCH {}",
+        serde_json::json!({"bench": "fsync_primitives", "dir": dir, "result": out})
+    );
 }

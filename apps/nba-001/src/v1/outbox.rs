@@ -248,7 +248,8 @@ impl OrderOutbox {
             &mut self.handle,
             &line,
             self.fault.take(),
-        ).inspect_err(|e| {
+        )
+        .inspect_err(|e| {
             if e.starts_with(crate::durable::POISONED) {
                 self.poisoned = true;
             }
