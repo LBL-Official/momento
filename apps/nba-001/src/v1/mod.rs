@@ -67,3 +67,6 @@ pub fn replay(args: &[String]) -> Result<(), (i32, String)> {
 
 #[cfg(test)]
 mod event_driven_tests;
+
+#[cfg(test)]
+mod equivalence_tests;

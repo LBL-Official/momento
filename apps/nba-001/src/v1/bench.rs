@@ -366,3 +366,111 @@ fn bench_hedge_trigger_event_to_first_action() {
         }),
     );
 }
+
+/// Production-sized pipeline: `games` registered games (pregame, both books set), optional real disk
+/// via BENCH_DIR (default: the temp dir, which is tmpfs on the builder, so fsync is free there).
+fn sized_pipeline(tag: &str, games: usize) -> (super::pipeline::Pipeline<Rests>, i64) {
+    let dir = match std::env::var("BENCH_DIR") {
+        Ok(d) => {
+            let p = std::path::PathBuf::from(d).join(format!("{tag}-{}", std::process::id()));
+            std::fs::create_dir_all(&p).unwrap();
+            p
+        }
+        Err(_) => testkit::tmp(tag),
+    };
+    let mut p: super::pipeline::Pipeline<Rests> = super::pipeline::Pipeline::open(
+        &dir,
+        momento_strategy_nba::live_v1::Engine::new(big_policy(), 0).unwrap(),
+        "cfg",
+        Rests,
+        false,
+        4096,
+        1,
+    )
+    .unwrap();
+    let mut at = 1_000i64;
+    testkit::feed(
+        &mut p,
+        &mut at,
+        Input::Account {
+            clean: true,
+            cash_centicents: 2_000_000_000,
+            equity_cents: 20_000_000,
+            snapshot_id: "s".into(),
+            observed_ms: 1_001,
+        },
+    )
+    .unwrap();
+    for n in 0..games {
+        let g = format!("KXNBAGAME-26OCT04GAME{n:03}");
+        testkit::feed(
+            &mut p,
+            &mut at,
+            Input::Register {
+                mapping: Mapping {
+                    event_id: g.clone(),
+                    sport: Sport::NBA,
+                    tickers: testkit::tickers(&g),
+                    espn_event_id: "1".into(),
+                    espn_team_ids: ["1".into(), "2".into()],
+                    season: "s".into(),
+                    membership_evidence: None,
+                    both_p5: false,
+                    complement_evidence: "f".into(),
+                },
+            },
+        )
+        .unwrap();
+        let t = at + 1;
+        testkit::feed(&mut p, &mut at, testkit::sports(&g, "pre", 0, 0, t)).unwrap();
+        testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 50, 52, t)).unwrap();
+        testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 48, 50, t)).unwrap();
+        testkit::feed(&mut p, &mut at, testkit::sports(&g, "pre", 0, 0, t)).unwrap();
+    }
+    (p, at)
+}
+
+#[test]
+#[ignore]
+fn bench_no_action_book_event() {
+    // The overwhelmingly common event: a book update that crosses no boundary, 23 games registered.
+    let (mut p, mut at) = sized_pipeline("bench-na", 23);
+    let mut ns = Vec::new();
+    for i in 0..3000u32 {
+        let g = format!("KXNBAGAME-26OCT04GAME{:03}", i % 23);
+        let t = at + 1;
+        let bid = 50 + (i % 3) as u16;
+        let started = Instant::now();
+        testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, bid, bid + 2, t)).unwrap();
+        ns.push(started.elapsed().as_nanos() as u64);
+    }
+    summary(
+        "no_action_book_event",
+        ns,
+        serde_json::json!({"games": 23, "includes": "full pipeline feed: clone+reduce+encode+hash+WAL write (fsync only when due)"}),
+    );
+}
+
+#[test]
+#[ignore]
+fn bench_stage_costs() {
+    let (p, _) = sized_pipeline("bench-st", 23);
+    let e = p.engine().clone();
+    let reps = 2000;
+    let time = |f: &mut dyn FnMut()| -> f64 {
+        let t = Instant::now();
+        for _ in 0..reps {
+            f();
+        }
+        t.elapsed().as_nanos() as f64 / reps as f64 / 1000.0
+    };
+    let c = time(&mut || {
+        std::hint::black_box(e.clone());
+    });
+    let s = time(&mut || {
+        std::hint::black_box(serde_json::to_vec(&e).unwrap());
+    });
+    println!(
+        "BENCH {{\"bench\":\"engine_clone_us_23_games\",\"us\":{c:.2},\"engine_json_serialize_us\":{s:.2}}}"
+    );
+}
