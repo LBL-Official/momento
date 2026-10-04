@@ -257,7 +257,12 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut ws_gap_fed = false;
     let mut ws_rest_converged = 0u64;
     let mut ws_rest_diverged = 0u64;
-    let mut ws_diverge_streak: BTreeMap<String, u32> = BTreeMap::new();
+    // Convergence evidence is per market and diagnostic: it never reconnects the socket.
+    let mut convergence = crate::v1::convergence::Convergence::default();
+    let mut ws_top_gen: BTreeMap<String, u64> = BTreeMap::new();
+    let mut verify_gen_before: BTreeMap<String, [u64; 2]> = BTreeMap::new();
+    let mut ws_failures_seq_gap = 0u64;
+    let mut ws_failures_transport = 0u64;
     let mut ws_verify_at: BTreeMap<String, i64> = BTreeMap::new();
     let mut ws_model_row_at: BTreeMap<String, i64> = BTreeMap::new();
     let mut feed_switches = 0u64;
@@ -434,14 +439,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     ws_book_lat.record(Duration::from_micros(book_us));
                     ws_updates_total += 1;
                     ws_seq.insert(u.ticker.clone(), u.seq);
-                    ws_book_state.insert(
-                        u.ticker.clone(),
-                        WsBookState {
-                            bid_cc: u.bid_cc,
-                            ask_cc: u.ask_cc,
-                            synced: u.synced,
-                        },
-                    );
+                    if u.top_changed || u.kind == crate::v1::ws_book::Kind::Snapshot {
+                        *ws_top_gen.entry(u.ticker.clone()).or_insert(0) += 1;
+                    }
+                    upsert_ws_book(&mut ws_book_state, &u.ticker, u.bid_cc, u.ask_cc, u.synced);
                     if let Some((ev, side)) = ticker_map.get(&u.ticker).cloned() {
                         let short = crate::v1::wsauth::short_event(&ev);
                         let t0 = Instant::now();
@@ -521,6 +522,13 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         WsEvent::SubscribeError { .. } => Some("WS_SUBSCRIBE_ERROR"),
                         _ => None,
                     };
+                    match &event {
+                        WsEvent::Gap { .. } => ws_failures_seq_gap += 1,
+                        WsEvent::Disconnected { .. }
+                        | WsEvent::Malformed { .. }
+                        | WsEvent::SubscribeError { .. } => ws_failures_transport += 1,
+                        _ => {}
+                    }
                     match &event {
                         WsEvent::Gap { .. } => ws_last_gap_ms = Some(wall_ms),
                         WsEvent::Malformed { .. } | WsEvent::SubscribeError { .. } => {
@@ -1018,6 +1026,14 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 })
             })
             .collect();
+        // The stream's top-of-book generation of each verified market when its REST read starts.
+        verify_gen_before.clear();
+        for (id, _, m, _) in &jobs {
+            if verify_only.contains(id) {
+                let g = |t: &String| ws_top_gen.get(t).copied().unwrap_or(0);
+                verify_gen_before.insert(id.clone(), [g(&m.tickers[0]), g(&m.tickers[1])]);
+            }
+        }
         type RestJobResult = (
             String,
             Tier,
@@ -1135,38 +1151,94 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 }
             }
             let inputs = if is_verify {
-                // Convergence check only: REST must not feed a game the stream owns.
-                let mut diverged = false;
+                // Convergence evidence only: REST must not feed a game the stream owns, and a
+                // disagreement is a per-market diagnostic, never a transport or sequence failure.
+                let gens_before = verify_gen_before.get(&id).copied();
+                let in_game = pipe
+                    .engine()
+                    .games
+                    .get(&id)
+                    .and_then(|g| g.sports.as_ref())
+                    .is_some_and(|s| s.status == "in");
+                let mut degraded_now = false;
                 for input in &inputs {
                     if let Input::Quote { quote, .. } = input
                         && let Some(b) = ws_book_state.get(&m.tickers[quote.side])
                         && let (Some(bc), Some(ac)) = (b.bid_cc, b.ask_cc)
                         && let Some((wb, wa, _)) = cents_conservative(bc, ac)
-                        && (wb.abs_diff(quote.bid) > 1 || wa.abs_diff(quote.ask) > 1)
                     {
-                        diverged = true;
-                        tapes.event(
-                            t_ms,
-                            &serde_json::json!({
-                                "kind": "WS_REST_DIVERGENCE", "t": t_ms, "game": id, "side": quote.side,
-                                "ws_cents": [wb, wa], "rest_cents": [quote.bid, quote.ask],
-                                "rest_request_ms": k_ms,
-                            }),
+                        let before = gens_before.map_or(0, |g| g[quote.side]);
+                        let after = ws_top_gen.get(&m.tickers[quote.side]).copied().unwrap_or(0);
+                        let sample = crate::v1::convergence::Convergence::classify(
+                            in_game,
+                            before,
+                            after,
+                            (wb, wa),
+                            (quote.bid, quote.ask),
                         );
+                        let verdict = convergence.observe(&id, sample);
+                        match sample {
+                            crate::v1::convergence::Sample::Match => ws_rest_converged += 1,
+                            crate::v1::convergence::Sample::SkippedMovingMarket => {}
+                            _ => ws_rest_diverged += 1,
+                        }
+                        if sample != crate::v1::convergence::Sample::Match {
+                            tapes.event(
+                                t_ms,
+                                &serde_json::json!({
+                                    "kind": "WS_REST_CONVERGENCE", "t": t_ms, "game": id, "side": quote.side,
+                                    "sample": format!("{sample:?}"), "in_game": in_game,
+                                    "ws_cents": [wb, wa], "rest_cents": [quote.bid, quote.ask],
+                                    "rest_request_ms": k_ms,
+                                }),
+                            );
+                        }
+                        degraded_now |= verdict == crate::v1::convergence::Verdict::Degraded;
                     }
                 }
-                if diverged {
-                    ws_rest_diverged += 1;
-                    let streak = ws_diverge_streak.entry(id.clone()).or_insert(0);
-                    *streak += 1;
-                    if *streak >= 2 {
-                        // Two checks in a row: the stream's book is not the exchange's. Rebuild it.
-                        ws_resync.store(true, std::sync::atomic::Ordering::Relaxed);
-                        *streak = 0;
+                if degraded_now {
+                    // Contain it to this game. Never the socket, never another game.
+                    let live = pipe
+                        .engine()
+                        .games
+                        .get(&id)
+                        .and_then(|g| g.trade.as_ref())
+                        .is_some_and(|t| !t.completed);
+                    let resp = crate::v1::convergence::respond(
+                        crate::v1::convergence::Verdict::Degraded,
+                        live,
+                    );
+                    if resp.degrade_game {
+                        for t in &m.tickers {
+                            if let Some(b) = ws_book_state.get_mut(t) {
+                                b.degraded = true;
+                            }
+                        }
                     }
-                } else if k_err.is_none() {
-                    ws_rest_converged += 1;
-                    ws_diverge_streak.remove(&id);
+                    tapes.event(
+                        t_ms,
+                        &serde_json::json!({"kind": "WS_REST_CONVERGENCE_DEGRADED", "t": t_ms, "game": id,
+                            "block_entry": resp.block_entry, "live_position": live}),
+                    );
+                    if resp.block_entry {
+                        let at = crate::engine::now_ms().max(last_at);
+                        last_at = at;
+                        match pipe.feed(
+                            at,
+                            Input::GameHistoryUncertain {
+                                event_id: id.clone(),
+                                reason: "WS_REST_CONVERGENCE_MISMATCH".into(),
+                            },
+                            Instant::now(),
+                        ) {
+                            Ok(()) => {}
+                            Err(e) if e.starts_with("INPUT_REJECTED:") => rejected_inputs += 1,
+                            Err(e) => return Err(e),
+                        }
+                    }
+                    if resp.reconnect_socket {
+                        ws_resync.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
                 }
                 Vec::new()
             } else {
@@ -2069,6 +2141,12 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     "pipeline_signal_to_durable_intent": pipe.metrics.snapshot().get("signal_to_durable_intent").cloned(),
                     "pipeline_intent_to_boundary_includes_ack": pipe.metrics.snapshot().get("intent_to_boundary").cloned(),
                     "rest_verification": {"converged": ws_rest_converged, "diverged": ws_rest_diverged, "resync_requests_pending": ws_resync.load(std::sync::atomic::Ordering::Relaxed)},
+                    "failure_classes": {
+                        "WS_SEQUENCE_GAP": ws_failures_seq_gap,
+                        "WS_TRANSPORT_FAILURE": ws_failures_transport,
+                        "WS_REST_CONVERGENCE_MISMATCH": convergence.summary(),
+                        "note": "only the first two may reconnect or resync the socket",
+                    },
                     "rest_fallback_games": if ws_authoritative { serde_json::json!(engine.games.keys().filter(|id| !ws_game_ok(engine, &ws_book_state, id, true)).count()) } else { serde_json::json!("ALL_GAMES_REST_AUTHORITY") },
                 },
                 "tape": {"rows_written": tapes.rows_written, "rows_dropped": tapes.rows_dropped, "last_error": tapes.last_error},
@@ -2492,6 +2570,30 @@ pub(crate) struct WsBookState {
     pub(crate) bid_cc: Option<i64>,
     pub(crate) ask_cc: Option<i64>,
     pub(crate) synced: bool,
+    /// This game's stream book was judged untrustworthy (persistent in-game convergence mismatch).
+    /// Latched: set only by the convergence monitor, never cleared by a later update.
+    pub(crate) degraded: bool,
+}
+
+/// Record a stream book update. A game the convergence monitor degraded stays degraded: a later
+/// update (or a later agreement) never puts it back under stream authority.
+pub(crate) fn upsert_ws_book(
+    books: &mut BTreeMap<String, WsBookState>,
+    ticker: &str,
+    bid_cc: Option<i64>,
+    ask_cc: Option<i64>,
+    synced: bool,
+) {
+    let degraded = books.get(ticker).is_some_and(|b| b.degraded);
+    books.insert(
+        ticker.to_string(),
+        WsBookState {
+            bid_cc,
+            ask_cc,
+            synced,
+            degraded,
+        },
+    );
 }
 
 pub(crate) use crate::v1::wsauth::cents_conservative;
@@ -2506,9 +2608,9 @@ pub(crate) fn ws_game_ok(
     stream_healthy
         && engine.games.get(event_id).is_some_and(|g| {
             g.mapping.tickers.iter().all(|t| {
-                books
-                    .get(t)
-                    .is_some_and(|b| b.synced && b.bid_cc.is_some() && b.ask_cc.is_some())
+                books.get(t).is_some_and(|b| {
+                    b.synced && !b.degraded && b.bid_cc.is_some() && b.ask_cc.is_some()
+                })
             })
         })
 }

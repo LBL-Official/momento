@@ -51,3 +51,15 @@ stat+open+write+close per outbox row, per-event probe allocations.
   state equality); `refused_confined_input_is_rolled_back_exactly`; `disk_full_blocks_the_decision_and_publishes_nothing`.
 - Mutants killed: no rollback on commit failure, changed hash input, fills treated as confined, missing `account_clean` restore.
 - Production WAL (11 697 tail rows) replayed by the new binary on a state copy: hash chain intact, every recorded action reproduced, no repair or quarantine.
+
+## Incident 2026-10-04 (WS/REST convergence) and its fix
+The convergence check compared the live stream book with a REST read sampled at another instant, tolerance 1c, two misses in a row forced a socket
+reconnect, and a reconnect with WS authority marks every game's FIRST78 history uncertain. 754 logged disagreements in 16 h (median 3c) produced 84
+reconnects and left both live games (GSW@LAC, UTA@DEN) ineligible. Empirical distribution of the quiet-window disagreement (`testdata/convergence_2026-10-04.csv`):
+live games max 4c (p50 2, p90 3, p95 3, p99 4); pregame thin markets structural 14-23c (REST wide book), irrelevant to FIRST78.
+
+Fix (`convergence.rs`): three failure classes are separate (`WS_SEQUENCE_GAP`, `WS_TRANSPORT_FAILURE` keep the sequence-safe resync/reconnect paths;
+`WS_REST_CONVERGENCE_MISMATCH` is per-game evidence only). A sample is skipped if that market's top-of-book generation changed during the REST read;
+quiet samples count only above 6c and only in game; 5 consecutive quiet in-game mismatches degrade that one game (latched). A degraded game with no
+position gets `Input::GameHistoryUncertain` (blocks FIRST78 for that game only, never heals); with a position it is managed from fast REST. The socket is
+never reconnected for a mismatch and no other game is touched.

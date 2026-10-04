@@ -725,3 +725,138 @@ fn no_blocking_work_sits_on_the_decision_path_for_any_lane() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Convergence mismatch is per-game health evidence: containment, isolation and no healing.
+
+fn game_json(r: &Rig, g: &str) -> String {
+    serde_json::to_string(&r.p.engine().games[g]).unwrap()
+}
+
+#[test]
+fn a_game_with_no_position_and_untrustworthy_history_is_blocked_alone_and_never_heals() {
+    let l1 = &LANES[1]; // NBA Q3
+    let l2 = Lane {
+        id: "n3b",
+        lane: LaneId::NbaFirst78Q3_6,
+        sport: Sport::NBA,
+        period: 3,
+        clock: 600,
+    };
+    let mut r = Rig::new("conv_blocked_alone", &[l1.id, l2.id]);
+    r.prep(l1, (76, 79), (20, 22));
+    r.prep(&l2, (76, 79), (20, 22));
+    let g2_before = game_json(&r, l2.id);
+    // the monitor judged G1's stream book untrustworthy before any touch
+    r.input(Input::GameHistoryUncertain {
+        event_id: l1.id.into(),
+        reason: "WS_REST_CONVERGENCE_MISMATCH".into(),
+    });
+    assert_eq!(
+        game_json(&r, l2.id),
+        g2_before,
+        "another game is not touched at all"
+    );
+    assert_eq!(
+        r.p.engine().games[l1.id].blocker.as_deref(),
+        Some("FIRST78_HISTORY_UNCERTAIN:WS_REST_CONVERGENCE_MISMATCH")
+    );
+    // G1 reaches 78: it must not trade, even with a fresh state and a converged book
+    let t1 = testkit::tickers(l1.id);
+    let s = r.next_seq();
+    r.ws(l1.id, &[delta(1, s, &t1[0], "yes", 77, "100.00")]);
+    assert!(r.trade(l1.id).is_none(), "blocked game must not enter");
+    assert_eq!(
+        r.p.engine().games[l1.id]
+            .first_touch
+            .as_ref()
+            .and_then(|f| f.reason.clone())
+            .as_deref(),
+        Some("FIRST78_HISTORY_UNCERTAIN")
+    );
+    // later agreement, fresh states and a pregame-looking refresh never heal an in-game block
+    r.tick(1_000);
+    r.sports(l1.id, "in", l1.period, l1.clock);
+    r.rest(l1.id, 0, 60, 62);
+    r.rest(l1.id, 0, 77, 79);
+    r.sports(l1.id, "in", l1.period, l1.clock - 5);
+    assert!(r.trade(l1.id).is_none());
+    assert!(!r.p.engine().games[l1.id].history_complete);
+    // the neighbour is fully live on the stream: its own first touch still trades
+    let t2 = testkit::tickers(l2.id);
+    let s = r.next_seq();
+    r.ws(l2.id, &[delta(1, s, &t2[0], "yes", 77, "100.00")]);
+    assert!(
+        r.trade(l2.id).is_some(),
+        "an unrelated game keeps full stream authority"
+    );
+}
+
+#[test]
+fn a_live_position_keeps_being_managed_from_rest_when_its_stream_book_is_degraded() {
+    for l in &LANES {
+        let g = l.id;
+        let mut r = Rig::new(&format!("conv_live_{g}"), &[g]);
+        r.first_touch(l);
+        let (cid, n) = {
+            let o = &r.trade(g).unwrap().book.orders[0];
+            (o.spec.client_order_id.clone(), o.spec.count)
+        };
+        let mut at = r.at;
+        testkit::fill(&mut r.p, &mut at, g, &cid, "f1", n, 78, 0);
+        r.at = at + 1;
+        // even if the history input reached a game with exposure it changes nothing about management
+        r.input(Input::GameHistoryUncertain {
+            event_id: g.into(),
+            reason: "WS_REST_CONVERGENCE_MISMATCH".into(),
+        });
+        assert!(r.trade(g).is_some());
+        // REST now owns the game: B reaches 36c there, the hedge trigger is detected immediately
+        r.tick(300);
+        r.sports(g, "in", l.period, l.clock);
+        r.rest(g, 0, 63, 65);
+        r.rest(g, 1, 35, 37);
+        assert!(
+            r.trade(g).unwrap().hedge_trigger_ms.is_some(),
+            "{g}: management continues from REST"
+        );
+    }
+}
+
+#[test]
+fn stream_authority_is_withdrawn_per_game_and_a_later_update_does_not_restore_it() {
+    use crate::v1::runtime::{WsBookState, upsert_ws_book, ws_game_ok};
+    use std::collections::BTreeMap;
+    let mut r = Rig::new("conv_ws_game_ok", &["ga", "gb"]);
+    r.register("ga", Sport::NBA);
+    r.register("gb", Sport::NBA);
+    let mut books: BTreeMap<String, WsBookState> = BTreeMap::new();
+    for g in ["ga", "gb"] {
+        for t in testkit::tickers(g) {
+            upsert_ws_book(&mut books, &t, Some(5_000), Some(5_200), true);
+        }
+    }
+    let eng = r.p.engine();
+    assert!(ws_game_ok(eng, &books, "ga", true) && ws_game_ok(eng, &books, "gb", true));
+    // degrade ga (what the supervisor does for the verdict)
+    for t in testkit::tickers("ga") {
+        books.get_mut(&t).unwrap().degraded = true;
+    }
+    assert!(!ws_game_ok(eng, &books, "ga", true));
+    assert!(
+        ws_game_ok(eng, &books, "gb", true),
+        "the other game keeps stream authority"
+    );
+    // fresh synced updates for ga (and gb) change nothing about ga's withdrawal
+    for t in testkit::tickers("ga")
+        .iter()
+        .chain(testkit::tickers("gb").iter())
+    {
+        upsert_ws_book(&mut books, t, Some(5_100), Some(5_300), true);
+    }
+    assert!(
+        !ws_game_ok(eng, &books, "ga", true),
+        "never healed by later updates"
+    );
+    assert!(ws_game_ok(eng, &books, "gb", true));
+}

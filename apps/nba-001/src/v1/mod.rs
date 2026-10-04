@@ -4,6 +4,7 @@ pub mod alerts;
 pub mod authz;
 #[cfg(test)]
 mod bench;
+pub mod convergence;
 pub mod discovery;
 pub mod espn;
 pub mod evidence;

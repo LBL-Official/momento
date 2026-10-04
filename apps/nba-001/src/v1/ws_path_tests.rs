@@ -333,6 +333,7 @@ fn stream_authority_requires_both_books_synchronized_and_a_healthy_stream() {
             bid_cc: Some(5_000),
             ask_cc: Some(5_200),
             synced: true,
+            degraded: false,
         },
     );
     assert!(!ws_game_ok(&e, &books, "G", true), "one side missing");
@@ -342,6 +343,7 @@ fn stream_authority_requires_both_books_synchronized_and_a_healthy_stream() {
             bid_cc: Some(4_800),
             ask_cc: Some(5_000),
             synced: true,
+            degraded: false,
         },
     );
     assert!(ws_game_ok(&e, &books, "G", true));

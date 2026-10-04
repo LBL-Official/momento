@@ -777,6 +777,12 @@ pub enum Input {
     Gap {
         reason: String,
     },
+    /// One game's first-touch history is no longer provable (its stream book was judged
+    /// untrustworthy). Unlike `Gap` it names a single game and leaves every other game alone.
+    GameHistoryUncertain {
+        event_id: String,
+        reason: String,
+    },
     Account {
         clean: bool,
         cash_centicents: i64,
@@ -910,7 +916,8 @@ impl Engine {
         match input {
             Input::Quote { event_id, .. }
             | Input::Depth { event_id, .. }
-            | Input::MarketStatus { event_id, .. } => Some(event_id),
+            | Input::MarketStatus { event_id, .. }
+            | Input::GameHistoryUncertain { event_id, .. } => Some(event_id),
             Input::Sports { state } => Some(&state.event_id),
             Input::Order {
                 event_id, evidence, ..
@@ -1048,6 +1055,12 @@ impl Engine {
                 if g.trade.is_some() {
                     self.manage(&event_id, now, &mut out)?;
                 }
+            }
+            Input::GameHistoryUncertain { event_id, reason } => {
+                let g = self.games.get_mut(&event_id).ok_or("UNKNOWN_EVENT")?;
+                g.pregame_ready = false;
+                g.history_complete = false;
+                g.blocker = Some(format!("FIRST78_HISTORY_UNCERTAIN:{reason}"));
             }
             Input::Gap { reason } => {
                 self.account_clean = false;

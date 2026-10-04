@@ -229,6 +229,10 @@ fn random_input(r: &mut Xs, now: i64, games: &[String], with_orders: bool) -> In
             reason: "prop".into(),
         },
         95..=96 => Input::Tick,
+        97 => Input::GameHistoryUncertain {
+            event_id: g,
+            reason: "prop".into(),
+        },
         _ if with_orders => Input::Account {
             clean: true,
             cash_centicents: 2_000_000_000,
