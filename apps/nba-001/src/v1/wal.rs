@@ -617,11 +617,11 @@ impl ReplayLog {
         let mut undo: Option<momento_strategy_nba::live_v1::Undo> = None;
         let mut staged: Option<Engine> = None;
         let t_cloned;
-        let actions = if self.state.confined_game(&event.input).is_some() {
+        let actions = if let Some(saved) = self.state.confined_undo(&event.input) {
+            t_cloned = t0.elapsed();
             let (a, u) = self
                 .state
-                .apply_confined(event.at_ms, event.input.clone())?;
-            t_cloned = t0.elapsed();
+                .apply_confined_with(event.at_ms, event.input.clone(), saved)?;
             undo = Some(u);
             a
         } else {

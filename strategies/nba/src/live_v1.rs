@@ -929,14 +929,27 @@ impl Engine {
         now: i64,
         input: Input,
     ) -> Result<(Vec<Action>, Undo), String> {
-        let Some(id) = self.confined_game(&input).map(str::to_owned) else {
-            return Err("NOT_CONFINED".into());
-        };
-        let undo = Undo {
-            game: self.games.get(&id).cloned(),
-            id,
+        let undo = self.confined_undo(&input).ok_or("NOT_CONFINED")?;
+        self.apply_confined_with(now, input, undo)
+    }
+
+    /// The saved state for a confined input (the game it names and `account_clean`).
+    pub fn confined_undo(&self, input: &Input) -> Option<Undo> {
+        let id = self.confined_game(input)?;
+        Some(Undo {
+            game: self.games.get(id).cloned(),
+            id: id.to_owned(),
             account_clean: self.account_clean,
-        };
+        })
+    }
+
+    /// `apply_confined` with the undo already taken (so the two costs can be measured apart).
+    pub fn apply_confined_with(
+        &mut self,
+        now: i64,
+        input: Input,
+        undo: Undo,
+    ) -> Result<(Vec<Action>, Undo), String> {
         let result = match self.apply(now, input) {
             Ok(_) if std::mem::take(&mut self.fault_after_confined_apply) => {
                 Err("INJECTED_FAULT_AFTER_APPLY".to_string())

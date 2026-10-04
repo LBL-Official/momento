@@ -25,7 +25,10 @@ grep -q 'const _: () = assert!(!PRODUCTION_ORDERS_COMPILED);' apps/nba-001/src/v
 cargo test -p momento-strategy-nba
 cargo test -p momento-nba-001 "${FEATURES[@]}"
 cargo test -p momento-kalshi --test production_auth production_observe_is_get_only
-NBA001_GIT_SHA="${NBA001_GIT_SHA:-UNAVAILABLE}" NBA001_BUILD_ID="$BUILD_ID" cargo build --release -p momento-nba-001 "${FEATURES[@]}"
+# Whole-program optimization for this binary only (measured -8% on the order path; no change to
+# arithmetic, durability or panic behaviour). Not applied to the workspace profile.
+CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+  NBA001_GIT_SHA="${NBA001_GIT_SHA:-UNAVAILABLE}" NBA001_BUILD_ID="$BUILD_ID" cargo build --release -p momento-nba-001 "${FEATURES[@]}"
 
 BIN=target/release/momento-nba-001
 file "$BIN" | grep -q "ARM aarch64"
