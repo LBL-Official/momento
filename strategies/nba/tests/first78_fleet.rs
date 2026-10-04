@@ -1193,3 +1193,28 @@ fn the_lane_table_is_validated_and_defaults_to_the_owner_values() {
     };
     assert!(bad.validate().is_err());
 }
+
+#[test]
+fn the_exact_hedge_reserve_binds_on_its_own_when_the_frozen_lane_reserve_is_weak() {
+    // A policy whose frozen hedge reserve is only 1% of equity: the conservative gate would admit,
+    // but the independent exact proof (ceiling x worst fill + fees) must still refuse.
+    let mk = |cash_cc: i64| {
+        let mut p = policy();
+        p.hedge_reserve_bps = 100;
+        let mut e = Engine::new(p, 0).unwrap();
+        account(&mut e, T0, EQUITY_CENTS, cash_cc);
+        e
+    };
+    // budget $120.00 + $20.00 frozen reserve = $140.00 passes; exact needs ~$197
+    let mut e = mk(15_000 * 100);
+    let a = nba(&mut e, "X1", 3, 700, T0);
+    assert_eq!(submits(&a), 0);
+    assert_eq!(
+        e.games["X1"].first_touch.as_ref().unwrap().reason.as_deref(),
+        Some("INSUFFICIENT_EXACT_HEDGE_COLLATERAL")
+    );
+    // with the cash the exact proof needs, the same trade is admitted
+    let mut e = mk(20_500 * 100);
+    assert_eq!(submits(&nba(&mut e, "X2", 3, 700, T0)), 1);
+    assert_eq!(e.fleet_snapshot(T0).hedge_capacity_safe, Some(true));
+}
