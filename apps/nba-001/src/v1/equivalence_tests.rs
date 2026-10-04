@@ -146,3 +146,190 @@ const GOLDEN_WAL: &str = "8a0dd7f23b51c0e9d6ccedd87a59d124b247903e31935b225cfd53
 const GOLDEN_ENGINE: &str = "e9227e6156dc340d8d6d530a3da16cc3bce64725ff6619ab483547868f7c21b5";
 const GOLDEN_OUTBOX: &str = "e1f3445106bea6754881a41e5fb1893538239aee8ee48471c50d251d6f4aa2d3";
 const GOLDEN_ROWS: usize = 157;
+
+// ---------------------------------------------------------------------------------------------
+// In-place (game-local) application must equal copy-then-commit for every input, and must refuse
+// to be used for anything that can produce an action or touch another game's state.
+
+struct Xs(u64);
+impl Xs {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n
+    }
+}
+
+fn random_input(r: &mut Xs, now: i64, games: &[String], with_orders: bool) -> Input {
+    let g = games[r.below(games.len() as u64) as usize].clone();
+    // 1 in 25 targets an unknown game; 1 in 30 uses an invalid side
+    let g = if r.below(25) == 0 {
+        "NOPE".to_string()
+    } else {
+        g
+    };
+    let side = if r.below(30) == 0 {
+        7
+    } else {
+        r.below(2) as usize
+    };
+    match r.below(100) {
+        0..=54 => {
+            let bid = [48u16, 50, 60, 70, 76, 77, 78, 79, 80][r.below(9) as usize];
+            let spread = 1 + r.below(3) as u16;
+            let recv = match r.below(12) {
+                0 => now - 90_000, // stale / out of order
+                1 => now + 2,
+                _ => now,
+            };
+            Input::Quote {
+                event_id: g,
+                quote: momento_strategy_nba::live_v1::Quote {
+                    side,
+                    bid,
+                    ask: bid + spread,
+                    receive_ms: recv,
+                    exchange_ms: Some(recv),
+                },
+            }
+        }
+        55..=79 => {
+            let (st, p, c) = match r.below(6) {
+                0 => ("pre", 0u8, 0u16),
+                1 => ("in", 1, 600),
+                2 => ("in", 2, 400),
+                3 => ("in", 3, 700),
+                4 => ("in", 1, 100),
+                _ => ("post", 4, 0),
+            };
+            let recv = if r.below(15) == 0 {
+                now + 5
+            } else {
+                now - r.below(3) as i64
+            };
+            testkit::sports(&g, st, p, c, recv)
+        }
+        80..=86 => Input::Depth {
+            event_id: g,
+            side,
+            bids: vec![(70, 10), (69, 20)],
+            receive_ms: now - r.below(2) as i64,
+        },
+        87..=92 => Input::MarketStatus {
+            event_id: g,
+            side,
+            active: r.below(4) != 0,
+            receive_ms: now,
+        },
+        93..=94 => Input::Gap {
+            reason: "prop".into(),
+        },
+        95..=96 => Input::Tick,
+        _ if with_orders => Input::Account {
+            clean: true,
+            cash_centicents: 2_000_000_000,
+            equity_cents: 20_000_000,
+            snapshot_id: "s".into(),
+            observed_ms: now - 1,
+        },
+        _ => Input::Tick,
+    }
+}
+
+#[test]
+fn in_place_game_local_apply_equals_copy_then_commit() {
+    let mut in_place_used = 0u64;
+    let mut total = 0u64;
+    for seed in 1..=300u64 {
+        let mut r = Xs(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+        let games: Vec<String> = (0..4).map(|i| format!("P{i}")).collect();
+        let policy = testkit::policy();
+        let mut reference = momento_strategy_nba::live_v1::Engine::new(policy.clone(), 0).unwrap();
+        let mut optimized = momento_strategy_nba::live_v1::Engine::new(policy, 0).unwrap();
+        let mut now = 10_000i64;
+        let boot = [Input::Account {
+            clean: true,
+            cash_centicents: 2_000_000_000,
+            equity_cents: 20_000_000,
+            snapshot_id: "s".into(),
+            observed_ms: now - 1,
+        }];
+        let regs = games.iter().map(|g| Input::Register {
+            mapping: Mapping {
+                event_id: g.clone(),
+                sport: Sport::NBA,
+                tickers: testkit::tickers(g),
+                espn_event_id: "1".into(),
+                espn_team_ids: ["1".into(), "2".into()],
+                season: "s".into(),
+                membership_evidence: None,
+                both_p5: false,
+                complement_evidence: "f".into(),
+            },
+        });
+        for i in boot.into_iter().chain(regs) {
+            now += 1;
+            for e in [&mut reference, &mut optimized] {
+                let mut c = e.clone();
+                c.apply(now, i.clone()).unwrap();
+                *e = c;
+            }
+        }
+        for _ in 0..160 {
+            now += 1 + r.below(400) as i64;
+            let input = random_input(&mut r, now, &games, true);
+            total += 1;
+            // reference: always copy-then-commit
+            let mut c = reference.clone();
+            let want = c.apply(now, input.clone());
+            if want.is_ok() {
+                reference = c;
+            }
+            // optimized: in place when the predicate says it is game-local
+            let before = serde_json::to_string(&optimized).unwrap();
+            let got = if optimized.is_game_local_update(&input) {
+                in_place_used += 1;
+                let g = optimized.apply(now, input.clone());
+                if let Ok(a) = &g {
+                    assert!(
+                        a.is_empty(),
+                        "seed {seed}: a game-local update produced actions {a:?}"
+                    );
+                }
+                if g.is_err() {
+                    assert_eq!(
+                        before,
+                        serde_json::to_string(&optimized).unwrap(),
+                        "seed {seed}: a refused game-local update mutated state: {input:?}"
+                    );
+                }
+                g
+            } else {
+                let mut c = optimized.clone();
+                let g = c.apply(now, input.clone());
+                if g.is_ok() {
+                    optimized = c;
+                }
+                g
+            };
+            assert_eq!(
+                format!("{want:?}"),
+                format!("{got:?}"),
+                "seed {seed}: result differs for {input:?}"
+            );
+            assert_eq!(
+                serde_json::to_string(&reference).unwrap(),
+                serde_json::to_string(&optimized).unwrap(),
+                "seed {seed}: state diverged after {input:?}"
+            );
+        }
+    }
+    assert!(
+        in_place_used > 5_000,
+        "the in-place path was barely exercised: {in_place_used}/{total}"
+    );
+}
