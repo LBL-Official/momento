@@ -269,3 +269,100 @@ fn bench_book_event_to_order_boundary() {
         }),
     );
 }
+
+#[test]
+#[ignore]
+fn bench_hedge_trigger_event_to_first_action() {
+    // entry fills, then the opponent mid reaches 36c: book event -> hedge decision -> durable intent -> boundary.
+    let mut ns = Vec::new();
+    let mut stage: Vec<serde_json::Value> = Vec::new();
+    for round in 0..25 {
+        let dir = testkit::tmp(&format!("bench-h{round}"));
+        let mut p: super::pipeline::Pipeline<Rests> = super::pipeline::Pipeline::open(
+            &dir,
+            momento_strategy_nba::live_v1::Engine::new(big_policy(), 0).unwrap(),
+            "cfg",
+            Rests,
+            false,
+            4096,
+            1,
+        )
+        .unwrap();
+        let mut at = 1_000i64;
+        testkit::feed(
+            &mut p,
+            &mut at,
+            Input::Account {
+                clean: true,
+                cash_centicents: 2_000_000_000,
+                equity_cents: 20_000_000,
+                snapshot_id: "s".into(),
+                observed_ms: 1_001,
+            },
+        )
+        .unwrap();
+        for n in 0..8 {
+            let g = format!("game{n:03}");
+            testkit::feed(
+                &mut p,
+                &mut at,
+                Input::Register {
+                    mapping: Mapping {
+                        event_id: g.clone(),
+                        sport: Sport::NBA,
+                        tickers: testkit::tickers(&g),
+                        espn_event_id: "1".into(),
+                        espn_team_ids: ["1".into(), "2".into()],
+                        season: "s".into(),
+                        membership_evidence: None,
+                        both_p5: false,
+                        complement_evidence: "f".into(),
+                    },
+                },
+            )
+            .unwrap();
+            let t = at + 1;
+            testkit::feed(&mut p, &mut at, testkit::sports(&g, "pre", 0, 0, t)).unwrap();
+            testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 50, 52, t)).unwrap();
+            testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 48, 50, t)).unwrap();
+            testkit::feed(&mut p, &mut at, testkit::sports(&g, "pre", 0, 0, t)).unwrap();
+            testkit::feed(&mut p, &mut at, testkit::sports(&g, "in", 3, 700, t)).unwrap();
+            testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 20, 22, t)).unwrap();
+            let t = at + 1;
+            testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 77, 79, t)).unwrap();
+            let (cid, cnt) = {
+                let o = &p.engine().games[&g].trade.as_ref().unwrap().book.orders[0];
+                (o.spec.client_order_id.clone(), o.spec.count)
+            };
+            testkit::fill(&mut p, &mut at, g.as_str(), &cid, "f1", cnt, 78, 0);
+            let t = at + 1;
+            let started = Instant::now();
+            testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 35, 37, t)).unwrap();
+            ns.push(started.elapsed().as_nanos() as u64);
+            assert!(
+                p.engine().games[&g]
+                    .trade
+                    .as_ref()
+                    .is_some_and(|t| t.hedge_trigger_ms.is_some()),
+                "hedge trigger recorded"
+            );
+        }
+        stage.push(p.metrics.snapshot());
+    }
+    let med = |key: &str| -> f64 {
+        let mut v: Vec<f64> = stage
+            .iter()
+            .filter_map(|m| m[key]["p50_ms"].as_f64())
+            .collect();
+        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        v.get(v.len() / 2).copied().unwrap_or(f64::NAN)
+    };
+    summary(
+        "hedge_trigger_event_to_first_action_returned",
+        ns,
+        serde_json::json!({
+            "includes": "reducer hedge decision + WAL commit (fsync) + durable intent + boundary call (no-I/O stand-in)",
+            "stage_p50_ms_median_over_25_pipelines": {"hedge_trigger_to_first_action": med("hedge_trigger_to_first_action"), "durable_commit": med("durable_commit")},
+        }),
+    );
+}
