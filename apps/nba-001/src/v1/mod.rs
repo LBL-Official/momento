@@ -64,3 +64,6 @@ pub fn replay(args: &[String]) -> Result<(), (i32, String)> {
     };
     run().map_err(|e| (78, e))
 }
+
+#[cfg(test)]
+mod event_driven_tests;

@@ -481,16 +481,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                                 let at = crate::engine::now_ms().max(last_at);
                                 last_at = at;
                                 let acts_before = pipe.action_log.len();
-                                let input = Input::Quote {
-                                    event_id: ev.clone(),
-                                    quote: Quote {
-                                        side,
-                                        bid: bc,
-                                        ask: ac,
-                                        receive_ms: wall_ms.min(at),
-                                        exchange_ms: None,
-                                    },
-                                };
+                                let input = crate::v1::wsauth::ws_quote_input(&ev, side, bc, ac, wall_ms, at);
                                 match pipe.feed(at, input, recv) {
                                     Ok(()) => {
                                         ws_fed_total += 1;
@@ -2502,14 +2493,7 @@ pub(crate) struct WsBookState {
     pub(crate) synced: bool,
 }
 
-/// Whole-cent quote for the reducer from exact centicent prices. A sub-cent level is rounded
-/// against us (bid down, ask up) and flagged, so the reducer never sees a better price than exists.
-pub(crate) fn cents_conservative(bid_cc: i64, ask_cc: i64) -> Option<(u16, u16, bool)> {
-    let bid = u16::try_from(bid_cc.div_euclid(100)).ok()?;
-    let ask = u16::try_from((ask_cc + 99).div_euclid(100)).ok()?;
-    let sub = bid_cc.rem_euclid(100) != 0 || ask_cc.rem_euclid(100) != 0;
-    (bid >= 1 && ask <= 100 && bid <= ask).then_some((bid, ask, sub))
-}
+pub(crate) use crate::v1::wsauth::cents_conservative;
 
 /// Both of a game's books are synchronized on the stream (and the stream itself is healthy).
 pub(crate) fn ws_game_ok(

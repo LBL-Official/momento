@@ -193,6 +193,37 @@ impl ClassLatency {
     }
 }
 
+/// Whole-cent quote for the reducer from exact centicent prices. A sub-cent level is rounded
+/// against us (bid down, ask up) and flagged, so the reducer never sees a better price than exists.
+pub(crate) fn cents_conservative(bid_cc: i64, ask_cc: i64) -> Option<(u16, u16, bool)> {
+    let bid = u16::try_from(bid_cc.div_euclid(100)).ok()?;
+    let ask = u16::try_from((ask_cc + 99).div_euclid(100)).ok()?;
+    let sub = bid_cc.rem_euclid(100) != 0 || ask_cc.rem_euclid(100) != 0;
+    (bid >= 1 && ask <= 100 && bid <= ask).then_some((bid, ask, sub))
+}
+
+/// The strategy input for one synchronized top-of-book change on the stream. The same function is
+/// used by the supervisor and the tests, so the path a frame takes into the reducer is one path.
+pub fn ws_quote_input(
+    event_id: &str,
+    side: usize,
+    bid_c: u16,
+    ask_c: u16,
+    wall_ms: i64,
+    at_ms: i64,
+) -> momento_strategy_nba::live_v1::Input {
+    momento_strategy_nba::live_v1::Input::Quote {
+        event_id: event_id.into(),
+        quote: momento_strategy_nba::live_v1::Quote {
+            side,
+            bid: bid_c,
+            ask: ask_c,
+            receive_ms: wall_ms.min(at_ms),
+            exchange_ms: None,
+        },
+    }
+}
+
 /// Short display name of a market event (`KXNBAGAME-26OCT03MIATOR` -> `26OCT03MIATOR`). Works for
 /// every series: the text before the first `-` is the series.
 pub fn short_event(event_id: &str) -> String {
