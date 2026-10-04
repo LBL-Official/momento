@@ -947,7 +947,10 @@ mod tests {
         // the OPPONENT (side 1) reaches 36c on the stream at t=30_000, on REST a second later
         g.on_ws(30_000, 1, Some(3_500), Some(3_700), true);
         g.on_rest(31_000, 1, 35, 37);
-        assert_eq!((g.first_ws_b36_ms(), g.first_rest_b36_ms()), (Some(30_000), Some(31_000)));
+        assert_eq!(
+            (g.first_ws_b36_ms(), g.first_rest_b36_ms()),
+            (Some(30_000), Some(31_000))
+        );
         // same side or sub-36 books never count
         let mut h = GameCmp::new("H", true);
         h.on_sports("pre", 0, 0);

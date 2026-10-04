@@ -300,7 +300,9 @@ impl<V: VenueBoundary> Pipeline<V> {
         };
         let is_quote = matches!(&input, Input::Quote { .. });
         let is_order = matches!(&input, Input::Order { .. });
-        let trig_before = probe_event.as_ref().is_some_and(|ev| self.hedge_triggered(ev));
+        let trig_before = probe_event
+            .as_ref()
+            .is_some_and(|ev| self.hedge_triggered(ev));
         let pre_apply = recv.elapsed();
         let actions = match self.wal.apply(Envelope { at_ms, input }) {
             Ok(a) => a,
@@ -343,7 +345,9 @@ impl<V: VenueBoundary> Pipeline<V> {
                     self.hedge_probe.insert(ev.clone(), (recv, false));
                 }
                 if is_order && self.hedge_probe.contains_key(ev) && self.entry_settled(ev) {
-                    self.entry_recon_at.entry(ev.clone()).or_insert_with(Instant::now);
+                    self.entry_recon_at
+                        .entry(ev.clone())
+                        .or_insert_with(Instant::now);
                 }
             }
         }
@@ -502,8 +506,12 @@ impl<V: VenueBoundary> Pipeline<V> {
         {
             let ack = t_send.elapsed();
             match spec.role {
-                momento_strategy_nba::OrderRole::Entry => self.metrics.entry.send_to_ack.record(ack),
-                momento_strategy_nba::OrderRole::Hedge => self.metrics.hedge.send_to_ack.record(ack),
+                momento_strategy_nba::OrderRole::Entry => {
+                    self.metrics.entry.send_to_ack.record(ack)
+                }
+                momento_strategy_nba::OrderRole::Hedge => {
+                    self.metrics.hedge.send_to_ack.record(ack)
+                }
                 momento_strategy_nba::OrderRole::Emergency => {}
             }
         }

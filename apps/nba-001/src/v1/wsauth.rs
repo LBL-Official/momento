@@ -80,7 +80,9 @@ pub fn classify(v: &StreamView) -> WsState {
     if !st.connected {
         return WsState::Reconnecting;
     }
-    if v.last_untrusted_ms.is_some_and(|t| v.now_ms - t < UNTRUSTWORTHY_HOLD_MS) {
+    if v.last_untrusted_ms
+        .is_some_and(|t| v.now_ms - t < UNTRUSTWORTHY_HOLD_MS)
+    {
         return WsState::Untrustworthy;
     }
     if !st.subscribed {
@@ -204,7 +206,13 @@ mod tests {
     use super::*;
     use crate::v1::ws_book::FeedStats;
 
-    fn status(connected: bool, subscribed: bool, expected: usize, synced: usize, uncertain: usize) -> WsStatus {
+    fn status(
+        connected: bool,
+        subscribed: bool,
+        expected: usize,
+        synced: usize,
+        uncertain: usize,
+    ) -> WsStatus {
         WsStatus {
             connected,
             subscribed,
@@ -243,11 +251,26 @@ mod tests {
         assert!(classify(&ok).authoritative());
         let cases = [
             (view(None, None), WsState::Reconnecting),
-            (view(Some(status(true, true, 4, 4, 0)), Some(6_000)), WsState::Stale),
-            (view(Some(status(true, true, 4, 4, 0)), None), WsState::Stale),
-            (view(Some(status(false, false, 4, 0, 0)), Some(100)), WsState::Reconnecting),
-            (view(Some(status(true, false, 4, 0, 0)), Some(100)), WsState::Resyncing),
-            (view(Some(status(true, true, 4, 0, 4)), Some(100)), WsState::Resyncing),
+            (
+                view(Some(status(true, true, 4, 4, 0)), Some(6_000)),
+                WsState::Stale,
+            ),
+            (
+                view(Some(status(true, true, 4, 4, 0)), None),
+                WsState::Stale,
+            ),
+            (
+                view(Some(status(false, false, 4, 0, 0)), Some(100)),
+                WsState::Reconnecting,
+            ),
+            (
+                view(Some(status(true, false, 4, 0, 0)), Some(100)),
+                WsState::Resyncing,
+            ),
+            (
+                view(Some(status(true, true, 4, 0, 4)), Some(100)),
+                WsState::Resyncing,
+            ),
         ];
         for (v, want) in cases {
             assert_eq!(classify(&v), want);
@@ -264,7 +287,11 @@ mod tests {
         v.last_gap_ms = Some(v.now_ms - 1_000);
         assert_eq!(classify(&v), WsState::SequenceGap);
         v.last_gap_ms = Some(v.now_ms - 20_000);
-        assert_eq!(classify(&v), WsState::Synced, "partially rebuilt books are gated per game");
+        assert_eq!(
+            classify(&v),
+            WsState::Synced,
+            "partially rebuilt books are gated per game"
+        );
         let mut none = view(Some(status(true, true, 4, 0, 4)), Some(100));
         none.last_gap_ms = Some(none.now_ms - 20_000);
         assert_eq!(classify(&none), WsState::Resyncing, "nothing in sync yet");
@@ -300,7 +327,8 @@ mod tests {
     fn class_latency_reports_pending_never_zero_for_unobserved_acks() {
         let mut c = ClassLatency::default();
         assert_eq!(c.summary()["send_to_ack"], "PENDING");
-        c.receive_to_decision.record(std::time::Duration::from_micros(40));
+        c.receive_to_decision
+            .record(std::time::Duration::from_micros(40));
         assert_eq!(c.summary()["receive_to_decision"]["n"], 1);
         assert_eq!(c.summary()["send_to_ack"], "PENDING");
     }

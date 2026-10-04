@@ -564,14 +564,23 @@ mod tests {
         // Every state inside any lane's window is a fast tier, for every lane, at every clock tick.
         for clock in 1..=720u16 {
             for period in [2u8, 3] {
-                assert!(tier_of(&engine_in(Sport::NBA, period, clock, "in", false)).fast(), "NBA P{period} {clock}");
+                assert!(
+                    tier_of(&engine_in(Sport::NBA, period, clock, "in", false)).fast(),
+                    "NBA P{period} {clock}"
+                );
             }
         }
         for clock in 1..=600u16 {
-            assert!(tier_of(&engine_in(Sport::NCAAB, 1, clock, "in", false)).fast(), "H1 {clock}");
+            assert!(
+                tier_of(&engine_in(Sport::NCAAB, 1, clock, "in", false)).fast(),
+                "H1 {clock}"
+            );
         }
         for clock in 600..=1200u16 {
-            assert!(tier_of(&engine_in(Sport::NCAAB, 2, clock, "in", false)).fast(), "H2 {clock}");
+            assert!(
+                tier_of(&engine_in(Sport::NCAAB, 2, clock, "in", false)).fast(),
+                "H2 {clock}"
+            );
         }
         // all four windows resolve to the identical tier
         let tiers = [

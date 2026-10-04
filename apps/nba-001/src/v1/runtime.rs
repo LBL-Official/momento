@@ -156,7 +156,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     .unwrap_or_default());
     // V1 never reads Config.capital / FIRST78_67 reference bankrolls.
     let _ = &cfg.capital;
-    let mut public = Public::production();
+    let mut public: Option<Public> = Some(Public::production());
+    let mut disc_handle: Option<std::thread::JoinHandle<DiscOut>> = None;
+    let mut pending_fee_read: Option<Result<crate::public::SeriesInfo, String>> = None;
     let mappings = load_explicit_mappings(state_dir);
     let mut exec = Ledger::open(state_dir, "execution.jsonl")?;
     let mut port = Ledger::open(state_dir, "portfolio.jsonl")?;
@@ -985,7 +987,15 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 if !ws_game_ok(pipe.engine(), &ws_book_state, id, true) {
                     return true;
                 }
-                let every = if tier.fast() { 10_000 } else { 30_000 };
+                // A live position keeps its REST read at the exposure cadence even while the stream
+                // owns the book: the read also fetches the executable bid depth the pairing-vs-exit
+                // comparison needs (fresh depth is a precondition of that comparison). The read is
+                // verify-only: it never feeds the reducer a quote the stream already delivered.
+                let every = match tier {
+                    Tier::Exposure => 1_000,
+                    t if t.fast() => 10_000,
+                    _ => 30_000,
+                };
                 if now_v - ws_verify_at.get(id).copied().unwrap_or(0) >= every {
                     verify_only.insert(id.clone());
                     ws_verify_at.insert(id.clone(), now_v);
@@ -1000,28 +1010,74 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         wanted.truncate(risk_n + granted);
         // The rotation advances by what was actually served, never by what was merely wanted.
         let cold_served = wanted.iter().filter(|w| cold_ids.contains(&w.0)).count();
-        let jobs: Vec<(String, Tier, Mapping)> = wanted
+        // Each job also carries the depth read a live, unhedged position needs (decided from engine
+        // state now): the whole REST batch runs on a worker thread while this thread keeps draining
+        // the stream, so a REST read can never delay a book event.
+        let jobs: Vec<(String, Tier, Mapping, Option<(usize, String)>)> = wanted
             .iter()
             .filter_map(|(id, t)| {
-                pipe.engine()
-                    .games
-                    .get(id)
-                    .map(|g| (id.clone(), *t, g.mapping.clone()))
+                pipe.engine().games.get(id).map(|g| {
+                    let depth = g
+                        .trade
+                        .as_ref()
+                        .filter(|t| !t.completed && t.book.exposure().unhedged_original > 0)
+                        .map(|t| (t.selected, g.mapping.tickers[t.selected].clone()));
+                    (id.clone(), *t, g.mapping.clone(), depth)
+                })
             })
             .collect();
-        let kalshi_results = fastpoll::run_parallel(&mut pool, &jobs, |p, (id, tier, m)| {
-            let started = Instant::now();
-            let r = p.event(&m.event_id, crate::engine::now_ms());
-            (
-                id.clone(),
-                *tier,
-                r,
-                started.elapsed().as_millis() as u64,
-                Instant::now(),
-            )
-        });
+        type RestJobResult = (
+            String,
+            Tier,
+            Result<crate::public::EventView, String>,
+            u64,
+            Instant,
+            Option<(usize, Result<Vec<(u16, u32)>, String>)>,
+        );
+        let kalshi_results: Vec<RestJobResult> = if jobs.is_empty() {
+            Vec::new()
+        } else {
+            let mut worker_pool = std::mem::take(&mut pool);
+            let handle = std::thread::spawn(move || {
+                let r =
+                    fastpoll::run_parallel(&mut worker_pool, &jobs, |p, (id, tier, m, depth)| {
+                        let started = Instant::now();
+                        let r = p.event(&m.event_id, crate::engine::now_ms());
+                        let k_ms = started.elapsed().as_millis() as u64;
+                        let done = Instant::now();
+                        let depth_read = depth.as_ref().map(|(side, ticker)| {
+                            (*side, p.orderbook_bids(ticker, crate::engine::now_ms()))
+                        });
+                        (id.clone(), *tier, r, k_ms, done, depth_read)
+                    });
+                (worker_pool, r)
+            });
+            // Keep serving the stream until the REST batch is back.
+            while !handle.is_finished() {
+                ws_refresh!();
+                match ws_rx.recv_timeout(Duration::from_millis(2)) {
+                    Ok(msg) => {
+                        ws_handle!(msg);
+                        for msg in ws_rx.try_iter().take(5_000) {
+                            ws_handle!(msg);
+                        }
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                }
+            }
+            match handle.join() {
+                Ok((p, r)) => {
+                    pool = p;
+                    r
+                }
+                Err(_) => return Err("REST_WORKER_PANIC".into()),
+            }
+        };
         let mut saw_429 = false;
-        for (id, tier, result, k_ms, done) in kalshi_results {
+        for (id, tier, result, k_ms, done, depth_read) in kalshi_results {
             let Some(m) = pipe.engine().games.get(&id).map(|g| g.mapping.clone()) else {
                 continue;
             };
@@ -1160,16 +1216,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 book.touch_decision_ms
                     .push_back(crate::engine::now_ms() - f.quote.receive_ms);
             }
-            // Real exit depth for any game with unpaired exposure.
-            let depth_target = pipe.engine().games.get(&id).and_then(|g| {
-                g.trade
-                    .as_ref()
-                    .filter(|t| !t.completed && t.book.exposure().unhedged_original > 0)
-                    .map(|t| (t.selected, m.tickers[t.selected].clone()))
-            });
-            if let Some((side, ticker)) = depth_target
-                && let Ok(bids) = public.orderbook_bids(&ticker, crate::engine::now_ms())
-            {
+            // Real exit depth for a game with unpaired exposure (read on the worker with the batch).
+            if let Some((side, Ok(bids))) = depth_read {
                 let rx = crate::engine::now_ms();
                 let _ = queue.push(
                     Input::Depth {
@@ -1414,38 +1462,78 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             );
         }
         let espn_obs = espn_stats.to_json(&book);
-        if last_disc_ms == 0 || now - last_disc_ms >= DISCOVERY_EVERY_MS {
-            last_disc_ms = now;
-            let discovered = discover_and_register(
-                &mut public,
-                pipe.engine(),
-                &cfg.series,
-                &mappings,
-                &p5,
-                now,
-                &mut staged,
-                &state_dir.join("espn_mappings.json"),
-            );
-            last_discovery = discovered.clone();
-            degrade!(
-                faults,
-                "development_ledger",
-                dev.append(
-                    now,
-                    "V1_DISCOVERY",
-                    discovered,
-                    &policy_hash,
-                    &config_hash,
-                    "nba-001",
-                )
-            );
+        // Discovery and the fee-schedule read are blocking REST calls: they run on a background
+        // thread (the REST client is lent to it and handed back), never on the decision thread.
+        if let Some(h) = disc_handle.take() {
+            if h.is_finished() {
+                match h.join() {
+                    Ok(out) => {
+                        public = Some(out.public);
+                        staged.extend(out.staged);
+                        last_discovery = out.discovered.clone();
+                        pending_fee_read = out.fee_read;
+                        degrade!(
+                            faults,
+                            "development_ledger",
+                            dev.append(
+                                now,
+                                "V1_DISCOVERY",
+                                out.discovered,
+                                &policy_hash,
+                                &config_hash,
+                                "nba-001",
+                            )
+                        );
+                    }
+                    Err(_) => return Err("DISCOVERY_WORKER_PANIC".into()),
+                }
+            } else {
+                disc_handle = Some(h);
+            }
         }
-        // Fee schedule verification: one public GET per 10 min, only while the engine is flat (a
-        // blocking read never competes with live risk management).
-        if fee_verifier.due(now) && pipe.engine().exposure_report().flat {
+        let want_fee = fee_verifier.due(now) && pipe.engine().exposure_report().flat;
+        if disc_handle.is_none()
+            && public.is_some()
+            && (last_disc_ms == 0 || now - last_disc_ms >= DISCOVERY_EVERY_MS || want_fee)
+        {
+            let run_discovery = last_disc_ms == 0 || now - last_disc_ms >= DISCOVERY_EVERY_MS;
+            if run_discovery {
+                last_disc_ms = now;
+            }
+            if let Some(mut pb) = public.take() {
+                let engine_copy = pipe.engine().clone();
+                let (series, mappings_c, p5_c) = (cfg.series.clone(), mappings.clone(), p5.clone());
+                let store = state_dir.join("espn_mappings.json");
+                disc_handle = Some(std::thread::spawn(move || {
+                    let mut staged_out: VecDeque<Input> = VecDeque::new();
+                    let discovered = if run_discovery {
+                        discover_and_register(
+                            &mut pb,
+                            &engine_copy,
+                            &series,
+                            &mappings_c,
+                            &p5_c,
+                            now,
+                            &mut staged_out,
+                            &store,
+                        )
+                    } else {
+                        serde_json::json!({"availability": "SKIPPED_THIS_RUN"})
+                    };
+                    let fee_read = want_fee.then(|| pb.series(&series, now / 1000));
+                    DiscOut {
+                        public: pb,
+                        discovered,
+                        staged: staged_out,
+                        fee_read,
+                    }
+                }));
+            }
+        }
+        // Fee schedule verification (only while the engine is flat; the read itself is off-thread).
+        if let Some(read) = pending_fee_read.take() {
             use crate::v1::feeverify::FeeAction;
             let model = pipe.engine().policy.fee_model;
-            let read = public.series(&cfg.series, now / 1000);
             let action = fee_verifier.observe(now, &model, read);
             let have = |id: &str, e: &Engine| e.authority.incidents.contains_key(id);
             let mut incident =
@@ -1796,8 +1884,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "failing_espn": book.espn.iter().filter(|(_, g)| g.last_err.is_some()).map(|(i, g)| serde_json::json!({"event_id": i, "error": g.last_err, "errors": g.errors})).collect::<Vec<_>>(),
             "failing_quotes": book.quotes.iter().filter(|(_, g)| g.last_err.is_some()).map(|(i, g)| serde_json::json!({"event_id": i, "error": g.last_err, "errors": g.errors})).collect::<Vec<_>>(),
         });
-        let tiers_now: BTreeMap<String, Tier> =
-            fastpoll::classify(engine).into_iter().collect();
+        let tiers_now: BTreeMap<String, Tier> = fastpoll::classify(engine).into_iter().collect();
         let games: Vec<serde_json::Value> = engine
             .games
             .iter()
@@ -2397,6 +2484,14 @@ pub fn print_account_limits() -> Result<(), (i32, String)> {
         serde_json::json!({"limits": limits, "endpoint_costs": costs})
     );
     Ok(())
+}
+
+/// What the background discovery / fee-schedule worker hands back.
+struct DiscOut {
+    public: Public,
+    discovered: serde_json::Value,
+    staged: VecDeque<Input>,
+    fee_read: Option<Result<crate::public::SeriesInfo, String>>,
 }
 
 /// Last WebSocket book per market, as the supervisor sees it.

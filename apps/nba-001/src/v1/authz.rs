@@ -531,7 +531,11 @@ mod tests {
             let mut unset = f.clone();
             unset.feed_authority = None;
             i.file = Ok(Some(unset));
-            assert_eq!(evaluate(&i).feed_authority, "WS", "WS is the default for a bound authorization");
+            assert_eq!(
+                evaluate(&i).feed_authority,
+                "WS",
+                "WS is the default for a bound authorization"
+            );
             i.file = Ok(None);
             assert_eq!(evaluate(&i).feed_authority, "REST");
             let mut i = ok_inputs(&c, &[]);
