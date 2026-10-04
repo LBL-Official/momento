@@ -1,5 +1,10 @@
 # Claude Code handoff — FIRST78 Live V1 (NBA Bot 001)
 
+> **2026-10-04 fleet work:** four FIRST78 lanes (NBA Q2 4%, NBA Q3 6%, NCAAB H1-second-10 4%, NCAAB H2-first-10 6%) with integer capacity units (3/2, max 24) and an
+> exact hedge-collateral proof are implemented and tested locally — **not deployed**; the armed canary binary was not touched. Read `FIRST78_FLEET_V2.md`. Deploying it
+> changes the policy and contract hashes (WAL quarantine procedure applies), must happen flat with no game in progress, leaves the binary DISARMED, and needs an explicit owner authorization.
+> NCAAB lanes are dormant until the NCAAB series and the P5 manifest are configured.
+
 > **2026-10-03 hardening pass:** read `PRODUCTION_HARDENING_V2.md` and `FULL_CAPITAL_READINESS_AUDIT.md` first; they supersede the "State" block below for the
 > deployed binary (see the audit's DEPLOYMENT section for the current hashes and the exact arming command). Strategy is frozen; do not change
 > entry/hedge/sizing/timeout rules. Owner decision still open: portfolio loss thresholds (`LOSS_BREAKER_OWNER_DECISION.md`).

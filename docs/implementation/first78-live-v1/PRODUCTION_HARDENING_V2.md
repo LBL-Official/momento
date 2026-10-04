@@ -153,3 +153,8 @@ packages** `evidence/SCALING_CHECKPOINT_{001,005,010,020,050,100}.json` written 
 adversarial suite twice (identical), benchmarks A/B. **Not clean workspace-wide, unrelated to this work:** `momento-trading-engine`,
 `momento-jump-fills-read`, `momento-research-features` carry pre-existing clippy findings under the newer toolchain and one MLB test
 (`crossing_40_submits_after_risk`, empty `mode` in a fixture TOML) fails with `--all-features`; none of those files were touched.
+
+## Addendum 2026-10-04 — fleet lanes
+The reservation model gained an independent exact hedge-collateral proof and integer capacity units (see `FIRST78_FLEET_V2.md` §3–4). The write governor, loss breaker, fee audit,
+deploy guard and Control Room apply unchanged to all four lanes; the adversarial suite now also checks one-admission-per-game, lane immutability, lane/window agreement at the first touch,
+capacity ≤ portfolio units and admission-time conservative + exact collateral, across NBA and P5-NCAAB games (four lanes each traded 37–157 times per run); 14 lane mutants killed.

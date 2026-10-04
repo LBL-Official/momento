@@ -79,3 +79,13 @@ Kalshi REST (events/orderbook, 4 workers)     ESPN scoreboard/summary (worker th
 Intent row fsynced before any send (`wal.rs`); never blind-retry an UNKNOWN or staged order (`pipeline.rs`); hedge/exit quantity always from reconciled fills, never the request; completion only from exchange evidence; any gap in in-game history ⇒ that game cannot enter; only `ARMED` trades go live, and a live trade keeps being managed even if disarmed.
 
 Added by the hardening pass (see `PRODUCTION_HARDENING_V2.md`): the exit ladder is finite and replay-safe; an exhausted ladder blocks all entries until resolved; every write passes the rate governor and a deferral can never duplicate an order; a fee schedule or per-fill fee mismatch blocks entries; fractional counts anywhere fail closed; no deploy while exposure is live; evidence class follows the process mode.
+
+## 6. FIRST78 fleet (four lanes) — see `FIRST78_FLEET_V2.md`
+| Concept | Code |
+|---|---|
+| Lanes, windows, lane table, capacity constants | `LaneId`, `LaneWindow`, `LaneSpec`, `LaneTable` (`classify`, `validate`), `STANDARD_6_PERCENT_CAPACITY_UNITS`=3, `EARLY_4_PERCENT_CAPACITY_UNITS`=2, `PORTFOLIO_CAPACITY_UNITS`=24 in `live_v1.rs` |
+| Global first touch → lane | `Input::Quote` first-touch block (`lanes.classify` → `FirstTouch.lane`); `Game.trade: Option<Trade>` (one trade per game) |
+| Admission (capacity units, frozen reserve, exact proof) | `admit(.., lane, ..)`, `lane_units`, `remaining_reservation_cc`, `exact_hedge_cc`, `exact_required_cc`, `new_trade_exact_required_cc` |
+| 4% / 6% budget | `SizingEpochs::admission_budget_bps` (`sizing_epoch.rs`) |
+| Identity | `Trade.lane`, `Action::Admitted`, ledger `strategy_id`, `FeeCompare.strategy_id`, evidence `strategy`, checkpoint `by_strategy` |
+| Observability | `Engine::fleet_snapshot` → Control Room `fleet` |
