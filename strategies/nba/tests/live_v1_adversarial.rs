@@ -116,6 +116,7 @@ fn order_in(id: &str, cid: &str, ev: OrderEvent) -> Input {
 
 #[derive(Default)]
 struct Track {
+    digest: u64,
     lane_seen: BTreeMap<String, LaneId>,
     admitted: BTreeSet<String>,
     lanes_traded: BTreeMap<LaneId, u64>,
@@ -751,6 +752,7 @@ fn respond(
 }
 
 fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool) {
+    tr.digest = 0;
     tr.advanced.clear();
     tr.lane_seen.clear();
     tr.admitted.clear();
@@ -1030,6 +1032,13 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
             no_new_entries,
             &log,
         );
+        {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            tr.digest.hash(&mut h);
+            serde_json::to_string(&acts).unwrap().hash(&mut h);
+            tr.digest = h.finish();
+        }
         let mut pending = respond(
             &mut e,
             &mut rng,
@@ -1056,6 +1065,15 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
             );
         }
         check_state(seed, step, &e, tr);
+    }
+    {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        tr.digest.hash(&mut h);
+        serde_json::to_string(&e.fleet_snapshot(0))
+            .unwrap()
+            .hash(&mut h);
+        tr.digest = h.finish();
     }
 }
 
@@ -1107,4 +1125,27 @@ fn timeouts_exits_sessions_and_resizes_under_wide_caps_and_time_jumps() {
     let tr = drive(40, 8, 400, 600, true, false);
     assert!(tr.hedges > 50 && tr.completions > 10);
     assert!(tr.exits > 0, "emergency exits never reached");
+}
+
+#[test]
+fn the_same_input_tape_twice_produces_identical_owners_lanes_capacity_and_actions() {
+    for seed in [3u64, 8, 21, 64, 155] {
+        let mut a = Track {
+            cap: 40,
+            slots: 8,
+            ..Track::default()
+        };
+        let mut b = Track {
+            cap: 40,
+            slots: 8,
+            ..Track::default()
+        };
+        run(seed, 400, &mut a, true, false);
+        run(seed, 400, &mut b, true, false);
+        assert_eq!(
+            a.digest, b.digest,
+            "seed {seed}: actions + final fleet state differ between runs"
+        );
+        assert_eq!(a.lanes_traded, b.lanes_traded, "seed {seed}");
+    }
 }

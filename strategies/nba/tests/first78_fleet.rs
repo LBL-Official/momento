@@ -1210,7 +1210,12 @@ fn the_exact_hedge_reserve_binds_on_its_own_when_the_frozen_lane_reserve_is_weak
     let a = nba(&mut e, "X1", 3, 700, T0);
     assert_eq!(submits(&a), 0);
     assert_eq!(
-        e.games["X1"].first_touch.as_ref().unwrap().reason.as_deref(),
+        e.games["X1"]
+            .first_touch
+            .as_ref()
+            .unwrap()
+            .reason
+            .as_deref(),
         Some("INSUFFICIENT_EXACT_HEDGE_COLLATERAL")
     );
     // with the cash the exact proof needs, the same trade is admitted
