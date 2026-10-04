@@ -239,7 +239,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     };
     // Feed authority: REST unless the (hash-bound) authorization file says WS AND the stream is healthy.
     let mut ws_authoritative: bool;
-    let mut ws_state = crate::v1::wsauth::WsState::Reconnecting;
+    let mut ws_state: crate::v1::wsauth::WsState;
     let mut ws_last_gap_ms: Option<i64> = None;
     let mut ws_last_untrusted_ms: Option<i64> = None;
     let mut ws_failover = crate::v1::wsauth::Failover::default();
@@ -1004,7 +1004,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         // Each job also carries the depth read a live, unhedged position needs (decided from engine
         // state now): the whole REST batch runs on a worker thread while this thread keeps draining
         // the stream, so a REST read can never delay a book event.
-        let jobs: Vec<(String, Tier, Mapping, Option<(usize, String)>)> = wanted
+        type Job = (String, Tier, Mapping, Option<(usize, String)>);
+        let jobs: Vec<Job> = wanted
             .iter()
             .filter_map(|(id, t)| {
                 pipe.engine().games.get(id).map(|g| {
@@ -1345,7 +1346,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             let wall = crate::engine::now_ms();
             let mut desired = std::collections::BTreeSet::new();
             for (id, g) in &pipe.engine().games {
-                let short = crate::v1::wsauth::short_event(&id);
+                let short = crate::v1::wsauth::short_event(id);
                 for (side, t) in g.mapping.tickers.iter().enumerate() {
                     desired.insert(t.clone());
                     ticker_map
@@ -1354,7 +1355,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 }
                 let c = cmp.entry(short).or_insert_with(|| {
                     GameCmp::new(
-                        &crate::v1::wsauth::short_event(&id),
+                        &crate::v1::wsauth::short_event(id),
                         g.mapping.sport == momento_strategy_nba::live_v1::Sport::NBA,
                     )
                 });

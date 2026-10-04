@@ -7,8 +7,8 @@
 use std::time::Instant;
 
 use momento_kalshi::WsEnvelope;
+use momento_strategy_nba::OrderRole;
 use momento_strategy_nba::live_v1::{Action, Input, LaneId, Mapping, Sport, SportsState};
-use momento_strategy_nba::{OrderEvent, OrderRole};
 use serde_json::json;
 
 use crate::v1::pipeline::Pipeline;
@@ -26,10 +26,34 @@ struct Lane {
 }
 
 const LANES: [Lane; 4] = [
-    Lane { id: "n2", lane: LaneId::NbaFirst78Q2_4, sport: Sport::NBA, period: 2, clock: 400 },
-    Lane { id: "n3", lane: LaneId::NbaFirst78Q3_6, sport: Sport::NBA, period: 3, clock: 600 },
-    Lane { id: "c1", lane: LaneId::NcaabFirst78H1Second10_4, sport: Sport::NCAAB, period: 1, clock: 400 },
-    Lane { id: "c2", lane: LaneId::NcaabFirst78H2First10_6, sport: Sport::NCAAB, period: 2, clock: 900 },
+    Lane {
+        id: "n2",
+        lane: LaneId::NbaFirst78Q2_4,
+        sport: Sport::NBA,
+        period: 2,
+        clock: 400,
+    },
+    Lane {
+        id: "n3",
+        lane: LaneId::NbaFirst78Q3_6,
+        sport: Sport::NBA,
+        period: 3,
+        clock: 600,
+    },
+    Lane {
+        id: "c1",
+        lane: LaneId::NcaabFirst78H1Second10_4,
+        sport: Sport::NCAAB,
+        period: 1,
+        clock: 400,
+    },
+    Lane {
+        id: "c2",
+        lane: LaneId::NcaabFirst78H2First10_6,
+        sport: Sport::NCAAB,
+        period: 2,
+        clock: 900,
+    },
 ];
 
 fn env(v: serde_json::Value) -> WsEnvelope {
@@ -41,15 +65,19 @@ fn px(c: u16) -> String {
 }
 
 fn snap(sid: u64, seq: u64, t: &str, yes_bid: u16, ask: u16) -> WsEnvelope {
-    env(json!({"type": "orderbook_snapshot", "sid": sid, "seq": seq, "msg": {
+    env(
+        json!({"type": "orderbook_snapshot", "sid": sid, "seq": seq, "msg": {
         "market_ticker": t,
         "yes_dollars_fp": [[px(yes_bid), "100.00"]],
-        "no_dollars_fp": [[px(100 - ask), "100.00"]]}}))
+        "no_dollars_fp": [[px(100 - ask), "100.00"]]}}),
+    )
 }
 
 fn delta(sid: u64, seq: u64, t: &str, side: &str, price: u16, d: &str) -> WsEnvelope {
-    env(json!({"type": "orderbook_delta", "sid": sid, "seq": seq, "msg": {
-        "market_ticker": t, "price_dollars": px(price), "delta_fp": d, "side": side, "ts_ms": 1000 + seq}}))
+    env(
+        json!({"type": "orderbook_delta", "sid": sid, "seq": seq, "msg": {
+        "market_ticker": t, "price_dollars": px(price), "delta_fp": d, "side": side, "ts_ms": 1000 + seq}}),
+    )
 }
 
 /// The stream side of the harness: a real `Feed` per game plus the REST-shaped quote path.
@@ -193,10 +221,9 @@ impl Rig {
     }
 
     fn book_orders(&self, g: &str, role: OrderRole) -> usize {
-        self.p.engine().games[g]
-            .trade
-            .as_ref()
-            .map_or(0, |t| t.book.orders.iter().filter(|o| o.spec.role == role).count())
+        self.p.engine().games[g].trade.as_ref().map_or(0, |t| {
+            t.book.orders.iter().filter(|o| o.spec.role == role).count()
+        })
     }
 
     fn trade(&self, g: &str) -> Option<&momento_strategy_nba::live_v1::Trade> {
@@ -210,7 +237,10 @@ impl Rig {
         self.sports(g, "pre", 0, 0);
         let t = testkit::tickers(g);
         let (s1, s2) = (self.next_seq(), self.next_seq());
-        self.ws(g, &[snap(1, s1, &t[0], a.0, a.1), snap(1, s2, &t[1], b.0, b.1)]);
+        self.ws(
+            g,
+            &[snap(1, s1, &t[0], a.0, a.1), snap(1, s2, &t[1], b.0, b.1)],
+        );
         self.sports(g, "pre", 0, 0);
         self.sports(g, "in", l.period, l.clock);
     }
@@ -235,19 +265,41 @@ fn lane_path(l: &Lane) {
     let mut r = Rig::new(&format!("ed_{g}"), &[g]);
     // ---- ENTRY via the stream
     let (before, after) = r.first_touch(l);
-    assert_eq!(after - before, 1, "{g}: the FIRST78 decision came from the stream frame");
+    assert_eq!(
+        after - before,
+        1,
+        "{g}: the FIRST78 decision came from the stream frame"
+    );
     let t = r.trade(g).expect("trade admitted by the stream decision");
     assert_eq!(t.lane, l.lane, "{g}: lane");
-    assert_eq!(r.book_orders(g, OrderRole::Entry), 1, "{g}: exactly one entry order");
-    let first_touch_ms = r.p.engine().games[g].first_touch.as_ref().unwrap().quote.receive_ms;
+    assert_eq!(
+        r.book_orders(g, OrderRole::Entry),
+        1,
+        "{g}: exactly one entry order"
+    );
+    let first_touch_ms = r.p.engine().games[g]
+        .first_touch
+        .as_ref()
+        .unwrap()
+        .quote
+        .receive_ms;
     // ---- the polled path sees the same state later: no second decision of any kind
     r.tick(900);
     r.sports(g, "in", l.period, l.clock);
     r.rest(g, 0, 77, 79);
     r.rest(g, 1, 20, 22);
-    assert_eq!(r.book_orders(g, OrderRole::Entry), 1, "{g}: REST duplicate created no order");
     assert_eq!(
-        r.p.engine().games[g].first_touch.as_ref().unwrap().quote.receive_ms,
+        r.book_orders(g, OrderRole::Entry),
+        1,
+        "{g}: REST duplicate created no order"
+    );
+    assert_eq!(
+        r.p.engine().games[g]
+            .first_touch
+            .as_ref()
+            .unwrap()
+            .quote
+            .receive_ms,
         first_touch_ms,
         "{g}: the first touch is owned by the reducer, not by the later feed"
     );
@@ -269,19 +321,32 @@ fn lane_path(l: &Lane) {
     // B 20/22 -> 35/37: add the new levels first (a crossed intermediate is refused), then remove old
     let fed_a = r.ws(g, &[delta(1, s1, &tk[1], "yes", 35, "100.00")]);
     let fed_b = r.ws(g, &[delta(1, s2, &tk[1], "no", 63, "100.00")]);
-    assert_eq!(fed_a, 0, "{g}: a crossed intermediate book is never fed to the reducer");
+    assert_eq!(
+        fed_a, 0,
+        "{g}: a crossed intermediate book is never fed to the reducer"
+    );
     assert_eq!(fed_b, 0, "{g}: still crossed (best NO bid unchanged)");
     let fed_c = r.ws(g, &[delta(1, s3, &tk[1], "no", 78, "-100.00")]);
     let _ = s4;
-    assert_eq!(fed_c, 1, "{g}: the book became valid 35/37: one decision input");
-    let trig_ms = r.trade(g).unwrap().hedge_trigger_ms.expect("hedge trigger set from the WS frame");
+    assert_eq!(
+        fed_c, 1,
+        "{g}: the book became valid 35/37: one decision input"
+    );
+    let trig_ms = r
+        .trade(g)
+        .unwrap()
+        .hedge_trigger_ms
+        .expect("hedge trigger set from the WS frame");
     assert_eq!(
         r.p.metrics.hedge.receive_to_decision.count - hedge_before,
         1,
         "{g}: the trigger decision was recorded on the hedge path"
     );
     let hedges_after_ws = r.book_orders(g, OrderRole::Hedge);
-    assert!(hedges_after_ws <= 1, "{g}: at most one hedge order from the trigger");
+    assert!(
+        hedges_after_ws <= 1,
+        "{g}: at most one hedge order from the trigger"
+    );
     // ---- REST sees B>=36 a second (and five seconds) later: no new trigger, no timer reset, no duplicate
     for later in [1_000i64, 4_000] {
         r.tick(later);
@@ -289,8 +354,15 @@ fn lane_path(l: &Lane) {
         r.rest(g, 1, 35, 37);
         r.rest(g, 0, 63, 65);
         let t = r.trade(g).unwrap();
-        assert_eq!(t.hedge_trigger_ms, Some(trig_ms), "{g}: the original WS trigger time is kept");
-        assert!(r.book_orders(g, OrderRole::Hedge) <= 1, "{g}: no duplicate hedge");
+        assert_eq!(
+            t.hedge_trigger_ms,
+            Some(trig_ms),
+            "{g}: the original WS trigger time is kept"
+        );
+        assert!(
+            r.book_orders(g, OrderRole::Hedge) <= 1,
+            "{g}: no duplicate hedge"
+        );
     }
     // ---- a restart keeps the original trigger and the one hedge
     let dir_hedges = r.book_orders(g, OrderRole::Hedge);
@@ -299,9 +371,16 @@ fn lane_path(l: &Lane) {
     drop(r);
     let reopened = testkit::open(&dir, at_now + 10);
     let t2 = reopened.engine().games[g].trade.as_ref().unwrap();
-    assert_eq!(t2.hedge_trigger_ms, t_before, "{g}: trigger time survives restart");
     assert_eq!(
-        t2.book.orders.iter().filter(|o| o.spec.role == OrderRole::Hedge).count(),
+        t2.hedge_trigger_ms, t_before,
+        "{g}: trigger time survives restart"
+    );
+    assert_eq!(
+        t2.book
+            .orders
+            .iter()
+            .filter(|o| o.spec.role == OrderRole::Hedge)
+            .count(),
         dir_hedges,
         "{g}: no duplicate hedge after restart"
     );
@@ -345,7 +424,11 @@ fn rest_arriving_first_and_a_duplicate_stream_frame_create_one_decision() {
         let before = r.book_orders(g, OrderRole::Entry);
         let dup = touch; // identical sequence number: a duplicate frame
         r.ws(g, &[dup.clone(), dup]);
-        assert_eq!(r.book_orders(g, OrderRole::Entry), before, "{g}: no second order");
+        assert_eq!(
+            r.book_orders(g, OrderRole::Entry),
+            before,
+            "{g}: no second order"
+        );
         assert_eq!(r.trade(g).unwrap().lane, l.lane);
     }
 }
@@ -358,13 +441,22 @@ fn a_stream_gap_before_or_around_the_touch_fails_closed_and_a_current_price_resy
         let mut r = Rig::new(&format!("ed_gap_{g}"), &[g]);
         r.prep(l, (70, 72), (20, 22));
         // the stream breaks; the supervisor feeds the Gap exactly as it does for a WS failure
-        r.input(Input::Gap { reason: "WS_GAP".into() });
+        r.input(Input::Gap {
+            reason: "WS_GAP".into(),
+        });
         r.tick(2_000);
         r.sports(g, "in", l.period, l.clock);
         r.rest(g, 0, 77, 79); // the fallback now shows 78: was it touched in the gap? unknowable
-        assert!(r.p.engine().games[g].trade.is_none(), "{g}: never trade after an unprovable gap");
+        assert!(
+            r.p.engine().games[g].trade.is_none(),
+            "{g}: never trade after an unprovable gap"
+        );
         assert_eq!(
-            r.p.engine().games[g].first_touch.as_ref().and_then(|f| f.reason.clone()).as_deref(),
+            r.p.engine().games[g]
+                .first_touch
+                .as_ref()
+                .and_then(|f| f.reason.clone())
+                .as_deref(),
             Some("FIRST78_HISTORY_UNCERTAIN"),
             "{g}"
         );
@@ -390,9 +482,14 @@ fn a_gap_with_a_live_position_keeps_managing_and_the_trigger_is_not_lost() {
         testkit::fill(&mut r.p, &mut at, g, &cid, "f1", n, 78, 0);
         r.at = at + 1;
         // the stream fails with exposure open: books must NOT be erased
-        r.input(Input::Gap { reason: "WS_DISCONNECT".into() });
+        r.input(Input::Gap {
+            reason: "WS_DISCONNECT".into(),
+        });
         let eng = r.p.engine();
-        assert!(eng.games[g].quotes[0].is_some() && eng.games[g].quotes[1].is_some(), "{g}: books kept");
+        assert!(
+            eng.games[g].quotes[0].is_some() && eng.games[g].quotes[1].is_some(),
+            "{g}: books kept"
+        );
         assert!(r.trade(g).is_some());
         // the REST fallback delivers B>=36 afterwards: the trigger is detected there
         r.tick(500);
@@ -406,7 +503,11 @@ fn a_gap_with_a_live_position_keeps_managing_and_the_trigger_is_not_lost() {
         r.tick(3_000);
         let (a, b) = (r.next_seq(), r.next_seq());
         r.ws(g, &[snap(2, a, &tk[0], 63, 65), snap(2, b, &tk[1], 38, 40)]);
-        assert_eq!(r.trade(g).unwrap().hedge_trigger_ms, trig, "{g}: the trigger survives every feed transition");
+        assert_eq!(
+            r.trade(g).unwrap().hedge_trigger_ms,
+            trig,
+            "{g}: the trigger survives every feed transition"
+        );
     }
 }
 
@@ -428,19 +529,25 @@ fn a_stale_account_stops_new_entries_but_never_the_management_of_an_open_positio
     r.sports(g, "in", l.period, l.clock);
     r.rest(g, 0, 63, 65);
     r.rest(g, 1, 35, 37);
-    assert!(r.trade(g).unwrap().hedge_trigger_ms.is_some(), "the hedge trigger does not need a fresh account");
+    assert!(
+        r.trade(g).unwrap().hedge_trigger_ms.is_some(),
+        "the hedge trigger does not need a fresh account"
+    );
 }
 
 #[test]
 fn eight_exposure_games_are_all_managed_from_the_stream_without_duplicates() {
     let ids = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"];
     let mut r = Rig::new("ed_eight", &ids);
-    let mut at = r.at;
     // eight games, mixed NBA lanes, each admitted from the stream and filled
     for (i, g) in ids.iter().enumerate() {
         let l = Lane {
             id: g,
-            lane: if i % 2 == 0 { LaneId::NbaFirst78Q2_4 } else { LaneId::NbaFirst78Q3_6 },
+            lane: if i % 2 == 0 {
+                LaneId::NbaFirst78Q2_4
+            } else {
+                LaneId::NbaFirst78Q3_6
+            },
             sport: Sport::NBA,
             period: if i % 2 == 0 { 2 } else { 3 },
             clock: 500,
@@ -450,7 +557,7 @@ fn eight_exposure_games_are_all_managed_from_the_stream_without_duplicates() {
             let o = &r.trade(g).unwrap().book.orders[0];
             (o.spec.client_order_id.clone(), o.spec.count)
         };
-        at = r.at;
+        let mut at = r.at;
         testkit::fill(&mut r.p, &mut at, g, &cid, &format!("f{i}"), n, 78, 0);
         r.at = at + 1;
     }
@@ -461,23 +568,46 @@ fn eight_exposure_games_are_all_managed_from_the_stream_without_duplicates() {
         r.rest(g, 0, 63, 65);
         let tk = testkit::tickers(g);
         let (s1, s2, s3) = (r.next_seq(), r.next_seq(), r.next_seq());
-        r.ws(g, &[delta(1, s1, &tk[1], "yes", 35, "100.00"), delta(1, s2, &tk[1], "no", 63, "100.00"), delta(1, s3, &tk[1], "no", 78, "-100.00")]);
+        r.ws(
+            g,
+            &[
+                delta(1, s1, &tk[1], "yes", 35, "100.00"),
+                delta(1, s2, &tk[1], "no", 63, "100.00"),
+                delta(1, s3, &tk[1], "no", 78, "-100.00"),
+            ],
+        );
     }
     for g in &ids {
-        assert!(r.trade(g).unwrap().hedge_trigger_ms.is_some(), "{g}: triggered");
-        assert!(r.book_orders(g, OrderRole::Hedge) <= 1, "{g}: one hedge at most");
+        assert!(
+            r.trade(g).unwrap().hedge_trigger_ms.is_some(),
+            "{g}: triggered"
+        );
+        assert!(
+            r.book_orders(g, OrderRole::Hedge) <= 1,
+            "{g}: one hedge at most"
+        );
     }
     let f = r.p.engine().fleet_snapshot(r.at);
     assert!(f.capacity_units_used + f.capacity_units_reserved <= f.portfolio_capacity_units);
     assert_eq!(f.hedge_capacity_safe, Some(true));
-    assert_eq!(r.p.metrics.hedge.receive_to_decision.count, 8, "eight triggers recorded");
+    assert_eq!(
+        r.p.metrics.hedge.receive_to_decision.count, 8,
+        "eight triggers recorded"
+    );
 }
 
 #[test]
 fn simultaneous_nba_q2_entry_and_q3_hedge_and_ncaab_events_obey_write_priority() {
     // Bucket 40, no refill: entries (P3) may spend only down to 12 tokens; hedge (P1) always goes.
     let mut r = Rig::new("ed_prio", &["n3", "n2", "c1", "c2"]);
-    r.p.gov = WriteGovernor::new(0.0, 40.0, Vec::new(), 10.0, LimitSource::Account, Instant::now());
+    r.p.gov = WriteGovernor::new(
+        0.0,
+        40.0,
+        Vec::new(),
+        10.0,
+        LimitSource::Account,
+        Instant::now(),
+    );
     // an open Q3 position first
     r.first_touch(&LANES[1]);
     let (cid, n) = {
@@ -497,16 +627,30 @@ fn simultaneous_nba_q2_entry_and_q3_hedge_and_ncaab_events_obey_write_priority()
     r.rest("n3", 0, 63, 65);
     let tk = testkit::tickers("n3");
     let (s1, s2, s3) = (r.next_seq(), r.next_seq(), r.next_seq());
-    r.ws("n3", &[delta(1, s1, &tk[1], "yes", 35, "100.00"), delta(1, s2, &tk[1], "no", 63, "100.00"), delta(1, s3, &tk[1], "no", 78, "-100.00")]);
+    r.ws(
+        "n3",
+        &[
+            delta(1, s1, &tk[1], "yes", 35, "100.00"),
+            delta(1, s2, &tk[1], "no", 63, "100.00"),
+            delta(1, s3, &tk[1], "no", 78, "-100.00"),
+        ],
+    );
     for _ in 0..3 {
         r.input(Input::Tick);
     }
     let t = r.trade("n3").unwrap();
     assert!(t.hedge_trigger_ms.is_some());
-    let hedges: Vec<_> = t.book.orders.iter().filter(|o| o.spec.role == OrderRole::Hedge).collect();
+    let hedges: Vec<_> = t
+        .book
+        .orders
+        .iter()
+        .filter(|o| o.spec.role == OrderRole::Hedge)
+        .collect();
     if !hedges.is_empty() {
         assert!(
-            hedges.iter().any(|o| !matches!(o.status, momento_strategy_nba::OrderStatus::Staged)),
+            hedges
+                .iter()
+                .any(|o| !matches!(o.status, momento_strategy_nba::OrderStatus::Staged)),
             "the hedge (P1) passed although entries were being deferred"
         );
     }
@@ -531,7 +675,14 @@ fn the_hedge_timers_start_at_the_original_stream_trigger_and_survive_feed_author
     r.sports(g, "in", l.period, l.clock);
     r.rest(g, 0, 63, 65);
     let (s1, s2, s3) = (r.next_seq(), r.next_seq(), r.next_seq());
-    r.ws(g, &[delta(1, s1, &tk[1], "yes", 35, "100.00"), delta(1, s2, &tk[1], "no", 63, "100.00"), delta(1, s3, &tk[1], "no", 78, "-100.00")]);
+    r.ws(
+        g,
+        &[
+            delta(1, s1, &tk[1], "yes", 35, "100.00"),
+            delta(1, s2, &tk[1], "no", 63, "100.00"),
+            delta(1, s3, &tk[1], "no", 78, "-100.00"),
+        ],
+    );
     let trig = r.trade(g).unwrap().hedge_trigger_ms.unwrap();
     // authority flips WS -> REST -> WS, with REST observations every second for 20 s
     for k in 1..=20 {
@@ -542,17 +693,15 @@ fn the_hedge_timers_start_at_the_original_stream_trigger_and_survive_feed_author
         assert_eq!(r.trade(g).unwrap().hedge_trigger_ms, Some(trig), "tick {k}");
     }
     // 15 s soft urgency has long passed: the decision log measures elapsed from the ORIGINAL trigger
-    let last_decision = r
-        .p
-        .action_log
-        .iter()
-        .rev()
-        .find_map(|(_, a)| match a {
-            Action::HedgeDecision { elapsed_ms, .. } => Some(*elapsed_ms),
-            _ => None,
-        });
+    let last_decision = r.p.action_log.iter().rev().find_map(|(_, a)| match a {
+        Action::HedgeDecision { elapsed_ms, .. } => Some(*elapsed_ms),
+        _ => None,
+    });
     if let Some(e) = last_decision {
-        assert!(e >= 15_000, "elapsed counts from the first stream trigger: {e}");
+        assert!(
+            e >= 15_000,
+            "elapsed counts from the first stream trigger: {e}"
+        );
     }
 }
 
@@ -569,6 +718,10 @@ fn no_blocking_work_sits_on_the_decision_path_for_any_lane() {
         assert_eq!(m.entry.decision_to_durable.count, 1, "{}", l.id);
         assert_eq!(m.entry.receive_to_send.count, 1, "{}", l.id);
         // ACK latency is PENDING until a real order is acknowledged by the venue
-        assert_eq!(m.entry.summary()["send_to_ack"]["n"], 1, "the stand-in boundary acknowledged");
+        assert_eq!(
+            m.entry.summary()["send_to_ack"]["n"],
+            1,
+            "the stand-in boundary acknowledged"
+        );
     }
 }
