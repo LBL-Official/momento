@@ -137,6 +137,7 @@ pub struct ControlRoom {
     pub fees: serde_json::Value,
     pub economic_comparison: serde_json::Value,
     pub fleet: serde_json::Value,
+    pub feed: serde_json::Value,
     pub emergency: serde_json::Value,
     pub quantity: serde_json::Value,
     pub deploy_guard: serde_json::Value,
@@ -236,6 +237,14 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     };
     // Feed authority: REST unless the (hash-bound) authorization file says WS AND the stream is healthy.
     let mut ws_authoritative: bool;
+    let mut ws_state = crate::v1::wsauth::WsState::Reconnecting;
+    let mut ws_last_gap_ms: Option<i64> = None;
+    let mut ws_last_untrusted_ms: Option<i64> = None;
+    let mut ws_failover = crate::v1::wsauth::Failover::default();
+    // Set by a failure event: leave the wait loop at once so the REST fallback polls NOW, not at
+    // the end of the 250 ms housekeeping pause.
+    let mut ws_break = false;
+    let mut ws_seq: BTreeMap<String, u64> = BTreeMap::new();
     let mut ws_status_at: Option<Instant> = None;
     let mut ws_book_state: BTreeMap<String, WsBookState> = BTreeMap::new();
     let mut ws_fed_at: BTreeMap<(String, usize), i64> = BTreeMap::new();
@@ -422,6 +431,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     ws_parse_lat.record(Duration::from_micros(parse_us));
                     ws_book_lat.record(Duration::from_micros(book_us));
                     ws_updates_total += 1;
+                    ws_seq.insert(u.ticker.clone(), u.seq);
                     ws_book_state.insert(
                         u.ticker.clone(),
                         WsBookState {
@@ -431,7 +441,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         },
                     );
                     if let Some((ev, side)) = ticker_map.get(&u.ticker).cloned() {
-                        let short = ev.replace("KXNBAGAME-", "");
+                        let short = crate::v1::wsauth::short_event(&ev);
                         let t0 = Instant::now();
                         if let Some(c) = cmp.get_mut(&short) {
                             c.on_ws(wall_ms, side, u.bid_cc, u.ask_cc, u.synced);
@@ -518,7 +528,23 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         WsEvent::SubscribeError { .. } => Some("WS_SUBSCRIBE_ERROR"),
                         _ => None,
                     };
+                    match &event {
+                        WsEvent::Gap { .. } => ws_last_gap_ms = Some(wall_ms),
+                        WsEvent::Malformed { .. } | WsEvent::SubscribeError { .. } => {
+                            ws_last_untrusted_ms = Some(wall_ms)
+                        }
+                        _ => {}
+                    }
                     if let Some(r) = reason {
+                        // Authority leaves the stream the instant the failure is read: new entries
+                        // stop using it, the REST fallback takes over, existing exposure keeps being
+                        // managed from the fallback (the reducer keeps its last books).
+                        let was_authoritative = ws_authoritative;
+                        if ws_authoritative {
+                            ws_failover.on_failure(crate::engine::now_ms(), r);
+                            ws_authoritative = false;
+                            ws_break = true;
+                        }
                         for c in cmp.values_mut() {
                             c.on_ws_uncertain(r);
                         }
@@ -528,7 +554,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         // The stream the model was reading just lost continuity: whatever happened
                         // inside the gap is unknowable. The reducer marks every game's FIRST78
                         // history uncertain (in-game games stay blocked; pre-game re-establishes).
-                        if ws_authoritative && !ws_gap_fed {
+                        if was_authoritative && !ws_gap_fed {
                             ws_gap_fed = true;
                             let at = crate::engine::now_ms().max(last_at);
                             last_at = at;
@@ -656,11 +682,24 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             inp.foreign_account_state =
                 foreign_state(pipe.engine(), &last_recon_positions, last_recon_resting);
             auth = authz::evaluate(&inp);
-            let ws_healthy = ws_status
-                .as_ref()
-                .is_some_and(|s| s.connected && s.subscribed)
-                && ws_status_at.is_some_and(|t| t.elapsed() < Duration::from_secs(5));
-            ws_authoritative = ws_enabled && auth.feed_authority == "WS" && ws_healthy;
+            ws_state = crate::v1::wsauth::classify(&crate::v1::wsauth::StreamView {
+                status: ws_status.clone(),
+                status_age_ms: ws_status_at.map(|t| t.elapsed().as_millis() as u64),
+                last_gap_ms: ws_last_gap_ms,
+                last_untrusted_ms: ws_last_untrusted_ms,
+                now_ms: crate::engine::now_ms(),
+            });
+            ws_authoritative =
+                ws_enabled && auth.feed_authority == "WS" && ws_state.authoritative();
+            let now_f = crate::engine::now_ms();
+            if ws_enabled && auth.feed_authority == "WS" {
+                if !ws_authoritative {
+                    ws_failover.on_failure(now_f, ws_state.name());
+                    ws_failover.on_rest_active(now_f);
+                } else {
+                    ws_failover.on_recovered();
+                }
+            }
             let authority_now = if ws_authoritative { "WS" } else { "REST" };
             if authority_now != last_authority {
                 feed_switches += 1;
@@ -993,6 +1032,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 }
             } else {
                 intervals.record(&id, done, tier);
+                if ws_enabled && !ws_authoritative {
+                    ws_failover.on_rest_book(crate::engine::now_ms());
+                }
                 kalshi_latency.record(Duration::from_millis(k_ms));
             }
             book.quotes_this_cycle.push(id.clone());
@@ -1004,7 +1046,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             let mut fed = 0usize;
             for input in &inputs {
                 if let Input::Quote { quote, .. } = input {
-                    let short = id.replace("KXNBAGAME-", "");
+                    let short = crate::v1::wsauth::short_event(&id);
                     if let Some(c) = cmp.get_mut(&short) {
                         c.on_rest(t_ms, quote.side, i64::from(quote.bid), i64::from(quote.ask));
                     }
@@ -1093,7 +1135,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             }
             let acts_before = pipe.action_log.len();
             drain!();
-            let short = id.replace("KXNBAGAME-", "");
+            let short = crate::v1::wsauth::short_event(&id);
             book.tape_push(serde_json::json!({
                 "t": crate::engine::now_ms(), "src": "KALSHI", "game": short, "ok": k_err.is_none(),
                 "ms": k_ms, "tier": tier.name(),
@@ -1246,7 +1288,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             }
             let acts_before = pipe.action_log.len();
             drain!();
-            let short = id.replace("KXNBAGAME-", "");
+            let short = crate::v1::wsauth::short_event(&id);
             book.tape_push(serde_json::json!({
                 "t": crate::engine::now_ms(), "src": "ESPN", "game": short, "ok": e_err.is_none(),
                 "ms": ms, "detail": e_err.unwrap_or_else(|| format!("{how}: {}", if e_applied { "state applied" } else { "no state" })),
@@ -1264,7 +1306,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             let wall = crate::engine::now_ms();
             let mut desired = std::collections::BTreeSet::new();
             for (id, g) in &pipe.engine().games {
-                let short = id.replace("KXNBAGAME-", "");
+                let short = crate::v1::wsauth::short_event(&id);
                 for (side, t) in g.mapping.tickers.iter().enumerate() {
                     desired.insert(t.clone());
                     ticker_map
@@ -1273,7 +1315,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 }
                 let c = cmp.entry(short).or_insert_with(|| {
                     GameCmp::new(
-                        &id.replace("KXNBAGAME-", ""),
+                        &crate::v1::wsauth::short_event(&id),
                         g.mapping.sport == momento_strategy_nba::live_v1::Sport::NBA,
                     )
                 });
@@ -1754,6 +1796,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "failing_espn": book.espn.iter().filter(|(_, g)| g.last_err.is_some()).map(|(i, g)| serde_json::json!({"event_id": i, "error": g.last_err, "errors": g.errors})).collect::<Vec<_>>(),
             "failing_quotes": book.quotes.iter().filter(|(_, g)| g.last_err.is_some()).map(|(i, g)| serde_json::json!({"event_id": i, "error": g.last_err, "errors": g.errors})).collect::<Vec<_>>(),
         });
+        let tiers_now: BTreeMap<String, Tier> =
+            fastpoll::classify(engine).into_iter().collect();
         let games: Vec<serde_json::Value> = engine
             .games
             .iter()
@@ -1791,6 +1835,38 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         "reason": g.blocker,
                     },
                     "trade": g.trade.is_some(),
+                    "strategy_lane": g
+                        .trade
+                        .as_ref()
+                        .map(|t| t.lane.as_str())
+                        .or_else(|| g.first_touch.as_ref().and_then(|f| f.lane).map(|l| l.as_str())),
+                    "poll_urgency": tiers_now.get(id).map_or("IDLE", |t| t.name()),
+                    "ws_state": if ws_game_ok(engine, &ws_book_state, id, ws_state.authoritative()) {
+                        "WS_SYNCED"
+                    } else if ws_state.authoritative() {
+                        "WS_RESYNCING"
+                    } else {
+                        ws_state.name()
+                    },
+                    "ws_last_message_age_ms": ws_status
+                        .as_ref()
+                        .and_then(|s| s.last_msg_age_ms)
+                        .map_or_else(|| serde_json::json!("UNAVAILABLE"), |v| serde_json::json!(v)),
+                    "ws_sequence": g.mapping.tickers.iter().map(|t| ws_seq.get(t).map_or_else(|| serde_json::json!("UNAVAILABLE"), |v| serde_json::json!(v))).collect::<Vec<_>>(),
+                    "history_trust": if g.history_complete { "COMPLETE" } else { "UNCERTAIN_OR_NOT_YET_ESTABLISHED" },
+                    "rest_fallback_active": !(ws_authoritative && ws_game_ok(engine, &ws_book_state, id, true)),
+                    "entry_latency": {
+                        "FIRST_WS_78_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.ws_first().map(|t| t.t_ms)),
+                        "FIRST_REST_78_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.rest_first().map(|t| t.t_ms)),
+                        "WS_ENTRY_LEAD_MS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| match (c.ws_first(), c.rest_first()) { (Some(w), Some(r)) => Some(r.t_ms - w.t_ms), _ => None }),
+                    },
+                    "hedge_latency": {
+                        "FIRST_WS_B36_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.first_ws_b36_ms()),
+                        "FIRST_REST_B36_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.first_rest_b36_ms()),
+                        "WS_HEDGE_LEAD_MS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| match (c.first_ws_b36_ms(), c.first_rest_b36_ms()) { (Some(w), Some(r)) => Some(r - w), _ => None }),
+                        "HEDGE_TRIGGER_TS": g.trade.as_ref().and_then(|t| t.hedge_trigger_ms),
+                        "HEDGE_ELAPSED_MS": g.trade.as_ref().and_then(|t| t.hedge_trigger_ms).map(|ms| t_now - ms),
+                    },
                 })
             })
             .collect();
@@ -1918,8 +1994,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 },
                 "tape": {"rows_written": tapes.rows_written, "rows_dropped": tapes.rows_dropped, "last_error": tapes.last_error},
                 "recent_events": ws_events,
-                "promotion": "NOT_ELIGIBLE_SHADOW_ONLY",
-                "feed_authority": "REST (approved); WebSocket is shadow telemetry",
+                "promotion": if ws_authoritative { "WS_PRODUCTION_AUTHORITY_ENTRY_AND_HEDGE" } else { "WS_NOT_AUTHORITATIVE_NOW (REST fallback active or authorization pins REST)" },
+                "feed_authority": if ws_authoritative { "WS (entry + hedge, all lanes); REST = fallback / resync / verify" } else { "REST (fallback active or pinned); WebSocket telemetry only until WS_SYNCED" },
             })
         } else {
             serde_json::json!({"WS_SHADOW": if ws_enabled { "STARTING" } else { "DISABLED_NO_CREDENTIAL" }, "values": "UNAVAILABLE"})
@@ -2064,6 +2140,26 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             write_governor,
             loss_breaker,
             deploy_guard: deploy_guard.clone(),
+            feed: serde_json::json!({
+                "ENTRY_FEED_AUTHORITY": if ws_authoritative { "WS" } else { "REST" },
+                "HEDGE_FEED_AUTHORITY": if ws_authoritative { "WS" } else { "REST" },
+                "authority_requested_by_authorization": auth.feed_authority,
+                "WS_STATE": ws_state.name(),
+                "REST_ROLE": if ws_authoritative { "FALLBACK_SNAPSHOT_RESYNC_VERIFY_DISCOVERY_RECONCILE" } else { "PRIMARY_UNTIL_WS_SYNCED" },
+                "FAST_FALLBACK_READY": "YES (all four lane windows + approaching + live exposure are fast tiers)",
+                "WS_GAPS": ws_status.as_ref().map_or_else(|| serde_json::json!("UNAVAILABLE"), |s| serde_json::json!(s.gaps)),
+                "WS_RECONNECTS": ws_status.as_ref().map_or_else(|| serde_json::json!("UNAVAILABLE"), |s| serde_json::json!(s.reconnects)),
+                "WS_RESYNCS": ws_status.as_ref().map_or_else(|| serde_json::json!("UNAVAILABLE"), |s| serde_json::json!(s.stats.resyncs)),
+                "WS_TO_REST_FAILOVERS": ws_failover.count,
+                "failover": ws_failover,
+                "latency": {
+                    "ENTRY": pipe.metrics.entry.summary(),
+                    "HEDGE_TRIGGER": pipe.metrics.hedge.summary(),
+                    "HEDGE_TRIGGER_TO_FIRST_ACTION": if pipe.metrics.hedge_trigger_to_first_action.count == 0 { serde_json::json!("PENDING") } else { pipe.metrics.hedge_trigger_to_first_action.summary() },
+                    "HEDGE_TRIGGER_TO_CANCEL_SEND": if pipe.metrics.hedge_trigger_to_cancel_send.count == 0 { serde_json::json!("PENDING") } else { pipe.metrics.hedge_trigger_to_cancel_send.summary() },
+                    "HEDGE_RECON_TO_SUBMIT": if pipe.metrics.hedge_recon_to_submit.count == 0 { serde_json::json!("PENDING") } else { pipe.metrics.hedge_recon_to_submit.summary() },
+                },
+            }),
             fleet: serde_json::to_value(engine.fleet_snapshot(t_now)).unwrap_or_else(|_| serde_json::json!("UNAVAILABLE")),
             economic_comparison: serde_json::json!({
                 "counters": econ_counts,
@@ -2229,6 +2325,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     std::thread::sleep(left);
                     break;
                 }
+            }
+            if ws_break {
+                ws_break = false;
+                break;
             }
         }
     }

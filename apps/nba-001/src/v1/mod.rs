@@ -28,6 +28,7 @@ pub mod ws_book;
 #[cfg(test)]
 mod ws_path_tests;
 pub mod ws_shadow;
+pub mod wsauth;
 use momento_strategy_nba::live_v1::{Engine, Input, Policy};
 use serde::{Deserialize, Serialize};
 use std::io::BufRead;

@@ -343,10 +343,14 @@ pub fn evaluate(i: &Inputs) -> Authorization {
         .iter()
         .filter(|g| g.name.starts_with("BOUND_"))
         .all(|g| g.pass);
+    // Fleet V3: the event-driven WebSocket is the production decision authority (entry AND hedge,
+    // every lane) for any authorization bound to this exact binary/policy/config/contract. The
+    // file may still pin `"feed_authority": "REST"` to force the polled path. Without a bound file
+    // authority is REST. The stream must additionally be WS_SYNCED at run time (see wsauth.rs).
     let feed_authority = if bound
         && file
             .as_ref()
-            .is_some_and(|f| f.feed_authority.as_deref() == Some("WS"))
+            .is_some_and(|f| f.feed_authority.as_deref() != Some("REST"))
         && i.production_capable_build
     {
         "WS"
@@ -523,7 +527,11 @@ mod tests {
             let mut i = ok_inputs(&c, &[]);
             i.file = Ok(Some(f.clone()));
             assert_eq!(evaluate(&i).feed_authority, "WS");
-            // no file, wrong binary, or any other value: REST
+            // no file or a wrong binary: REST; an unset value defaults to WS (bound file)
+            let mut unset = f.clone();
+            unset.feed_authority = None;
+            i.file = Ok(Some(unset));
+            assert_eq!(evaluate(&i).feed_authority, "WS", "WS is the default for a bound authorization");
             i.file = Ok(None);
             assert_eq!(evaluate(&i).feed_authority, "REST");
             let mut i = ok_inputs(&c, &[]);

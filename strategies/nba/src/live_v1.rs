@@ -116,6 +116,25 @@ impl LaneWindow {
             }
     }
 
+    /// The game is in progress but this window has not opened yet and opens within `lead_s`
+    /// seconds of game clock (period breaks count: halftime and quarter breaks are "about to
+    /// open"). Used only to warm the REST fallback; it never admits anything.
+    pub fn opens_within(self, s: &SportsState, lead_s: u16) -> bool {
+        s.status == "in"
+            && match self {
+                // Q2 opens at the start of period 2: last `lead_s` of Q1, including the break.
+                LaneWindow::NbaQ2 => s.period == 1 && s.clock_seconds <= lead_s,
+                // Q3 opens after halftime: last `lead_s` of Q2, including halftime (clock 0).
+                LaneWindow::NbaQ3 => s.period == 2 && s.clock_seconds <= lead_s,
+                // H1 second ten opens when H1 reaches 10:00 remaining.
+                LaneWindow::NcaabH1Second10 => {
+                    s.period == 1 && s.clock_seconds > 600 && s.clock_seconds - 600 <= lead_s
+                }
+                // H2 first ten opens after halftime: end of H1 (the whole last `lead_s` and the break).
+                LaneWindow::NcaabH2First10 => s.period == 1 && s.clock_seconds <= lead_s,
+            }
+    }
+
     /// The window is over for good (entry must stop): later period, the period clock at zero for
     /// the windows that end with their period, or the game is final.
     pub fn ended(self, s: &SportsState) -> bool {
@@ -211,6 +230,14 @@ impl LaneTable {
             return Err("INVALID_LANE_TABLE".into());
         }
         Ok(())
+    }
+
+    /// Some lane of `sport` opens within `lead_s` (and none is open now).
+    pub fn approaching(&self, sport: Sport, s: &SportsState, lead_s: u16) -> bool {
+        self.classify(sport, s).is_none()
+            && LaneId::ALL.into_iter().any(|l| {
+                l.sport() == sport && self.spec(l).is_some() && l.window().opens_within(s, lead_s)
+            })
     }
 
     /// The lane that owns a first touch observed in sports state `s`, or `None` when the touch is
@@ -940,11 +967,20 @@ impl Engine {
             Input::Gap { reason } => {
                 self.account_clean = false;
                 for g in self.games.values_mut() {
-                    g.quotes = [None, None];
-                    g.depth = [None, None];
+                    // FIRST78 history is unprovable for every game: a gap may hide a touch.
                     g.pregame_ready = false;
                     g.history_complete = false;
                     g.blocker = Some(format!("FIRST78_HISTORY_UNCERTAIN:{reason}"));
+                    // A game that already carries a live position keeps its last books: they age out
+                    // on their own (`quote_max_age_ms`, `hedge_stale_ms`) and the fallback feed
+                    // refreshes them. Erasing them here would make the hedge supervision read
+                    // "no opponent book" and abandon a working hedge into the exit ladder merely
+                    // because the stream hiccuped. Management must never stop on a feed gap.
+                    if g.trade.as_ref().is_some_and(|t| !t.completed) {
+                        continue;
+                    }
+                    g.quotes = [None, None];
+                    g.depth = [None, None];
                 }
             }
             Input::Account {

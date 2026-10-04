@@ -16,6 +16,8 @@ use std::collections::{BTreeMap, VecDeque};
 use serde::{Deserialize, Serialize};
 
 pub const FIRST78_MID2: i64 = 156;
+/// The opponent hedge trigger: midpoint >= 36c (bid + ask >= 72).
+pub const HEDGE_MID2: i64 = 72;
 /// REST is "effectively on time" within this many milliseconds of the WebSocket touch.
 pub const ON_TIME_TOLERANCE_MS: i64 = 1_500;
 pub const ABANDON_MID2: i64 = 170;
@@ -121,13 +123,20 @@ pub struct WindowRule {
 }
 
 impl WindowRule {
+    /// Inside ANY lane's entry window for this sport (Q2 or Q3; H1 second ten or H2 first ten).
     fn in_window(&self, status: &str, period: u8, clock: u16) -> bool {
-        status == "in"
-            && if self.nba {
-                period == 3 && clock <= 720
-            } else {
-                period == 2 && (600..=1200).contains(&clock)
-            }
+        use momento_strategy_nba::live_v1::{LaneTable, Sport, SportsState};
+        let s = SportsState {
+            event_id: String::new(),
+            status: status.into(),
+            period,
+            clock_seconds: clock,
+            scores: [0, 0],
+            received_ms: 0,
+            provider_ms: None,
+        };
+        let sport = if self.nba { Sport::NBA } else { Sport::NCAAB };
+        LaneTable::default().classify(sport, &s).is_some()
     }
 
     fn ended(&self, status: &str, period: u8, clock: u16) -> bool {
@@ -158,6 +167,9 @@ pub struct GameCmp {
     /// Set when WS evidence became unreliable while the game was (or was about to be) in progress.
     trust_broken: Option<&'static str>,
     ws_first: Option<Touch>,
+    /// First opponent-of-the-first-touch midpoint >= 36c (mid2 >= 72) seen after the touch.
+    ws_b36_ms: Option<i64>,
+    rest_b36_ms: Option<i64>,
     ws_first_trusted: bool,
     ws_touch_ended_ms: Option<i64>,
     rest_first: Option<Touch>,
@@ -177,6 +189,8 @@ impl GameCmp {
             ws_synced: [false, false],
             trust_broken: None,
             ws_first: None,
+            ws_b36_ms: None,
+            rest_b36_ms: None,
             ws_first_trusted: false,
             ws_touch_ended_ms: None,
             rest_first: None,
@@ -266,6 +280,14 @@ impl GameCmp {
             (a.to_string(), b, c)
         };
         let status = status.as_str();
+        if let Some(f) = &self.ws_first
+            && f.side != side
+            && synced
+            && mid2 >= HEDGE_MID2
+            && self.ws_b36_ms.is_none()
+        {
+            self.ws_b36_ms = Some(t_ms);
+        }
         if self.ws_first.is_some() {
             if mid2 < FIRST78_MID2
                 && self.ws_touch_ended_ms.is_none()
@@ -296,6 +318,14 @@ impl GameCmp {
         while self.rest_samples.len() > 400 {
             self.rest_samples.pop_front();
         }
+        if let Some(f) = &self.ws_first
+            && f.side != side
+            && bid_c + ask_c >= HEDGE_MID2
+            && self.rest_b36_ms.is_none()
+            && t_ms >= f.t_ms
+        {
+            self.rest_b36_ms = Some(t_ms);
+        }
         if self.rest_first.is_some() || !self.in_game {
             return;
         }
@@ -317,6 +347,15 @@ impl GameCmp {
                 in_window: self.rule.in_window(status, period, clock),
             });
         }
+    }
+
+    /// First WS / REST observation of the opponent at >= 36c after the first touch.
+    pub fn first_ws_b36_ms(&self) -> Option<i64> {
+        self.ws_b36_ms
+    }
+
+    pub fn first_rest_b36_ms(&self) -> Option<i64> {
+        self.rest_b36_ms
     }
 
     pub fn ws_trust(&self) -> Option<&'static str> {
@@ -787,8 +826,8 @@ mod tests {
         h.on_sports("pre", 0, 0);
         h.on_ws(1_000, 0, Some(5_000), Some(5_200), true);
         h.on_ws(1_000, 1, Some(4_800), Some(5_000), true);
-        h.on_sports("in", 2, 300);
-        ws(&mut h, 20_000, 0, 77, 79); // Q2: outside the window
+        h.on_sports("in", 1, 300);
+        ws(&mut h, 20_000, 0, 77, 79); // Q1: outside every lane window
         assert!(!h.ws_first().unwrap().in_window);
         h.on_sports("in", 3, 500);
         h.on_rest(60_000, 0, 77, 79); // REST's first is now in Q3
@@ -894,5 +933,30 @@ mod tests {
         let md = report_markdown("20261003", &c, &[], &BTreeMap::new(), 0, 0);
         assert!(md.contains("UNAVAILABLE"));
         assert!(report_csv(&[]).starts_with("game,class"));
+    }
+
+    #[test]
+    fn the_b36_hedge_trigger_is_compared_after_the_first_touch_on_the_opposite_side() {
+        let mut g = GameCmp::new("B", true);
+        g.on_sports("pre", 0, 0);
+        g.on_ws(1_000, 0, Some(5_000), Some(5_200), true);
+        g.on_ws(1_000, 1, Some(4_800), Some(5_000), true);
+        g.on_sports("in", 2, 400); // Q2 lane window
+        ws(&mut g, 20_000, 0, 77, 79); // first touch on side 0
+        assert!(g.ws_first().unwrap().in_window);
+        // the OPPONENT (side 1) reaches 36c on the stream at t=30_000, on REST a second later
+        g.on_ws(30_000, 1, Some(3_500), Some(3_700), true);
+        g.on_rest(31_000, 1, 35, 37);
+        assert_eq!((g.first_ws_b36_ms(), g.first_rest_b36_ms()), (Some(30_000), Some(31_000)));
+        // same side or sub-36 books never count
+        let mut h = GameCmp::new("H", true);
+        h.on_sports("pre", 0, 0);
+        h.on_ws(1_000, 0, Some(5_000), Some(5_200), true);
+        h.on_ws(1_000, 1, Some(4_800), Some(5_000), true);
+        h.on_sports("in", 3, 500);
+        ws(&mut h, 20_000, 0, 77, 79);
+        h.on_ws(21_000, 1, Some(3_400), Some(3_700), true); // mid 35.5
+        h.on_ws(22_000, 0, Some(7_800), Some(8_000), true); // the touched side itself
+        assert_eq!(h.first_ws_b36_ms(), None);
     }
 }

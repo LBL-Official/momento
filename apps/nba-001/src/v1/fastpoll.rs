@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
-use momento_strategy_nba::live_v1::{Engine, Sport, window, window_ended};
+use momento_strategy_nba::live_v1::Engine;
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -32,13 +32,21 @@ impl Tier {
     }
     pub fn name(self) -> &'static str {
         match self {
-            Tier::Exposure => "EXPOSURE",
-            Tier::WindowLive => "WINDOW_LIVE",
-            Tier::Approaching => "APPROACHING",
-            Tier::Other => "OTHER",
+            Tier::Exposure => "LIVE_EXPOSURE",
+            Tier::WindowLive => "ENTRY_WINDOW",
+            Tier::Approaching => "APPROACHING_ENTRY_WINDOW",
+            Tier::Other => "IDLE",
         }
     }
 }
+
+/// How early (game-clock seconds) the REST fallback is warmed before an entry window opens.
+/// Chosen from the budget: Basic tier reads are 200 tokens/s, market polling may use half (100) at
+/// 10 tokens a read = 10 polls/s. A 120 s lead puts at most the games whose period boundary falls
+/// inside the same two minutes on the fast cadence; with the stream authoritative these games cost
+/// one verification read per 10 s each, and in pure REST fallback the non-exposure tiers are
+/// throttled by the shared budget before they can touch the risk share. Exposure is never throttled.
+pub const APPROACH_LEAD_S: u16 = 120;
 
 /// Every game with its tier, most urgent first, then by id (stable).
 pub fn classify(engine: &Engine) -> Vec<(String, Tier)> {
@@ -49,25 +57,23 @@ pub fn classify(engine: &Engine) -> Vec<(String, Tier)> {
 /// N games as if they were inside the entry window so the cadence can be measured on the real
 /// host before a real Q3. It changes polling only; the model never sees a different input.
 pub fn classify_forcing(engine: &Engine, force_first_n: usize) -> Vec<(String, Tier)> {
+    let lanes = &engine.policy.lanes;
     let mut out: Vec<(String, Tier)> = engine
         .games
         .iter()
         .map(|(id, g)| {
+            // One rule for every lane, derived from the configured lane table: no lane is "fast"
+            // while another is "slow".
             let tier = if g.trade.as_ref().is_some_and(|t| !t.completed) {
+                // A live position stays hottest until authoritative completion, whatever the
+                // period or window: exposure management outranks entry-window status.
                 Tier::Exposure
+            } else if g.first_touch.is_some() {
+                Tier::Other // FIRST78 consumed: nothing left to detect for this game
             } else if let Some(s) = g.sports.as_ref() {
-                let before_window =
-                    !window(g.mapping.sport, s) && !window_ended(g.mapping.sport, s);
-                let near = s.status == "in"
-                    && match g.mapping.sport {
-                        Sport::NBA => s.period == 2 && s.clock_seconds <= 300,
-                        Sport::NCAAB => s.period == 1 && s.clock_seconds <= 300,
-                    };
-                if g.first_touch.is_some() {
-                    Tier::Other
-                } else if window(g.mapping.sport, s) {
+                if lanes.classify(g.mapping.sport, s).is_some() {
                     Tier::WindowLive
-                } else if before_window && near {
+                } else if lanes.approaching(g.mapping.sport, s, APPROACH_LEAD_S) {
                     Tier::Approaching
                 } else {
                     Tier::Other
@@ -465,9 +471,13 @@ pub fn process_usage() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use momento_strategy_nba::live_v1::{Input, Mapping, Policy, SportsState};
+    use momento_strategy_nba::live_v1::{Input, Mapping, Policy, Sport, SportsState};
 
     fn engine_with(period: u8, clock: u16, status: &str, trade: bool) -> Engine {
+        engine_in(Sport::NBA, period, clock, status, trade)
+    }
+
+    fn engine_in(sport: Sport, period: u8, clock: u16, status: &str, trade: bool) -> Engine {
         let policy = crate::v1::runtime::test_policy();
         let mut e = Engine::new(policy, 0).unwrap();
         e.apply(
@@ -475,13 +485,13 @@ mod tests {
             Input::Register {
                 mapping: Mapping {
                     event_id: "g".into(),
-                    sport: Sport::NBA,
+                    sport,
                     tickers: ["g-A".into(), "g-B".into()],
                     espn_event_id: "1".into(),
                     espn_team_ids: ["1".into(), "2".into()],
                     season: "2026-27".into(),
-                    membership_evidence: None,
-                    both_p5: false,
+                    membership_evidence: (sport == Sport::NCAAB).then(|| "fixture".to_string()),
+                    both_p5: sport == Sport::NCAAB,
                     complement_evidence: "fixture".into(),
                 },
             },
@@ -512,16 +522,92 @@ mod tests {
     }
 
     #[test]
-    fn tiers_follow_the_game_state() {
-        assert_eq!(tier_of(&engine_with(3, 600, "in", false)), Tier::WindowLive);
-        assert_eq!(
-            tier_of(&engine_with(2, 200, "in", false)),
-            Tier::Approaching
-        );
-        assert_eq!(tier_of(&engine_with(2, 650, "in", false)), Tier::Other);
-        assert_eq!(tier_of(&engine_with(1, 100, "in", false)), Tier::Other);
-        assert_eq!(tier_of(&engine_with(4, 100, "in", false)), Tier::Other);
+    fn every_lane_gets_the_same_tiers_from_the_lane_table() {
+        // (sport, period, clock, expected): entry window, approaching, idle - NBA
+        for (sport, period, clock, want) in [
+            // NBA Q2 lane: Q1 ending (and the break) approaches, Q2 is the window
+            (Sport::NBA, 1u8, 300u16, Tier::Other),
+            (Sport::NBA, 1, 120, Tier::Approaching),
+            (Sport::NBA, 1, 0, Tier::Approaching),
+            (Sport::NBA, 2, 720, Tier::WindowLive),
+            (Sport::NBA, 2, 400, Tier::WindowLive),
+            (Sport::NBA, 2, 1, Tier::WindowLive),
+            // halftime (Q2 0:00) approaches the Q3 lane; Q3 is the window
+            (Sport::NBA, 2, 0, Tier::Approaching),
+            (Sport::NBA, 3, 720, Tier::WindowLive),
+            (Sport::NBA, 3, 100, Tier::WindowLive),
+            // after Q3: nothing left to detect
+            (Sport::NBA, 4, 600, Tier::Other),
+            // NCAAB H1 second ten lane: approaching before 10:00, window 10:00..0:01
+            (Sport::NCAAB, 1, 900, Tier::Other),
+            (Sport::NCAAB, 1, 700, Tier::Approaching),
+            (Sport::NCAAB, 1, 601, Tier::Approaching),
+            (Sport::NCAAB, 1, 600, Tier::WindowLive),
+            (Sport::NCAAB, 1, 1, Tier::WindowLive),
+            // halftime approaches H2 first ten; H2 first ten is the window; later H2 idles
+            (Sport::NCAAB, 1, 0, Tier::Approaching),
+            (Sport::NCAAB, 2, 1200, Tier::WindowLive),
+            (Sport::NCAAB, 2, 600, Tier::WindowLive),
+            (Sport::NCAAB, 2, 599, Tier::Other),
+        ] {
+            assert_eq!(
+                tier_of(&engine_in(sport, period, clock, "in", false)),
+                want,
+                "{sport:?} P{period} {clock}"
+            );
+        }
         assert_eq!(tier_of(&engine_with(0, 0, "pre", false)), Tier::Other);
+    }
+
+    #[test]
+    fn no_entry_window_is_left_on_the_idle_cadence_and_all_lanes_are_equivalent() {
+        // Every state inside any lane's window is a fast tier, for every lane, at every clock tick.
+        for clock in 1..=720u16 {
+            for period in [2u8, 3] {
+                assert!(tier_of(&engine_in(Sport::NBA, period, clock, "in", false)).fast(), "NBA P{period} {clock}");
+            }
+        }
+        for clock in 1..=600u16 {
+            assert!(tier_of(&engine_in(Sport::NCAAB, 1, clock, "in", false)).fast(), "H1 {clock}");
+        }
+        for clock in 600..=1200u16 {
+            assert!(tier_of(&engine_in(Sport::NCAAB, 2, clock, "in", false)).fast(), "H2 {clock}");
+        }
+        // all four windows resolve to the identical tier
+        let tiers = [
+            tier_of(&engine_in(Sport::NBA, 2, 400, "in", false)),
+            tier_of(&engine_in(Sport::NBA, 3, 400, "in", false)),
+            tier_of(&engine_in(Sport::NCAAB, 1, 400, "in", false)),
+            tier_of(&engine_in(Sport::NCAAB, 2, 900, "in", false)),
+        ];
+        assert!(tiers.iter().all(|t| *t == Tier::WindowLive), "{tiers:?}");
+        assert_eq!(Tier::WindowLive.name(), "ENTRY_WINDOW");
+        assert_eq!(Tier::Exposure.name(), "LIVE_EXPOSURE");
+        assert_eq!(Tier::Approaching.name(), "APPROACHING_ENTRY_WINDOW");
+        assert_eq!(Tier::Other.name(), "IDLE");
+    }
+
+    #[test]
+    fn a_consumed_first_touch_leaves_the_hot_tiers() {
+        let mut e = engine_in(Sport::NBA, 2, 400, "in", false);
+        assert_eq!(tier_of(&e), Tier::WindowLive);
+        e.apply(
+            3,
+            Input::Quote {
+                event_id: "g".into(),
+                quote: momento_strategy_nba::live_v1::Quote {
+                    side: 0,
+                    bid: 77,
+                    ask: 79,
+                    receive_ms: 3,
+                    exchange_ms: Some(3),
+                },
+            },
+        )
+        .ok();
+        if e.games["g"].first_touch.is_some() {
+            assert_eq!(tier_of(&e), Tier::Other);
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@
 //! an order that may have reached the exchange; recovery treats such an order as UNKNOWN and reads
 //! the venue by client order id before doing anything else.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -147,6 +147,16 @@ pub struct Metrics {
     pub event_to_send: Hist,
     /// Fill evidence receipt -> holdings updated.
     pub fill_to_holdings: Hist,
+    /// FIRST78 entry path, per stage (frame -> decision -> durable -> send -> ACK).
+    pub entry: crate::v1::wsauth::ClassLatency,
+    /// 36c hedge-trigger path, per stage.
+    pub hedge: crate::v1::wsauth::ClassLatency,
+    /// Trigger decision -> the first action it caused (cancel of the entry remainder or hedge).
+    pub hedge_trigger_to_first_action: Hist,
+    /// Trigger decision -> the entry-remainder cancel handed to the venue.
+    pub hedge_trigger_to_cancel_send: Hist,
+    /// Entry remainder reconciled -> hedge order handed to the venue.
+    pub hedge_recon_to_submit: Hist,
     /// Time an input waited in the ingest queue.
     pub queue_age: Hist,
     /// Duration of a full account reconciliation call.
@@ -170,9 +180,22 @@ impl Metrics {
             "event_to_send": self.event_to_send.summary(),
             "fill_to_holdings": self.fill_to_holdings.summary(),
             "queue_age": self.queue_age.summary(),
+            "entry_path": self.entry.summary(),
+            "hedge_trigger_path": self.hedge.summary(),
+            "hedge_trigger_to_first_action": hist_or_pending(&self.hedge_trigger_to_first_action),
+            "hedge_trigger_to_cancel_send": hist_or_pending(&self.hedge_trigger_to_cancel_send),
+            "hedge_recon_to_submit": hist_or_pending(&self.hedge_recon_to_submit),
             "reconciliation": self.reconciliation.summary(),
             "reconciliation_age_ms": self.last_recon_ok.map(|t| t.elapsed().as_millis() as u64),
         })
+    }
+}
+
+fn hist_or_pending(h: &Hist) -> serde_json::Value {
+    if h.count == 0 {
+        serde_json::json!("PENDING")
+    } else {
+        h.summary()
     }
 }
 
@@ -201,6 +224,11 @@ pub struct Pipeline<V: VenueBoundary> {
     pub critical_blocks: Vec<(i64, String, String)>,
     /// A deferred entry older than this is withdrawn (risk orders never expire).
     pub entry_max_wait_ms: u64,
+    /// Hedge triggers whose first action has not been dispatched yet: event -> (trigger decision
+    /// instant, first action recorded). Latency bookkeeping only; never read by decisions.
+    hedge_probe: BTreeMap<String, (Instant, bool)>,
+    /// Instant the entry remainder of a triggered game was proven reconciled.
+    entry_recon_at: BTreeMap<String, Instant>,
 }
 
 fn crashed(p: CrashPoint) -> String {
@@ -231,6 +259,8 @@ impl<V: VenueBoundary> Pipeline<V> {
             gov: crate::v1::writegov::WriteGovernor::unlimited(Instant::now()),
             critical_blocks: Vec::new(),
             entry_max_wait_ms: 5_000,
+            hedge_probe: BTreeMap::new(),
+            entry_recon_at: BTreeMap::new(),
             recovery: RecoveryReport {
                 repaired_tail_bytes: repaired,
                 ..Default::default()
@@ -263,6 +293,15 @@ impl<V: VenueBoundary> Pipeline<V> {
             }
         );
         let is_market = matches!(&input, Input::Quote { .. } | Input::Sports { .. });
+        // Latency bookkeeping (never read by a decision): which game, and was it already triggered?
+        let probe_event: Option<String> = match &input {
+            Input::Quote { event_id, .. } | Input::Order { event_id, .. } => Some(event_id.clone()),
+            _ => None,
+        };
+        let is_quote = matches!(&input, Input::Quote { .. });
+        let is_order = matches!(&input, Input::Order { .. });
+        let trig_before = probe_event.as_ref().is_some_and(|ev| self.hedge_triggered(ev));
+        let pre_apply = recv.elapsed();
         let actions = match self.wal.apply(Envelope { at_ms, input }) {
             Ok(a) => a,
             // Storage and ordering failures stop the process (fail closed).
@@ -288,12 +327,70 @@ impl<V: VenueBoundary> Pipeline<V> {
         if is_market {
             self.metrics.input_to_decision.record(recv.elapsed());
         }
+        {
+            let decision = pre_apply + Duration::from_micros(self.wal.last_timing.apply_us);
+            let commit = Duration::from_micros(self.wal.last_timing.commit_us);
+            if actions.iter().any(|a| {
+                matches!(a, Action::Submit { order, .. } if order.role == momento_strategy_nba::OrderRole::Entry)
+            }) {
+                self.metrics.entry.receive_to_decision.record(decision);
+                self.metrics.entry.decision_to_durable.record(commit);
+            }
+            if let Some(ev) = &probe_event {
+                if is_quote && !trig_before && self.hedge_triggered(ev) {
+                    self.metrics.hedge.receive_to_decision.record(decision);
+                    self.metrics.hedge.decision_to_durable.record(commit);
+                    self.hedge_probe.insert(ev.clone(), (recv, false));
+                }
+                if is_order && self.hedge_probe.contains_key(ev) && self.entry_settled(ev) {
+                    self.entry_recon_at.entry(ev.clone()).or_insert_with(Instant::now);
+                }
+            }
+        }
         self.crash_if(CrashPoint::AfterCommitBeforeEnqueue)?;
         for action in actions {
             self.action_log.push((at_ms, action.clone()));
             self.dispatch(at_ms, action, recv)?;
         }
         Ok(())
+    }
+
+    fn hedge_triggered(&self, event_id: &str) -> bool {
+        self.engine()
+            .games
+            .get(event_id)
+            .and_then(|g| g.trade.as_ref())
+            .is_some_and(|t| t.hedge_trigger_ms.is_some())
+    }
+
+    fn entry_settled(&self, event_id: &str) -> bool {
+        self.engine()
+            .games
+            .get(event_id)
+            .and_then(|g| g.trade.as_ref())
+            .is_some_and(|t| {
+                t.book
+                    .orders
+                    .iter()
+                    .filter(|o| o.spec.role == momento_strategy_nba::OrderRole::Entry)
+                    .all(|o| o.is_settled())
+            })
+    }
+
+    /// First action caused by a hedge trigger (cancel or hedge order) leaving the process.
+    fn note_first_hedge_action(&mut self, event_id: &str, is_cancel: bool) {
+        if let Some((at, done)) = self.hedge_probe.get_mut(event_id) {
+            let el = at.elapsed();
+            if !*done {
+                *done = true;
+                self.metrics.hedge_trigger_to_first_action.record(el);
+                if is_cancel {
+                    self.metrics.hedge_trigger_to_cancel_send.record(el);
+                }
+            } else if is_cancel && self.metrics.hedge_trigger_to_cancel_send.count == 0 {
+                self.metrics.hedge_trigger_to_cancel_send.record(el);
+            }
+        }
     }
 
     fn order_event(
@@ -320,6 +417,21 @@ impl<V: VenueBoundary> Pipeline<V> {
                 self.outbox.enqueue(at_ms, action.clone())?;
                 self.metrics.signal_to_durable_intent.record(recv.elapsed());
                 self.crash_if(CrashPoint::AfterEnqueueBeforeSend)?;
+                match order.role {
+                    momento_strategy_nba::OrderRole::Entry => {
+                        self.metrics.entry.receive_to_send.record(recv.elapsed());
+                    }
+                    momento_strategy_nba::OrderRole::Hedge => {
+                        self.metrics.hedge.receive_to_send.record(recv.elapsed());
+                        self.note_first_hedge_action(event_id, false);
+                        if let Some(at) = self.entry_recon_at.remove(event_id) {
+                            self.metrics.hedge_recon_to_submit.record(at.elapsed());
+                        }
+                    }
+                    momento_strategy_nba::OrderRole::Emergency => {
+                        self.note_first_hedge_action(event_id, false);
+                    }
+                }
                 let t = Instant::now();
                 let r = self.send_submit(at_ms, event_id, order);
                 self.metrics.intent_to_boundary.record(t.elapsed());
@@ -336,6 +448,7 @@ impl<V: VenueBoundary> Pipeline<V> {
                     return Ok(());
                 }
                 self.outbox.enqueue(at_ms, action.clone())?;
+                self.note_first_hedge_action(event_id, true);
                 self.send_cancel(at_ms, event_id, client_order_id)
             }
             Action::Block { .. } => {
@@ -381,7 +494,19 @@ impl<V: VenueBoundary> Pipeline<V> {
         self.outbox.mark_sending(cid)?;
         self.order_event(at_ms, event_id, cid, OrderEvent::Sending)?;
         self.crash_if(CrashPoint::BeforeRequest)?;
+        let t_send = Instant::now();
         let outcome = self.venue.submit(spec);
+        if !self.shadow
+            && let Boundary::Events(evs) = &outcome
+            && evs.iter().any(|e| matches!(e, OrderEvent::Acked { .. }))
+        {
+            let ack = t_send.elapsed();
+            match spec.role {
+                momento_strategy_nba::OrderRole::Entry => self.metrics.entry.send_to_ack.record(ack),
+                momento_strategy_nba::OrderRole::Hedge => self.metrics.hedge.send_to_ack.record(ack),
+                momento_strategy_nba::OrderRole::Emergency => {}
+            }
+        }
         self.crash_if(CrashPoint::AfterVenueAnswerBeforeLocalWrite)?;
         self.apply_outcome(at_ms, event_id, cid, outcome)
     }
