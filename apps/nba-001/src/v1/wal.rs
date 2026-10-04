@@ -33,6 +33,51 @@ fn row_hash(r: &Row) -> Result<String, String> {
     .map(|v| digest(&v))
     .map_err(|e| e.to_string())
 }
+/// Encode one WAL row and its chain hash from a single serialization of the event and the
+/// actions. Byte-for-byte identical to `serde_json::to_vec(&Row{..})` plus `row_hash` (the golden
+/// equivalence test and `encode_row_matches_the_reference_encoding` pin this).
+fn encode_row(
+    seq: u64,
+    previous: &str,
+    policy_hash: &str,
+    config_hash: &str,
+    event: &Envelope,
+    actions: &[Action],
+) -> Result<(Vec<u8>, String), String> {
+    let ev = serde_json::to_vec(event).map_err(|e| e.to_string())?;
+    let ac = serde_json::to_vec(actions).map_err(|e| e.to_string())?;
+    let js = |s: &str| serde_json::to_vec(s).map_err(|e| e.to_string());
+    let (js_prev, js_pol, js_cfg) = (js(previous)?, js(policy_hash)?, js(config_hash)?);
+    // hash input: [seq,previous,policy_hash,config_hash,event,actions]
+    let seq_s = seq.to_string();
+    let mut h = Vec::with_capacity(ev.len() + ac.len() + 224);
+    h.push(b'[');
+    h.extend_from_slice(seq_s.as_bytes());
+    for part in [&js_prev, &js_pol, &js_cfg, &ev, &ac] {
+        h.push(b',');
+        h.extend_from_slice(part);
+    }
+    h.push(b']');
+    let hash = digest(&h);
+    let mut row = Vec::with_capacity(ev.len() + ac.len() + 320);
+    row.extend_from_slice(b"{\"seq\":");
+    row.extend_from_slice(seq_s.as_bytes());
+    row.extend_from_slice(b",\"previous\":");
+    row.extend_from_slice(&js_prev);
+    row.extend_from_slice(b",\"policy_hash\":");
+    row.extend_from_slice(&js_pol);
+    row.extend_from_slice(b",\"config_hash\":");
+    row.extend_from_slice(&js_cfg);
+    row.extend_from_slice(b",\"event\":");
+    row.extend_from_slice(&ev);
+    row.extend_from_slice(b",\"actions\":");
+    row.extend_from_slice(&ac);
+    row.extend_from_slice(b",\"hash\":\"");
+    row.extend_from_slice(hash.as_bytes());
+    row.extend_from_slice(b"\"}\n");
+    Ok((row, hash))
+}
+
 /// Injected durable-write failures for fault testing. `None` in production use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommitFault {
@@ -529,22 +574,42 @@ impl ReplayLog {
                 | Input::Order { .. }
         );
         let t0 = std::time::Instant::now();
-        let mut next = self.state.clone();
-        let t_cloned = t0.elapsed();
-        let actions = next.apply(event.at_ms, event.input.clone())?;
-        let t_reduced = t0.elapsed();
-        let mut row = Row {
-            seq: self.seq.checked_add(1).ok_or("SEQUENCE_OVERFLOW")?,
-            previous: self.previous.clone(),
-            policy_hash: self.policy_hash.clone(),
-            config_hash: self.config_hash.clone(),
-            event,
-            actions: actions.clone(),
-            hash: String::new(),
+        let seq = self.seq.checked_add(1).ok_or("SEQUENCE_OVERFLOW")?;
+        // A game-local market update (see `Engine::is_game_local_update`) mutates one game and can
+        // only fail before it mutates, so it is applied in place: no whole-state copy. If its row
+        // then fails to commit the log is marked unhealthy exactly as before, and nothing may
+        // use this in-memory state again (`WAL_UNHEALTHY_REOPEN_REQUIRED`); reopening rebuilds it
+        // from the durable rows.
+        let in_place = self.state.is_game_local_update(&event.input);
+        let mut staged: Option<Engine> = None;
+        let t_cloned;
+        let actions = if in_place {
+            t_cloned = t0.elapsed();
+            self.state.apply(event.at_ms, event.input.clone())?
+        } else {
+            let mut next = self.state.clone();
+            t_cloned = t0.elapsed();
+            let a = next.apply(event.at_ms, event.input.clone())?;
+            staged = Some(next);
+            a
         };
-        row.hash = row_hash(&row)?;
-        let mut bytes = serde_json::to_vec(&row).map_err(|e| e.to_string())?;
-        bytes.push(b'\n');
+        let t_reduced = t0.elapsed();
+        let (bytes, hash) = match encode_row(
+            seq,
+            &self.previous,
+            &self.policy_hash,
+            &self.config_hash,
+            &event,
+            &actions,
+        ) {
+            Ok(v) => v,
+            Err(e) => {
+                if in_place {
+                    self.healthy = false;
+                }
+                return Err(e);
+            }
+        };
         let t_encoded = t0.elapsed();
         let apply_us = t_encoded.as_micros() as u64;
         let t1 = std::time::Instant::now();
@@ -595,17 +660,64 @@ impl ReplayLog {
         };
         self.tail_rows += 1;
         self.tail_bytes += bytes.len() as u64;
-        self.tail_first_seq.get_or_insert(row.seq);
-        self.state = next;
-        self.seq = row.seq;
-        self.previous = row.hash;
-        self.last_ms = Some(row.event.at_ms);
+        self.tail_first_seq.get_or_insert(seq);
+        if let Some(next) = staged {
+            self.state = next;
+        }
+        self.seq = seq;
+        self.previous = hash;
+        self.last_ms = Some(event.at_ms);
         Ok(actions)
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encode_row_matches_the_reference_encoding() {
+        // The reference is the original two-pass encoding: Row serialization and row_hash.
+        for (seq, reason) in [
+            (1u64, "plain"),
+            (2, "quote \" and \\ and \n newline"),
+            (u64::MAX - 1, "unicode \u{1F3C0} \u{0007} ctrl"),
+        ] {
+            let ev = Envelope {
+                at_ms: 1_700_000_000_000 + seq as i64 % 1000,
+                input: Input::Gap {
+                    reason: reason.into(),
+                },
+            };
+            let actions = vec![Action::Block {
+                event_id: "G\"1".into(),
+                reason: reason.into(),
+            }];
+            let mut row = Row {
+                seq,
+                previous: "ab".repeat(32),
+                policy_hash: "cd".repeat(32),
+                config_hash: "ef\"".into(),
+                event: ev.clone(),
+                actions: actions.clone(),
+                hash: String::new(),
+            };
+            row.hash = row_hash(&row).unwrap();
+            let mut want = serde_json::to_vec(&row).unwrap();
+            want.push(b'\n');
+            let (got, hash) = encode_row(
+                seq,
+                &row.previous,
+                &row.policy_hash,
+                &row.config_hash,
+                &ev,
+                &actions,
+            )
+            .unwrap();
+            assert_eq!(got, want);
+            assert_eq!(hash, row.hash);
+        }
+    }
+
     use momento_strategy_nba::{
         BalancePrecision, FeeModel, FeeType,
         live_v1::{Input, Policy},

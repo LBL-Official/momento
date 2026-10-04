@@ -614,3 +614,32 @@ fn bench_hot_path_profile() {
             "no_action_event_total": stats(noact), "entry": to_json(&entry), "hedge": to_json(&hedge)})
     );
 }
+
+/// Raw cost of the durability primitive on the bench disk: append one WAL-sized row, then
+/// `sync_all` (fsync) vs `sync_data` (fdatasync). BENCH_DIR selects the disk.
+#[test]
+#[ignore]
+fn bench_fsync_primitives() {
+    use std::io::Write;
+    let dir = std::env::var("BENCH_DIR").unwrap_or_else(|_| std::env::temp_dir().display().to_string());
+    let row = vec![b'x'; 420];
+    let mut out = serde_json::Map::new();
+    for mode in ["sync_all", "sync_data"] {
+        let path = std::path::PathBuf::from(&dir).join(format!("fsync-{mode}-{}", std::process::id()));
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path).unwrap();
+        let mut ns = Vec::new();
+        for _ in 0..400 {
+            let t = Instant::now();
+            f.write_all(&row).unwrap();
+            if mode == "sync_all" {
+                f.sync_all().unwrap();
+            } else {
+                f.sync_data().unwrap();
+            }
+            ns.push(t.elapsed().as_nanos() as u64);
+        }
+        std::fs::remove_file(&path).ok();
+        out.insert(mode.into(), stats(ns));
+    }
+    println!("BENCH {}", serde_json::json!({"bench": "fsync_primitives", "dir": dir, "result": out}));
+}

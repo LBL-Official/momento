@@ -701,7 +701,8 @@ pub struct Trade {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Game {
-    pub mapping: Mapping,
+    /// Immutable after registration; shared so a state copy is a pointer copy.
+    pub mapping: std::sync::Arc<Mapping>,
     pub sports: Option<SportsState>,
     pub quotes: [Option<Quote>; 2],
     #[serde(default)]
@@ -727,7 +728,8 @@ pub struct Engine {
     pub loss: LossState,
     #[serde(default)]
     pub fee_audit: FeeAudit,
-    pub policy: Policy,
+    /// Immutable for the life of an engine; shared so a state copy is a pointer copy.
+    pub policy: std::sync::Arc<Policy>,
     pub authority: crate::portfolio_v1::Authority,
     pub epochs: Option<SizingEpochs>,
     pub games: BTreeMap<String, Game>,
@@ -876,7 +878,7 @@ impl Engine {
         policy.validate()?;
         utc(now)?;
         Ok(Self {
-            policy,
+            policy: std::sync::Arc::new(policy),
             fee_audit: Default::default(),
             authority: Default::default(),
             epochs: None,
@@ -888,6 +890,27 @@ impl Engine {
         })
     }
     /// Worker calls on a clone, journals input + actions durably, then publishes.
+    /// True when `apply(input)` can only touch the one game the input names and can only fail
+    /// *before* it mutates anything: market data for a game with no live position that does not
+    /// cross the FIRST78 boundary. Such an input needs no whole-state copy to stay atomic, because
+    /// it neither admits an entry nor reaches the portfolio/risk state (`manage` returns at once
+    /// for a game without a live trade). Everything else (a first touch, any live trade, accounts,
+    /// orders, gaps, ticks, registrations) keeps the copy-then-commit path.
+    pub fn is_game_local_update(&self, input: &Input) -> bool {
+        let idle = |g: &Game| g.trade.as_ref().is_none_or(|t| t.completed);
+        match input {
+            Input::Quote { event_id, quote } => self.games.get(event_id).is_some_and(|g| {
+                quote.side < 2 && idle(g) && (quote.mid2() < 156 || g.first_touch.is_some())
+            }),
+            Input::Depth { event_id, .. }
+            | Input::MarketStatus { event_id, .. } => {
+                self.games.get(event_id).is_some_and(idle)
+            }
+            Input::Sports { state } => self.games.get(&state.event_id).is_some_and(idle),
+            _ => false,
+        }
+    }
+
     pub fn apply(&mut self, now: i64, input: Input) -> Result<Vec<Action>, String> {
         let mut out = Vec::new();
         match input {
@@ -916,7 +939,7 @@ impl Engine {
                     self.games.insert(
                         mapping.event_id.clone(),
                         Game {
-                            mapping,
+                            mapping: std::sync::Arc::new(mapping),
                             sports: None,
                             quotes: [None, None],
                             depth: [None, None],

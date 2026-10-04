@@ -102,6 +102,74 @@ pub fn append_line_nosync(path: &Path, line: &[u8], fault: Option<IoFault>) -> R
     Ok(())
 }
 
+/// A long-lived append handle: opened once, with the file length tracked so a failed write can be
+/// rolled back without a `stat` and an `open` per row.
+pub struct AppendHandle {
+    file: File,
+    len: u64,
+}
+
+/// Open (creating if needed) an append handle ahead of the first write, so file creation never
+/// lands on the order path.
+pub fn open_append_handle(path: &Path) -> Result<AppendHandle, String> {
+    let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(AppendHandle { file, len })
+}
+
+/// As `append_line_nosync`, but through a handle kept open between rows (same bytes, same
+/// rollback and poisoning behaviour; one `write` syscall instead of stat+open+write+close).
+pub fn append_line_nosync_handle(
+    path: &Path,
+    handle: &mut Option<AppendHandle>,
+    line: &[u8],
+    fault: Option<IoFault>,
+) -> Result<(), String> {
+    if handle.is_none() {
+        *handle = Some(open_append_handle(path)?);
+    }
+    let h = handle.as_mut().expect("opened above");
+    let mut buf = Vec::with_capacity(line.len() + 1);
+    buf.extend_from_slice(line);
+    buf.push(b'\n');
+    let result = match fault {
+        Some(IoFault::WriteFails) => {
+            Err(std::io::Error::other("injected: no space left on device"))
+        }
+        Some(IoFault::PartialThenFails(n)) => h
+            .file
+            .write_all(&buf[..n.min(buf.len().saturating_sub(1))])
+            .and_then(|_| Err(std::io::Error::other("injected: write failed mid-row"))),
+        Some(IoFault::FsyncFails) | None => h.file.write_all(&buf),
+    };
+    match result {
+        Ok(()) => {
+            h.len += buf.len() as u64;
+            Ok(())
+        }
+        Err(e) => {
+            let before = h.len;
+            let rolled = h.file.set_len(before).and_then(|_| h.file.sync_all());
+            // The handle's view of the file is suspect after a failed write: reopen next time.
+            *handle = None;
+            match rolled {
+                Ok(()) => Err(format!(
+                    "{}: append failed and was rolled back: {e}",
+                    path.display()
+                )),
+                Err(t) => Err(format!(
+                    "{POISONED}:{}: {e}; rollback failed: {t}",
+                    path.display()
+                )),
+            }
+        }
+    }
+}
+
 /// Remove a partial final row (no trailing newline). Returns the bytes removed.
 pub fn repair_tail(path: &Path) -> Result<usize, String> {
     let bytes = match std::fs::read(path) {

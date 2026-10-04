@@ -307,16 +307,24 @@ impl<V: VenueBoundary> Pipeline<V> {
             }
         );
         let is_market = matches!(&input, Input::Quote { .. } | Input::Sports { .. });
-        // Latency bookkeeping (never read by a decision): which game, and was it already triggered?
-        let probe_event: Option<String> = match &input {
-            Input::Quote { event_id, .. } | Input::Order { event_id, .. } => Some(event_id.clone()),
-            _ => None,
-        };
+        // Latency bookkeeping (never read by a decision). Only a game that already carries a trade
+        // can have a hedge trigger, so a plain book update for any other game allocates nothing here.
         let is_quote = matches!(&input, Input::Quote { .. });
         let is_order = matches!(&input, Input::Order { .. });
-        let trig_before = probe_event
-            .as_ref()
-            .is_some_and(|ev| self.hedge_triggered(ev));
+        let (probe_event, trig_before): (Option<String>, bool) = match &input {
+            Input::Quote { event_id, .. } | Input::Order { event_id, .. } => {
+                match self
+                    .engine()
+                    .games
+                    .get(event_id.as_str())
+                    .and_then(|g| g.trade.as_ref())
+                {
+                    Some(t) => (Some(event_id.clone()), t.hedge_trigger_ms.is_some()),
+                    None => (None, false),
+                }
+            }
+            _ => (None, false),
+        };
         let pre_apply = recv.elapsed();
         let actions = match self.wal.apply(Envelope { at_ms, input }) {
             Ok(a) => a,

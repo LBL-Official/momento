@@ -1014,7 +1014,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         .as_ref()
                         .filter(|t| !t.completed && t.book.exposure().unhedged_original > 0)
                         .map(|t| (t.selected, g.mapping.tickers[t.selected].clone()));
-                    (id.clone(), *t, g.mapping.clone(), depth)
+                    (id.clone(), *t, (*g.mapping).clone(), depth)
                 })
             })
             .collect();
@@ -1070,7 +1070,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         };
         let mut saw_429 = false;
         for (id, tier, result, k_ms, done, depth_read) in kalshi_results {
-            let Some(m) = pipe.engine().games.get(&id).map(|g| g.mapping.clone()) else {
+            let Some(m) = pipe.engine().games.get(&id).map(|g| (*g.mapping).clone()) else {
                 continue;
             };
             if let Err(e) = &result {
@@ -1262,7 +1262,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     .map(|t| espn_now - t);
                 let limit = if tier.fast() { 3_000 } else { 12_000 };
                 if (tier.fast() || served.contains(id.as_str())) && age.is_none_or(|a| a > limit) {
-                    summary_jobs.push((id.clone(), m.clone()));
+                    summary_jobs.push((id.clone(), (**m).clone()));
                 }
             }
             book.last_board_ms = espn_now;
@@ -1291,7 +1291,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 let Some(g) = pipe.engine().games.get(id) else {
                     continue;
                 };
-                let m = g.mapping.clone();
+                let m = (*g.mapping).clone();
                 if let Some(shaped) = res.board.get(&m.espn_event_id) {
                     sports_jobs.push((
                         id.clone(),
@@ -1303,7 +1303,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 }
             }
             for (id, raw, ms) in res.summaries {
-                if let Some(m) = pipe.engine().games.get(&id).map(|g| g.mapping.clone()) {
+                if let Some(m) = pipe.engine().games.get(&id).map(|g| (*g.mapping).clone()) {
                     sports_jobs.push((id, m, raw, ms, "summary"));
                 }
             }
