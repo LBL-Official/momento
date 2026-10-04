@@ -474,3 +474,143 @@ fn bench_stage_costs() {
         "BENCH {{\"bench\":\"engine_clone_us_23_games\",\"us\":{c:.2},\"engine_json_serialize_us\":{s:.2}}}"
     );
 }
+
+fn stats(mut v: Vec<u64>) -> serde_json::Value {
+    if v.is_empty() {
+        return serde_json::json!("PENDING");
+    }
+    v.sort_unstable();
+    let g = |p: f64| v[((v.len() - 1) as f64 * p).round() as usize];
+    serde_json::json!({"p50_ns": g(0.5), "p95_ns": g(0.95), "p99_ns": g(0.99), "max_ns": *v.last().unwrap(), "n": v.len()})
+}
+
+/// Stage attribution for the three event classes, production-sized (23 registered games).
+/// `BENCH_DIR=/var/tmp` puts the WAL on a real disk (family B); the default temp dir is tmpfs on the
+/// builder, where fsync is free (family A: CPU / in-process).
+#[test]
+#[ignore]
+fn bench_hot_path_profile() {
+    let reps: usize = std::env::var("BENCH_REPS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(150);
+    let mut entry: std::collections::BTreeMap<&str, Vec<u64>> = Default::default();
+    let mut hedge: std::collections::BTreeMap<&str, Vec<u64>> = Default::default();
+    let mut noact: Vec<u64> = Vec::new();
+    for round in 0..reps {
+        let (mut p, mut at) = sized_pipeline(&format!("prof{round}"), 23);
+        let g = "KXNBAGAME-26OCT04GAME000".to_string();
+        // no-action events across all games
+        for i in 0..40u32 {
+            let gg = format!("KXNBAGAME-26OCT04GAME{:03}", i % 23);
+            let t = at + 1;
+            let started = Instant::now();
+            testkit::feed(
+                &mut p,
+                &mut at,
+                testkit::quote(&gg, 0, 50 + (i % 3) as u16, 52 + (i % 3) as u16, t),
+            )
+            .unwrap();
+            noact.push(started.elapsed().as_nanos() as u64);
+        }
+        let t = at + 1;
+        testkit::feed(&mut p, &mut at, testkit::sports(&g, "in", 3, 700, t)).unwrap();
+        testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 20, 22, t)).unwrap();
+        let t = at + 1;
+        let started = Instant::now();
+        testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 77, 79, t)).unwrap();
+        let total = started.elapsed().as_nanos() as u64;
+        let s = p.last_submit;
+        entry
+            .entry("event_to_return_total")
+            .or_default()
+            .push(total);
+        entry
+            .entry("recv_to_presend")
+            .or_default()
+            .push(s.presend_ns);
+        entry
+            .entry("intent_row_clone")
+            .or_default()
+            .push(s.intent.clone_ns);
+        entry
+            .entry("intent_row_reduce")
+            .or_default()
+            .push(s.intent.reduce_ns);
+        entry
+            .entry("intent_row_encode_hash")
+            .or_default()
+            .push(s.intent.encode_ns);
+        entry
+            .entry("intent_row_write")
+            .or_default()
+            .push(s.intent.write_ns);
+        entry
+            .entry("intent_row_fsync")
+            .or_default()
+            .push(s.intent.sync_ns);
+        entry.entry("outbox_enqueue").or_default().push(s.outbox_ns);
+        entry.entry("governor").or_default().push(s.governor_ns);
+        entry
+            .entry("outbox_mark_sending")
+            .or_default()
+            .push(s.sending_mark_ns);
+        entry
+            .entry("sending_row")
+            .or_default()
+            .push(s.sending_row_ns);
+        let (cid, cnt) = {
+            let o = &p.engine().games[&g].trade.as_ref().unwrap().book.orders[0];
+            (o.spec.client_order_id.clone(), o.spec.count)
+        };
+        testkit::fill(&mut p, &mut at, g.as_str(), &cid, "f1", cnt, 78, 0);
+        let before = p.last_submit;
+        let t = at + 1;
+        let started = Instant::now();
+        testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 35, 37, t)).unwrap();
+        let total = started.elapsed().as_nanos() as u64;
+        hedge
+            .entry("event_to_return_total")
+            .or_default()
+            .push(total);
+        let s = p.last_submit;
+        if s.presend_ns != before.presend_ns {
+            hedge
+                .entry("recv_to_presend")
+                .or_default()
+                .push(s.presend_ns);
+            hedge
+                .entry("intent_row_clone")
+                .or_default()
+                .push(s.intent.clone_ns);
+            hedge
+                .entry("intent_row_reduce")
+                .or_default()
+                .push(s.intent.reduce_ns);
+            hedge
+                .entry("intent_row_encode_hash")
+                .or_default()
+                .push(s.intent.encode_ns);
+            hedge
+                .entry("intent_row_write")
+                .or_default()
+                .push(s.intent.write_ns);
+            hedge
+                .entry("intent_row_fsync")
+                .or_default()
+                .push(s.intent.sync_ns);
+        }
+    }
+    let to_json = |m: &std::collections::BTreeMap<&str, Vec<u64>>| {
+        let mut o = serde_json::Map::new();
+        for (k, v) in m {
+            o.insert((*k).to_string(), stats(v.clone()));
+        }
+        serde_json::Value::Object(o)
+    };
+    println!(
+        "BENCH {}",
+        serde_json::json!({"bench": "hot_path_profile", "disk": std::env::var("BENCH_DIR").unwrap_or_else(|_| "temp_dir".into()),
+            "no_action_event_total": stats(noact), "entry": to_json(&entry), "hedge": to_json(&hedge)})
+    );
+}

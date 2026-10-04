@@ -48,6 +48,12 @@ pub enum CommitFault {
 pub struct Timing {
     pub apply_us: u64,
     pub commit_us: u64,
+    /// Nanosecond stage split of the last committed row (latency attribution only).
+    pub clone_ns: u64,
+    pub reduce_ns: u64,
+    pub encode_ns: u64,
+    pub write_ns: u64,
+    pub sync_ns: u64,
 }
 
 const SNAPSHOT_SCHEMA: &str = "first78_wal_snapshot_v1";
@@ -524,7 +530,9 @@ impl ReplayLog {
         );
         let t0 = std::time::Instant::now();
         let mut next = self.state.clone();
+        let t_cloned = t0.elapsed();
         let actions = next.apply(event.at_ms, event.input.clone())?;
+        let t_reduced = t0.elapsed();
         let mut row = Row {
             seq: self.seq.checked_add(1).ok_or("SEQUENCE_OVERFLOW")?,
             previous: self.previous.clone(),
@@ -537,8 +545,10 @@ impl ReplayLog {
         row.hash = row_hash(&row)?;
         let mut bytes = serde_json::to_vec(&row).map_err(|e| e.to_string())?;
         bytes.push(b'\n');
-        let apply_us = t0.elapsed().as_micros() as u64;
+        let t_encoded = t0.elapsed();
+        let apply_us = t_encoded.as_micros() as u64;
         let t1 = std::time::Instant::now();
+        let mut sync_ns = 0u64;
         let written = match self.fault.take() {
             Some(CommitFault::WriteFails) => Err(std::io::Error::other("injected: no space left")),
             Some(CommitFault::TornAfter(n)) => self
@@ -555,9 +565,12 @@ impl ReplayLog {
                     || self.last_sync.elapsed() >= GROUP_SYNC_INTERVAL;
                 self.file.write_all(&bytes).and_then(|_| {
                     if must_sync {
-                        self.last_sync = std::time::Instant::now();
+                        let ts = std::time::Instant::now();
+                        self.last_sync = ts;
                         self.unsynced_rows = 0;
-                        self.file.sync_all()
+                        let r = self.file.sync_all();
+                        sync_ns = ts.elapsed().as_nanos() as u64;
+                        r
                     } else {
                         self.unsynced_rows += 1;
                         self.fsyncs_skipped += 1;
@@ -570,9 +583,15 @@ impl ReplayLog {
             self.healthy = false;
             return Err(format!("WAL_COMMIT_FAILED:{e}"));
         }
+        let commit = t1.elapsed();
         self.last_timing = Timing {
             apply_us,
-            commit_us: t1.elapsed().as_micros() as u64,
+            commit_us: commit.as_micros() as u64,
+            clone_ns: t_cloned.as_nanos() as u64,
+            reduce_ns: (t_reduced - t_cloned).as_nanos() as u64,
+            encode_ns: (t_encoded - t_reduced).as_nanos() as u64,
+            write_ns: (commit.as_nanos() as u64).saturating_sub(sync_ns),
+            sync_ns,
         };
         self.tail_rows += 1;
         self.tail_bytes += bytes.len() as u64;

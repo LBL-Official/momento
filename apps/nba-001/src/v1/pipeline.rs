@@ -207,7 +207,20 @@ pub struct RecoveryReport {
     pub repaired_tail_bytes: usize,
 }
 
+/// Nanosecond attribution of the last order-producing path (latency measurement only; never read
+/// by a decision). `presend_ns` = event receipt -> immediately before the venue boundary call.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SubmitProbe {
+    pub intent: crate::v1::wal::Timing,
+    pub outbox_ns: u64,
+    pub governor_ns: u64,
+    pub sending_mark_ns: u64,
+    pub sending_row_ns: u64,
+    pub presend_ns: u64,
+}
+
 pub struct Pipeline<V: VenueBoundary> {
+    pub last_submit: SubmitProbe,
     pub wal: ReplayLog,
     pub outbox: OrderOutbox,
     pub venue: V,
@@ -249,6 +262,7 @@ impl<V: VenueBoundary> Pipeline<V> {
         let outbox = OrderOutbox::open(&dir.join("outbox"), outbox_cap)?;
         let repaired = wal.repaired_tail_bytes;
         let mut p = Self {
+            last_submit: SubmitProbe::default(),
             wal,
             outbox,
             venue,
@@ -418,7 +432,13 @@ impl<V: VenueBoundary> Pipeline<V> {
     fn dispatch(&mut self, at_ms: i64, action: Action, recv: Instant) -> Result<(), String> {
         match &action {
             Action::Submit { event_id, order } => {
+                let t_ob = Instant::now();
+                self.last_submit = SubmitProbe {
+                    intent: self.wal.last_timing,
+                    ..SubmitProbe::default()
+                };
                 self.outbox.enqueue(at_ms, action.clone())?;
+                self.last_submit.outbox_ns = t_ob.elapsed().as_nanos() as u64;
                 self.metrics.signal_to_durable_intent.record(recv.elapsed());
                 self.crash_if(CrashPoint::AfterEnqueueBeforeSend)?;
                 match order.role {
@@ -437,7 +457,7 @@ impl<V: VenueBoundary> Pipeline<V> {
                     }
                 }
                 let t = Instant::now();
-                let r = self.send_submit(at_ms, event_id, order);
+                let r = self.send_submit(at_ms, event_id, order, recv);
                 self.metrics.intent_to_boundary.record(t.elapsed());
                 self.metrics.event_to_send.record(recv.elapsed());
                 r
@@ -469,7 +489,13 @@ impl<V: VenueBoundary> Pipeline<V> {
         }
     }
 
-    fn send_submit(&mut self, at_ms: i64, event_id: &str, spec: &OrderSpec) -> Result<(), String> {
+    fn send_submit(
+        &mut self,
+        at_ms: i64,
+        event_id: &str,
+        spec: &OrderSpec,
+        recv: Instant,
+    ) -> Result<(), String> {
         let cid = spec.client_order_id.as_str();
         if self.shadow {
             // WOULD_SUBMIT. Recorded, never sent, never a fill. The engine is told the order
@@ -489,16 +515,23 @@ impl<V: VenueBoundary> Pipeline<V> {
         let prio = self.submit_priority(event_id, spec);
         let cost = self.gov.cost_of("POST", momento_kalshi::CREATE_ORDER_PATH);
         let now = Instant::now();
-        if self.gov.try_acquire(now, prio, cost) == crate::v1::writegov::Grant::Deferred {
+        let granted = self.gov.try_acquire(now, prio, cost);
+        self.last_submit.governor_ns = now.elapsed().as_nanos() as u64;
+        if granted == crate::v1::writegov::Grant::Deferred {
             self.gov.note_waiting(cid, prio, now);
             return Ok(());
         }
         self.gov.note_sent(cid, now);
         // Commit `Sending` before the request can leave the process.
+        let t_ms = Instant::now();
         self.outbox.mark_sending(cid)?;
+        self.last_submit.sending_mark_ns = t_ms.elapsed().as_nanos() as u64;
+        let t_sr = Instant::now();
         self.order_event(at_ms, event_id, cid, OrderEvent::Sending)?;
+        self.last_submit.sending_row_ns = t_sr.elapsed().as_nanos() as u64;
         self.crash_if(CrashPoint::BeforeRequest)?;
         let t_send = Instant::now();
+        self.last_submit.presend_ns = recv.elapsed().as_nanos() as u64;
         let outcome = self.venue.submit(spec);
         if !self.shadow
             && let Boundary::Events(evs) = &outcome
@@ -856,7 +889,9 @@ impl<V: VenueBoundary> Pipeline<V> {
             .gov
             .cost_of("DELETE", "/trade-api/v2/portfolio/events/orders/x");
         let now = Instant::now();
-        if self.gov.try_acquire(now, prio, cost) == crate::v1::writegov::Grant::Deferred {
+        let granted = self.gov.try_acquire(now, prio, cost);
+        self.last_submit.governor_ns = now.elapsed().as_nanos() as u64;
+        if granted == crate::v1::writegov::Grant::Deferred {
             self.gov.note_waiting(&format!("cancel:{cid}"), prio, now);
             return false;
         }
@@ -906,7 +941,7 @@ impl<V: VenueBoundary> Pipeline<V> {
                 )?;
                 continue;
             }
-            self.send_submit(at_ms, &event_id, &spec)?;
+            self.send_submit(at_ms, &event_id, &spec, Instant::now())?;
             if self.locate(&key).map(|(_, s)| s) != Some(OrderStatus::Staged) {
                 sent += 1;
             } else {
@@ -963,7 +998,7 @@ impl<V: VenueBoundary> Pipeline<V> {
                     }
                 }
             }
-            self.send_submit(at_ms, &event_id, &spec)?;
+            self.send_submit(at_ms, &event_id, &spec, Instant::now())?;
         }
         Ok(n)
     }
