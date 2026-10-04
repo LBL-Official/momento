@@ -601,17 +601,20 @@ impl ReplayLog {
         );
         let t0 = std::time::Instant::now();
         let seq = self.seq.checked_add(1).ok_or("SEQUENCE_OVERFLOW")?;
-        // A game-local market update (see `Engine::is_game_local_update`) mutates one game and can
-        // only fail before it mutates, so it is applied in place: no whole-state copy. If its row
-        // then fails to commit the log is marked unhealthy exactly as before, and nothing may
-        // use this in-memory state again (`WAL_UNHEALTHY_REOPEN_REQUIRED`); reopening rebuilds it
-        // from the durable rows.
-        let in_place = self.state.is_game_local_update(&event.input);
+        // An input confined to one game (`Engine::confined_game`: every book/sports/depth/status
+        // update and every non-fill order event) is applied in place with an undo of just that game
+        // and `account_clean`; everything else is applied to a copy. Either way nothing is
+        // published unless the row commits: a failed commit puts the saved game back.
+        let mut undo: Option<momento_strategy_nba::live_v1::Undo> = None;
         let mut staged: Option<Engine> = None;
         let t_cloned;
-        let actions = if in_place {
+        let actions = if self.state.confined_game(&event.input).is_some() {
+            let (a, u) = self
+                .state
+                .apply_confined(event.at_ms, event.input.clone())?;
             t_cloned = t0.elapsed();
-            self.state.apply(event.at_ms, event.input.clone())?
+            undo = Some(u);
+            a
         } else {
             let mut next = self.state.clone();
             t_cloned = t0.elapsed();
@@ -631,8 +634,8 @@ impl ReplayLog {
         ) {
             Ok(v) => v,
             Err(e) => {
-                if in_place {
-                    self.healthy = false;
+                if let Some(u) = undo {
+                    self.state.rollback(u);
                 }
                 return Err(e);
             }
@@ -675,6 +678,9 @@ impl ReplayLog {
         let row_len = bytes.len() as u64;
         self.scratch.row = bytes;
         if let Err(e) = written {
+            if let Some(u) = undo {
+                self.state.rollback(u);
+            }
             self.healthy = false;
             return Err(format!("WAL_COMMIT_FAILED:{e}"));
         }

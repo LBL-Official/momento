@@ -722,6 +722,13 @@ pub struct Game {
     #[serde(default)]
     pub unverified_touch_ms: Option<i64>,
 }
+/// What `Engine::apply_confined` saved so an uncommitted apply can be undone exactly.
+#[derive(Debug)]
+pub struct Undo {
+    id: String,
+    game: Option<Game>,
+    account_clean: bool,
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Engine {
     #[serde(default)]
@@ -736,6 +743,9 @@ pub struct Engine {
     pub account_clean: bool,
     pub account_observed_ms: Option<i64>,
     pub account_cash_centicents: i64,
+    /// Test hook: refuse the next confined apply after it ran, to prove the rollback.
+    #[serde(skip)]
+    pub fault_after_confined_apply: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "kind")]
@@ -886,28 +896,68 @@ impl Engine {
             account_clean: false,
             account_observed_ms: None,
             account_cash_centicents: 0,
+            fault_after_confined_apply: false,
             loss: LossState::default(),
         })
     }
     /// Worker calls on a clone, journals input + actions durably, then publishes.
-    /// True when `apply(input)` can only touch the one game the input names and can only fail
-    /// *before* it mutates anything: market data for a game with no live position that does not
-    /// cross the FIRST78 boundary. Such an input needs no whole-state copy to stay atomic, because
-    /// it neither admits an entry nor reaches the portfolio/risk state (`manage` returns at once
-    /// for a game without a live trade). Everything else (a first touch, any live trade, accounts,
-    /// orders, gaps, ticks, registrations) keeps the copy-then-commit path.
-    pub fn is_game_local_update(&self, input: &Input) -> bool {
-        let idle = |g: &Game| g.trade.as_ref().is_none_or(|t| t.completed);
+    /// The one game an input is confined to. `apply` of such an input reads the whole engine
+    /// (portfolio admission reads every trade) but writes only (a) that game and (b)
+    /// `account_clean`: `manage` and `admit` mutate nothing else, and the one arm that also touches
+    /// the fee audit and the authority (`Order` fill evidence) is excluded. Registrations,
+    /// accounts, gaps, ticks, completions, resizes, incidents and fills are never confined.
+    pub fn confined_game<'a>(&self, input: &'a Input) -> Option<&'a str> {
         match input {
-            Input::Quote { event_id, quote } => self.games.get(event_id).is_some_and(|g| {
-                quote.side < 2 && idle(g) && (quote.mid2() < 156 || g.first_touch.is_some())
-            }),
-            Input::Depth { event_id, .. } | Input::MarketStatus { event_id, .. } => {
-                self.games.get(event_id).is_some_and(idle)
-            }
-            Input::Sports { state } => self.games.get(&state.event_id).is_some_and(idle),
-            _ => false,
+            Input::Quote { event_id, .. }
+            | Input::Depth { event_id, .. }
+            | Input::MarketStatus { event_id, .. } => Some(event_id),
+            Input::Sports { state } => Some(&state.event_id),
+            Input::Order {
+                event_id, evidence, ..
+            } if !matches!(evidence, OrderEvent::Fill(_)) => Some(event_id),
+            _ => None,
         }
+    }
+
+    /// `apply` for a confined input, in place: only the confined game and `account_clean` are
+    /// saved (not every game). A refused input is rolled back here; for an accepted one the caller
+    /// keeps the `Undo` until its WAL row is durable and calls `rollback` if the commit fails, so
+    /// nothing is published before it is durable. Equivalent to copy-apply-commit
+    /// (property-tested against it).
+    pub fn apply_confined(
+        &mut self,
+        now: i64,
+        input: Input,
+    ) -> Result<(Vec<Action>, Undo), String> {
+        let Some(id) = self.confined_game(&input).map(str::to_owned) else {
+            return Err("NOT_CONFINED".into());
+        };
+        let undo = Undo {
+            game: self.games.get(&id).cloned(),
+            id,
+            account_clean: self.account_clean,
+        };
+        let result = match self.apply(now, input) {
+            Ok(_) if std::mem::take(&mut self.fault_after_confined_apply) => {
+                Err("INJECTED_FAULT_AFTER_APPLY".to_string())
+            }
+            other => other,
+        };
+        match result {
+            Ok(a) => Ok((a, undo)),
+            Err(e) => {
+                self.rollback(undo);
+                Err(e)
+            }
+        }
+    }
+
+    /// Put back exactly what `apply_confined` saved.
+    pub fn rollback(&mut self, undo: Undo) {
+        if let Some(game) = undo.game {
+            self.games.insert(undo.id, game);
+        }
+        self.account_clean = undo.account_clean;
     }
 
     pub fn apply(&mut self, now: i64, input: Input) -> Result<Vec<Action>, String> {

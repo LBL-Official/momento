@@ -148,8 +148,8 @@ const GOLDEN_OUTBOX: &str = "e1f3445106bea6754881a41e5fb1893538239aee8ee48471c50
 const GOLDEN_ROWS: usize = 157;
 
 // ---------------------------------------------------------------------------------------------
-// In-place (game-local) application must equal copy-then-commit for every input, and must refuse
-// to be used for anything that can produce an action or touch another game's state.
+// Confined in-place application (with an undo) must equal copy-then-commit for every input,
+// including refusals and commits that never happen.
 
 struct Xs(u64);
 impl Xs {
@@ -225,7 +225,7 @@ fn random_input(r: &mut Xs, now: i64, games: &[String], with_orders: bool) -> In
             active: r.below(4) != 0,
             receive_ms: now,
         },
-        93..=94 => Input::Gap {
+        93..=94 if r.below(8) == 0 => Input::Gap {
             reason: "prop".into(),
         },
         95..=96 => Input::Tick,
@@ -240,9 +240,98 @@ fn random_input(r: &mut Xs, now: i64, games: &[String], with_orders: bool) -> In
     }
 }
 
+/// A step that moves a game toward a live trade (history, in-game state, then a first touch), so
+/// the random walk reaches trades often instead of dying in a history blocker.
+fn guided_input(
+    r: &mut Xs,
+    now: i64,
+    engine: &momento_strategy_nba::live_v1::Engine,
+    games: &[String],
+) -> Input {
+    let id = &games[r.below(games.len() as u64) as usize];
+    let g = &engine.games[id];
+    let in_game = g.sports.as_ref().is_some_and(|s| s.status == "in");
+    if g.quotes[0].is_none() || g.quotes[1].is_none() {
+        let side = if g.quotes[0].is_none() { 0 } else { 1 };
+        return testkit::quote(id, side, 48 + side as u16 * 2, 50 + side as u16 * 2, now);
+    }
+    if g.sports.is_none() || (!in_game && r.below(2) == 0) {
+        return testkit::sports(id, "pre", 0, 0, now);
+    }
+    if !in_game {
+        return testkit::sports(id, "in", 3, 700, now);
+    }
+    if g.first_touch.is_none() {
+        return testkit::quote(id, 0, 77, 79, now);
+    }
+    // a live trade: keep the opponent moving around the hedge trigger
+    testkit::quote(id, 1, 33 + r.below(6) as u16, 35 + r.below(6) as u16, now)
+}
+
+fn random_order_input(
+    r: &mut Xs,
+    now: i64,
+    engine: &momento_strategy_nba::live_v1::Engine,
+) -> Option<Input> {
+    use momento_strategy_nba::{Fill, OrderEvent};
+    let with_trade: Vec<(&String, &momento_strategy_nba::live_v1::Trade)> = engine
+        .games
+        .iter()
+        .filter_map(|(k, g)| g.trade.as_ref().map(|t| (k, t)))
+        .collect();
+    if with_trade.is_empty() {
+        return None;
+    }
+    let (game, t) = with_trade[r.below(with_trade.len() as u64) as usize];
+    let cid = if r.below(15) == 0 || t.book.orders.is_empty() {
+        "no-such-order".to_string()
+    } else {
+        t.book.orders[r.below(t.book.orders.len() as u64) as usize]
+            .spec
+            .client_order_id
+            .clone()
+    };
+    let n = 1 + r.below(5) as u32;
+    let evidence = match r.below(11) {
+        0..=2 => OrderEvent::Sending,
+        3 | 4 => OrderEvent::Acked {
+            venue_order_id: format!("v-{cid}"),
+            fill_count: 0,
+            remaining_count: n,
+        },
+        5 => OrderEvent::Rejected {
+            http_status: 400,
+            code: "x".into(),
+        },
+        6 => OrderEvent::Ambiguous {
+            reason: "timeout".into(),
+        },
+        7 => OrderEvent::LocalRefusal {
+            reason: "prop".into(),
+        },
+        8 => OrderEvent::CancelAcked { reduced_by: n },
+        9 => OrderEvent::CancelNotFound,
+        _ => OrderEvent::Fill(Fill {
+            fill_id: format!("f{}", r.below(6)),
+            count: n,
+            yes_price_centicents: 7_800,
+            is_taker: Some(false),
+            fee_centicents: Some(r.below(3) as i64 * 7),
+            ts: now,
+        }),
+    };
+    Some(Input::Order {
+        event_id: game.clone(),
+        client_order_id: cid,
+        evidence,
+    })
+}
+
 #[test]
-fn in_place_game_local_apply_equals_copy_then_commit() {
-    let mut in_place_used = 0u64;
+fn confined_apply_equals_copy_then_commit() {
+    let mut confined_used = 0u64;
+    let mut order_events = 0u64;
+    let mut trades_seen = 0u64;
     let mut total = 0u64;
     for seed in 1..=300u64 {
         let mut r = Xs(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
@@ -281,7 +370,17 @@ fn in_place_game_local_apply_equals_copy_then_commit() {
         }
         for _ in 0..160 {
             now += 1 + r.below(400) as i64;
-            let input = random_input(&mut r, now, &games, true);
+            let input = if r.below(100) < 30 {
+                guided_input(&mut r, now, &optimized, &games)
+            } else if r.below(100) < 35 {
+                random_order_input(&mut r, now, &optimized)
+                    .unwrap_or_else(|| random_input(&mut r, now, &games, true))
+            } else {
+                random_input(&mut r, now, &games, true)
+            };
+            if matches!(input, Input::Order { .. }) {
+                order_events += 1;
+            }
             total += 1;
             // reference: always copy-then-commit
             let mut c = reference.clone();
@@ -291,20 +390,32 @@ fn in_place_game_local_apply_equals_copy_then_commit() {
             }
             // optimized: in place when the predicate says it is game-local
             let before = serde_json::to_string(&optimized).unwrap();
-            let got = if optimized.is_game_local_update(&input) {
-                in_place_used += 1;
-                let g = optimized.apply(now, input.clone());
-                if let Ok(a) = &g {
-                    assert!(
-                        a.is_empty(),
-                        "seed {seed}: a game-local update produced actions {a:?}"
+            let got = if optimized.confined_game(&input).is_some() {
+                confined_used += 1;
+                let g = optimized.apply_confined(now, input.clone());
+                // an accepted confined input that is then not committed must be fully undoable
+                let (g, undo) = match g {
+                    Ok((a, u)) => (Ok(a), Some(u)),
+                    Err(e) => (Err(e), None),
+                };
+                if r.below(7) == 0
+                    && let Some(u) = undo
+                {
+                    optimized.rollback(u);
+                    assert_eq!(
+                        before,
+                        serde_json::to_string(&optimized).unwrap(),
+                        "seed {seed}: rollback after a failed commit did not restore: {input:?}"
                     );
+                    // the commit did not happen: the reference must not move either
+                    reference = serde_json::from_str(&before).unwrap();
+                    continue;
                 }
                 if g.is_err() {
                     assert_eq!(
                         before,
                         serde_json::to_string(&optimized).unwrap(),
-                        "seed {seed}: a refused game-local update mutated state: {input:?}"
+                        "seed {seed}: a refused confined update was not rolled back: {input:?}"
                     );
                 }
                 g
@@ -321,6 +432,11 @@ fn in_place_game_local_apply_equals_copy_then_commit() {
                 format!("{got:?}"),
                 "seed {seed}: result differs for {input:?}"
             );
+            trades_seen += optimized
+                .games
+                .values()
+                .filter(|g| g.trade.is_some())
+                .count() as u64;
             assert_eq!(
                 serde_json::to_string(&reference).unwrap(),
                 serde_json::to_string(&optimized).unwrap(),
@@ -328,8 +444,64 @@ fn in_place_game_local_apply_equals_copy_then_commit() {
             );
         }
     }
-    assert!(
-        in_place_used > 5_000,
-        "the in-place path was barely exercised: {in_place_used}/{total}"
+    println!(
+        "PROP total={total} confined={confined_used} orders={order_events} live_trade_observations={trades_seen}"
     );
+    assert!(
+        confined_used > 5_000,
+        "confined path barely exercised: {confined_used}/{total}"
+    );
+    assert!(
+        order_events > 3_000,
+        "order inputs barely exercised: {order_events}/{total}"
+    );
+    assert!(
+        trades_seen > 2_000,
+        "too few trades were ever live: {trades_seen}"
+    );
+}
+
+/// The rollback of a refused confined input is exact: game, trade, orders and `account_clean`
+/// come back byte-for-byte, even though the input ran in place first and changed them.
+#[test]
+fn refused_confined_input_is_rolled_back_exactly() {
+    use momento_strategy_nba::OrderEvent;
+    let dir = testkit::tmp("rollback");
+    let mut p: super::pipeline::Pipeline<Rests> = super::pipeline::Pipeline::open(
+        &dir,
+        momento_strategy_nba::live_v1::Engine::new(testkit::policy(), 0).unwrap(),
+        "cfg",
+        Rests,
+        false,
+        4096,
+        1,
+    )
+    .unwrap();
+    let mut at = 1_000i64;
+    let (cid, _n) = testkit::open_trade(&mut p, "R1", &mut at, 100_000, "s1");
+    for fault in [true, false] {
+        let mut e = p.engine().clone();
+        let before = serde_json::to_string(&e).unwrap();
+        e.fault_after_confined_apply = fault;
+        let input = Input::Order {
+            event_id: "R1".into(),
+            client_order_id: cid.clone(),
+            evidence: OrderEvent::CancelAcked { reduced_by: 1 },
+        };
+        let r = e.apply_confined(at + 50, input);
+        let after = serde_json::to_string(&e).unwrap();
+        if fault {
+            assert!(r.is_err());
+            assert_eq!(
+                before, after,
+                "refused input must leave the engine untouched"
+            );
+        } else {
+            assert!(r.is_ok());
+            assert_ne!(
+                before, after,
+                "the control (no fault) must have changed state"
+            );
+        }
+    }
 }
