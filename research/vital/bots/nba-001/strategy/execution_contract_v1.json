@@ -26,7 +26,15 @@
     "fee_version": "KXNBAGAME_M1_VERIFIED_2026-09-27",
     "account_max_age_ms": 120000,
     "max_filled_trades_per_session": 20,
-    "max_concurrent_positions": 8,
+    "lanes": {
+      "portfolio_capacity_units": 24,
+      "lanes": [
+        {"id": "NBA_FIRST78_Q3_6", "entry_budget_bps": 600, "capacity_units": 3},
+        {"id": "NBA_FIRST78_Q2_4", "entry_budget_bps": 400, "capacity_units": 2},
+        {"id": "NCAAB_FIRST78_H2_FIRST10_6", "entry_budget_bps": 600, "capacity_units": 3},
+        {"id": "NCAAB_FIRST78_H1_SECOND10_4", "entry_budget_bps": 400, "capacity_units": 2}
+      ]
+    },
     "session_start_hour_la": 4,
     "hedge_reserve_bps": 600,
     "entry_abandon_mid2": 170,
@@ -40,12 +48,16 @@
   "resolved": {
     "sport_windows": {
       "status": "RESOLVED",
-      "nba": "Q3 only; period==3 and clock_seconds<=720",
-      "ncaab": "H2 first ten minutes; period==2 and clock_seconds in [600,1200]"
+      "nba_late": "NBA_FIRST78_Q3_6: Q3; period==3 and clock_seconds<=720",
+      "nba_early": "NBA_FIRST78_Q2_4: Q2; period==2 and 0<clock_seconds<=720 (clock 0:00 = halftime, outside)",
+      "ncaab_late": "NCAAB_FIRST78_H2_FIRST10_6: H2 first ten minutes; period==2 and clock_seconds in [600,1200]",
+      "ncaab_early": "NCAAB_FIRST78_H1_SECOND10_4: H1 second ten minutes; period==1 and 0<clock_seconds<=600 (research backtest_ncaab.py window H1_2)",
+      "ncaab_universe": "P5 vs P5 only (membership evidence required, else blocked)",
+      "ownership": "ONE global FIRST78 event per game; the window of that first touch decides which lane (if any) owns the game. An outside-window first touch consumes the game."
     },
     "first_touch": {
       "status": "RESOLVED",
-      "rule": "Event-wide first midpoint bid+ask >= 156 (78\u00a2). Incomplete earlier history disqualifies. No Q3/H2 re-entry after an earlier touch."
+      "rule": "Event-wide first midpoint bid+ask >= 156 (78\u00a2). Incomplete earlier history disqualifies. The touch is global for the game: no lane (Q2/Q3/H1/H2) may re-enter after an earlier touch in ANY window, including outside-window and halftime touches."
     },
     "entry": {
       "status": "RESOLVED_OWNER",
@@ -140,9 +152,10 @@
       "session": "04:00 America/Los_Angeles to 03:59:59 next day, DST-aware",
       "max_filled_trades_per_session": 20,
       "counts_when": "first actual entry fill; zero-fill attempts and retries/hedges/exits of a trade do not count",
-      "max_concurrent_positions": 8,
+      "portfolio_capacity_units": 24,
+      "capacity_note": "integer units: a 6% position = 3, a 4% position = 2 (4/6 = 2/3 exactly); 8*3 = 24. Capacity is a coarse simultaneous-exposure limit only; the exact collateral reservation independently guarantees hedgeability. Trade COUNTS (20/session, 10 completions, N checkpoints) are never weighted.",
       "slot_release": "zero-fill entry definitively cancelled and reconciled; or authoritative exchange completion/settlement confirmed by reconciliation. Never because of exit, pairing, flat or ESPN final.",
-      "admission": "concurrent < 8 AND session < 20 AND sum(remaining reservations) + entry reserve + hedge reserve <= reconciled available collateral",
+      "admission": "capacity units after admission <= 24 AND session < 20 AND sum(remaining reservations) + entry reserve + hedge reserve <= reconciled available collateral AND exact residual-based hedge reserve (hedge ceiling x unpaired quantity + maker fees) of every open trade plus the new one <= reconciled available collateral",
       "entry_reserve": "6% of frozen epoch equity",
       "hedge_reserve": "6% of epoch equity (hedge_reserve_bps 600)"
     }

@@ -16,6 +16,212 @@ pub enum Sport {
     NBA,
     NCAAB,
 }
+
+// ------------------------------------------------------------------------------------------
+// FIRST78 lanes. One strategy family; a lane is only (sport window, entry budget, capacity).
+// Execution behaviour (entry ladder, hedge, recovery, exit ladder, fees) is shared and unchanged.
+// ------------------------------------------------------------------------------------------
+
+/// Integer capacity units. A standard 6% position is 3, an early 4% position is 2 (4/6 = 2/3
+/// exactly), and the portfolio holds 24, so the old maximum of eight 6% positions is preserved.
+/// No floating point, no rounding, no "0.67".
+pub const STANDARD_6_PERCENT_CAPACITY_UNITS: u32 = 3;
+pub const EARLY_4_PERCENT_CAPACITY_UNITS: u32 = 2;
+pub const PORTFOLIO_CAPACITY_UNITS: u32 = 24;
+pub const STANDARD_ENTRY_BPS: u32 = 600;
+pub const EARLY_ENTRY_BPS: u32 = 400;
+
+/// Immutable strategy identity of a trade. Persisted at admission, never inferred afterwards.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+pub enum LaneId {
+    /// The original late NBA lane (kept as the serde default so pre-lane state decodes unchanged).
+    #[default]
+    #[serde(rename = "NBA_FIRST78_Q3_6")]
+    NbaFirst78Q3_6,
+    #[serde(rename = "NBA_FIRST78_Q2_4")]
+    NbaFirst78Q2_4,
+    #[serde(rename = "NCAAB_FIRST78_H2_FIRST10_6")]
+    NcaabFirst78H2First10_6,
+    #[serde(rename = "NCAAB_FIRST78_H1_SECOND10_4")]
+    NcaabFirst78H1Second10_4,
+}
+
+impl LaneId {
+    pub const ALL: [LaneId; 4] = [
+        LaneId::NbaFirst78Q3_6,
+        LaneId::NbaFirst78Q2_4,
+        LaneId::NcaabFirst78H2First10_6,
+        LaneId::NcaabFirst78H1Second10_4,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LaneId::NbaFirst78Q3_6 => "NBA_FIRST78_Q3_6",
+            LaneId::NbaFirst78Q2_4 => "NBA_FIRST78_Q2_4",
+            LaneId::NcaabFirst78H2First10_6 => "NCAAB_FIRST78_H2_FIRST10_6",
+            LaneId::NcaabFirst78H1Second10_4 => "NCAAB_FIRST78_H1_SECOND10_4",
+        }
+    }
+
+    pub fn sport(self) -> Sport {
+        match self {
+            LaneId::NbaFirst78Q3_6 | LaneId::NbaFirst78Q2_4 => Sport::NBA,
+            LaneId::NcaabFirst78H2First10_6 | LaneId::NcaabFirst78H1Second10_4 => Sport::NCAAB,
+        }
+    }
+
+    pub fn window(self) -> LaneWindow {
+        match self {
+            LaneId::NbaFirst78Q3_6 => LaneWindow::NbaQ3,
+            LaneId::NbaFirst78Q2_4 => LaneWindow::NbaQ2,
+            LaneId::NcaabFirst78H2First10_6 => LaneWindow::NcaabH2First10,
+            LaneId::NcaabFirst78H1Second10_4 => LaneWindow::NcaabH1Second10,
+        }
+    }
+
+    /// The lane that owns the late window of a sport (used for the legacy `window` helpers).
+    pub fn is_late(self) -> bool {
+        matches!(
+            self,
+            LaneId::NbaFirst78Q3_6 | LaneId::NcaabFirst78H2First10_6
+        )
+    }
+}
+
+/// Sports windows, from the frozen research code (`backtest.py`: period 2/3 and rem > 0;
+/// `backtest_ncaab.py`: period 1 and 0 < rem <= 600, period 2 and 600 <= rem <= 1200) and the
+/// authoritative contract (`resolved.sport_windows`). Clock is seconds remaining in the period.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LaneWindow {
+    NbaQ2,
+    NbaQ3,
+    NcaabH1Second10,
+    NcaabH2First10,
+}
+
+impl LaneWindow {
+    pub fn contains(self, s: &SportsState) -> bool {
+        s.status == "in"
+            && match self {
+                LaneWindow::NbaQ2 => s.period == 2 && s.clock_seconds > 0 && s.clock_seconds <= 720,
+                LaneWindow::NbaQ3 => s.period == 3 && s.clock_seconds <= 720,
+                LaneWindow::NcaabH1Second10 => {
+                    s.period == 1 && s.clock_seconds > 0 && s.clock_seconds <= 600
+                }
+                LaneWindow::NcaabH2First10 => {
+                    s.period == 2 && (600..=1200).contains(&s.clock_seconds)
+                }
+            }
+    }
+
+    /// The window is over for good (entry must stop): later period, the period clock at zero for
+    /// the windows that end with their period, or the game is final.
+    pub fn ended(self, s: &SportsState) -> bool {
+        s.status == "post"
+            || match self {
+                LaneWindow::NbaQ2 => s.period > 2 || (s.period == 2 && s.clock_seconds == 0),
+                LaneWindow::NbaQ3 => s.period > 3 || (s.period == 3 && s.clock_seconds == 0),
+                LaneWindow::NcaabH1Second10 => {
+                    s.period > 1 || (s.period == 1 && s.clock_seconds == 0)
+                }
+                LaneWindow::NcaabH2First10 => {
+                    s.period > 2 || (s.period == 2 && s.clock_seconds < 600)
+                }
+            }
+    }
+}
+
+/// One lane's owner-resolved parameters (the window and sport are fixed by the lane identity).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaneSpec {
+    pub id: LaneId,
+    pub entry_budget_bps: u32,
+    pub capacity_units: u32,
+}
+
+/// The authoritative lane table: every lane exactly once, plus the shared portfolio capacity.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaneTable {
+    pub portfolio_capacity_units: u32,
+    pub lanes: Vec<LaneSpec>,
+}
+
+impl Default for LaneTable {
+    fn default() -> Self {
+        let l = |id, bps, units| LaneSpec {
+            id,
+            entry_budget_bps: bps,
+            capacity_units: units,
+        };
+        Self {
+            portfolio_capacity_units: PORTFOLIO_CAPACITY_UNITS,
+            lanes: vec![
+                l(
+                    LaneId::NbaFirst78Q3_6,
+                    STANDARD_ENTRY_BPS,
+                    STANDARD_6_PERCENT_CAPACITY_UNITS,
+                ),
+                l(
+                    LaneId::NbaFirst78Q2_4,
+                    EARLY_ENTRY_BPS,
+                    EARLY_4_PERCENT_CAPACITY_UNITS,
+                ),
+                l(
+                    LaneId::NcaabFirst78H2First10_6,
+                    STANDARD_ENTRY_BPS,
+                    STANDARD_6_PERCENT_CAPACITY_UNITS,
+                ),
+                l(
+                    LaneId::NcaabFirst78H1Second10_4,
+                    EARLY_ENTRY_BPS,
+                    EARLY_4_PERCENT_CAPACITY_UNITS,
+                ),
+            ],
+        }
+    }
+}
+
+impl LaneTable {
+    /// Same lanes, a different portfolio size (tests and what-if sizing).
+    pub fn with_portfolio_units(units: u32) -> Self {
+        Self {
+            portfolio_capacity_units: units,
+            ..Self::default()
+        }
+    }
+
+    pub fn spec(&self, id: LaneId) -> Option<&LaneSpec> {
+        self.lanes.iter().find(|l| l.id == id)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        let mut seen = std::collections::BTreeSet::new();
+        for l in &self.lanes {
+            if !seen.insert(l.id)
+                || !(1..=10_000).contains(&l.entry_budget_bps)
+                || l.capacity_units == 0
+                || l.capacity_units > self.portfolio_capacity_units
+            {
+                return Err("INVALID_LANE_TABLE".into());
+            }
+        }
+        if seen.len() != LaneId::ALL.len() || self.portfolio_capacity_units == 0 {
+            return Err("INVALID_LANE_TABLE".into());
+        }
+        Ok(())
+    }
+
+    /// The lane that owns a first touch observed in sports state `s`, or `None` when the touch is
+    /// outside every lane's window (the game is still consumed).
+    pub fn classify(&self, sport: Sport, s: &SportsState) -> Option<LaneId> {
+        LaneId::ALL
+            .into_iter()
+            .find(|l| l.sport() == sport && l.window().contains(s) && self.spec(*l).is_some())
+    }
+}
+
 /// Portfolio loss limits, in basis points of the frozen epoch's starting equity. **Owner economic
 /// decision**: no value exists in the owner's instructions, so every limit is unset (`None`) and the
 /// breaker is inert until the owner names them. Unset fields are not serialized, so adding the
@@ -59,6 +265,8 @@ pub struct LossState {
 /// One modeled-vs-exchange fee comparison on a real fill.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FeeCompare {
+    #[serde(default)]
+    pub strategy_id: String,
     pub event_id: String,
     pub client_order_id: String,
     pub fill_id: String,
@@ -94,6 +302,60 @@ pub struct ExposureReport {
     pub open_entries: Vec<String>,
 }
 
+/// Per-lane fleet status (Control Room).
+#[derive(Clone, Debug, Serialize)]
+pub struct LaneStatus {
+    pub strategy_id: &'static str,
+    pub sport: &'static str,
+    pub entry_budget_bps: u32,
+    pub capacity_units: u32,
+    pub candidate_games: usize,
+    pub consumed_games: usize,
+    pub open_positions: usize,
+    pub reserved_positions: usize,
+    pub completions: usize,
+    pub realized_pnl_centicents: i64,
+    pub sizing_epoch: Option<u64>,
+}
+
+/// Per-game FIRST78 ownership (Control Room).
+#[derive(Clone, Debug, Serialize)]
+pub struct GameFirst78 {
+    pub event_id: String,
+    pub first78_consumed: bool,
+    pub first78_timestamp_ms: Option<i64>,
+    pub first78_period: Option<u8>,
+    pub first78_clock_seconds: Option<u16>,
+    /// OUTSIDE_WINDOW | NBA_Q2_4 | NBA_Q3_6 | NCAAB_H1_SECOND10_4 | NCAAB_H2_FIRST10_6 | NOT_TOUCHED
+    pub classification: &'static str,
+    pub strategy_id: Option<&'static str>,
+    pub blocked_reason: Option<String>,
+}
+
+/// Fleet-level capacity and hedge-reserve view. `None` means UNKNOWN, never zero.
+#[derive(Clone, Debug, Serialize)]
+pub struct FleetSnapshot {
+    pub portfolio_capacity_units: u32,
+    pub capacity_units_used: u32,
+    pub capacity_units_reserved: u32,
+    pub capacity_units_available: u32,
+    pub exact_required_hedge_reserve_cc: i64,
+    pub conservative_reserved_cc: i64,
+    pub exact_available_collateral_cc: Option<i64>,
+    pub hedge_capacity_safe: Option<bool>,
+    pub lanes: Vec<LaneStatus>,
+    pub games: Vec<GameFirst78>,
+}
+
+pub fn lane_label(l: LaneId) -> &'static str {
+    match l {
+        LaneId::NbaFirst78Q3_6 => "NBA_Q3_6",
+        LaneId::NbaFirst78Q2_4 => "NBA_Q2_4",
+        LaneId::NcaabFirst78H2First10_6 => "NCAAB_H2_FIRST10_6",
+        LaneId::NcaabFirst78H1Second10_4 => "NCAAB_H1_SECOND10_4",
+    }
+}
+
 /// A point-in-time view for the Control Room.
 #[derive(Clone, Debug, Serialize)]
 pub struct LossSnapshot {
@@ -127,9 +389,9 @@ pub struct Policy {
     /// Session trade cap: filled trades per session (NBA + NCAAB combined). Owner-resolved: 20.
     #[serde(default = "default_max_filled_trades_per_session")]
     pub max_filled_trades_per_session: u32,
-    /// Concurrent hedge-capacity limit: open or reserved positions. Owner-resolved: 8.
-    #[serde(default = "default_max_concurrent_positions")]
-    pub max_concurrent_positions: u32,
+    /// FIRST78 lanes and the shared portfolio capacity (24 integer units = eight 6% positions).
+    #[serde(default)]
+    pub lanes: LaneTable,
     /// Session boundary hour in America/Los_Angeles. Owner-resolved: 4 (04:00).
     #[serde(default = "default_session_start_hour_la")]
     pub session_start_hour_la: u8,
@@ -177,9 +439,6 @@ pub fn default_account_max_age_ms() -> i64 {
 pub fn default_max_filled_trades_per_session() -> u32 {
     20
 }
-pub fn default_max_concurrent_positions() -> u32 {
-    8
-}
 pub fn default_session_start_hour_la() -> u8 {
     4
 }
@@ -213,7 +472,6 @@ impl Policy {
             || self.sports_max_age_ms <= 0
             || self.account_max_age_ms <= 0
             || self.max_filled_trades_per_session == 0
-            || self.max_concurrent_positions == 0
             || self.hedge_soft_timeout_ms <= 0
             || self.hedge_hard_timeout_ms <= self.hedge_soft_timeout_ms
             || !(1..=99).contains(&self.hedge_ceiling_cents)
@@ -226,6 +484,7 @@ impl Policy {
         {
             return Err("INVALID_V1_POLICY".into());
         }
+        self.lanes.validate()?;
         match (self.emergency_start_cents, self.emergency_floor_cents) {
             (None, None) => {}
             (Some(start), Some(floor))
@@ -288,6 +547,10 @@ pub struct FirstTouch {
     pub quote: Quote,
     pub sports: Option<SportsState>,
     pub reason: Option<String>,
+    /// The lane that owns this touch (`None` = outside every lane's window: the game is consumed
+    /// and can never trade). Fixed at the touch; never recomputed.
+    #[serde(default)]
+    pub lane: Option<LaneId>,
 }
 /// How residual original A is being reduced. `Floor25` is a trigger from a still-working or
 /// recovery hedge (B at or below 25c). The others abandon the passive hedge: the economic
@@ -342,6 +605,8 @@ pub enum EntryState {
     EntryPartial,
     EntryExpiredPrice85,
     EntryExpiredQ3End,
+    /// The lane's window ended (early lanes; the late NBA lane keeps `EntryExpiredQ3End`).
+    EntryExpiredWindowEnd,
     EntryExpiredUnfilled,
     EntryPartialRemainderCanceled,
 }
@@ -363,6 +628,9 @@ pub struct BookDepth {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Trade {
+    /// Immutable strategy identity, fixed at admission.
+    #[serde(default)]
+    pub lane: LaneId,
     pub selected: usize,
     pub budget: AdmissionBudget,
     pub book: GameBook,
@@ -523,6 +791,18 @@ pub enum Action {
     SizeBelowMinimum {
         event_id: String,
         remaining_centicents: i64,
+    },
+    /// Admission record: the trade exists, owned by `strategy_id` (a lane), with its frozen budget
+    /// and integer capacity. Emitted once per trade, at admission.
+    Admitted {
+        event_id: String,
+        strategy_id: String,
+        entry_budget_bps: u32,
+        capacity_units: u32,
+        budget_cents: u64,
+        epoch: u64,
+        first_touch_period: u8,
+        first_touch_clock_seconds: u16,
     },
     /// Entry lifecycle transition (ledger record).
     EntryState {
@@ -793,13 +1073,18 @@ impl Engine {
                 });
                 if in_game && quote.mid2() >= 156 && g.first_touch.is_none() {
                     let sports = g.sports.clone();
+                    // The lane is decided by the sports window of THIS first touch, once. A touch
+                    // outside every lane's window still consumes the game.
+                    let lane = sports
+                        .as_ref()
+                        .and_then(|s| self.policy.lanes.classify(g.mapping.sport, s));
                     let reason = if !g.history_complete {
                         Some("FIRST78_HISTORY_UNCERTAIN")
                     } else if sports.as_ref().is_none_or(|s| {
                         now < s.received_ms || now - s.received_ms > self.policy.sports_max_age_ms
                     }) {
                         Some("SPORTS_STATE_STALE")
-                    } else if !window(g.mapping.sport, sports.as_ref().unwrap()) {
+                    } else if lane.is_none() {
                         Some("PRIOR_FIRST78_OUTSIDE_WINDOW")
                     } else if g.mapping.sport == Sport::NCAAB
                         && (!g.mapping.both_p5 || g.mapping.membership_evidence.is_none())
@@ -812,6 +1097,7 @@ impl Engine {
                         quote: quote.clone(),
                         sports,
                         reason: reason.map(str::to_string),
+                        lane,
                     });
                     if let Some(r) = reason {
                         g.blocker = Some(r.into());
@@ -819,8 +1105,8 @@ impl Engine {
                             event_id: event_id.clone(),
                             reason: r.into(),
                         });
-                    } else {
-                        self.admit(&event_id, quote.side, now, &mut out)?;
+                    } else if let Some(lane) = lane {
+                        self.admit(&event_id, quote.side, lane, now, &mut out)?;
                     }
                 }
                 self.manage(&event_id, now, &mut out)?;
@@ -835,6 +1121,7 @@ impl Engine {
                     .get_mut(&event_id)
                     .and_then(|g| g.trade.as_mut())
                     .ok_or("UNKNOWN_TRADE")?;
+                let lane_id = t.lane;
                 // Fee audit: only a fill not seen before is compared (duplicates are inert).
                 let fresh_fill = match (&evidence, t.book.order_mut(&client_order_id)) {
                     (OrderEvent::Fill(f), Some(o))
@@ -863,6 +1150,7 @@ impl Engine {
                             match model.order_fee_centicents(liq, f.count, price) {
                                 Ok(expected) => {
                                     let cmp = FeeCompare {
+                                        strategy_id: lane_id.as_str().to_string(),
                                         event_id: event_id.clone(),
                                         client_order_id: client_order_id.clone(),
                                         fill_id: f.fill_id.clone(),
@@ -1151,6 +1439,116 @@ impl Engine {
         r
     }
 
+    /// Capacity, exact hedge reserve and per-lane / per-game FIRST78 ownership. Computed from
+    /// engine state only (hence replay-deterministic).
+    pub fn fleet_snapshot(&self, now: i64) -> FleetSnapshot {
+        let (mut used, mut reserved, mut exact_cc, mut cons_cc) = (0u32, 0u32, 0i64, 0i64);
+        for t in self.games.values().filter_map(|g| g.trade.as_ref()) {
+            if !holds_slot(t) {
+                continue;
+            }
+            let u = lane_units(&self.policy, t);
+            if entry_filled(t) > 0 {
+                used = used.saturating_add(u);
+            } else {
+                reserved = reserved.saturating_add(u);
+            }
+            exact_cc = exact_cc.saturating_add(exact_required_cc(&self.policy, t));
+            cons_cc = cons_cc.saturating_add(remaining_reservation_cc(&self.policy, t));
+        }
+        let portfolio = self.policy.lanes.portfolio_capacity_units;
+        let account_ok = self.account_clean
+            && self
+                .account_observed_ms
+                .is_some_and(|ts| now >= ts && now - ts <= self.policy.account_max_age_ms);
+        let epoch = self.epochs.as_ref().map(|e| e.active().number);
+        let lanes = LaneId::ALL
+            .into_iter()
+            .filter_map(|id| self.policy.lanes.spec(id).map(|sp| (id, sp)))
+            .map(|(id, sp)| {
+                let mut ls = LaneStatus {
+                    strategy_id: id.as_str(),
+                    sport: if id.sport() == Sport::NBA {
+                        "NBA"
+                    } else {
+                        "NCAAB"
+                    },
+                    entry_budget_bps: sp.entry_budget_bps,
+                    capacity_units: sp.capacity_units,
+                    candidate_games: 0,
+                    consumed_games: 0,
+                    open_positions: 0,
+                    reserved_positions: 0,
+                    completions: 0,
+                    realized_pnl_centicents: 0,
+                    sizing_epoch: epoch,
+                };
+                for g in self
+                    .games
+                    .values()
+                    .filter(|g| g.mapping.sport == id.sport())
+                {
+                    match &g.first_touch {
+                        Some(f) if f.lane == Some(id) => ls.consumed_games += 1,
+                        Some(_) => {}
+                        None => {
+                            if g.sports.as_ref().is_some_and(|s| !id.window().ended(s)) {
+                                ls.candidate_games += 1;
+                            }
+                        }
+                    }
+                    if let Some(t) = g.trade.as_ref().filter(|t| t.lane == id) {
+                        if t.completed {
+                            ls.completions += 1;
+                            ls.realized_pnl_centicents += t.net_pnl_centicents.unwrap_or(0);
+                        } else if holds_slot(t) {
+                            if entry_filled(t) > 0 {
+                                ls.open_positions += 1;
+                            } else {
+                                ls.reserved_positions += 1;
+                            }
+                        }
+                    }
+                }
+                ls
+            })
+            .collect();
+        let games = self
+            .games
+            .iter()
+            .map(|(id, g)| {
+                let ft = g.first_touch.as_ref();
+                GameFirst78 {
+                    event_id: id.clone(),
+                    first78_consumed: ft.is_some(),
+                    first78_timestamp_ms: ft.map(|f| f.quote.receive_ms),
+                    first78_period: ft.and_then(|f| f.sports.as_ref()).map(|s| s.period),
+                    first78_clock_seconds: ft
+                        .and_then(|f| f.sports.as_ref())
+                        .map(|s| s.clock_seconds),
+                    classification: match ft {
+                        None => "NOT_TOUCHED",
+                        Some(f) => f.lane.map_or("OUTSIDE_WINDOW", lane_label),
+                    },
+                    strategy_id: ft.and_then(|f| f.lane).map(LaneId::as_str),
+                    blocked_reason: ft.and_then(|f| f.reason.clone()),
+                }
+            })
+            .collect();
+        FleetSnapshot {
+            portfolio_capacity_units: portfolio,
+            capacity_units_used: used,
+            capacity_units_reserved: reserved,
+            capacity_units_available: portfolio.saturating_sub(used).saturating_sub(reserved),
+            exact_required_hedge_reserve_cc: exact_cc,
+            conservative_reserved_cc: cons_cc,
+            exact_available_collateral_cc: account_ok.then_some(self.account_cash_centicents),
+            hedge_capacity_safe: account_ok.then_some(exact_cc <= self.account_cash_centicents),
+            lanes,
+            games,
+        }
+    }
+
     /// Everything the loss breaker looks at, computed from engine state only.
     pub fn loss_snapshot(&self, now: i64) -> LossSnapshot {
         let key = self.session_key(now).unwrap_or_default();
@@ -1260,10 +1658,21 @@ impl Engine {
         &mut self,
         id: &str,
         side: usize,
+        lane: LaneId,
         now: i64,
         out: &mut Vec<Action>,
     ) -> Result<(), String> {
         let key = self.session_key(now)?;
+        let Some(spec) = self.policy.lanes.spec(lane).cloned() else {
+            let g = self.games.get_mut(id).unwrap();
+            g.blocker = Some("LANE_UNCONFIGURED".into());
+            g.first_touch.as_mut().unwrap().reason = Some("LANE_UNCONFIGURED".into());
+            out.push(Action::Block {
+                event_id: id.into(),
+                reason: "LANE_UNCONFIGURED".into(),
+            });
+            return Ok(());
+        };
         let Some(epochs) = self.epochs.as_ref() else {
             out.push(Action::Block {
                 event_id: id.into(),
@@ -1271,21 +1680,28 @@ impl Engine {
             });
             return Ok(());
         };
-        let budget = epochs.admission_budget();
-        let hedge_reserve_cents = u64::try_from(
-            u128::from(epochs.active().starting_equity_cents)
-                * u128::from(self.policy.hedge_reserve_bps)
-                / 10_000,
-        )
-        .map_err(|_| "RESERVE_OVERFLOW")?;
+        let budget = epochs
+            .admission_budget_bps(u64::from(spec.entry_budget_bps))
+            .map_err(|e| format!("{e:?}"))?;
+        // The hedge reserve scales with the lane exactly (4/6): integer basis points, no rounding.
+        let hedge_bps = u128::from(self.policy.hedge_reserve_bps)
+            * u128::from(spec.entry_budget_bps)
+            / u128::from(STANDARD_ENTRY_BPS);
+        let hedge_reserve_cents =
+            u64::try_from(u128::from(epochs.active().starting_equity_cents) * hedge_bps / 10_000)
+                .map_err(|_| "RESERVE_OVERFLOW")?;
         // Portfolio-wide state, rebuilt from trades (hence from the WAL) every time.
-        let (mut filled, mut unfilled_open, mut slots, mut reserved_cc) = (0u32, 0u32, 0u32, 0i64);
+        let (mut filled, mut unfilled_open, mut units_used, mut reserved_cc, mut exact_cc) =
+            (0u32, 0u32, 0u32, 0i64, 0i64);
         for t in self.games.values().filter_map(|g| g.trade.as_ref()) {
             let holds = holds_slot(t);
             if holds {
-                slots += 1;
+                units_used = units_used.saturating_add(lane_units(&self.policy, t));
                 reserved_cc = reserved_cc
-                    .checked_add(remaining_reservation_cc(t))
+                    .checked_add(remaining_reservation_cc(&self.policy, t))
+                    .ok_or("RESERVATION_OVERFLOW")?;
+                exact_cc = exact_cc
+                    .checked_add(exact_required_cc(&self.policy, t))
                     .ok_or("RESERVATION_OVERFLOW")?;
             }
             if t.session == key {
@@ -1307,6 +1723,10 @@ impl Engine {
         let new_reserve_cc = i64::try_from(budget.acquisition_budget_cents + hedge_reserve_cents)
             .map_err(|_| "RESERVE_OVERFLOW")?
             * 100;
+        // Exact, independent proof: the new trade's full entry plus the worst authorized hedge of
+        // the most it could fill, on top of every existing trade's exact requirement.
+        let new_exact_cc =
+            new_trade_exact_required_cc(&self.policy, budget.acquisition_budget_cents)?;
         let g = self.games.get_mut(id).unwrap();
         let reason = if !self.authority.entries_allowed() {
             Some("PORTFOLIO_ENTRIES_BLOCKED")
@@ -1320,7 +1740,9 @@ impl Engine {
             Some("ENTRY_EXPIRED_PRICE_85")
         } else if filled + unfilled_open >= self.policy.max_filled_trades_per_session {
             Some("SESSION_TRADE_CAP_REACHED")
-        } else if slots >= self.policy.max_concurrent_positions {
+        } else if units_used.saturating_add(spec.capacity_units)
+            > self.policy.lanes.portfolio_capacity_units
+        {
             Some("CONCURRENT_HEDGE_CAPACITY_LIMIT")
         } else if !self.account_clean
             || self
@@ -1330,6 +1752,8 @@ impl Engine {
             Some("ACCOUNT_UNRECONCILED")
         } else if self.account_cash_centicents - reserved_cc < new_reserve_cc {
             Some("INSUFFICIENT_HEDGE_COLLATERAL")
+        } else if exact_cc.saturating_add(new_exact_cc) > self.account_cash_centicents {
+            Some("INSUFFICIENT_EXACT_HEDGE_COLLATERAL")
         } else {
             None
         };
@@ -1343,7 +1767,28 @@ impl Engine {
             return Ok(());
         }
         let book = GameBook::new(id, &g.mapping.tickers[side], &g.mapping.tickers[1 - side]);
+        let ft_period = g
+            .first_touch
+            .as_ref()
+            .and_then(|f| f.sports.as_ref())
+            .map_or(0, |s| s.period);
+        let ft_clock = g
+            .first_touch
+            .as_ref()
+            .and_then(|f| f.sports.as_ref())
+            .map_or(0, |s| s.clock_seconds);
+        out.push(Action::Admitted {
+            event_id: id.into(),
+            strategy_id: lane.as_str().into(),
+            entry_budget_bps: spec.entry_budget_bps,
+            capacity_units: spec.capacity_units,
+            budget_cents: budget.acquisition_budget_cents,
+            epoch: budget.epoch,
+            first_touch_period: ft_period,
+            first_touch_clock_seconds: ft_clock,
+        });
         g.trade = Some(Trade {
+            lane,
             selected: side,
             budget,
             book,
@@ -1394,11 +1839,12 @@ impl Engine {
             .sports
             .as_ref()
             .filter(|s| s.received_ms <= now && now - s.received_ms <= policy.sports_max_age_ms);
-        let eligibility_over = sports_fresh.is_some_and(|s| window_ended(g.mapping.sport, s));
+        let lane_window = t.lane.window();
+        let eligibility_over = sports_fresh.is_some_and(|s| lane_window.ended(s));
         let market_inactive = g.market_active.contains(&Some(false));
         t.entry_paused = !self.authority.entries_allowed()
             || !account_ok
-            || sports_fresh.is_none_or(|s| !window(g.mapping.sport, s))
+            || sports_fresh.is_none_or(|s| !lane_window.contains(s))
             || market_inactive;
         let e = t.book.exposure();
         // A staged (unsent) direct exit is a claim on a residual that fill evidence may
@@ -1456,7 +1902,12 @@ impl Engine {
             {
                 Some("PRICE_85")
             } else if eligibility_over {
-                Some("Q3_END")
+                // The original late NBA lane keeps its historical reason code byte-for-byte.
+                Some(if t.lane == LaneId::NbaFirst78Q3_6 {
+                    "Q3_END"
+                } else {
+                    "WINDOW_END"
+                })
             } else if t
                 .book
                 .orders
@@ -1931,27 +2382,96 @@ pub fn holds_slot(t: &Trade) -> bool {
     !(t.entry_closed && t.book.orders.iter().all(|o| o.is_settled()))
 }
 
-/// What this trade still needs from the account: unspent entry budget while the entry can still
-/// fill, plus the hedge reserve until the position is paired.
-pub fn remaining_reservation_cc(t: &Trade) -> i64 {
-    if !holds_slot(t) {
-        return 0; // released: nothing is reserved any more
+/// Integer capacity units this trade occupies while it holds a slot.
+pub fn lane_units(policy: &Policy, t: &Trade) -> u32 {
+    policy
+        .lanes
+        .spec(t.lane)
+        .map_or(STANDARD_6_PERCENT_CAPACITY_UNITS, |l| l.capacity_units)
+}
+
+fn unspent_entry_cc(t: &Trade) -> i64 {
+    if t.entry_closed {
+        return 0;
     }
     let budget_cc =
         i64::try_from(t.budget.acquisition_budget_cents).unwrap_or(i64::MAX / 200) * 100;
-    let entry_part = if t.entry_closed {
+    (budget_cc - cashflow_cc(t, OrderRole::Entry).unwrap_or(0)).max(0)
+}
+
+fn is_paired(t: &Trade) -> bool {
+    t.entry_closed && entry_filled(t) > 0 && t.book.exposure().unhedged_original <= 0
+}
+
+/// Worst-case cost of buying B for `qty` unpaired contracts at the hard ceiling, maker fee
+/// included (centicents). `None` when the fee model cannot price it (callers then fall back to the
+/// conservative lane reserve; they never guess).
+fn hedge_cost_at_ceiling_cc(policy: &Policy, qty: i64) -> Option<i64> {
+    if qty <= 0 {
+        return Some(0);
+    }
+    let q = u32::try_from(qty).ok()?;
+    let ceiling = policy.hedge_ceiling_cents;
+    let principal = qty.checked_mul(i64::from(ceiling))?.checked_mul(100)?;
+    let fee = policy
+        .fee_model
+        .order_fee_centicents(Liquidity::Maker, q, ceiling)
+        .ok()?;
+    principal.checked_add(fee)
+}
+
+/// Exact hedge requirement of a trade: the unpaired quantity that is or could become filled
+/// (`original_long + potential original buys - opponent_long`) priced at the hard B ceiling plus
+/// maker fees. As B fills the residual falls and the reserve is released; a late A fill raises it
+/// before the next admission is considered.
+pub fn exact_hedge_cc(policy: &Policy, t: &Trade) -> i64 {
+    if is_paired(t) {
+        return 0;
+    }
+    let e = t.book.exposure();
+    let worst_a = e
+        .original_long
+        .saturating_add(i64::from(e.potential_original_buy));
+    let residual = (worst_a - e.opponent_long).max(0);
+    hedge_cost_at_ceiling_cc(policy, residual)
+        .unwrap_or_else(|| i64::try_from(t.hedge_reserve_cents).unwrap_or(i64::MAX / 200) * 100)
+}
+
+/// Independent exact requirement of one trade: unspent entry budget plus its exact hedge.
+pub fn exact_required_cc(policy: &Policy, t: &Trade) -> i64 {
+    if !holds_slot(t) {
+        return 0;
+    }
+    unspent_entry_cc(t).saturating_add(exact_hedge_cc(policy, t))
+}
+
+/// Exact requirement of a trade that has not been created yet: its whole entry budget, and the
+/// worst hedge of the most it could fill (the cheapest entry rung is 78c).
+fn new_trade_exact_required_cc(policy: &Policy, budget_cents: u64) -> Result<i64, String> {
+    let entry_cc = i64::try_from(budget_cents).map_err(|_| "RESERVE_OVERFLOW")? * 100;
+    let max_qty = i64::try_from(budget_cents / 78).map_err(|_| "RESERVE_OVERFLOW")?;
+    let hedge = hedge_cost_at_ceiling_cc(policy, max_qty).ok_or("UNSUPPORTED_FEE_MODEL")?;
+    entry_cc
+        .checked_add(hedge)
+        .ok_or_else(|| "RESERVATION_OVERFLOW".to_string())
+}
+
+/// What this trade still needs from the account: unspent entry budget while the entry can still
+/// fill, plus the hedge reserve until the position is paired. Before any fill the hedge reserve is
+/// the lane's stricter frozen amount (6% / 4% of epoch equity); once A fills are authoritative it
+/// is recomputed from the actual residual, so excess reservation is released as B fills.
+pub fn remaining_reservation_cc(policy: &Policy, t: &Trade) -> i64 {
+    if !holds_slot(t) {
+        return 0; // released: nothing is reserved any more
+    }
+    let hedge_part = if is_paired(t) {
         0
+    } else if entry_filled(t) == 0 {
+        i64::try_from(t.hedge_reserve_cents).unwrap_or(i64::MAX / 200) * 100
     } else {
-        (budget_cc - cashflow_cc(t, OrderRole::Entry).unwrap_or(0)).max(0)
+        exact_hedge_cc(policy, t)
     };
-    let paired = t.entry_closed && entry_filled(t) > 0 && t.book.exposure().unhedged_original <= 0;
-    let hedge_part = if paired {
-        0
-    } else {
-        let reserve = i64::try_from(t.hedge_reserve_cents).unwrap_or(i64::MAX / 200) * 100;
-        (reserve - cashflow_cc(t, OrderRole::Hedge).unwrap_or(0)).max(0)
-    };
-    entry_part + hedge_part
+    unspent_entry_cc(t) + hedge_part
 }
 
 /// Close the entry for good (terminal for this game: no re-entry, ever).
@@ -1967,6 +2487,7 @@ fn close_entry(t: &mut Trade, id: &str, reason: &str, out: &mut Vec<Action>) {
         match reason {
             "PRICE_85" => EntryState::EntryExpiredPrice85,
             "Q3_END" => EntryState::EntryExpiredQ3End,
+            "WINDOW_END" => EntryState::EntryExpiredWindowEnd,
             _ => EntryState::EntryExpiredUnfilled,
         }
     };
@@ -2138,6 +2659,12 @@ pub fn window_ended(sport: Sport, s: &SportsState) -> bool {
         }
 }
 
+/// True when ANY lane of the sport owns this state (used for observability, not for admission).
+pub fn any_window(sport: Sport, s: &SportsState) -> bool {
+    LaneTable::default().classify(sport, s).is_some()
+}
+
+/// The LATE lane window only (NBA Q3, NCAAB H2 first ten). Early lanes use `LaneWindow`.
 pub fn window(sport: Sport, s: &SportsState) -> bool {
     s.status == "in"
         && match sport {

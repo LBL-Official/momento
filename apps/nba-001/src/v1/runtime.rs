@@ -136,6 +136,7 @@ pub struct ControlRoom {
     pub loss_breaker: serde_json::Value,
     pub fees: serde_json::Value,
     pub economic_comparison: serde_json::Value,
+    pub fleet: serde_json::Value,
     pub emergency: serde_json::Value,
     pub quantity: serde_json::Value,
     pub deploy_guard: serde_json::Value,
@@ -1479,7 +1480,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         }
         // Writes the governor held back go out now, most urgent class first.
         pipe.drain_deferred(crate::engine::now_ms().max(last_at))?;
-        for (at, action) in pipe.action_log.drain(..) {
+        let drained: Vec<(i64, momento_strategy_nba::live_v1::Action)> =
+            pipe.action_log.drain(..).collect();
+        for (at, action) in drained {
             if let momento_strategy_nba::live_v1::Action::HedgeDecision {
                 event_id,
                 at_ms,
@@ -1514,14 +1517,24 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     }),
                 );
             }
-            exec.append(
-                at,
-                "V1_ACTION",
-                serde_json::to_value(&action).unwrap_or_default(),
-                &policy_hash,
-                &config_hash,
-                "nba-001",
-            )?;
+            // Strategy identity flows into the execution ledger: every action of a game carries the
+            // immutable lane that owns it (admission fixes it; it is never inferred from time).
+            let mut body = serde_json::to_value(&action).unwrap_or_default();
+            if let Some(ev) = body
+                .get("event_id")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                && let Some(g) = pipe.engine().games.get(&ev)
+            {
+                let lane = g
+                    .trade
+                    .as_ref()
+                    .map(|t| t.lane)
+                    .or_else(|| g.first_touch.as_ref().and_then(|f| f.lane));
+                body["strategy_id"] =
+                    lane.map_or(serde_json::Value::Null, |l| serde_json::json!(l.as_str()));
+            }
+            exec.append(at, "V1_ACTION", body, &policy_hash, &config_hash, "nba-001")?;
         }
         // Game phase transitions: the evidence that live ESPN states reach the reducer.
         let t_now = crate::engine::now_ms();
@@ -1538,7 +1551,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             let first_touch_reason = g.first_touch.as_ref().map(|f| f.reason.clone());
             let eligible = g.history_complete
                 && g.first_touch.is_none()
-                && momento_strategy_nba::live_v1::window(g.mapping.sport, s);
+                && momento_strategy_nba::live_v1::any_window(g.mapping.sport, s);
             let body = serde_json::json!({
                 "event_id": id,
                 "espn_event_id": g.mapping.espn_event_id,
@@ -1774,7 +1787,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                             None => serde_json::json!("NONE_YET"),
                         },
                         "eligible": g.history_complete && g.first_touch.is_none()
-                            && g.sports.as_ref().is_some_and(|s| momento_strategy_nba::live_v1::window(g.mapping.sport, s)),
+                            && g.sports.as_ref().is_some_and(|s| momento_strategy_nba::live_v1::any_window(g.mapping.sport, s)),
                         "reason": g.blocker,
                     },
                     "trade": g.trade.is_some(),
@@ -2051,6 +2064,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             write_governor,
             loss_breaker,
             deploy_guard: deploy_guard.clone(),
+            fleet: serde_json::to_value(engine.fleet_snapshot(t_now)).unwrap_or_else(|_| serde_json::json!("UNAVAILABLE")),
             economic_comparison: serde_json::json!({
                 "counters": econ_counts,
                 "last_by_game": econ_last,
@@ -3062,7 +3076,7 @@ mod tests {
             account_max_age_ms: 120_000,
             max_quote_gap_ms: 30_000,
             max_filled_trades_per_session: 20,
-            max_concurrent_positions: 8,
+            lanes: Default::default(),
             session_start_hour_la: 4,
             hedge_reserve_bps: 600,
             entry_abandon_mid2: 170,

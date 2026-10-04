@@ -8,7 +8,7 @@ fn policy() -> Policy {
         account_max_age_ms: 120_000,
         max_quote_gap_ms: 30_000,
         max_filled_trades_per_session: 20,
-        max_concurrent_positions: 8,
+        lanes: Default::default(),
         session_start_hour_la: 4,
         hedge_reserve_bps: 600,
         entry_abandon_mid2: 170,
@@ -253,14 +253,18 @@ fn first78_climb_admits_once_and_duplicates_are_inert() {
     assert_eq!(e.games["game"].trade.as_ref().unwrap().book.orders.len(), 1);
 }
 
-/// §8 window edges: Q3 start 12:00, 0:00, Q2 end, halftime, Q4 → only Q3 clock<=720 admits.
+/// §8 window edges: Q3 (late lane) and Q2 (early lane) clock>0 admit; 0:00, halftime, Q1, Q4 do not.
 #[test]
 fn first78_eligibility_window_edges() {
     for (status, period, clock, enters) in [
         ("in", 3u8, 720u16, true),
         ("in", 3, 0, false), // Q3 has ended at 0:00: no entry (owner rule)
         ("in", 3, 721, false),
-        ("in", 2, 1, false),
+        ("in", 2, 1, true),   // Q2 with 0:01 left: NBA_FIRST78_Q2_4
+        ("in", 2, 720, true), // Q2 start
+        ("in", 2, 0, false),  // Q2 clock 0:00 = halftime/intermission: outside, game consumed
+        ("in", 2, 721, false),
+        ("in", 1, 300, false), // Q1
         ("halftime", 3, 720, false),
         ("in", 4, 700, false),
     ] {

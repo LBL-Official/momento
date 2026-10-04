@@ -10,7 +10,7 @@ fn policy() -> Policy {
         account_max_age_ms: 120_000,
         max_quote_gap_ms: 30_000,
         max_filled_trades_per_session: 20,
-        max_concurrent_positions: 8,
+        lanes: Default::default(),
         session_start_hour_la: 4,
         hedge_reserve_bps: 600,
         entry_abandon_mid2: 170,

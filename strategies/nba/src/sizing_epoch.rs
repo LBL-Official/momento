@@ -151,6 +151,19 @@ impl SizingEpochs {
         }
     }
 
+    /// Entry budget for a lane that allocates `bps` of the frozen epoch equity (600 = the standard
+    /// 6% lane, 400 = the early 4% lanes). Integer arithmetic on the epoch's frozen starting equity:
+    /// a deposit can never resize it, and 600 reproduces `admission_budget()` exactly.
+    pub fn admission_budget_bps(&self, bps: u64) -> Result<AdmissionBudget, ResizeError> {
+        let equity = self.active().starting_equity_cents;
+        let cents = u64::try_from(u128::from(equity) * u128::from(bps) / 10_000)
+            .map_err(|_| ResizeError::Overflow)?;
+        Ok(AdmissionBudget {
+            epoch: self.active().number,
+            acquisition_budget_cents: cents,
+        })
+    }
+
     /// Only call for a fully closed/settled trade with final fills and fees
     /// reconciled. The boolean is supplied by the reconciler, not the UI.
     /// Duplicate deliveries never count twice, including across epochs.

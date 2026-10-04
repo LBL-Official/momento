@@ -212,6 +212,14 @@ pub fn build(
             "policy_hash": ctx.policy_hash,
             "config_hash": ctx.config_hash,
         },
+        "strategy": {
+            "strategy_id": trade.lane.as_str(),
+            "entry_budget_bps": engine.policy.lanes.spec(trade.lane).map(|l| l.entry_budget_bps),
+            "capacity_units": engine.policy.lanes.spec(trade.lane).map(|l| l.capacity_units),
+            "budget_cents": trade.budget.acquisition_budget_cents,
+            "epoch": trade.budget.epoch,
+            "identity_source": "persisted at admission (never inferred from timestamps)",
+        },
         "game": {
             "kalshi_event_id": event_id,
             "mapping": game.mapping,
@@ -345,6 +353,7 @@ pub fn write_checkpoints(
             .map(|(id, t)| {
                 json!({
                     "event_id": id,
+                    "strategy_id": t.lane.as_str(),
                     "session": t.session,
                     "initial_contracts": t.initial_contracts,
                     "net_pnl_centicents": t.net_pnl_centicents,
@@ -361,6 +370,22 @@ pub fn write_checkpoints(
                 })
             })
             .collect();
+        let mut by_strategy = serde_json::Map::new();
+        {
+            let mut m: std::collections::BTreeMap<&str, (u32, i64)> =
+                std::collections::BTreeMap::new();
+            for (_, t) in &completed {
+                let e = m.entry(t.lane.as_str()).or_default();
+                e.0 += 1; // unweighted: every completed trade counts as 1
+                e.1 += t.net_pnl_centicents.unwrap_or(0);
+            }
+            for (k, (n, p)) in m {
+                by_strategy.insert(
+                    k.to_string(),
+                    json!({"completions": n, "net_pnl_centicents": p}),
+                );
+            }
+        }
         let pkg = json!({
             "package": "SCALING_CHECKPOINT",
             "checkpoint_completions": n,
@@ -372,6 +397,8 @@ pub fn write_checkpoints(
             "binary_sha256": ctx.binary_sha256,
             "policy_hash": ctx.policy_hash,
             "config_hash": ctx.config_hash,
+            "by_strategy": by_strategy,
+            "fleet": engine.fleet_snapshot(now_ms),
             "fee_audit": engine.fee_audit,
             "loss": engine.loss_snapshot(now_ms),
             "exposure": engine.exposure_report(),
@@ -452,7 +479,7 @@ mod tests {
             account_max_age_ms: 120_000,
             max_quote_gap_ms: 30_000,
             max_filled_trades_per_session: 20,
-            max_concurrent_positions: 8,
+            lanes: Default::default(),
             session_start_hour_la: 4,
             hedge_reserve_bps: 600,
             entry_abandon_mid2: 170,

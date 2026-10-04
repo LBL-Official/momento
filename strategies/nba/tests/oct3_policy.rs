@@ -10,7 +10,7 @@ fn policy() -> Policy {
         sports_max_age_ms: 5000,
         account_max_age_ms: 120_000,
         max_filled_trades_per_session: 20,
-        max_concurrent_positions: 8,
+        lanes: Default::default(),
         session_start_hour_la: 4,
         hedge_reserve_bps: 600,
         entry_abandon_mid2: 170,
@@ -474,7 +474,7 @@ fn midpoint_85_with_no_fill_is_terminal_and_releases_everything_after_reconcilia
     assert_eq!(tr.entry_state, EntryState::EntryExpiredUnfilled);
     assert!(!holds_slot(tr));
     assert_eq!(
-        remaining_reservation_cc(tr),
+        remaining_reservation_cc(&policy(), tr),
         0,
         "entry and hedge reservations released"
     );

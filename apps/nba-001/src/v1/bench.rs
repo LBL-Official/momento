@@ -116,7 +116,7 @@ fn bench_stream_decode_to_canonical_book() {
 fn big_policy() -> momento_strategy_nba::live_v1::Policy {
     let mut p = testkit::policy();
     p.max_filled_trades_per_session = 100_000;
-    p.max_concurrent_positions = 100_000;
+    p.lanes.portfolio_capacity_units = 300_000;
     p
 }
 

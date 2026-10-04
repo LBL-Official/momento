@@ -39,7 +39,10 @@ fn v1_contract_carries_every_owner_resolved_value_and_has_nothing_unresolved() {
     assert_eq!(p.emergency_start_cents, Some(25));
     assert_eq!(p.emergency_floor_cents, Some(1));
     assert_eq!(p.max_filled_trades_per_session, 20);
-    assert_eq!(p.max_concurrent_positions, 8);
+    assert_eq!(
+        p.lanes.portfolio_capacity_units, 24,
+        "eight 6% positions = 24 units"
+    );
     assert_eq!(p.session_start_hour_la, 4);
     assert_eq!(p.hedge_reserve_bps, 600);
     assert_eq!(p.entry_abandon_mid2, 170, "85 cents");
@@ -52,7 +55,7 @@ fn v1_contract_carries_every_owner_resolved_value_and_has_nothing_unresolved() {
         for k in [
             "account_max_age_ms",
             "max_filled_trades_per_session",
-            "max_concurrent_positions",
+            "lanes",
             "session_start_hour_la",
             "hedge_reserve_bps",
             "entry_abandon_mid2",

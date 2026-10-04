@@ -18,7 +18,7 @@ fn policy(cap: u32, slots: u32) -> Policy {
         sports_max_age_ms: 5000,
         account_max_age_ms: 120_000,
         max_filled_trades_per_session: cap,
-        max_concurrent_positions: slots,
+        lanes: LaneTable::with_portfolio_units(slots * STANDARD_6_PERCENT_CAPACITY_UNITS),
         session_start_hour_la: 4,
         hedge_reserve_bps: 600,
         entry_abandon_mid2: 170,
