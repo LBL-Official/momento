@@ -57,16 +57,24 @@ impl Rng {
     }
 }
 
+fn is_ncaab(id: &str) -> bool {
+    id.starts_with('C')
+}
+
 fn map(id: &str) -> Mapping {
     Mapping {
         event_id: id.into(),
-        sport: Sport::NBA,
+        sport: if is_ncaab(id) {
+            Sport::NCAAB
+        } else {
+            Sport::NBA
+        },
         tickers: [format!("{id}-A"), format!("{id}-B")],
         espn_event_id: "1".into(),
         espn_team_ids: ["1".into(), "2".into()],
         season: "2026-27".into(),
-        membership_evidence: None,
-        both_p5: false,
+        membership_evidence: is_ncaab(id).then(|| "fixture".to_string()),
+        both_p5: is_ncaab(id),
         complement_evidence: "fixture".into(),
     }
 }
@@ -108,6 +116,9 @@ fn order_in(id: &str, cid: &str, ev: OrderEvent) -> Input {
 
 #[derive(Default)]
 struct Track {
+    lane_seen: BTreeMap<String, LaneId>,
+    admitted: BTreeSet<String>,
+    lanes_traded: BTreeMap<LaneId, u64>,
     cap: u32,
     slots: u32,
     advanced: BTreeSet<String>, // cids we have already moved past Staged
@@ -217,6 +228,57 @@ fn check_actions(
                 tr.completions_since_resize = 0;
                 tr.resizes += 1;
             }
+            Action::Admitted {
+                event_id,
+                strategy_id,
+                capacity_units,
+                entry_budget_bps,
+                ..
+            } => {
+                assert!(
+                    tr.admitted.insert(event_id.clone()),
+                    "{}",
+                    ctx("ONE_PER_GAME: second admission for the same game")
+                );
+                let t = e.games[event_id].trade.as_ref().expect("admitted trade");
+                assert_eq!(
+                    strategy_id,
+                    t.lane.as_str(),
+                    "{}",
+                    ctx("lane id on the admission record")
+                );
+                let spec = e.policy.lanes.spec(t.lane).unwrap();
+                assert_eq!(
+                    (*capacity_units, *entry_budget_bps),
+                    (spec.capacity_units, spec.entry_budget_bps),
+                    "{}",
+                    ctx("integer capacity / budget of the lane")
+                );
+                // admission-time safety: conservative AND exact reservations fit the account
+                let cons: i64 = e
+                    .games
+                    .values()
+                    .filter_map(|g| g.trade.as_ref())
+                    .map(|t| remaining_reservation_cc(&e.policy, t))
+                    .sum();
+                let exact: i64 = e
+                    .games
+                    .values()
+                    .filter_map(|g| g.trade.as_ref())
+                    .map(|t| exact_required_cc(&e.policy, t))
+                    .sum();
+                assert!(
+                    cons <= e.account_cash_centicents,
+                    "{}",
+                    ctx("16: reservations exceed cash at admission")
+                );
+                assert!(
+                    exact <= e.account_cash_centicents,
+                    "{}",
+                    ctx("exact hedge reserve exceeds cash at admission")
+                );
+                *tr.lanes_traded.entry(t.lane).or_default() += 1;
+            }
             Action::Completed { event_id } => {
                 assert!(
                     tr.completed_seen.insert(event_id.clone()),
@@ -300,11 +362,12 @@ fn check_actions(
                             );
                             assert!(q.mid2() < 170, "{}", ctx("6: entry after mid >= 85"));
                         }
-                        assert_eq!(
-                            g.sports.as_ref().map(|s| s.period),
-                            Some(3),
+                        assert!(
+                            g.sports
+                                .as_ref()
+                                .is_some_and(|s| t.lane.window().contains(s)),
                             "{}",
-                            ctx("6: entry outside Q3")
+                            ctx("6: entry outside its lane's window")
                         );
                         assert!(
                             !tr.entry_closed_seen.contains(event_id),
@@ -322,7 +385,7 @@ fn check_actions(
                             .count()
                             == 1
                         {
-                            let (mut slots, mut sess) = (0u32, 0u32);
+                            let (mut slots, mut sess) = (lane_units(&e.policy, t), 0u32);
                             for (oid, og) in &e.games {
                                 let Some(ot) = og.trade.as_ref() else {
                                     continue;
@@ -331,7 +394,7 @@ fn check_actions(
                                     continue;
                                 }
                                 if holds_slot(ot) {
-                                    slots += 1;
+                                    slots += lane_units(&e.policy, ot);
                                 }
                                 if ot.session == t.session
                                     && (filled_entry(og) > 0 || holds_slot(ot))
@@ -340,9 +403,9 @@ fn check_actions(
                                 }
                             }
                             assert!(
-                                slots < tr.slots,
+                                slots <= tr.slots * STANDARD_6_PERCENT_CAPACITY_UNITS,
                                 "{}",
-                                ctx(&format!("15: admitted with {slots} other slots held"))
+                                ctx(&format!("15: admitted into {slots} capacity units"))
                             );
                             assert!(
                                 sess < tr.cap,
@@ -350,18 +413,6 @@ fn check_actions(
                                 ctx(&format!("14: admitted with {sess} other session trades"))
                             );
                         }
-                        let reserved: i64 = e
-                            .games
-                            .values()
-                            .filter_map(|g| g.trade.as_ref())
-                            .filter(|t| !t.completed)
-                            .map(|t| t.budget.acquisition_budget_cents as i64 * 100)
-                            .sum();
-                        assert!(
-                            reserved <= e.account_cash_centicents,
-                            "{}",
-                            ctx("16: reservations exceed cash")
-                        );
                     }
                     OrderRole::Hedge => {
                         tr.hedges += 1;
@@ -409,6 +460,12 @@ fn check_actions(
 
 fn check_state(seed: u64, step: usize, e: &Engine, tr: &mut Track) {
     let ctx = |m: &str| format!("seed={seed} step={step}: {m}");
+    let fleet = e.fleet_snapshot(0);
+    assert!(
+        fleet.capacity_units_used + fleet.capacity_units_reserved <= fleet.portfolio_capacity_units,
+        "{}",
+        ctx("capacity units exceed the portfolio")
+    );
     for (id, g) in &e.games {
         if let Some(f) = &g.first_touch {
             let key = (f.quote.mid2(), f.quote.receive_ms);
@@ -424,6 +481,29 @@ fn check_state(seed: u64, step: usize, e: &Engine, tr: &mut Track) {
             assert_eq!(*prev, key, "{}", ctx("2: the FIRST78 event changed"));
         }
         let Some(t) = &g.trade else { continue };
+        let seen = tr.lane_seen.entry(id.clone()).or_insert(t.lane);
+        assert_eq!(
+            *seen,
+            t.lane,
+            "{}",
+            ctx("15: strategy identity mutated after admission")
+        );
+        if let Some(ft) = &g.first_touch {
+            assert_eq!(
+                ft.lane,
+                Some(t.lane),
+                "{}",
+                ctx("the trade's lane is the lane of the global first touch")
+            );
+            if let Some(s) = &ft.sports {
+                assert_eq!(
+                    e.policy.lanes.classify(g.mapping.sport, s),
+                    Some(t.lane),
+                    "{}",
+                    ctx("lane matches the window of the first touch")
+                );
+            }
+        }
         if t.emergency {
             tr.emergencies.insert((seed, id.clone()));
         }
@@ -672,6 +752,8 @@ fn respond(
 
 fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool) {
     tr.advanced.clear();
+    tr.lane_seen.clear();
+    tr.admitted.clear();
     tr.completed_seen.clear();
     tr.completions_since_resize = 0;
     tr.first_touch.clear();
@@ -680,9 +762,15 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut e = Engine::new(policy(tr.cap, tr.slots), 0).unwrap();
     let all = [
-        "G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11",
+        "G0", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "C0", "C1", "C2",
+        "C3",
     ];
-    let ids = &all[..if jumpy { 12 } else { 3 }];
+    // NBA games plus a few P5 NCAAB games, so all four lanes see traffic.
+    let ids: Vec<&str> = if jumpy {
+        all.to_vec()
+    } else {
+        vec!["G0", "G1", "G2", "C0"]
+    };
     let ids_vec: Vec<String> = if resize_focus {
         (0..40).map(|i| format!("H{i}")).collect()
     } else {
@@ -714,7 +802,14 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
         e.apply(at, quote(id, 0, 50, 52, at)).unwrap();
         e.apply(at, quote(id, 1, 48, 50, at)).unwrap();
         e.apply(at, sports(id, "pre", 0, 0, at)).unwrap();
-        e.apply(at, sports(id, "in", 3, 700, at)).unwrap();
+        // in-game window varies by game: NBA Q2 or Q3, NCAAB H1 second ten or H2 first ten
+        let (period, clock) = match (is_ncaab(id), rng.chance(50)) {
+            (false, true) => (2, 700),
+            (false, false) => (3, 700),
+            (true, true) => (1, 300),
+            (true, false) => (2, 1100),
+        };
+        e.apply(at, sports(id, "in", period, clock, at)).unwrap();
     }
     for step in 0..steps {
         let mut force_resize = false;
@@ -737,6 +832,7 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
         };
         let id = ids[rng.below(ids.len() as u64) as usize];
         let mut was_account = false;
+        let eq_cash: Option<u64>;
         let mut roll = rng.below(100);
         if force_resize {
             roll = 79;
@@ -749,8 +845,18 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
                 was_account = true;
                 Input::Account {
                     clean: calm || rng.chance(95),
-                    cash_centicents: 100_000_000 + rng.below(900_000_000) as i64,
-                    equity_cents: 200_000 + rng.below(300_000),
+                    cash_centicents: {
+                        // 60%..220% of equity in chaos (collateral gates bite), 150%+ when calm
+                        let eq = 200_000 + rng.below(300_000);
+                        let pct = if calm {
+                            150 + rng.below(150)
+                        } else {
+                            60 + rng.below(160)
+                        };
+                        eq_cash = Some(eq);
+                        i64::try_from(eq * 100 * pct / 100).unwrap()
+                    },
+                    equity_cents: eq_cash.unwrap(),
                     snapshot_id: format!("s{at}"),
                     observed_ms: at,
                 }
@@ -760,14 +866,21 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
                     [rng.below(9) as usize];
                 let (period, clock) = if status == "pre" {
                     (0, 0)
+                } else if is_ncaab(id) {
+                    match rng.below(4) {
+                        0 => (1, 1 + rng.below(600) as u16),
+                        1 => (2, 600 + rng.below(601) as u16),
+                        2 => (1, rng.below(1201) as u16),
+                        _ => (2, rng.below(1201) as u16),
+                    }
                 } else {
                     (
-                        if rng.chance(75) {
-                            3
-                        } else {
-                            1 + rng.below(4) as u8
+                        match rng.below(10) {
+                            0..=3 => 3,
+                            4..=6 => 2,
+                            _ => 1 + rng.below(4) as u8,
                         },
-                        rng.below(720) as u16,
+                        rng.below(721) as u16,
                     )
                 };
                 sports(id, status, period, clock, at)
@@ -956,6 +1069,7 @@ fn drive(cap: u32, slots: u32, seeds: u64, steps: usize, jumpy: bool, resize_foc
         run(seed, steps, &mut tr, jumpy, resize_focus);
     }
     eprintln!("emergency trades={}", tr.emergencies.len());
+    eprintln!("lanes traded: {:?}", tr.lanes_traded);
     eprintln!(
         "coverage(cap={cap},slots={slots},jumpy={jumpy}): triggers={} filled_trades={} submits={} entries={} hedges={} exits={} fills={} completions={} resizes={} restarts={}",
         tr.triggers.len(),

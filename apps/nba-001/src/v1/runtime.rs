@@ -1481,7 +1481,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         // Writes the governor held back go out now, most urgent class first.
         pipe.drain_deferred(crate::engine::now_ms().max(last_at))?;
         let drained: Vec<(i64, momento_strategy_nba::live_v1::Action)> =
-            pipe.action_log.drain(..).collect();
+            std::mem::take(&mut pipe.action_log);
         for (at, action) in drained {
             if let momento_strategy_nba::live_v1::Action::HedgeDecision {
                 event_id,
@@ -1801,12 +1801,12 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             .flat_map(|t| t.book.orders.iter())
             .filter(|o| matches!(o.status, momento_strategy_nba::OrderStatus::Unknown { .. }))
             .count();
+        // What the open trades still need (unspent entry + hedge reserve), not their full budgets.
         let reserved_cc: i64 = engine
             .games
             .values()
             .filter_map(|g| g.trade.as_ref())
-            .filter(|t| !t.completed)
-            .map(|t| t.budget.acquisition_budget_cents as i64 * 100)
+            .map(|t| momento_strategy_nba::live_v1::remaining_reservation_cc(&engine.policy, t))
             .sum();
         let (tail_rows, tail_bytes) = pipe.wal.tail_stats();
         let archive_files = std::fs::read_dir(state_dir.join("wal-archive"))

@@ -1839,7 +1839,7 @@ mod governor_tests {
     use crate::v1::testkit::{self, Rests};
     use crate::v1::writegov::{LimitSource, WriteGovernor};
     use momento_strategy_nba::OrderRole;
-    use momento_strategy_nba::live_v1::{Input, Mapping, Sport};
+    use momento_strategy_nba::live_v1::{Input, LaneId, Mapping, Sport};
 
     fn pipeline(tag: &str, capacity: f64) -> Pipeline<Rests> {
         let mut p = testkit::open(&testkit::tmp(tag), 1);
@@ -1855,15 +1855,27 @@ mod governor_tests {
     }
 
     fn game_touch(p: &mut Pipeline<Rests>, at: &mut i64, g: &str) {
+        game_touch_in(p, at, g, Sport::NBA, 3, 700);
+    }
+
+    /// A game whose first 78 touch happens in `(sport, period, clock)`; NCAAB games are P5 vs P5.
+    fn game_touch_in(
+        p: &mut Pipeline<Rests>,
+        at: &mut i64,
+        g: &str,
+        sport: Sport,
+        period: u8,
+        clock: u16,
+    ) {
         let m = Mapping {
             event_id: g.into(),
-            sport: Sport::NBA,
+            sport,
             tickers: testkit::tickers(g),
             espn_event_id: "1".into(),
             espn_team_ids: ["1".into(), "2".into()],
             season: "s".into(),
-            membership_evidence: None,
-            both_p5: false,
+            membership_evidence: (sport == Sport::NCAAB).then(|| "fixture".to_string()),
+            both_p5: sport == Sport::NCAAB,
             complement_evidence: "f".into(),
         };
         testkit::feed(p, at, Input::Register { mapping: m }).unwrap();
@@ -1872,7 +1884,7 @@ mod governor_tests {
         testkit::feed(p, at, testkit::quote(g, 0, 50, 52, t)).unwrap();
         testkit::feed(p, at, testkit::quote(g, 1, 48, 50, t)).unwrap();
         testkit::feed(p, at, testkit::sports(g, "pre", 0, 0, t)).unwrap();
-        testkit::feed(p, at, testkit::sports(g, "in", 3, 700, t)).unwrap();
+        testkit::feed(p, at, testkit::sports(g, "in", period, clock, t)).unwrap();
         testkit::feed(p, at, testkit::quote(g, 1, 20, 22, t)).unwrap();
         let t = *at + 1;
         testkit::feed(p, at, testkit::quote(g, 0, 77, 79, t)).unwrap();
@@ -1955,6 +1967,128 @@ mod governor_tests {
         // the deferred entries are still not sent after draining
         p.drain_deferred(at).unwrap();
         assert!(!sent(&p, "g3") && !sent(&p, "g4"));
+    }
+
+    #[test]
+    fn a_mixed_lane_burst_cannot_starve_hedge_traffic_and_every_lane_uses_the_one_governor() {
+        // capacity 40, no refill: entries (P3) may spend down to 12 whatever lane they belong to
+        let mut p = pipeline("gov_lanes", 40.0);
+        let mut at = 1_000i64;
+        testkit::feed(
+            &mut p,
+            &mut at,
+            Input::Account {
+                clean: true,
+                cash_centicents: 20_000_000,
+                equity_cents: 200_000,
+                snapshot_id: "s".into(),
+                observed_ms: 1_001,
+            },
+        )
+        .unwrap();
+        // NBA Q2, NCAAB H1 second ten, NBA Q3, NCAAB H2 first ten: one burst, four lanes
+        game_touch_in(&mut p, &mut at, "e2", Sport::NBA, 2, 400);
+        game_touch_in(&mut p, &mut at, "h1", Sport::NCAAB, 1, 300);
+        game_touch_in(&mut p, &mut at, "q3", Sport::NBA, 3, 700);
+        game_touch_in(&mut p, &mut at, "h2", Sport::NCAAB, 2, 1100);
+        let lane = |g: &str| p.engine().games[g].trade.as_ref().map(|t| t.lane);
+        assert_eq!(lane("e2"), Some(LaneId::NbaFirst78Q2_4));
+        assert_eq!(lane("h1"), Some(LaneId::NcaabFirst78H1Second10_4));
+        assert_eq!(lane("q3"), Some(LaneId::NbaFirst78Q3_6));
+        assert_eq!(lane("h2"), Some(LaneId::NcaabFirst78H2First10_6));
+        let sent = |g: &str| {
+            status(&p, g, OrderRole::Entry)
+                .iter()
+                .any(|s| *s != OrderStatus::Staged)
+        };
+        let sent_n = ["e2", "h1", "q3", "h2"].iter().filter(|g| sent(g)).count();
+        assert!(
+            (1..4).contains(&sent_n),
+            "the bucket limits entries across lanes: {sent_n}"
+        );
+        assert!(
+            p.gov.deferred[3] >= 1,
+            "deferred entries are P3 whatever their lane"
+        );
+        // the first early-lane entry fills and B reaches 36c: its hedge is risk traffic and still goes
+        let first = ["e2", "h1", "q3", "h2"]
+            .into_iter()
+            .find(|g| sent(g))
+            .unwrap();
+        let (cid, n) = {
+            let o = &p.engine().games[first].trade.as_ref().unwrap().book.orders[0];
+            (o.spec.client_order_id.clone(), o.spec.count)
+        };
+        testkit::fill(&mut p, &mut at, first, &cid, "f1", n, 78, 0);
+        let t = at + 1;
+        testkit::feed(&mut p, &mut at, testkit::quote(first, 1, 36, 38, t)).unwrap();
+        testkit::feed(&mut p, &mut at, testkit::quote(first, 0, 62, 64, t)).unwrap();
+        for _ in 0..3 {
+            testkit::feed(&mut p, &mut at, Input::Tick).unwrap_or(());
+        }
+        let hedges = status(&p, first, OrderRole::Hedge);
+        if !hedges.is_empty() {
+            assert!(
+                hedges.iter().any(|s| *s != OrderStatus::Staged),
+                "{hedges:?}: hedge (P1) must pass"
+            );
+        }
+    }
+
+    #[test]
+    fn lane_identity_capacity_and_first_touch_ownership_survive_a_wal_restart() {
+        let dir = testkit::tmp("lane_wal");
+        let mut p = testkit::open(&dir, 1);
+        let mut at = 1_000i64;
+        testkit::feed(
+            &mut p,
+            &mut at,
+            Input::Account {
+                clean: true,
+                cash_centicents: 20_000_000,
+                equity_cents: 200_000,
+                snapshot_id: "s".into(),
+                observed_ms: 1_001,
+            },
+        )
+        .unwrap();
+        game_touch_in(&mut p, &mut at, "e2", Sport::NBA, 2, 400); // early lane admission
+        game_touch_in(&mut p, &mut at, "o1", Sport::NBA, 1, 300); // outside every window: consumed
+        game_touch_in(&mut p, &mut at, "h1", Sport::NCAAB, 1, 300);
+        // a restart marks the account unreconciled until the next read: those two fields become
+        // UNKNOWN (null) by design; everything else must replay exactly
+        let strip = |f: &momento_strategy_nba::live_v1::FleetSnapshot| {
+            let mut v = serde_json::to_value(f).unwrap();
+            v["exact_available_collateral_cc"] = serde_json::Value::Null;
+            v["hedge_capacity_safe"] = serde_json::Value::Null;
+            v
+        };
+        let before = strip(&p.engine().fleet_snapshot(at));
+        drop(p);
+        // a restart replays the WAL through the reducer: same lanes, same units, same ownership
+        let p2 = testkit::open(&dir, at + 10);
+        let after = strip(&p2.engine().fleet_snapshot(at));
+        assert_eq!(before, after, "replay reproduces the fleet exactly");
+        let e = p2.engine();
+        assert_eq!(
+            e.games["e2"].trade.as_ref().unwrap().lane,
+            LaneId::NbaFirst78Q2_4
+        );
+        assert_eq!(
+            e.games["h1"].trade.as_ref().unwrap().lane,
+            LaneId::NcaabFirst78H1Second10_4
+        );
+        assert!(e.games["o1"].trade.is_none() && e.games["o1"].first_touch.is_some());
+        assert_eq!(
+            e.fleet_snapshot(at).capacity_units_reserved,
+            4,
+            "2 + 2 units still owned"
+        );
+        assert_eq!(
+            e.fleet_snapshot(at).hedge_capacity_safe,
+            None,
+            "UNKNOWN until reconciled, never a fake YES"
+        );
     }
 
     #[test]

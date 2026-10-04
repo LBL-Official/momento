@@ -1187,7 +1187,9 @@ fn the_lane_table_is_validated_and_defaults_to_the_owner_values() {
     let mut bad = LaneTable::default();
     bad.lanes[0].capacity_units = 0;
     assert!(bad.validate().is_err());
-    let mut bad = LaneTable::default();
-    bad.portfolio_capacity_units = 2;
+    let bad = LaneTable {
+        portfolio_capacity_units: 2,
+        ..LaneTable::default()
+    };
     assert!(bad.validate().is_err());
 }
