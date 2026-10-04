@@ -116,17 +116,40 @@ into `quarantine-*`, deploy). That is acceptable only with **no live exposure, n
 (`DEPLOY_ABORT_LIVE_EXPOSURE`) stays mandatory. The new binary comes up DISARMED; the old authorization is not copied; the owner authorizes the new binary explicitly.
 
 ## 11. Release candidate (built, NOT deployed)
-Built on the throwaway ARM64 builder from the committed tree (`NBA001_PRODUCTION=1`, build id `nba001-20261004T061033Z`, bundle `s3://momento-paper-artifacts-895492487332/m10/nba-001/build/20261004T061033Z/`):
+Built on the throwaway ARM64 builder from the committed tree (`NBA001_PRODUCTION=1`, build id `nba001-20261004T063538Z` (source commit `6c283bd`), bundle `s3://momento-paper-artifacts-895492487332/m10/nba-001/build/20261004T063538Z/`):
 
 | | value |
 |---|---|
-| binary sha256 | `f95e59b4f0b2f2f8699ecd89d94db17f737600ed313e8030dd259e76a8f0249b` |
+| binary sha256 | `7d73b1e323bb1c0ca06a6bf714a11ff1e61f452403360501a361e7445173f889` |
 | policy hash | `63353115465e55a781c8c370a9084de46fcbce1ecd5c553dbc3da9198a9c7e29` (computed by running the release binary on the new contract) |
 | execution-contract sha256 | `5f49aca586ab0cf202a3d5352a0cfacd6dfa320e3d4ab3d55f18f3d1212e4eec` (`execution_contract_v1.json`) |
 | config hash | unchanged template ⇒ expected `2c9e259e7731d4bfc0f5420ec27dcd964fa1a7e0902ab9827bd75cfacac60807` on the host (computed from the installed toml at deploy) |
 | running production binary | untouched: `f3010e4a6997e1a3…`, armed, 0 restarts since 2026-10-03 20:03Z |
 
 Deploy only when: flat (deploy guard `FLAT`/`DEPLOY_GUARD_OK`), no order/UNKNOWN/intent, **no game in progress**, current canary evidence preserved. Because the policy hash changes, quarantine the WAL first
-(`systemctl stop`; move `replay.jsonl wal_genesis.json snapshot.json snapshot.prev.json outbox wal-archive` to `quarantine-fleet-<ts>/`), then `nba001-atomic-deploy.sh <bundle>/ f95e59b4…0249b first78_live_v1`.
+(`systemctl stop`; move `replay.jsonl wal_genesis.json snapshot.json snapshot.prev.json outbox wal-archive` to `quarantine-fleet-<ts>/`), then `nba001-atomic-deploy.sh <bundle>/ 7d73b1e3…f889 first78_live_v1`.
 The new binary starts DISARMED; the old authorization is not copied. After the owner has verified the gates in the Control Room:
 `/tmp/ssm.sh "/usr/local/libexec/nba001-authorize.sh write true <expiry> owner-chat-approval"`.
+
+## 12. Stale-pre / pregame fix (release candidate only)
+FIRST78 is the first verified IN-GAME touch. Implemented in `strategies/nba/src/live_v1.rs` (`Input::Quote`, `Input::Sports`, `Game.unverified_touch_ms`):
+
+| situation | behaviour |
+|---|---|
+| A. fresh ESPN `pre` + midpoint >= 78 | ignored: no touch recorded, game not consumed, eligible once it starts |
+| B. stale (or missing) state whose last word was `pre` + midpoint >= 78 | NOT in-game and NOT a touch; the quote is only recorded as `unverified_touch_ms`; nothing can be admitted without a fresh state (`UNVERIFIED_SPORTS_STATE_HIGH_QUOTE`) |
+| C. a fresh `pre` later | proves the earlier quote was pregame (status only moves forward): flag cleared, clean pregame tracking restored |
+| D. fresh in-game state, no high quote and no quote gap across the tip | `history_complete` stays true: normal in-game observation |
+| E. a high quote during the unverifiable interval and the game is then proven in progress (or a quote gap / restart spans the tip) | `FIRST78_HISTORY_UNCERTAIN`: fail closed, no invented touch, never retroactively tradable |
+| stale state whose last word was in-game | unchanged: a real in-game touch we cannot classify is consumed and refused (`SPORTS_STATE_STALE`) |
+
+Regression tests (`strategies/nba/tests/first78_pregame.rs`, 15): fresh pre + 78; stale pre + 78; stale pre + repeated 78/80 books; stale pre → fresh pre; stale pre → fresh Q1 with no gap; stale pre → interval spanning the tip; quote gap across the tip;
+restart while definitely pre; restart close to tip; pregame 78 then first true Q1 78; pregame >= 78 then first Q2 crossing (Q2 lane trades); exact BKN @ CHA (76/80 at 9.996 s stale ESPN state); no pregame/unverified quote can create `PRIOR_FIRST78_OUTSIDE_WINDOW` or consume the token
+(36 fresh/stale x book combinations); stale in-game state still fails closed; global first in-game touch / one trade per game. 4 mutants of the new logic killed. The adversarial suite additionally asserts no pregame state ever holds a first touch.
+
+## 13. Midpoint vs bid-close (PROXY_NOT_EXACT)
+Full table: `research/first78_67_bt/midpoint_study/REPORT.md` (script `midpoint_vs_bidclose.py`). The warehouse has 1-minute top-of-book bars, **not** tick/book data, so the live midpoint trigger cannot be reproduced exactly; the live-like cohort is bracketed (LOWER_DEFINITE / CLOSE / UPPER_POSSIBLE).
+Fee-adjusted EV (¢/contract, candle-path proxy; hedge trigger = opponent close mid >= 36c): research NBA combined +2.28 [0.45, 4.14] (N 478); live-like LOWER/CLOSE +2.09/+2.05 [0.25, 3.94] (N 483/484, 91% game overlap); UPPER_POSSIBLE +0.10 [−1.75, 1.95] (N 475, 84% overlap).
+Q2: +1.64 [−0.99, 4.25] vs +1.07..1.14 [−1.3, 3.8] (96% overlap); Q3: +2.88 [0.21, 5.48] vs +3.11 [0.25, 5.71] (87% overlap). NCAAB combined +1.87 [−0.93, 4.56] vs +2.01 [−0.77, 4.64] (93% overlap); H1_2 +0.81 vs +0.84; H2_1 +3.03 vs +3.39.
+Reading: the midpoint trigger reproduces the research cohort and its EV closely when the touch is observed at minute resolution, but only NBA Q3 and NBA combined have a fee-adjusted EV whose interval excludes zero; Q2 and every NCAAB window are not distinguishable from zero even in the frozen research.
+The UPPER bound shows that if the real-time midpoint catches many intra-minute spikes the cohort shrinks and EV falls to about zero. Touch spreads are tight (median 1c, 0% > 10c NBA), so wide-book false midpoints are not a historical issue.
