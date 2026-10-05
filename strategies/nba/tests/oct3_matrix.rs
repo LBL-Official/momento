@@ -48,7 +48,7 @@ fn v1_contract_carries_every_owner_resolved_value_and_has_nothing_unresolved() {
     assert_eq!(p.entry_abandon_mid2, 170, "85 cents");
     assert_eq!(p.hedge_soft_timeout_ms, 15_000);
     assert_eq!(p.hedge_hard_timeout_ms, 60_000);
-    assert_eq!(p.hedge_ceiling_cents, 50);
+    assert_eq!(p.hedge_ceiling_cents, 74, "FIRST79 V2 stop-hedge ceiling");
     // and the code defaults agree with the contract, so a missing field can never change policy
     let defaults: Policy = serde_json::from_value({
         let mut m = v["v1_runtime_policy"].clone();
