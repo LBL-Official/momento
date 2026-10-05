@@ -57,6 +57,8 @@ struct VState {
     unknown_submits: u64,
     late_fills: u64,
     unknown_p: u64,
+    reject_p: u64,
+    rejects: u64,
 }
 
 #[derive(Clone)]
@@ -89,6 +91,20 @@ impl VenueBoundary for Sv {
         v.submits += 1;
         if v.orders.contains_key(&s.client_order_id) {
             v.dup_submits += 1;
+        }
+        let reject_p = v.reject_p;
+        if v.rng.chance(reject_p) {
+            // 429 / 5xx answered with a definite refusal: nothing was created
+            v.rejects += 1;
+            let (status, code) = if v.rng.chance(500) {
+                (429, "rate_limited")
+            } else {
+                (503, "unavailable")
+            };
+            return Boundary::Events(vec![OrderEvent::Rejected {
+                http_status: status,
+                code: code.into(),
+            }]);
         }
         let ioc = s.tif == TimeInForce::ImmediateOrCancel;
         let ask_side = s.side == momento_strategy_nba::BookSide::Ask;
@@ -240,6 +256,10 @@ struct Gm {
     expect_lane: Option<Option<LaneId>>,
     done: bool,
     completed: bool,
+    /// steps left of a simulated WS/REST outage (no quotes) and of an ESPN delay (no sports)
+    q_out: u32,
+    s_out: u32,
+    fault_marked: bool,
 }
 
 fn schedule(sport: Sport) -> Vec<(&'static str, u8, u16)> {
@@ -324,6 +344,15 @@ pub struct Report {
     pub unmanaged: u64,
     pub double_completions: u64,
     pub carried_fills: u64,
+    pub local_faults: u64,
+    pub true_gaps: u64,
+    pub quote_outage_steps: u64,
+    pub espn_delay_steps: u64,
+    pub account_fault_steps: u64,
+    pub rejects_429_5xx: u64,
+    pub cross_game_contamination: u64,
+    pub false_global_reconnects: u64,
+    pub account_dirtied_by_market_gap: u64,
 }
 
 fn expected_bps(l: LaneId) -> u32 {
@@ -349,6 +378,8 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
             unknown_submits: 0,
             late_fills: 0,
             unknown_p: 25,
+            reject_p: 30,
+            rejects: 0,
         })));
         let open = |dir: &std::path::Path, at: i64, venue: &Sv| -> Pipeline<Sv> {
             let mut p = Pipeline::open(
@@ -419,11 +450,15 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 expect_lane: None,
                 done: false,
                 completed: false,
+                q_out: 0,
+                s_out: 0,
+                fault_marked: false,
             });
         }
         let mut hist_completions: BTreeMap<String, u32> = BTreeMap::new();
         let mut unmanaged_run: BTreeMap<String, u32> = BTreeMap::new();
         let mut step = 0u64;
+        let mut true_gap_seen = false;
         let mut cancels_deferred_prev = 0u64;
         let max_steps = 4_000u64;
         // register + pregame state
@@ -461,11 +496,24 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 // sports state (refreshed every step like the supervisor's poller keeps it fresh)
                 let sid = g.id.clone();
                 at += 1;
-                let _ = p.feed(
-                    at,
-                    testkit::sports(&sid, status, period, clock, at),
-                    Instant::now(),
-                );
+                if g.s_out == 0 && rng.below(4000) == 0 {
+                    g.s_out = 24 + rng.below(60) as u32; // an ESPN outage longer than the 5 s tolerance
+                    g.fault_marked = true;
+                }
+                if g.q_out == 0 && rng.below(4000) == 0 {
+                    g.q_out = 24 + rng.below(100) as u32; // a WS outage / REST fallback gap
+                    g.fault_marked = true;
+                }
+                if g.s_out > 0 {
+                    g.s_out -= 1;
+                    rep.espn_delay_steps += 1;
+                } else {
+                    let _ = p.feed(
+                        at,
+                        testkit::sports(&sid, status, period, clock, at),
+                        Instant::now(),
+                    );
+                }
                 // A book
                 if status == "pre" {
                     g.base = 50;
@@ -495,6 +543,11 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                     g.base.clamp(1, 98) as u16,
                     (g.base + g.spread).clamp(2, 99) as u16,
                 );
+                if g.q_out > 0 {
+                    g.q_out -= 1;
+                    rep.quote_outage_steps += 1;
+                    continue;
+                }
                 at += 1;
                 let _ = p.feed(at, testkit::quote(&sid, 0, bid, ask, at), Instant::now());
                 at += 1;
@@ -503,6 +556,66 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                     testkit::quote(&sid, 1, 100 - ask, 100 - bid, at),
                     Instant::now(),
                 );
+            }
+            // ---- local fault: ONE game's first-touch history becomes unprovable; nobody else changes
+            if rng.chance(2) {
+                let k = rng.below(games.len() as u64) as usize;
+                let victim = games[k].id.clone();
+                let snap = |p: &Pipeline<Sv>| -> BTreeMap<String, Option<String>> {
+                    p.engine()
+                        .games
+                        .iter()
+                        .map(|(id, g)| (id.clone(), g.blocker.clone()))
+                        .collect()
+                };
+                let before = snap(&p);
+                at += 1;
+                let _ = p.feed(
+                    at,
+                    Input::GameHistoryUncertain {
+                        event_id: victim.clone(),
+                        reason: "SOAK_LOCAL_FAULT".into(),
+                    },
+                    Instant::now(),
+                );
+                games[k].fault_marked = true;
+                rep.local_faults += 1;
+                let after = snap(&p);
+                rep.cross_game_contamination += before
+                    .iter()
+                    .filter(|(id, b)| **id != victim && after.get(*id) != Some(*b))
+                    .count() as u64;
+            }
+            // ---- a REAL stream gap (rare): market evidence only, never account trust
+            if step > 450 && rng.chance(4) {
+                let clean_before = p.engine().account_clean;
+                at += 1;
+                let _ = p.feed(
+                    at,
+                    Input::Gap {
+                        reason: "SOAK_TRUE_GAP".into(),
+                    },
+                    Instant::now(),
+                );
+                rep.true_gaps += 1;
+                true_gap_seen = true;
+                if clean_before && !p.engine().account_clean {
+                    rep.account_dirtied_by_market_gap += 1;
+                }
+            }
+            if !true_gap_seen {
+                // no real gap and no local fault on a game, yet its history is "uncertain": a false one
+                rep.false_global_reconnects += games
+                    .iter()
+                    .filter(|g| !g.fault_marked)
+                    .filter(|g| {
+                        p.engine()
+                            .games
+                            .get(&g.id)
+                            .and_then(|x| x.blocker.as_deref())
+                            .is_some_and(|b| b.starts_with("FIRST79_HISTORY_UNCERTAIN"))
+                    })
+                    .count() as u64;
             }
             // ---- venue fills for resting orders (delivered as evidence, like the reconciliation read)
             let resting: Vec<(String, String, u16, u32, u32, bool)> = venue
@@ -563,7 +676,25 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 let _ = p.reconcile_orders(at);
             }
             if step.is_multiple_of(40) {
-                acct(&mut p, at);
+                match rng.below(100) {
+                    0..=7 => {
+                        // an unclean snapshot: account trust drops until the next clean one
+                        rep.account_fault_steps += 1;
+                        let _ = p.feed(
+                            at,
+                            Input::Account {
+                                clean: false,
+                                cash_centicents: 20_000_000,
+                                equity_cents: 200_000,
+                                snapshot_id: format!("u{at}"),
+                                observed_ms: at,
+                            },
+                            Instant::now(),
+                        );
+                    }
+                    8..=15 => rep.account_fault_steps += 1, // a skipped (delayed) refresh
+                    _ => acct(&mut p, at),
+                }
             }
             // ---- completions: a finished game whose orders are all settled completes ONCE
             for g in games.iter_mut().filter(|g| g.done && !g.completed) {
@@ -626,7 +757,16 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                     continue;
                 };
                 // ownership and sizing come from the signal period, whatever period fills happen in
-                match g.expect_lane {
+                // the owner lane is a pure function of the period/clock the signal RECORD carries (the
+                // state the engine actually held at the touch, which a delayed feed may lag)
+                let lane_for_signal = expected_lane(
+                    &table,
+                    g.sport,
+                    "in",
+                    t.signal.signal_period,
+                    t.signal.signal_clock_seconds,
+                );
+                match Some(lane_for_signal) {
                     Some(Some(l)) => {
                         if t.lane != l || t.signal.strategy_id != l.as_str() {
                             rep.wrong_ownership += 1;
@@ -740,6 +880,7 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
         rep.duplicate_orders += v.dup_submits;
         rep.unknown_submits += v.unknown_submits;
         rep.late_fills += v.late_fills;
+        rep.rejects_429_5xx += v.rejects;
         rep.double_completions += hist_completions.values().filter(|n| **n > 1).count() as u64;
     }
     rep
@@ -755,6 +896,9 @@ fn assert_clean(r: &Report) {
     assert_eq!(r.collateral_violations, 0, "{r:?}");
     assert_eq!(r.unmanaged, 0, "{r:?}");
     assert_eq!(r.double_completions, 0, "{r:?}");
+    assert_eq!(r.cross_game_contamination, 0, "{r:?}");
+    assert_eq!(r.false_global_reconnects, 0, "{r:?}");
+    assert_eq!(r.account_dirtied_by_market_gap, 0, "{r:?}");
 }
 
 #[test]
@@ -784,5 +928,17 @@ fn first79_pipeline_soak_long() {
     assert!(
         r.trades >= 40 && r.stops >= 5 && r.b75_exits >= 1 && r.carried_fills >= 1,
         "coverage: {r:?}"
+    );
+    assert!(
+        r.local_faults >= 20
+            && r.true_gaps >= 1
+            && r.quote_outage_steps > 0
+            && r.espn_delay_steps > 0
+            && r.account_fault_steps > 0
+            && r.rejects_429_5xx >= 1
+            && r.wal_failures >= 1
+            && r.restarts >= 10
+            && r.unknown_submits >= 1,
+        "fault coverage: {r:?}"
     );
 }

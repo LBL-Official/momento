@@ -71,6 +71,8 @@ pub fn replay(args: &[String]) -> Result<(), (i32, String)> {
 mod event_driven_tests;
 
 #[cfg(test)]
+mod dwell_sweep;
+#[cfg(test)]
 mod equivalence_tests;
 #[cfg(test)]
 mod first79_soak_tests;

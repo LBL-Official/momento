@@ -540,8 +540,9 @@ pub fn default_hedge_ceiling_cents() -> u16 {
     CATASTROPHE_B_BID - 1
 }
 pub fn default_hedge_reprice_ms() -> i64 {
-    // Anti-thrash only (50 ms), not a strategy timer: B is followed event by event.
-    50
+    // Anti-thrash only (10 ms, selected by the dwell sweep: non-binding at the venue round trip, so
+    // the hedge follows B as fast as the venue can act), not a strategy timer.
+    10
 }
 pub fn default_hedge_stale_ms() -> i64 {
     20_000

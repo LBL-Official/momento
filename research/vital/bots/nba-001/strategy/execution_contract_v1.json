@@ -15,7 +15,7 @@
   "v1_runtime_policy": {
     "quote_max_age_ms": 5000,
     "sports_max_age_ms": 5000,
-    "entry_reprice_ms": 250,
+    "entry_reprice_ms": 25,
     "emergency_start_cents": 25,
     "emergency_floor_cents": 1,
     "fee_model": {
@@ -58,7 +58,7 @@
     "hedge_hard_timeout_ms": 60000,
     "hedge_ceiling_cents": 74,
     "max_quote_gap_ms": 30000,
-    "hedge_reprice_ms": 50,
+    "hedge_reprice_ms": 10,
     "hedge_stale_ms": 20000
   },
   "resolved": {

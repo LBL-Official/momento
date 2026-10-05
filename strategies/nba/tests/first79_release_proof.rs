@@ -9,7 +9,15 @@ fn position(fills: &[(u32, u32)]) -> (Engine, OrderSpec) {
     let o = submit_of(&a, OrderRole::Entry).expect("entry");
     rest(&mut e, T0 + 1, "G", &o);
     for (k, (n, px)) in fills.iter().enumerate() {
-        fill(&mut e, T0 + 2 + k as i64, "G", &o.client_order_id, *n, *px, &format!("f{k}"));
+        fill(
+            &mut e,
+            T0 + 2 + k as i64,
+            "G",
+            &o.client_order_id,
+            *n,
+            *px,
+            &format!("f{k}"),
+        );
     }
     (e, o)
 }
@@ -19,7 +27,12 @@ fn t(e: &Engine) -> &Trade {
 }
 
 fn settle_entry(e: &mut Engine, at: i64, o: &OrderSpec) -> Vec<Action> {
-    let rem = o.count - t(e).book.order(&o.client_order_id).unwrap().confirmed_filled();
+    let rem = o.count
+        - t(e)
+            .book
+            .order(&o.client_order_id)
+            .unwrap()
+            .confirmed_filled();
     cancel(e, at, "G", &o.client_order_id, rem)
 }
 
@@ -31,7 +44,11 @@ fn admission_at_ask_86_is_allowed_and_ask_87_is_blocked() {
         let mut e = engine();
         pregame(&mut e, "S", Sport::NBA, T0);
         let a = touch(&mut e, "S", 3, 600, T0, bid, ask);
-        assert_eq!(submit_of(&a, OrderRole::Entry).is_some(), admitted, "{bid}/{ask}");
+        assert_eq!(
+            submit_of(&a, OrderRole::Entry).is_some(),
+            admitted,
+            "{bid}/{ask}"
+        );
     }
 }
 
@@ -42,7 +59,10 @@ fn assert_only_legal_makers(acts: &[Action], bid_ask: (u16, u16)) {
         if let Action::Submit { order, .. } = a {
             assert!(order.post_only, "no taker is authorized: {order:?}");
             if order.role == OrderRole::Hedge {
-                assert!(order.price_cents < bid_ask.1, "a post-only buy must not cross/lock the ask");
+                assert!(
+                    order.price_cents < bid_ask.1,
+                    "a post-only buy must not cross/lock the ask"
+                );
             }
         }
     }
@@ -56,11 +76,21 @@ fn floor_edge(fill_px: u32, floor: u16) {
     book_b(&mut e, "G", T0 + 150, floor - 1, floor);
     let acts = settle_entry(&mut e, T0 + 200, &o);
     assert_only_legal_makers(&acts, (floor - 1, floor));
-    assert!(submit_of(&acts, OrderRole::Hedge).is_none(), "no legal maker price: nothing is sent");
+    assert!(
+        submit_of(&acts, OrderRole::Hedge).is_none(),
+        "no legal maker price: nothing is sent"
+    );
     assert_eq!(t(&e).hedge_target_cents, None);
-    assert!(t(&e).stop_high.is_some() || t(&e).stop_low.is_some(), "the stop stays triggered");
+    assert!(
+        t(&e).stop_high.is_some() || t(&e).stop_low.is_some(),
+        "the stop stays triggered"
+    );
     assert!(t(&e).hedge_trigger_ms.is_some());
-    assert_eq!(t(&e).book.exposure().unhedged_original, 10, "exposure is still tracked, unhedged");
+    assert_eq!(
+        t(&e).book.exposure().unhedged_original,
+        10,
+        "exposure is still tracked, unhedged"
+    );
     // every further event while there is no room: still nothing illegal, still tracked
     for k in 0..4 {
         let acts = book_b(&mut e, "G", T0 + 300 + 100 * k, floor - 1, floor);
@@ -93,7 +123,10 @@ fn a_resting_hedge_at_the_floor_survives_a_book_that_locks_its_price() {
     let h = submit_of(&acts, OrderRole::Hedge).unwrap();
     rest(&mut e, T0 + 210, "G", &h);
     let acts = book_b(&mut e, "G", T0 + 400, 33, 34);
-    assert!(acts.iter().all(|a| !matches!(a, Action::Cancel { .. })), "no churn: {acts:?}");
+    assert!(
+        acts.iter().all(|a| !matches!(a, Action::Cancel { .. })),
+        "no churn: {acts:?}"
+    );
     assert!(t(&e).stop_low.is_some());
 }
 
@@ -124,8 +157,15 @@ fn hedge_need_subtracts_b_bought_and_a_sold_and_is_capped_by_the_unpaired_a() {
     rest(&mut e, T0 + 210, "G", &h);
     fill(&mut e, T0 + 250, "G", &h.client_order_id, 4, 32, "b1");
     let x = t(&e).book.exposure();
-    assert_eq!((x.original_long, x.opponent_long, x.unhedged_original), (20, 4, 16));
-    assert_eq!(hedge_need(t(&e), &x), 6, "B already bought is not bought again; LOW stays untriggered");
+    assert_eq!(
+        (x.original_long, x.opponent_long, x.unhedged_original),
+        (20, 4, 16)
+    );
+    assert_eq!(
+        hedge_need(t(&e), &x),
+        6,
+        "B already bought is not bought again; LOW stays untriggered"
+    );
     // direct A sold settles against triggered exposure first
     let mut s = x.clone();
     s.original_long = 16;
@@ -152,8 +192,9 @@ fn random_fill_sequences_never_overhedge_and_every_fill_lands_in_exactly_one_buc
     };
     for _ in 0..200 {
         let nf = 1 + next(4) as usize;
-        let fills: Vec<(u32, u32)> =
-            (0..nf).map(|_| (1 + next(6) as u32, 77 + next(7) as u32)).collect();
+        let fills: Vec<(u32, u32)> = (0..nf)
+            .map(|_| (1 + next(6) as u32, 77 + next(7) as u32))
+            .collect();
         let total: u32 = fills.iter().map(|f| f.0).sum();
         let (mut e, o) = position(&fills);
         let (l, h) = bucket_a_qty(t(&e));
@@ -163,7 +204,13 @@ fn random_fill_sequences_never_overhedge_and_every_fill_lands_in_exactly_one_buc
         let bid = [31u16, 32, 33, 34, 40][next(5) as usize];
         book_b(&mut e, "G", T0 + 100, bid, bid + 2);
         let acts = settle_entry(&mut e, T0 + 200, &o);
-        let triggered = if bid >= 34 { total } else if bid >= 32 { h } else { 0 };
+        let triggered = if bid >= 34 {
+            total
+        } else if bid >= 32 {
+            h
+        } else {
+            0
+        };
         let x = t(&e).book.exposure();
         let need = hedge_need(t(&e), &x);
         assert_eq!(need, i64::from(triggered));
@@ -171,10 +218,46 @@ fn random_fill_sequences_never_overhedge_and_every_fill_lands_in_exactly_one_buc
             assert_eq!(i64::from(hd.count), need);
             rest(&mut e, T0 + 210, "G", &hd);
             let part = (next(u64::from(hd.count)) as u32).max(1);
-            fill(&mut e, T0 + 220, "G", &hd.client_order_id, part, u32::from(bid), "bx");
+            fill(
+                &mut e,
+                T0 + 220,
+                "G",
+                &hd.client_order_id,
+                part,
+                u32::from(bid),
+                "bx",
+            );
             let x = t(&e).book.exposure();
             assert!(x.opponent_long <= x.original_long, "no overhedge");
-            assert_eq!(hedge_need(t(&e), &x), i64::from(triggered) - i64::from(part));
+            assert_eq!(
+                hedge_need(t(&e), &x),
+                i64::from(triggered) - i64::from(part)
+            );
         }
     }
+}
+
+// ------------------------------------------------------------------- selected dwell parameters
+
+#[test]
+fn the_hedge_dwell_is_enforced_at_the_selected_10_ms_and_not_longer() {
+    let (mut e, o) = position(&[(10, 79)]);
+    std::sync::Arc::make_mut(&mut e.policy).hedge_reprice_ms = 10;
+    book_b(&mut e, "G", T0 + 100, 32, 34);
+    let acts = settle_entry(&mut e, T0 + 200, &o);
+    let h = submit_of(&acts, OrderRole::Hedge).unwrap();
+    rest(&mut e, T0 + 201, "G", &h);
+    let last = t(&e).hedge_last_reprice_ms;
+    // 5 ms after the last hedge write the dwell has not elapsed: no cancel
+    let acts = book_b(&mut e, "G", last + 5, 38, 40);
+    assert!(
+        acts.iter().all(|a| !matches!(a, Action::Cancel { .. })),
+        "{acts:?}"
+    );
+    // 10 ms is enough: B moved, the hedge follows
+    let acts = book_b(&mut e, "G", last + 10, 38, 40);
+    assert!(
+        acts.iter().any(|a| matches!(a, Action::Cancel { .. })),
+        "{acts:?}"
+    );
 }
