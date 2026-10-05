@@ -96,5 +96,8 @@ select a negative-drift strategy"; underlying net EV must be > 0) is therefore N
 
 ## 6. Recommendation
 
-FIRST79_SHADOW: run FIRST79 V2 as NO_ORDER shadow against real WS books before any capital is committed (see FIRST79_SHADOW_PLAN.md). Collect exact
+FIRST79_SHADOW: run FIRST79 V2 as NO_ORDER shadow against real WS books before any capital is committed (no second writer: the production feedtape already records live WS top-of-book for every game, so an exact tick replay of FIRST79 needs no new order path; depth is not recorded today). Collect exact
 signal, hypothetical 77-83 path, B32/B34/B75 timing, spread and depth, so the next review replaces the proxy with exact paths.
+
+
+See FIRST79_FORENSIC_AUDIT.md: the -1.03c is mostly the proxy's hedge-execution convention and passive-entry selection, not a verified property of the B32/B34 decision (ideal-fill stop +1.62c net); read the two documents together.
