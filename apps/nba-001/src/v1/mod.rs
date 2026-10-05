@@ -76,3 +76,5 @@ mod equivalence_tests;
 mod incident_replay_tests;
 #[cfg(test)]
 mod soak_tests;
+#[cfg(test)]
+mod first79_soak_tests;

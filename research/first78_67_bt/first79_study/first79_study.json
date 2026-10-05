@@ -1,0 +1,208 @@
+{
+ "label": "PROXY_NOT_EXACT",
+ "signals_total": 2154,
+ "signals_in_window": 762,
+ "F79_OLD_EXEC": {
+  "N": 762,
+  "net_ev": 2.429191568241471,
+  "gross_ev": 2.926509186351706,
+  "win_rate": 0.8293963254593176,
+  "hedge_trigger_rate": 0.4409448818897638
+ },
+ "F79_V2": {
+  "N_signals": 762,
+  "N_filled": 564,
+  "fill_rate_lower_bound": 0.7401574803149606,
+  "net_ev": -1.0346988918439715,
+  "gross_ev": -0.5443262411347518,
+  "stop_rate": 0.5390070921985816,
+  "b75_rate": 0.0,
+  "win_if_hold": 0.8102836879432624,
+  "expected_net_per_SIGNAL": -0.765840124671916
+ },
+ "decomposition_per_FILLED_trade_net_c": {
+  "V2_entry_owner_stop": -1.0346988918439715,
+  "V2_entry_no_stop_hold": 0.18394849290780207,
+  "V2_entry_old_B36_hedge": -1.048231028368794,
+  "V2_entry_half_schedule_stop": -0.9562904809397161
+ },
+ "optimistic_entry_every_signal_fills": {
+  "N": 748,
+  "owner_stop_net": 1.3332181483957224,
+  "hold_net": 2.845087466577541,
+  "old_B36_hedge_net": 1.4985456885026742,
+  "stop_rate": 0.48262032085561496
+ },
+ "entry_status_counts": {
+  "FILLED": 564,
+  "ASK_GT_86": 143,
+  "WINDOW_END": 55
+ },
+ "by_lane": {
+  "NBA/Q2": {
+   "signals": 254,
+   "filled": 200,
+   "net_ev": -0.3470046249999996,
+   "stop_rate": 0.54,
+   "b75": 0.0,
+   "old_exec_net": 2.0616437992125998,
+   "cross_period_fills": 0
+  },
+  "NBA/Q3": {
+   "signals": 248,
+   "filled": 181,
+   "net_ev": -1.1453092541436465,
+   "stop_rate": 0.5303867403314917,
+   "b75": 0.0,
+   "old_exec_net": 3.1821377016129047,
+   "cross_period_fills": 0
+  },
+  "NCAAB/H1_2": {
+   "signals": 142,
+   "filled": 99,
+   "net_ev": -3.1280083333333333,
+   "stop_rate": 0.5959595959595959,
+   "b75": 0.0,
+   "old_exec_net": 0.8203436619718322,
+   "cross_period_fills": 0
+  },
+  "NCAAB/H2_1": {
+   "signals": 118,
+   "filled": 84,
+   "net_ev": 0.03338750000000022,
+   "stop_rate": 0.4880952380952381,
+   "b75": 0.0,
+   "old_exec_net": 3.573961864406781,
+   "cross_period_fills": 0
+  }
+ },
+ "entry_price_aptitude": {
+  "77": {
+   "N": 2,
+   "win_if_hold": 1.0,
+   "stop_rate": 0.0,
+   "b75": 0.0,
+   "gross_ev": 23.0,
+   "net_ev": 22.690075,
+   "mean_fill_delay_s": 150.0,
+   "cross_period": 0
+  },
+  "78": {
+   "N": 38,
+   "win_if_hold": 0.631578947368421,
+   "stop_rate": 0.5789473684210527,
+   "b75": 0.0,
+   "gross_ev": 0.2894736842105263,
+   "net_ev": -0.24678618421052584,
+   "mean_fill_delay_s": 82.10526315789474,
+   "cross_period": 0
+  },
+  "79": {
+   "N": 143,
+   "win_if_hold": 0.7762237762237763,
+   "stop_rate": 0.5874125874125874,
+   "b75": 0.0,
+   "gross_ev": -0.7552447552447552,
+   "net_ev": -1.281204195804195,
+   "mean_fill_delay_s": 73.42657342657343,
+   "cross_period": 0
+  },
+  "80": {
+   "N": 115,
+   "win_if_hold": 0.8260869565217391,
+   "stop_rate": 0.6260869565217392,
+   "b75": 0.0,
+   "gross_ev": -3.1043478260869564,
+   "net_ev": -3.6363554347826095,
+   "mean_fill_delay_s": 117.3913043478261,
+   "cross_period": 0
+  },
+  "81": {
+   "N": 91,
+   "win_if_hold": 0.8241758241758241,
+   "stop_rate": 0.5824175824175825,
+   "b75": 0.0,
+   "gross_ev": -2.9450549450549453,
+   "net_ev": -3.4486895604395587,
+   "mean_fill_delay_s": 110.76923076923077,
+   "cross_period": 0
+  },
+  "82": {
+   "N": 69,
+   "win_if_hold": 0.8695652173913043,
+   "stop_rate": 0.3333333333333333,
+   "b75": 0.0,
+   "gross_ev": 5.840579710144928,
+   "net_ev": 5.4485873188405805,
+   "mean_fill_delay_s": 134.7826086956522,
+   "cross_period": 0
+  },
+  "83": {
+   "N": 106,
+   "win_if_hold": 0.8490566037735849,
+   "stop_rate": 0.4716981132075472,
+   "b75": 0.0,
+   "gross_ev": -0.32075471698113206,
+   "net_ev": -0.7575580188679262,
+   "mean_fill_delay_s": 165.8490566037736,
+   "cross_period": 0
+  }
+ },
+ "fill_delay_strata": {
+  "<=60s": {
+   "N": 327,
+   "net_ev": -1.7895311162079506,
+   "stop_rate": 0.5688073394495413
+  },
+  "1-5m": {
+   "N": 225,
+   "net_ev": 0.04940999999999993,
+   "stop_rate": 0.49777777777777776
+  },
+  "5-15m": {
+   "N": 12,
+   "net_ev": -0.7925624999999995,
+   "stop_rate": 0.5
+  }
+ },
+ "stop_policy": {
+  "N": 564,
+  "owner_stop_rate": 0.5390070921985816,
+  "half_schedule_stop_rate": 0.5780141843971631,
+  "owner_net_ev": -1.0346988918439715,
+  "half_schedule_net_ev": -0.9562904809397161,
+  "owner_by_bucket": {
+   "HIGH": {
+    "N": 524,
+    "net_ev": -1.182390171755725,
+    "stop_rate": 0.5381679389312977
+   },
+   "LOW": {
+    "N": 40,
+    "net_ev": 0.9000568750000004,
+    "stop_rate": 0.55
+   }
+  },
+  "half_thresholds_by_fill": {
+   "77": 34.5,
+   "78": 33.0,
+   "79": 31.5,
+   "80": 30.0,
+   "81": 28.5,
+   "82": 27.0,
+   "83": 25.5
+  }
+ },
+ "after_stop": {
+  "N": 304,
+  "would_have_won_if_held": 0.6480263157894737
+ },
+ "tail_b75": {
+  "P_b75_given_stop": 0.0,
+  "stops": 304,
+  "b75": 0,
+  "paired_before_75": 304,
+  "stopped_unpaired_hold": 0,
+  "b75_exit_mean_net": null
+ }
+}

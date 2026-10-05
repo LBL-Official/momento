@@ -24,6 +24,8 @@ grep -q 'pub const PRODUCTION_ORDERS_COMPILED: bool = false;' apps/nba-001/src/v
 grep -q 'const _: () = assert!(!PRODUCTION_ORDERS_COMPILED);' apps/nba-001/src/venue.rs
 cargo test -p momento-strategy-nba
 cargo test -p momento-nba-001 "${FEATURES[@]}"
+# long release suites (incident tape replay, chaos soaks): never #[ignore]d out of a release
+cargo test --release -p momento-nba-001 "${FEATURES[@]}" -- --ignored incident_replay_tests first79_pipeline_soak soak_long
 cargo test -p momento-kalshi --test production_auth production_observe_is_get_only
 # Whole-program optimization for this binary only (measured -8% on the order path; no change to
 # arithmetic, durability or panic behaviour). Not applied to the workspace profile.

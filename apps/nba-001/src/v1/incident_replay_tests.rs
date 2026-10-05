@@ -2,7 +2,7 @@
 //! ESPN state of the moment) of GSW@LAC and UTA@DEN, from two minutes before tip-off to the final
 //! buzzer, through the real reducer and WAL pipeline exactly as the supervisor feeds it (stream
 //! quotes through `cents_conservative`/`ws_quote_input`, a 2 s refresh of unchanged books, sports and
-//! account snapshots). Both games touched 78c in Q3.
+//! account snapshots). Both games produced a FIRST79 signal in Q3.
 //!
 //! WITH the fix nothing invalidates the games, so both first touches are admitted. WITH the defect
 //! (the false reconnect becomes a global `Gap` early in the game) neither can trade.
@@ -285,8 +285,10 @@ fn the_fixed_system_admits_both_q3_first_touches_of_the_incident_and_is_determin
         uta.0 && uta.1 == Some(0) && uta.3.is_some_and(|(p, _)| p == 3),
         "{uta:?}"
     );
-    assert_eq!(gsw.2, Some(78), "entry rests at the 78c ladder start");
-    assert_eq!(uta.2, Some(78));
+    for v in [gsw, uta] {
+        let px = v.2.expect("entry order");
+        assert!((77..=83).contains(&px), "entry joins the best bid inside 77-83: {px}");
+    }
 }
 
 #[test]
