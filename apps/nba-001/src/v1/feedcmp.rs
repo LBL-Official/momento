@@ -168,8 +168,8 @@ pub struct GameCmp {
     trust_broken: Option<&'static str>,
     ws_first: Option<Touch>,
     /// First opponent-of-the-first-touch BEST BID >= 32c (the earliest stop trigger) seen after the touch.
-    ws_b36_ms: Option<i64>,
-    rest_b36_ms: Option<i64>,
+    ws_stop_b_ms: Option<i64>,
+    rest_stop_b_ms: Option<i64>,
     ws_first_trusted: bool,
     ws_touch_ended_ms: Option<i64>,
     rest_first: Option<Touch>,
@@ -189,8 +189,8 @@ impl GameCmp {
             ws_synced: [false, false],
             trust_broken: None,
             ws_first: None,
-            ws_b36_ms: None,
-            rest_b36_ms: None,
+            ws_stop_b_ms: None,
+            rest_stop_b_ms: None,
             ws_first_trusted: false,
             ws_touch_ended_ms: None,
             rest_first: None,
@@ -284,9 +284,9 @@ impl GameCmp {
             && f.side != side
             && synced
             && b >= STOP_BID_CENTS * 100
-            && self.ws_b36_ms.is_none()
+            && self.ws_stop_b_ms.is_none()
         {
-            self.ws_b36_ms = Some(t_ms);
+            self.ws_stop_b_ms = Some(t_ms);
         }
         if self.ws_first.is_some() {
             if mid2 < FIRST79_MID2
@@ -321,10 +321,10 @@ impl GameCmp {
         if let Some(f) = &self.ws_first
             && f.side != side
             && bid_c >= STOP_BID_CENTS
-            && self.rest_b36_ms.is_none()
+            && self.rest_stop_b_ms.is_none()
             && t_ms >= f.t_ms
         {
-            self.rest_b36_ms = Some(t_ms);
+            self.rest_stop_b_ms = Some(t_ms);
         }
         if self.rest_first.is_some() || !self.in_game {
             return;
@@ -349,13 +349,13 @@ impl GameCmp {
         }
     }
 
-    /// First WS / REST observation of the opponent at >= 36c after the first touch.
-    pub fn first_ws_b36_ms(&self) -> Option<i64> {
-        self.ws_b36_ms
+    /// First WS / REST observation of the opponent best bid >= 32c (the earliest stop trigger) after the first touch.
+    pub fn first_ws_stop_b_ms(&self) -> Option<i64> {
+        self.ws_stop_b_ms
     }
 
-    pub fn first_rest_b36_ms(&self) -> Option<i64> {
-        self.rest_b36_ms
+    pub fn first_rest_stop_b_ms(&self) -> Option<i64> {
+        self.rest_stop_b_ms
     }
 
     pub fn ws_trust(&self) -> Option<&'static str> {
@@ -948,7 +948,7 @@ mod tests {
         g.on_ws(30_000, 1, Some(3_500), Some(3_700), true);
         g.on_rest(31_000, 1, 35, 37);
         assert_eq!(
-            (g.first_ws_b36_ms(), g.first_rest_b36_ms()),
+            (g.first_ws_stop_b_ms(), g.first_rest_stop_b_ms()),
             (Some(30_000), Some(31_000))
         );
         // same side or sub-32 bids never count
@@ -960,6 +960,6 @@ mod tests {
         ws(&mut h, 20_000, 0, 78, 80);
         h.on_ws(21_000, 1, Some(3_100), Some(3_700), true); // bid 31 < 32
         h.on_ws(22_000, 0, Some(7_800), Some(8_000), true); // the touched side itself
-        assert_eq!(h.first_ws_b36_ms(), None);
+        assert_eq!(h.first_ws_stop_b_ms(), None);
     }
 }

@@ -721,6 +721,13 @@ pub struct Trade {
     pub stop_high: Option<StopTrigger>,
     #[serde(default)]
     pub stop_low: Option<StopTrigger>,
+    /// Engine time and sports period of the first and the latest confirmed A fill (evidence only).
+    #[serde(default)]
+    pub first_fill_ms: Option<i64>,
+    #[serde(default)]
+    pub first_fill_period: Option<u8>,
+    #[serde(default)]
+    pub last_fill_period: Option<u8>,
     pub selected: usize,
     pub budget: AdmissionBudget,
     pub book: GameBook,
@@ -1385,6 +1392,11 @@ impl Engine {
                 client_order_id,
                 evidence,
             } => {
+                let sports_period = self
+                    .games
+                    .get(&event_id)
+                    .and_then(|g| g.sports.as_ref())
+                    .map(|s| s.period);
                 let t = self
                     .games
                     .get_mut(&event_id)
@@ -1405,6 +1417,18 @@ impl Engine {
                     .order_mut(&client_order_id)
                     .ok_or("UNKNOWN_ORDER")?
                     .apply(now, evidence);
+                if let (Some((_, _)), Ok(_)) = (&fresh_fill, &applied)
+                    && t.book
+                        .order(&client_order_id)
+                        .is_some_and(|o| o.spec.role == OrderRole::Entry)
+                {
+                    // evidence only: when (and in which period) A fills arrived
+                    t.first_fill_ms.get_or_insert(now);
+                    if t.first_fill_period.is_none() {
+                        t.first_fill_period = sports_period;
+                    }
+                    t.last_fill_period = sports_period.or(t.last_fill_period);
+                }
                 if let (Some((f, _spec_price)), Ok(_)) = (fresh_fill, &applied) {
                     let model = self.policy.fee_model;
                     match (f.fee_centicents, f.is_taker) {
@@ -2083,6 +2107,9 @@ impl Engine {
             signal,
             stop_high: None,
             stop_low: None,
+            first_fill_ms: None,
+            first_fill_period: None,
+            last_fill_period: None,
             lane,
             selected: side,
             budget,
@@ -2623,6 +2650,120 @@ impl Engine {
             }
         }
         Ok(())
+    }
+}
+
+impl Engine {
+    /// Per-fill-price evidence for FIRST79 entries (77..=83), built only from the engine's own
+    /// durable state: attempts, fills, signal-to-fill timing, adverse move, and the outcome of the
+    /// trades whose FIRST fill was at that price. Gross/net P&L per cohort appears once trades
+    /// complete; nothing here is a forecast.
+    pub fn fill_price_report(&self) -> serde_json::Value {
+        #[derive(Default)]
+        struct Acc {
+            attempts: u32,
+            filled_orders: u32,
+            fills: u32,
+            qty: u64,
+            dt_sum_ms: i64,
+            adverse_sum: i64,
+            buckets: [u32; 5],
+            first_n: u32,
+            first_stopped: u32,
+            first_cross_period: u32,
+            first_completed: u32,
+            first_wins: u32,
+            net_cc: i64,
+        }
+        let mut by: BTreeMap<u16, Acc> = BTreeMap::new();
+        for t in self.games.values().filter_map(|g| g.trade.as_ref()) {
+            let sig = &t.signal;
+            for o in t
+                .book
+                .orders
+                .iter()
+                .filter(|o| o.spec.role == OrderRole::Entry)
+            {
+                by.entry(o.spec.price_cents).or_default().attempts += 1;
+            }
+            let mut fills: Vec<(i64, u16, u32)> = Vec::new();
+            for o in t
+                .book
+                .orders
+                .iter()
+                .filter(|o| o.spec.role == OrderRole::Entry)
+            {
+                if o.confirmed_filled() > 0 {
+                    by.entry(o.spec.price_cents).or_default().filled_orders += 1;
+                }
+                for f in &o.fills {
+                    fills.push((
+                        f.ts,
+                        u16::try_from((f.yes_price_centicents + 50) / 100).unwrap_or(0),
+                        f.count,
+                    ));
+                }
+            }
+            fills.sort();
+            for (ts, p, n) in &fills {
+                let a = by.entry(*p).or_default();
+                a.fills += 1;
+                a.qty += u64::from(*n);
+                let dt = (ts - sig.signal_ms).max(0);
+                a.dt_sum_ms += dt;
+                a.adverse_sum += i64::from(sig.signal_bid) - i64::from(*p);
+                let b = match dt {
+                    0..=1_000 => 0,
+                    1_001..=5_000 => 1,
+                    5_001..=15_000 => 2,
+                    15_001..=30_000 => 3,
+                    _ => 4,
+                };
+                a.buckets[b] += 1;
+            }
+            if let Some((_, p, _)) = fills.first() {
+                let a = by.entry(*p).or_default();
+                a.first_n += 1;
+                if t.stop_high.is_some() || t.stop_low.is_some() {
+                    a.first_stopped += 1;
+                }
+                if t.first_fill_period.is_some() && t.first_fill_period != Some(sig.signal_period)
+                    || t.last_fill_period.is_some() && t.last_fill_period != Some(sig.signal_period)
+                {
+                    a.first_cross_period += 1;
+                }
+                if t.completed {
+                    a.first_completed += 1;
+                    if t.net_pnl_centicents.is_some_and(|v| v > 0) {
+                        a.first_wins += 1;
+                    }
+                    a.net_cc += t.net_pnl_centicents.unwrap_or(0);
+                }
+            }
+        }
+        let mut out = serde_json::Map::new();
+        for p in ENTRY_MIN_CENTS..=ENTRY_MAX_CENTS {
+            let a = by.remove(&p).unwrap_or_default();
+            let fills = a.fills.max(1);
+            out.insert(
+                p.to_string(),
+                serde_json::json!({
+                    "attempt_orders": a.attempts,
+                    "filled_orders": a.filled_orders,
+                    "fill_probability": if a.attempts == 0 { serde_json::Value::Null } else { serde_json::json!(f64::from(a.filled_orders) / f64::from(a.attempts)) },
+                    "fills": a.fills,
+                    "fill_qty": a.qty,
+                    "avg_signal_to_fill_ms": if a.fills == 0 { serde_json::Value::Null } else { serde_json::json!(a.dt_sum_ms / i64::from(fills)) },
+                    "avg_adverse_move_cents": if a.fills == 0 { serde_json::Value::Null } else { serde_json::json!(a.adverse_sum as f64 / f64::from(fills)) },
+                    "signal_to_fill": {"immediate_le_1s": a.buckets[0], "1_5s": a.buckets[1], "5_15s": a.buckets[2], "15_30s": a.buckets[3], "gt_30s": a.buckets[4]},
+                    "first_fill_cohort": {
+                        "trades": a.first_n, "stopped": a.first_stopped, "cross_period": a.first_cross_period,
+                        "completed": a.first_completed, "wins": a.first_wins, "net_pnl_centicents": a.net_cc,
+                    },
+                }),
+            );
+        }
+        serde_json::Value::Object(out)
     }
 }
 

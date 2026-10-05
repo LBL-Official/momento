@@ -149,7 +149,7 @@ pub struct Metrics {
     pub fill_to_holdings: Hist,
     /// FIRST79 entry path, per stage (frame -> decision -> durable -> send -> ACK).
     pub entry: crate::v1::wsauth::ClassLatency,
-    /// 36c hedge-trigger path, per stage.
+    /// stop-trigger (B32/B34) hedge path, per stage.
     pub hedge: crate::v1::wsauth::ClassLatency,
     /// Trigger decision -> the first action it caused (cancel of the entry remainder or hedge).
     pub hedge_trigger_to_first_action: Hist,
@@ -2115,7 +2115,7 @@ mod governor_tests {
             "later entries are deferred: they stay Staged, nothing was sent"
         );
         assert!(p.gov.deferred[3] >= 2 && p.gov.entry_deferred_for_risk >= 1);
-        // g1's entry fills; B reaches 36c: the hedge is P1 and goes out although entries are being refused
+        // g1's entry fills; B reaches the stop (best bid 34 for a 78 fill): the hedge is P1 and goes out although entries are being refused
         let cid = p.engine().games["g1"].trade.as_ref().unwrap().book.orders[0]
             .spec
             .client_order_id
@@ -2186,7 +2186,7 @@ mod governor_tests {
             p.gov.deferred[3] >= 1,
             "deferred entries are P3 whatever their lane"
         );
-        // the first early-lane entry fills and B reaches 36c: its hedge is risk traffic and still goes
+        // the first early-lane entry fills and B reaches the stop (best bid 34 for a 78 fill): its hedge is risk traffic and still goes
         let first = ["e2", "h1", "q3", "h2"]
             .into_iter()
             .find(|g| sent(g))

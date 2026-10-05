@@ -137,6 +137,14 @@ pub struct ControlRoom {
     pub fees: serde_json::Value,
     pub economic_comparison: serde_json::Value,
     pub fleet: serde_json::Value,
+    /// FIRST79_LIVE_V2 identity and the fixed economic parameters this build enforces.
+    pub strategy: serde_json::Value,
+    /// Market-data trust and account trust, independent (a price-feed fault never dirties the account).
+    #[serde(rename = "MARKET_TRUST")]
+    pub market_trust: serde_json::Value,
+    #[serde(rename = "ACCOUNT_TRUST")]
+    pub account_trust: serde_json::Value,
+    pub fill_price_report: serde_json::Value,
     pub feed: serde_json::Value,
     pub emergency: serde_json::Value,
     pub quantity: serde_json::Value,
@@ -1083,11 +1091,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             .iter()
             .filter_map(|(id, t)| {
                 pipe.engine().games.get(id).map(|g| {
-                    let depth = g
-                        .trade
-                        .as_ref()
-                        .filter(|t| !t.completed && t.book.exposure().unhedged_original > 0)
-                        .map(|t| (t.selected, g.mapping.tickers[t.selected].clone()));
+                    // FIRST79 has no pairing-vs-exit comparison: no executable-depth read is needed.
+                    let depth: Option<(usize, String)> = None;
                     (id.clone(), *t, (*g.mapping).clone(), depth)
                 })
             })
@@ -2108,9 +2113,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         "WS_ENTRY_LEAD_MS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| match (c.ws_first(), c.rest_first()) { (Some(w), Some(r)) => Some(r.t_ms - w.t_ms), _ => None }),
                     },
                     "hedge_latency": {
-                        "FIRST_WS_B36_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.first_ws_b36_ms()),
-                        "FIRST_REST_B36_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.first_rest_b36_ms()),
-                        "WS_HEDGE_LEAD_MS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| match (c.first_ws_b36_ms(), c.first_rest_b36_ms()) { (Some(w), Some(r)) => Some(r - w), _ => None }),
+                        "FIRST_WS_STOP_B_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.first_ws_stop_b_ms()),
+                        "FIRST_REST_STOP_B_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.first_rest_stop_b_ms()),
+                        "WS_STOP_LEAD_MS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| match (c.first_ws_stop_b_ms(), c.first_rest_stop_b_ms()) { (Some(w), Some(r)) => Some(r - w), _ => None }),
                         "HEDGE_TRIGGER_TS": g.trade.as_ref().and_then(|t| t.hedge_trigger_ms),
                         "HEDGE_ELAPSED_MS": g.trade.as_ref().and_then(|t| t.hedge_trigger_ms).map(|ms| t_now - ms),
                     },
@@ -2415,6 +2420,32 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 },
             }),
             fleet: serde_json::to_value(engine.fleet_snapshot(t_now)).unwrap_or_else(|_| serde_json::json!("UNAVAILABLE")),
+            strategy: serde_json::json!({
+                "STRATEGY_VERSION": momento_strategy_nba::live_v1::STRATEGY_VERSION,
+                "strategy_ids": momento_strategy_nba::live_v1::LaneId::ALL.map(|l| l.as_str()),
+                "signal": "first verified in-game midpoint >= 79c (bid + ask >= 158)",
+                "entry_range_cents": [momento_strategy_nba::live_v1::ENTRY_MIN_CENTS, momento_strategy_nba::live_v1::ENTRY_MAX_CENTS],
+                "signal_dead_when_best_ask_above": momento_strategy_nba::live_v1::SIGNAL_DEAD_ASK_ABOVE,
+                "stop_b_best_bid": {"LOW_77_78": momento_strategy_nba::live_v1::STOP_B_BID_LOW, "HIGH_79_83": momento_strategy_nba::live_v1::STOP_B_BID_HIGH},
+                "catastrophe_b_best_bid": momento_strategy_nba::live_v1::CATASTROPHE_B_BID,
+                "label": "LOSS_CONTAINMENT_STOP (not breakeven, not zero gross)",
+                "entry_min_reprice_interval_ms": engine.policy.entry_reprice_ms,
+                "hedge_min_reprice_interval_ms": engine.policy.hedge_reprice_ms,
+            }),
+            market_trust: serde_json::json!({
+                "ws_state": ws_state.name(),
+                "failure_classes": "see feed.failure_classes",
+                "games_not_ws_authoritative": engine.games.keys().filter(|id| !ws_game_ok(engine, &ws_book_state, id, ws_authoritative)).count(),
+                "convergence": convergence.summary(),
+            }),
+            account_trust: serde_json::json!({
+                "account_clean": engine.account_clean,
+                "account_observed_ms": engine.account_observed_ms,
+                "account_age_ms": engine.account_observed_ms.map(|t| t_now - t),
+                "account_max_age_ms": engine.policy.account_max_age_ms,
+                "meaning": "local economic state provably equals Kalshi account/order/position state; never set by a market-data fault",
+            }),
+            fill_price_report: engine.fill_price_report(),
             economic_comparison: serde_json::json!({
                 "counters": econ_counts,
                 "last_by_game": econ_last,
