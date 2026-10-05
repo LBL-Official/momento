@@ -82,3 +82,49 @@ fmt, clippy `-D warnings`, full tests twice, release-mode ignored suites (incide
 directions, FIRST79 pipeline chaos soak 40 slates, stream-trust soak) all pass; zero duplicate orders,
 wrong ownership/sizing, overhedge, oversell, capacity/collateral violations, unmanaged positions or
 double completions. Golden WAL/engine/outbox digests re-pinned to the FIRST79 baseline.
+
+## 7. Execution-parameter audit (dwell sweep)
+
+`apps/nba-001/src/v1/dwell_sweep.rs` (ignored test) drives the REAL reducer with 800 synthetic A/B paths whose
+cadence and steps are bootstrapped from the preserved 2026-10-04 tape (71.5k changes), scenarios hold/rise/fall/crash,
+identical paths for every setting, a simulated venue round trip (25 ms; 10/60/120 for hedge sensitivity) and two fill
+models (L lower bound, M level-consumed). Output: `research/first78_67_bt/first79_study/dwell_sweep.json`.
+Evidence class SIMULATED_FROM_TAPE_STATISTICS: writes, replaces and completion time are mechanical; fill probability and
+adverse selection are model-bound; the tape has no sizes, so queue loss is counted as replaces (each forfeits priority).
+
+* ENTRY (0/25/50/100/250 ms): 0 and 25 are identical at a 25 ms round trip (a dwell below the RTT never binds). Model M fill
+  rate 0.96/0.96/0.95/0.95/0.94, time-to-fill p50 759/759/778/778/812 ms, replaces 1.87/1.87/2.40/2.26/2.09, peak 1 s writes
+  p99 9/9/10/10/10. Model L: fill 0.64/0.64/0.66/0.65/0.65. Differences between settings are small. SELECTED 25 ms.
+* HEDGE (0/10/25/50/100 ms): RTT 10 ms: p50 stop completion 452/452/527/568/656 ms; RTT 25 ms: 1044/1044/1044/1440/1336 ms;
+  RTT 60/120 ms: dwell <= RTT identical. Hedge writes per stop 2.7/2.7/2.8/2.7/2.6 (no extra pressure from short dwell).
+  SELECTED 10 ms (fastest loss containment; does not bind below the venue RTT; keeps a floor against spin).
+* Not dwell dependent: reducer CPU and durable-before-send latency (see below). The 25 ms RTT is an assumption, not a
+  measured production figure; completion rates within 5 s are low in model M (0.29 at RTT 25) because B often does not trade
+  back to a resting bid, which is a property of passive hedging, not of the dwell.
+* Status: CURRENT_BEST_TESTED among the measured alternatives, under that model. Policy: entry_reprice_ms 25, hedge_reprice_ms 10.
+
+## 8. Performance (Graviton2 c6g.xlarge, release, 23 games, tmpfs; V4 reference in LATENCY_V4.md)
+
+| path (recv -> pre-send) | V4 p50 | FIRST79 V2 p50 |
+|---|---|---|
+| entry (signal admission) | 26.1 µs | 32.3 µs (p95 35.4, p99 43.7) |
+| stop / hedge trigger | 25.3 µs | 26.2 µs (p95 ~?, p99 36.3) |
+| no-action book event | 2.7 µs | 2.84 µs (p99 4.7) |
+
+Entry is +6 µs (+24%): the durable signal record makes the admission row bigger (encode+hash ~+30% on that row). The
+stop/hedge path is unchanged. Real durable cost is dominated by the ~2 ms fsync (not re-measured on the production disk
+in this run), so the regression is ~0.3% of the durable entry path. Persist-before-send is intact.
+
+## 9. Chaos soak (final, FIRST79 economics, 23 games per slate x 60 slates = 1,380 games)
+
+Faults: local per-game history faults (74), real stream gaps (35), WS outages (15,217 game-steps), ESPN outages (9,372),
+account unclean/skipped refreshes (151), 429/503 rejects (68), UNKNOWN submits (48), late fills (456), WAL fsync failures
+(119) and restarts (443). Trades 537, stops 173, B75 exits 44, carried fills 32, completions 406.
+duplicate economic orders 0, overhedges 0, oversells 0, wrong-lane ownership 0, wrong sizing 0, capacity violations 0,
+collateral violations 0, unmanaged positions 0, double completions 0, cross-game contamination 0, false global reconnects 0,
+account dirtied by a market gap 0.
+
+## 10. Mutation suite
+
+29 mutants of the economic thresholds/comparators and accounting terms were applied one at a time; 29 killed. (These are my
+own 29 mutants; the numbered 24-mutant list in the owner spec was not available to the session after context compaction.)
