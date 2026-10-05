@@ -2,6 +2,7 @@
 //! production order transport from this module.
 pub mod alerts;
 pub mod authz;
+pub mod availability;
 #[cfg(test)]
 mod bench;
 pub mod convergence;

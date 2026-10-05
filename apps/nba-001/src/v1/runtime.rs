@@ -145,6 +145,8 @@ pub struct ControlRoom {
     #[serde(rename = "ACCOUNT_TRUST")]
     pub account_trust: serde_json::Value,
     pub fill_price_report: serde_json::Value,
+    /// Eligible-window availability accounting (the 99.99% SLO is an operational target).
+    pub availability: serde_json::Value,
     pub feed: serde_json::Value,
     pub emergency: serde_json::Value,
     pub quantity: serde_json::Value,
@@ -273,6 +275,27 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut verify_conn_gen_before: u64;
     let mut ws_failures_book_corruption = 0u64;
     let mut ws_market_faults: VecDeque<String> = VecDeque::new();
+    // Eligible-window availability (cumulative across restarts; a restart gap is service downtime for
+    // the games that were eligible at the last persisted heartbeat).
+    let mut avail = crate::v1::availability::Availability::default();
+    let mut avail_persisted_ms = 0i64;
+    if let Ok(b) = std::fs::read(state_dir.join("availability.json"))
+        && let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b)
+    {
+        if let Some(a) = v
+            .get("availability")
+            .and_then(|a| serde_json::from_value(a.clone()).ok())
+        {
+            avail = a;
+        }
+        if let Some(last) = v.get("last_ms").and_then(|x| x.as_i64()) {
+            let gap = crate::engine::now_ms() - last;
+            let n = v.get("eligible_games").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+            if (1_000..24 * 3_600_000).contains(&gap) {
+                avail.service_gap(n, gap);
+            }
+        }
+    }
     let mut ws_failures_seq_gap = 0u64;
     let mut ws_failures_transport = 0u64;
     let mut ws_verify_at: BTreeMap<String, i64> = BTreeMap::new();
@@ -2283,7 +2306,43 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             "queue_age": pipe.metrics.snapshot().get("queue_age").cloned(),
             "process": fastpoll::process_usage(),
         });
+        let availability_report = {
+            let account_ok = engine.account_clean
+                && engine
+                    .account_observed_ms
+                    .is_some_and(|ts| t_now >= ts && t_now - ts <= engine.policy.account_max_age_ms);
+            let armed_now = auth.entries_armed && pipe.venue.authority.entries_armed;
+            let storage_ok = pipe.wal.is_healthy();
+            let samples: BTreeMap<String, crate::v1::availability::GameSample> = engine
+                .games
+                .iter()
+                .map(|(id, g)| {
+                    (
+                        id.clone(),
+                        crate::v1::availability::sample(
+                            g,
+                            &engine.policy,
+                            t_now,
+                            account_ok,
+                            armed_now,
+                            storage_ok,
+                        ),
+                    )
+                })
+                .collect();
+            avail.tick(t_now, &samples);
+            let avail_eligible_now = samples.values().filter(|s| s.eligible).count();
+            if t_now - avail_persisted_ms >= 30_000 {
+                avail_persisted_ms = t_now;
+                let _ = write_json_atomic(
+                    &state_dir.join("availability.json"),
+                    &serde_json::json!({"availability": avail, "last_ms": t_now, "eligible_games": avail_eligible_now}),
+                );
+            }
+            avail.report()
+        };
         let room = ControlRoom {
+            availability: availability_report,
             runtime,
             polling,
             games: serde_json::Value::Array(games),
