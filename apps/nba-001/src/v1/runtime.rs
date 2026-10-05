@@ -261,6 +261,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
     let mut convergence = crate::v1::convergence::Convergence::default();
     let mut ws_top_gen: BTreeMap<String, u64> = BTreeMap::new();
     let mut verify_gen_before: BTreeMap<String, [u64; 2]> = BTreeMap::new();
+    let mut ws_conn_gen = 0u64;
+    let mut verify_conn_gen_before: u64;
+    let mut ws_failures_book_corruption = 0u64;
+    let mut ws_market_faults: VecDeque<String> = VecDeque::new();
     let mut ws_failures_seq_gap = 0u64;
     let mut ws_failures_transport = 0u64;
     let mut ws_verify_at: BTreeMap<String, i64> = BTreeMap::new();
@@ -515,23 +519,85 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 WsMsg::Event { wall_ms, event } => {
                     use crate::v1::ws_shadow::WsEvent;
                     let label = format!("{event:?}");
+                    // Failure classes. Only CONNECTION-level faults take authority from the stream
+                    // fleet-wide: transport (disconnect/subscribe), sequence gap, and a protocol fault
+                    // that names no market. A fault naming one market is that market's alone.
                     let reason: Option<&'static str> = match &event {
                         WsEvent::Disconnected { .. } => Some("WS_DISCONNECT"),
                         WsEvent::Gap { .. } => Some("WS_GAP"),
-                        WsEvent::Malformed { .. } => Some("WS_MALFORMED"),
+                        WsEvent::Malformed { ticker: None, .. } => Some("WS_MALFORMED"),
                         WsEvent::SubscribeError { .. } => Some("WS_SUBSCRIBE_ERROR"),
                         _ => None,
                     };
+                    if let WsEvent::Connected { .. } = &event {
+                        ws_conn_gen += 1;
+                    }
+                    // Per-market book fault (class WS_LOCAL_BOOK_CORRUPTION): quarantine that market,
+                    // block that game's entry only if a touch could have been hidden, keep managing any
+                    // position from REST. No other market and no socket is touched.
+                    let market_fault: Option<(&String, &String, bool)> = match &event {
+                        WsEvent::Malformed {
+                            ticker: Some(t),
+                            why,
+                        } => Some((t, why, true)),
+                        WsEvent::BookCorrected { ticker, why } => Some((ticker, why, false)),
+                        _ => None,
+                    };
+                    if let Some((t, why, quarantine)) = market_fault {
+                        ws_failures_book_corruption += 1;
+                        ws_market_faults.push_back(format!("{wall_ms} {t}: {why}"));
+                        while ws_market_faults.len() > 40 {
+                            ws_market_faults.pop_front();
+                        }
+                        if quarantine && let Some(b) = ws_book_state.get_mut(t) {
+                            // out of stream authority until a fresh snapshot makes it synced again
+                            b.synced = false;
+                        }
+                        if let Some((ev, _)) = ticker_map.get(t).cloned() {
+                            let (in_game, consumed, live) = pipe
+                                .engine()
+                                .games
+                                .get(&ev)
+                                .map_or((false, true, false), |g| {
+                                    (
+                                        g.sports.as_ref().is_some_and(|s| s.status == "in"),
+                                        g.first_touch.is_some(),
+                                        g.trade.as_ref().is_some_and(|t| !t.completed),
+                                    )
+                                });
+                            let resp = crate::v1::convergence::respond_market_fault(
+                                in_game, consumed, live,
+                            );
+                            if resp.block_entry {
+                                let at = crate::engine::now_ms().max(last_at);
+                                last_at = at;
+                                match pipe.feed(
+                                    at,
+                                    Input::GameHistoryUncertain {
+                                        event_id: ev.clone(),
+                                        reason: "WS_LOCAL_BOOK_CORRUPTION".into(),
+                                    },
+                                    Instant::now(),
+                                ) {
+                                    Ok(()) => {}
+                                    Err(e) if e.starts_with("INPUT_REJECTED:") => {
+                                        rejected_inputs += 1
+                                    }
+                                    Err(e) => return Err(e),
+                                }
+                            }
+                        }
+                    }
                     match &event {
                         WsEvent::Gap { .. } => ws_failures_seq_gap += 1,
                         WsEvent::Disconnected { .. }
-                        | WsEvent::Malformed { .. }
+                        | WsEvent::Malformed { ticker: None, .. }
                         | WsEvent::SubscribeError { .. } => ws_failures_transport += 1,
                         _ => {}
                     }
                     match &event {
                         WsEvent::Gap { .. } => ws_last_gap_ms = Some(wall_ms),
-                        WsEvent::Malformed { .. } | WsEvent::SubscribeError { .. } => {
+                        WsEvent::Malformed { ticker: None, .. } | WsEvent::SubscribeError { .. } => {
                             ws_last_untrusted_ms = Some(wall_ms)
                         }
                         _ => {}
@@ -1028,11 +1094,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             .collect();
         // The stream's top-of-book generation of each verified market when its REST read starts.
         verify_gen_before.clear();
+        verify_conn_gen_before = ws_conn_gen;
         for (id, _, m, _) in &jobs {
-            if verify_only.contains(id) {
-                let g = |t: &String| ws_top_gen.get(t).copied().unwrap_or(0);
-                verify_gen_before.insert(id.clone(), [g(&m.tickers[0]), g(&m.tickers[1])]);
-            }
+            let g = |t: &String| ws_top_gen.get(t).copied().unwrap_or(0);
+            verify_gen_before.insert(id.clone(), [g(&m.tickers[0]), g(&m.tickers[1])]);
         }
         type RestJobResult = (
             String,
@@ -1104,7 +1169,11 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             book.quotes_this_cycle.push(id.clone());
             let k_err = result.as_ref().err().cloned();
             let is_verify = verify_only.contains(&id);
-            let inputs = quotes_inputs(result, &m, &id, &mut book);
+            // A REST book describes the exchange no later than the moment the read RETURNED and no
+            // earlier than when it was REQUESTED. It is stamped with the request start (the older end):
+            // a read that stalled for seconds never looks fresher than it is.
+            let read_started_ms = crate::engine::now_ms() - i64::try_from(k_ms).unwrap_or(0);
+            let inputs = quotes_inputs(result, &m, &id, &mut book, read_started_ms);
             let k_n = inputs.len();
             let t_ms = crate::engine::now_ms();
             let mut fed = 0usize;
@@ -1150,17 +1219,21 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     }
                 }
             }
-            let inputs = if is_verify {
-                // Convergence evidence only: REST must not feed a game the stream owns, and a
-                // disagreement is a per-market diagnostic, never a transport or sequence failure.
+            // Convergence evidence (never a transport fault): compared for stream-owned games
+            // (verify-only) and for degraded games (to know when the stream may resume managing).
+            if is_verify || convergence.is_degraded(&id) {
                 let gens_before = verify_gen_before.get(&id).copied();
+                let conn_gen_before = verify_conn_gen_before;
                 let in_game = pipe
                     .engine()
                     .games
                     .get(&id)
                     .and_then(|g| g.sports.as_ref())
                     .is_some_and(|s| s.status == "in");
+                let rest_ok =
+                    k_err.is_none() && k_ms <= crate::v1::convergence::REST_MAX_COMPARABLE_MS;
                 let mut degraded_now = false;
+                let mut recovered_now = false;
                 for input in &inputs {
                     if let Input::Quote { quote, .. } = input
                         && let Some(b) = ws_book_state.get(&m.tickers[quote.side])
@@ -1169,18 +1242,27 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     {
                         let before = gens_before.map_or(0, |g| g[quote.side]);
                         let after = ws_top_gen.get(&m.tickers[quote.side]).copied().unwrap_or(0);
+                        // the stream must have been trustworthy for the whole REST interval: same
+                        // connection, stream healthy now, this book synchronized
+                        let ws_trusted =
+                            b.synced && ws_state.authoritative() && conn_gen_before == ws_conn_gen;
                         let sample = crate::v1::convergence::Convergence::classify(
                             in_game,
                             before,
                             after,
+                            ws_trusted,
+                            rest_ok,
                             (wb, wa),
                             (quote.bid, quote.ask),
                         );
-                        let verdict = convergence.observe(&id, sample);
+                        let verdict = convergence.observe(&id, sample, t_ms);
                         match sample {
                             crate::v1::convergence::Sample::Match => ws_rest_converged += 1,
-                            crate::v1::convergence::Sample::SkippedMovingMarket => {}
-                            _ => ws_rest_diverged += 1,
+                            crate::v1::convergence::Sample::InGameMismatch
+                            | crate::v1::convergence::Sample::PregameMismatch => {
+                                ws_rest_diverged += 1
+                            }
+                            _ => {}
                         }
                         if sample != crate::v1::convergence::Sample::Match {
                             tapes.event(
@@ -1194,7 +1276,21 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                             );
                         }
                         degraded_now |= verdict == crate::v1::convergence::Verdict::Degraded;
+                        recovered_now |= verdict == crate::v1::convergence::Verdict::Recovered;
                     }
+                }
+                if recovered_now {
+                    // The stream may manage this game again. Entry eligibility is the engine's
+                    // history and is untouched: a blocked game stays blocked.
+                    for t in &m.tickers {
+                        if let Some(b) = ws_book_state.get_mut(t) {
+                            b.degraded = false;
+                        }
+                    }
+                    tapes.event(
+                        t_ms,
+                        &serde_json::json!({"kind": "WS_REST_CONVERGENCE_RECOVERED", "t": t_ms, "game": id}),
+                    );
                 }
                 if degraded_now {
                     // Contain it to this game. Never the socket, never another game.
@@ -1240,10 +1336,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         ws_resync.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
                 }
-                Vec::new()
-            } else {
-                inputs
-            };
+            }
+            let inputs = if is_verify { Vec::new() } else { inputs };
             for input in inputs {
                 if coalesced(&input, tier, t_ms, &mut fed_quotes, &mut fed_status) {
                     continue;
@@ -2005,6 +2099,8 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                         .map_or_else(|| serde_json::json!("UNAVAILABLE"), |v| serde_json::json!(v)),
                     "ws_sequence": g.mapping.tickers.iter().map(|t| ws_seq.get(t).map_or_else(|| serde_json::json!("UNAVAILABLE"), |v| serde_json::json!(v))).collect::<Vec<_>>(),
                     "history_trust": if g.history_complete { "COMPLETE" } else { "UNCERTAIN_OR_NOT_YET_ESTABLISHED" },
+                    "GAME_FEED_AUTHORITY": game_authority_name(g, ws_authoritative && ws_game_ok(engine, &ws_book_state, id, true)),
+                    "market_trust": convergence.trust_json(id),
                     "rest_fallback_active": !(ws_authoritative && ws_game_ok(engine, &ws_book_state, id, true)),
                     "entry_latency": {
                         "FIRST_WS_78_TS": cmp.get(&crate::v1::wsauth::short_event(id)).and_then(|c| c.ws_first().map(|t| t.t_ms)),
@@ -2144,6 +2240,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     "failure_classes": {
                         "WS_SEQUENCE_GAP": ws_failures_seq_gap,
                         "WS_TRANSPORT_FAILURE": ws_failures_transport,
+                        "WS_LOCAL_BOOK_CORRUPTION": {"count": ws_failures_book_corruption, "scope": "ONE_MARKET_NEVER_THE_SOCKET", "recent": ws_market_faults.iter().collect::<Vec<_>>()},
                         "WS_REST_CONVERGENCE_MISMATCH": convergence.summary(),
                         "note": "only the first two may reconnect or resync the socket",
                     },
@@ -2594,6 +2691,25 @@ pub(crate) fn upsert_ws_book(
             degraded,
         },
     );
+}
+
+/// The per-game feed authority name shown in the Control Room (see `convergence::game_feed_authority`).
+pub(crate) fn game_authority_name(
+    g: &momento_strategy_nba::live_v1::Game,
+    ws_ok: bool,
+) -> &'static str {
+    let live = g.trade.as_ref().is_some_and(|t| !t.completed);
+    let status = g.sports.as_ref().map(|s| s.status.as_str());
+    let terminal =
+        !live && (g.trade.as_ref().is_some_and(|t| t.completed) || status == Some("post"));
+    let uncertain = !live
+        && g.first_touch.is_none()
+        && (g
+            .blocker
+            .as_deref()
+            .is_some_and(|b| b.starts_with("FIRST78_HISTORY_UNCERTAIN"))
+            || (status == Some("in") && !g.history_complete));
+    crate::v1::convergence::game_feed_authority(terminal, live, uncertain, ws_ok).name()
 }
 
 pub(crate) use crate::v1::wsauth::cents_conservative;
@@ -3110,6 +3226,7 @@ fn quotes_inputs(
     m: &Mapping,
     id: &str,
     book: &mut PollBook,
+    read_started_ms: i64,
 ) -> Vec<Input> {
     let ev = match ev {
         Ok(ev) => {
@@ -3121,7 +3238,7 @@ fn quotes_inputs(
             return Vec::new();
         }
     };
-    let rx = crate::engine::now_ms();
+    let rx = read_started_ms;
     let mut out = Vec::new();
     for (side, ticker) in m.tickers.iter().enumerate() {
         if let Some(status) = ev

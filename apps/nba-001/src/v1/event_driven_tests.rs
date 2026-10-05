@@ -860,3 +860,40 @@ fn stream_authority_is_withdrawn_per_game_and_a_later_update_does_not_restore_it
     );
     assert!(ws_game_ok(eng, &books, "gb", true));
 }
+
+#[test]
+fn a_blocked_game_stays_blocked_across_a_restart_and_its_neighbour_is_unaffected() {
+    let l1 = &LANES[1];
+    let l2 = Lane {
+        id: "n3c",
+        lane: LaneId::NbaFirst78Q3_6,
+        sport: Sport::NBA,
+        period: 3,
+        clock: 600,
+    };
+    let mut r = Rig::new("conv_restart", &[l1.id, l2.id]);
+    r.prep(l1, (76, 79), (20, 22));
+    r.prep(&l2, (76, 79), (20, 22));
+    r.input(Input::GameHistoryUncertain {
+        event_id: l1.id.into(),
+        reason: "WS_LOCAL_BOOK_CORRUPTION".into(),
+    });
+    let (dir, at_now) = (r.dir.clone(), r.at);
+    drop(r.p);
+    // the process restarts: the block is recovered from the durable log, not from memory
+    let mut p = testkit::open(&dir, at_now + 10);
+    assert_eq!(
+        p.engine().games[l1.id].blocker.as_deref(),
+        Some("FIRST78_HISTORY_UNCERTAIN:WS_LOCAL_BOOK_CORRUPTION")
+    );
+    assert!(p.engine().games[l2.id].blocker.is_none());
+    let mut at = at_now + 100;
+    let t1 = at + 1;
+    testkit::feed(&mut p, &mut at, testkit::sports(l1.id, "in", 3, 600, t1)).unwrap();
+    let t2 = at + 1;
+    testkit::feed(&mut p, &mut at, testkit::quote(l1.id, 0, 77, 79, t2)).unwrap();
+    assert!(
+        p.engine().games[l1.id].trade.is_none(),
+        "still blocked after restart"
+    );
+}

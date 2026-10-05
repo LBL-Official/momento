@@ -1195,6 +1195,7 @@ name = "momento-nba-001"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "flate2",
  "momento-core",
  "momento-kalshi",
  "momento-strategy-nba",

@@ -84,8 +84,17 @@ pub enum WsEvent {
         reason: &'static str,
         tickers: Vec<String>,
     },
+    /// `ticker: None` = a frame/protocol fault of the connection. `ticker: Some(..)` = ONE market's
+    /// book could not be applied (class `WS_LOCAL_BOOK_CORRUPTION`): that market is quarantined, the
+    /// socket is not touched.
     Malformed {
         ticker: Option<String>,
+        why: String,
+    },
+    /// A snapshot replaced a synced book that differed from it: the stream missed something for this
+    /// ONE market. The book is now exact again (it IS the snapshot); its history is not.
+    BookCorrected {
+        ticker: String,
         why: String,
     },
     SubscribeError {
@@ -317,7 +326,12 @@ impl<K: Connector> Core<K> {
             match o {
                 Out::Update(u) => {
                     if u.mismatch {
-                        rebuild = Some("snapshot disagreed with synced book".into());
+                        // One market's book was wrong and the snapshot has just corrected it. Scope:
+                        // that market. The connection is healthy; nothing is torn down.
+                        self.event(WsEvent::BookCorrected {
+                            ticker: u.ticker.clone(),
+                            why: "snapshot disagreed with synced book".into(),
+                        });
                     }
                     self.send(WsMsg::Update {
                         u,
@@ -344,7 +358,11 @@ impl<K: Connector> Core<K> {
                     rebuild = Some(format!("{reason}: expected {expected}, got {got}"));
                 }
                 Out::Malformed { ticker, why } => {
-                    rebuild = Some(format!("malformed: {why}"));
+                    // A fault naming a market is contained to that market; only a fault of the
+                    // frame/protocol itself (no market) rebuilds the shared connection.
+                    if ticker.is_none() {
+                        rebuild = Some(format!("malformed: {why}"));
+                    }
                     self.event(WsEvent::Malformed { ticker, why });
                 }
                 Out::UnknownMarket { .. } => {}
@@ -887,5 +905,107 @@ mod tests {
                 .collect(),
         );
         assert_eq!(s.borrow().added, vec![(4, vec!["C".to_string()])]);
+    }
+
+    #[test]
+    fn one_markets_corrupt_delta_quarantines_that_market_and_never_touches_the_socket() {
+        // delta with a negative-going quantity that cannot apply to market A; B is healthy
+        let first = VecDeque::from([
+            text(&subscribed(1)),
+            text(&snap(1, 1, "A", "0.7700", "0.2200")),
+            text(&snap(1, 2, "B", "0.2200", "0.7700")),
+            text(&delta(1, 3, "A", "0.7700", "-99.00")), // removes more than exists
+            text(&delta(1, 4, "A", "0.7800", "5.00")),   // ignored: A is quarantined
+            text(&delta(1, 5, "B", "0.2300", "5.00")),   // B keeps streaming
+        ]);
+        let (mut c, s, rx) = core(Script {
+            conns: VecDeque::from([Some(first), None]),
+            ..Default::default()
+        });
+        pump(&mut c, 30);
+        assert_eq!(
+            s.borrow().connects,
+            1,
+            "no reconnect for one market's corruption"
+        );
+        assert_eq!(c.feed.sync_of("A"), Some(Sync::Uncertain), "A quarantined");
+        assert_eq!(c.feed.sync_of("B"), Some(Sync::Synced), "B untouched");
+        let msgs: Vec<WsMsg> = rx.try_iter().collect();
+        assert!(
+            msgs.iter().any(|m| matches!(m, WsMsg::Update { u, .. } if u.ticker == "B" && u.synced && u.seq == 5)),
+            "B's later delta was delivered"
+        );
+        let faults = msgs
+            .iter()
+            .filter(|m| matches!(m, WsMsg::Event { event: WsEvent::Malformed { ticker: Some(t), .. }, .. } if t == "A"))
+            .count();
+        assert_eq!(
+            faults, 1,
+            "the quarantined market is reported once, not once per message"
+        );
+        assert_eq!(c.feed.stats.delta_while_quarantined, 1);
+    }
+
+    #[test]
+    fn a_quarantined_market_returns_with_its_next_snapshot_without_a_reconnect() {
+        let first = VecDeque::from([
+            text(&subscribed(1)),
+            text(&snap(1, 1, "A", "0.7700", "0.2200")),
+            text(&delta(1, 2, "A", "0.7700", "-99.00")),
+            text(&snap(1, 3, "A", "0.7900", "0.2000")), // fresh snapshot for A only
+        ]);
+        let (mut c, s, _rx) = core(Script {
+            conns: VecDeque::from([Some(first)]),
+            ..Default::default()
+        });
+        pump(&mut c, 20);
+        assert_eq!(s.borrow().connects, 1);
+        assert_eq!(c.feed.sync_of("A"), Some(Sync::Synced));
+        assert_eq!(c.feed.book("A").unwrap().best_yes_bid(), Some(7900));
+    }
+
+    #[test]
+    fn a_snapshot_that_corrects_one_synced_book_is_reported_for_that_market_only() {
+        let first = VecDeque::from([
+            text(&subscribed(1)),
+            text(&snap(1, 1, "A", "0.7700", "0.2200")),
+            text(&snap(1, 2, "B", "0.2200", "0.7700")),
+            text(&snap(1, 3, "A", "0.7500", "0.2400")), // differs from the synced book
+        ]);
+        let (mut c, s, rx) = core(Script {
+            conns: VecDeque::from([Some(first)]),
+            ..Default::default()
+        });
+        pump(&mut c, 20);
+        assert_eq!(
+            s.borrow().connects,
+            1,
+            "a corrected market does not reconnect the socket"
+        );
+        assert_eq!(c.feed.book("A").unwrap().best_yes_bid(), Some(7500));
+        let corrected = rx
+            .try_iter()
+            .filter(|m| matches!(m, WsMsg::Event { event: WsEvent::BookCorrected { ticker, .. }, .. } if ticker == "A"))
+            .count();
+        assert_eq!(corrected, 1);
+    }
+
+    #[test]
+    fn a_frame_level_protocol_fault_that_names_no_market_still_rebuilds_the_connection() {
+        let first = VecDeque::from([
+            text(&subscribed(1)),
+            text(&snap(1, 1, "A", "0.7700", "0.2200")),
+            text(r#"{"type":"orderbook_delta","sid":1,"seq":2,"msg":{"price_dollars":"0.7700"}}"#),
+        ]);
+        let second = VecDeque::from([
+            text(&subscribed(2)),
+            text(&snap(2, 1, "A", "0.7800", "0.2100")),
+        ]);
+        let (mut c, s, _rx) = core(Script {
+            conns: VecDeque::from([Some(first), Some(second)]),
+            ..Default::default()
+        });
+        pump(&mut c, 30);
+        assert_eq!(s.borrow().connects, 2, "connection-level fault reconnects");
     }
 }

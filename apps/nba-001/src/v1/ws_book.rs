@@ -223,6 +223,8 @@ pub struct FeedStats {
     pub unknown_market: u64,
     pub mismatches: u64,
     pub delta_before_snapshot: u64,
+    /// Deltas ignored because their market is quarantined awaiting a snapshot.
+    pub delta_while_quarantined: u64,
     pub resyncs: u64,
 }
 
@@ -505,6 +507,13 @@ impl Feed {
             .books
             .get_mut(&ticker)
             .expect("expected tickers have books");
+        if entry.1 == Sync::Uncertain {
+            // This market is already quarantined (its fault was reported once): deltas for it are
+            // ignored until a fresh snapshot arrives. Reporting every message would be a flood, and
+            // no other market is affected.
+            self.stats.delta_while_quarantined += 1;
+            return Vec::new();
+        }
         if entry.1 != Sync::Synced {
             // A delta for a book we hold no valid snapshot of: nothing to apply it to.
             self.stats.delta_before_snapshot += 1;
