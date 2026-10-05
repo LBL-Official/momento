@@ -446,16 +446,15 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
             step += 1;
             at += 250;
             // ---- the game clocks and books advance every 4th step
-            let advance = step % 4 == 0;
-            for gi in 0..games.len() {
-                if games[gi].done {
+            let advance = step.is_multiple_of(4);
+            for g in games.iter_mut() {
+                if g.done {
                     continue;
                 }
-                if advance && games[gi].t + 1 < games[gi].ticks.len() {
-                    games[gi].t += 1;
+                if advance && g.t + 1 < g.ticks.len() {
+                    g.t += 1;
                 }
-                let (status, period, clock) = games[gi].ticks[games[gi].t];
-                let g = &mut games[gi];
+                let (status, period, clock) = g.ticks[g.t];
                 if status == "post" {
                     g.done = true;
                 }
@@ -559,11 +558,11 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
             // ---- the supervisor loop: deferred writes, staged resume, order reconciliation, account
             at += 1;
             let _ = p.drain_deferred(at);
-            if step % 10 == 0 {
+            if step.is_multiple_of(10) {
                 let _ = p.resume_staged(at);
                 let _ = p.reconcile_orders(at);
             }
-            if step % 40 == 0 {
+            if step.is_multiple_of(40) {
                 acct(&mut p, at);
             }
             // ---- completions: a finished game whose orders are all settled completes ONCE

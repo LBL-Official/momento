@@ -291,10 +291,6 @@ fn ncaab_h1_second_ten_signal_fills_in_h2_stays_h1_four_percent_and_blocks_h2() 
 
 // ------------------------------------------------------------------- entry range and policy
 
-fn staged_price(e: &Engine, id: &str) -> Option<u16> {
-    latest_entry(trade(e, id)).map(|o| o.spec.price_cents)
-}
-
 /// Drive one cancel -> reconcile -> restage cycle after the book moved; returns the new order.
 fn reprice(e: &mut Engine, id: &str, at: i64, bid: u16, ask: u16) -> Option<OrderSpec> {
     let cur_rec = latest_entry(trade(e, id)).unwrap();

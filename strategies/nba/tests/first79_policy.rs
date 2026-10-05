@@ -528,43 +528,6 @@ fn hedge_quantity_is_always_the_reconciled_residual_never_the_requested_size() {
     ));
 }
 
-// ----------------------------------------------------------------- book-driven entry repricing
-
-fn refresh_sports(e: &mut Engine, id: &str, at: i64) {
-    e.apply(at, sp(id, "in", 3, 700, at)).unwrap();
-}
-
-// ------------------------------------------------------------- economic comparison availability
-
-use momento_strategy_nba::live_v1::{
-    ComparisonUnavailable as U, EconomicComparison as C, economic_comparison,
-};
-
-fn q(side: usize, bid: u16, ask: u16, at: i64) -> Quote {
-    Quote {
-        side,
-        bid,
-        ask,
-        receive_ms: at,
-        exchange_ms: None,
-    }
-}
-
-fn depth(bids: Vec<(u16, u32)>, at: i64) -> Option<BookDepth> {
-    Some(BookDepth {
-        bids,
-        receive_ms: at,
-    })
-}
-
-fn cmp_with(a_depth: Option<BookDepth>, residual: u32, now: i64, a_age: i64, skew: i64) -> C {
-    let p = policy();
-    let a = q(0, 60, 62, now - a_age);
-    let a_valid = if a_age <= 5_000 { Some(&a) } else { None };
-    let b = q(1, 36, 38, now - a_age + skew);
-    economic_comparison(&p, Some(&a), a_valid, &b, &a_depth, residual, 37, now)
-}
-
 // ----------------------------------------------------------------------- portfolio loss breaker
 
 use momento_strategy_nba::live_v1::LossLimits;

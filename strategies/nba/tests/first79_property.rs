@@ -23,7 +23,6 @@ struct Cover {
     late_b_fills: u32,
     b75: u32,
     exits: u32,
-    entries_repriced: u32,
     unknowns: u32,
     restarts: u32,
 }
@@ -69,7 +68,7 @@ impl Sim {
     }
 
     fn feed(&mut self, i: Input) -> Vec<Action> {
-        self.now += 1 + 0;
+        self.now += 1;
         let at = self.now;
         let acts = self.e.apply(at, i).unwrap_or_default();
         self.check(&acts);

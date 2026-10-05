@@ -269,8 +269,10 @@ mod tests {
 
     #[test]
     fn the_slo_is_never_called_met_without_enough_evidence() {
-        let mut a = Availability::default();
-        a.eligible_ms = 1_000_000;
+        let mut a = Availability {
+            eligible_ms: 1_000_000,
+            ..Default::default()
+        };
         assert_eq!(a.slo_verdict(), "INSUFFICIENT_EVIDENCE");
         a.eligible_ms = MIN_EVIDENCE_ELIGIBLE_MS;
         assert_eq!(a.slo_verdict(), "MET");
