@@ -287,7 +287,10 @@ fn the_fixed_system_admits_both_q3_first_touches_of_the_incident_and_is_determin
     );
     for v in [gsw, uta] {
         let px = v.2.expect("entry order");
-        assert!((77..=83).contains(&px), "entry joins the best bid inside 77-83: {px}");
+        assert!(
+            (77..=83).contains(&px),
+            "entry joins the best bid inside 77-83: {px}"
+        );
     }
 }
 

@@ -182,10 +182,10 @@ pub fn sample(
     if !sports_fresh && (in_play || g.sports.is_none()) {
         causes.push(Cause::Espn);
     }
-    let books_ok = g
-        .quotes
-        .iter()
-        .all(|q| q.as_ref().is_some_and(|q| q.valid(now_ms, policy.quote_max_age_ms)));
+    let books_ok = g.quotes.iter().all(|q| {
+        q.as_ref()
+            .is_some_and(|q| q.valid(now_ms, policy.quote_max_age_ms))
+    });
     let history_blocked = g.first_touch.is_none()
         && g.blocker
             .as_deref()

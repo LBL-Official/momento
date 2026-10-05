@@ -290,7 +290,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         }
         if let Some(last) = v.get("last_ms").and_then(|x| x.as_i64()) {
             let gap = crate::engine::now_ms() - last;
-            let n = v.get("eligible_games").and_then(|x| x.as_u64()).unwrap_or(0) as usize;
+            let n = v
+                .get("eligible_games")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0) as usize;
             if (1_000..24 * 3_600_000).contains(&gap) {
                 avail.service_gap(n, gap);
             }
@@ -2308,9 +2311,9 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
         });
         let availability_report = {
             let account_ok = engine.account_clean
-                && engine
-                    .account_observed_ms
-                    .is_some_and(|ts| t_now >= ts && t_now - ts <= engine.policy.account_max_age_ms);
+                && engine.account_observed_ms.is_some_and(|ts| {
+                    t_now >= ts && t_now - ts <= engine.policy.account_max_age_ms
+                });
             let armed_now = auth.entries_armed && pipe.venue.authority.entries_armed;
             let storage_ok = pipe.wal.is_healthy();
             let samples: BTreeMap<String, crate::v1::availability::GameSample> = engine

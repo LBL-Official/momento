@@ -129,7 +129,11 @@ impl VenueBoundary for Sv {
         };
         let mut evs = Vec::new();
         if ioc {
-            let f = if v.rng.chance(600) { s.count } else { v.rng.below(u64::from(s.count) + 1) as u32 };
+            let f = if v.rng.chance(600) {
+                s.count
+            } else {
+                v.rng.below(u64::from(s.count) + 1) as u32
+            };
             if f > 0 {
                 let fl = v.mk_fill(f, s.price_cents, 0);
                 o.fills.push(fl.clone());
@@ -181,7 +185,9 @@ impl VenueBoundary for Sv {
         if timeout {
             return Boundary::Unknown("timeout".into());
         }
-        evs.push(OrderEvent::CancelAcked { reduced_by: reduced });
+        evs.push(OrderEvent::CancelAcked {
+            reduced_by: reduced,
+        });
         Boundary::Events(evs)
     }
 
@@ -199,7 +205,11 @@ impl VenueBoundary for Sv {
                 venue_order_id: format!("v-{cid}"),
                 status,
                 fill_count: o.filled,
-                remaining_count: if matches!(status, VenueStatus::Resting) { o.count - o.filled } else { 0 },
+                remaining_count: if matches!(status, VenueStatus::Resting) {
+                    o.count - o.filled
+                } else {
+                    0
+                },
                 fills: o.fills.clone(),
             }
         }))
@@ -267,7 +277,13 @@ fn schedule(sport: Sport) -> Vec<(&'static str, u8, u16)> {
     v
 }
 
-fn expected_lane(table: &LaneTable, sport: Sport, status: &str, period: u8, clock: u16) -> Option<LaneId> {
+fn expected_lane(
+    table: &LaneTable,
+    sport: Sport,
+    status: &str,
+    period: u8,
+    clock: u16,
+) -> Option<LaneId> {
     let s = momento_strategy_nba::live_v1::SportsState {
         event_id: String::new(),
         status: status.into(),
@@ -345,7 +361,14 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 at,
             )
             .unwrap();
-            p.gov = WriteGovernor::new(60.0, 80.0, Vec::new(), 10.0, LimitSource::Account, Instant::now());
+            p.gov = WriteGovernor::new(
+                60.0,
+                80.0,
+                Vec::new(),
+                10.0,
+                LimitSource::Account,
+                Instant::now(),
+            );
             p
         };
         let mut at = 1_791_000_000_000i64;
@@ -369,7 +392,12 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
         for i in 0..23usize {
             let sport = if i < 17 { Sport::NBA } else { Sport::NCAAB };
             let ticks = schedule(sport);
-            let in_game: Vec<usize> = ticks.iter().enumerate().filter(|(_, t)| t.0 == "in").map(|(k, _)| k).collect();
+            let in_game: Vec<usize> = ticks
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.0 == "in")
+                .map(|(k, _)| k)
+                .collect();
             let signal_at = in_game[rng.below(in_game.len() as u64) as usize];
             let drift = match rng.below(10) {
                 0..=3 => Drift::Hold,
@@ -434,7 +462,11 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 // sports state (refreshed every step like the supervisor's poller keeps it fresh)
                 let sid = g.id.clone();
                 at += 1;
-                let _ = p.feed(at, testkit::sports(&sid, status, period, clock, at), Instant::now());
+                let _ = p.feed(
+                    at,
+                    testkit::sports(&sid, status, period, clock, at),
+                    Instant::now(),
+                );
                 // A book
                 if status == "pre" {
                     g.base = 50;
@@ -460,11 +492,18 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                         g.spread = 1 + rng.below(3) as i32;
                     }
                 }
-                let (bid, ask) = (g.base.clamp(1, 98) as u16, (g.base + g.spread).clamp(2, 99) as u16);
+                let (bid, ask) = (
+                    g.base.clamp(1, 98) as u16,
+                    (g.base + g.spread).clamp(2, 99) as u16,
+                );
                 at += 1;
                 let _ = p.feed(at, testkit::quote(&sid, 0, bid, ask, at), Instant::now());
                 at += 1;
-                let _ = p.feed(at, testkit::quote(&sid, 1, 100 - ask, 100 - bid, at), Instant::now());
+                let _ = p.feed(
+                    at,
+                    testkit::quote(&sid, 1, 100 - ask, 100 - bid, at),
+                    Instant::now(),
+                );
             }
             // ---- venue fills for resting orders (delivered as evidence, like the reconciliation read)
             let resting: Vec<(String, String, u16, u32, u32, bool)> = venue
@@ -473,7 +512,16 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 .orders
                 .iter()
                 .filter(|(_, o)| o.resting && o.filled < o.count)
-                .map(|(c, o)| (c.clone(), o.ticker.clone(), o.price, o.count, o.filled, o.ask_side))
+                .map(|(c, o)| {
+                    (
+                        c.clone(),
+                        o.ticker.clone(),
+                        o.price,
+                        o.count,
+                        o.filled,
+                        o.ask_side,
+                    )
+                })
                 .collect();
             for (cid, ticker, price, count, filled, _ask_side) in resting {
                 let fill_now = {
@@ -493,11 +541,17 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                         o.fills.push(fl.clone());
                         fl
                     };
-                    let game = ticker.rsplit_once('-').map_or(ticker.clone(), |x| x.0.to_string());
+                    let game = ticker
+                        .rsplit_once('-')
+                        .map_or(ticker.clone(), |x| x.0.to_string());
                     at += 1;
                     let _ = p.feed(
                         at,
-                        Input::Order { event_id: game, client_order_id: cid, evidence: OrderEvent::Fill(fl) },
+                        Input::Order {
+                            event_id: game,
+                            client_order_id: cid,
+                            evidence: OrderEvent::Fill(fl),
+                        },
                         Instant::now(),
                     );
                 }
@@ -529,7 +583,9 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                     .filter(|o| o.spec.role == OrderRole::Entry)
                     .map(|o| o.confirmed_filled())
                     .sum();
-                if t.book.orders.iter().all(|o| o.is_settled()) && t.entry_closed || filled == 0 && t.entry_closed {
+                if t.book.orders.iter().all(|o| o.is_settled()) && t.entry_closed
+                    || filled == 0 && t.entry_closed
+                {
                     at += 1;
                     let r = p.feed(
                         at,
@@ -567,7 +623,9 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 rep.collateral_violations += 1;
             }
             for g in &games {
-                let Some(t) = eng.games.get(&g.id).and_then(|x| x.trade.as_ref()) else { continue };
+                let Some(t) = eng.games.get(&g.id).and_then(|x| x.trade.as_ref()) else {
+                    continue;
+                };
                 // ownership and sizing come from the signal period, whatever period fills happen in
                 match g.expect_lane {
                     Some(Some(l)) => {
@@ -612,7 +670,12 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 }
             }
             // ---- faults: restart (clean or after a WAL failure) rebuilds the engine from the log
-            if rng.chance(8) || (rng.chance(3) && { p.wal.fault = Some(super::wal::CommitFault::FsyncFails); true }) {
+            if rng.chance(8)
+                || (rng.chance(3) && {
+                    p.wal.fault = Some(super::wal::CommitFault::FsyncFails);
+                    true
+                })
+            {
                 let before = serde_json::to_string(p.engine()).unwrap();
                 let wal_fault = p.wal.fault.is_some();
                 if wal_fault {
@@ -640,7 +703,12 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
         for g in &games {
             if let Some(t) = eng.games.get(&g.id).and_then(|x| x.trade.as_ref()) {
                 rep.trades += 1;
-                let entries: Vec<_> = t.book.orders.iter().filter(|o| o.spec.role == OrderRole::Entry).collect();
+                let entries: Vec<_> = t
+                    .book
+                    .orders
+                    .iter()
+                    .filter(|o| o.spec.role == OrderRole::Entry)
+                    .collect();
                 rep.entry_orders += entries.len() as u64;
                 for f in entries.iter().flat_map(|o| &o.fills) {
                     rep.a_fills += 1;
@@ -652,11 +720,18 @@ pub fn soak(slates: u32, seed0: u64) -> Report {
                 if t.stop_high.is_some() || t.stop_low.is_some() {
                     rep.stops += 1;
                 }
-                rep.hedge_orders += t.book.orders.iter().filter(|o| o.spec.role == OrderRole::Hedge).count() as u64;
+                rep.hedge_orders += t
+                    .book
+                    .orders
+                    .iter()
+                    .filter(|o| o.spec.role == OrderRole::Hedge)
+                    .count() as u64;
                 if t.exit_kind == momento_strategy_nba::live_v1::ExitKind::B75Catastrophe {
                     rep.b75_exits += 1;
                 }
-                if t.first_fill_period.is_some() && t.first_fill_period != Some(t.signal.signal_period) {
+                if t.first_fill_period.is_some()
+                    && t.first_fill_period != Some(t.signal.signal_period)
+                {
                     rep.carried_fills += 1;
                 }
                 let _ = OrderStatus::Staged;
@@ -696,10 +771,19 @@ fn first79_pipeline_soak_short() {
 #[test]
 #[ignore]
 fn first79_pipeline_soak_long() {
-    let slates: u32 = std::env::var("SOAK_SLATES").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+    let slates: u32 = std::env::var("SOAK_SLATES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(40);
     let t = Instant::now();
     let r = soak(slates, 20_261_005);
-    println!("F79_SOAK_LONG slates={slates} wall_s={:.1} {r:?}", t.elapsed().as_secs_f64());
+    println!(
+        "F79_SOAK_LONG slates={slates} wall_s={:.1} {r:?}",
+        t.elapsed().as_secs_f64()
+    );
     assert_clean(&r);
-    assert!(r.trades >= 40 && r.stops >= 5 && r.b75_exits >= 1 && r.carried_fills >= 1, "coverage: {r:?}");
+    assert!(
+        r.trades >= 40 && r.stops >= 5 && r.b75_exits >= 1 && r.carried_fills >= 1,
+        "coverage: {r:?}"
+    );
 }

@@ -73,8 +73,8 @@ mod event_driven_tests;
 #[cfg(test)]
 mod equivalence_tests;
 #[cfg(test)]
+mod first79_soak_tests;
+#[cfg(test)]
 mod incident_replay_tests;
 #[cfg(test)]
 mod soak_tests;
-#[cfg(test)]
-mod first79_soak_tests;
