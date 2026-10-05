@@ -1,4 +1,4 @@
-//! FIRST78 fleet: four lanes, one global first touch per game, integer capacity units (3 / 2 / 24),
+//! FIRST79 fleet: four lanes, one global first touch per game, integer capacity units (3 / 2 / 24),
 //! exact hedge-collateral reservation, 4% / 6% sizing. Evidence class: FIXTURE / SIMULATED_FILL.
 use momento_strategy_nba::{
     BalancePrecision, FeeModel, FeeType, Fill, Liquidity, OrderEvent, OrderRole, OrderSpec,
@@ -21,11 +21,11 @@ fn policy() -> Policy {
         entry_abandon_mid2: 170,
         hedge_soft_timeout_ms: 15_000,
         hedge_hard_timeout_ms: 60_000,
-        hedge_ceiling_cents: 50,
+        hedge_ceiling_cents: 74,
         max_quote_gap_ms: 30_000,
-        hedge_reprice_ms: 1_000,
+        hedge_reprice_ms: 50,
         hedge_stale_ms: 20_000,
-        entry_reprice_ms: 1000,
+        entry_reprice_ms: 250,
         emergency_start_cents: Some(25),
         emergency_floor_cents: Some(1),
         fee_model: FeeModel::new(
@@ -141,11 +141,11 @@ fn pregame(e: &mut Engine, id: &str, sport: Sport, p5: bool, evidence: bool, at:
     e.apply(at, sp(id, "pre", 0, 0, at)).unwrap();
 }
 
-/// In-game state, the opponent's book, then the first A touch at 77/79 (mid 78).
+/// In-game state, the opponent's book, then the first A touch at 78/80 (mid 79).
 fn touch_at(e: &mut Engine, id: &str, period: u8, clock: u16, at: i64) -> Vec<Action> {
     e.apply(at, sp(id, "in", period, clock, at)).unwrap();
     e.apply(at, qt(id, 1, 20, 22, at)).unwrap();
-    e.apply(at, qt(id, 0, 77, 79, at)).unwrap()
+    e.apply(at, qt(id, 0, 78, 80, at)).unwrap()
 }
 
 fn nba(e: &mut Engine, id: &str, period: u8, clock: u16, at: i64) -> Vec<Action> {
@@ -170,8 +170,8 @@ fn touch_lane(e: &Engine, id: &str) -> Option<Option<LaneId>> {
 fn rehit(e: &mut Engine, id: &str, period: u8, clock: u16, at: i64) -> usize {
     e.apply(at, sp(id, "in", period, clock, at)).unwrap();
     e.apply(at, qt(id, 0, 60, 62, at)).unwrap();
-    let mut n = submits(&e.apply(at + 10, qt(id, 0, 77, 79, at + 10)).unwrap());
-    n += submits(&e.apply(at + 20, qt(id, 0, 80, 82, at + 20)).unwrap());
+    let mut n = submits(&e.apply(at + 10, qt(id, 0, 78, 80, at + 10)).unwrap());
+    n += submits(&e.apply(at + 20, qt(id, 0, 81, 83, at + 20)).unwrap());
     n
 }
 
@@ -239,7 +239,7 @@ fn units(e: &Engine, now: i64) -> (u32, u32, u32) {
 // ============================================================================ first touch: NBA
 
 #[test]
-fn nba_1_first78_in_q1_never_trades_and_consumes_the_game() {
+fn nba_1_first79_in_q1_never_trades_and_consumes_the_game() {
     let mut e = engine(CASH_CC);
     let a = nba(&mut e, "N1", 1, 300, T0);
     assert_eq!(submits(&a), 0);
@@ -255,12 +255,12 @@ fn nba_1_first78_in_q1_never_trades_and_consumes_the_game() {
 }
 
 #[test]
-fn nba_2_first78_in_q2_trades_the_q2_lane_only_at_4_percent() {
+fn nba_2_first79_in_q2_trades_the_q2_lane_only_at_4_percent() {
     let mut e = engine(CASH_CC);
     let a = nba(&mut e, "N2", 2, 400, T0);
     assert_eq!(submits(&a), 1);
-    assert_eq!(admitted(&a), vec![("NBA_FIRST78_Q2_4".to_string(), 400, 2)]);
-    assert_eq!(lane(&e, "N2"), Some(LaneId::NbaFirst78Q2_4));
+    assert_eq!(admitted(&a), vec![("NBA_FIRST79_Q2_4".to_string(), 400, 2)]);
+    assert_eq!(lane(&e, "N2"), Some(LaneId::NbaFirst79Q2_4));
     // 4% of the frozen $2,000 epoch = $80.00; the whole entry order stays inside it
     let t = e.games["N2"].trade.as_ref().unwrap();
     assert_eq!(t.budget.acquisition_budget_cents, 8_000);
@@ -274,7 +274,7 @@ fn nba_3_q2_trade_then_q3_rehit_creates_no_second_trade() {
     nba(&mut e, "N3", 2, 400, T0);
     assert_eq!(rehit(&mut e, "N3", 3, 600, T0 + 2000), 0);
     let t = e.games["N3"].trade.as_ref().unwrap();
-    assert_eq!(t.lane, LaneId::NbaFirst78Q2_4, "identity never mutates");
+    assert_eq!(t.lane, LaneId::NbaFirst79Q2_4, "identity never mutates");
     assert_eq!(
         t.book
             .orders
@@ -287,7 +287,7 @@ fn nba_3_q2_trade_then_q3_rehit_creates_no_second_trade() {
 }
 
 #[test]
-fn nba_4_first78_at_halftime_consumes_and_blocks_q3() {
+fn nba_4_first79_at_halftime_consumes_and_blocks_q3() {
     let mut e = engine(CASH_CC);
     let a = nba(&mut e, "N4", 2, 0, T0); // Q2 0:00 = intermission
     assert_eq!(submits(&a), 0);
@@ -297,11 +297,11 @@ fn nba_4_first78_at_halftime_consumes_and_blocks_q3() {
 }
 
 #[test]
-fn nba_5_no_earlier_touch_first78_in_q3_trades_the_q3_lane_at_6_percent() {
+fn nba_5_no_earlier_touch_first79_in_q3_trades_the_q3_lane_at_6_percent() {
     let mut e = engine(CASH_CC);
     let a = nba(&mut e, "N5", 3, 700, T0);
     assert_eq!(submits(&a), 1);
-    assert_eq!(admitted(&a), vec![("NBA_FIRST78_Q3_6".to_string(), 600, 3)]);
+    assert_eq!(admitted(&a), vec![("NBA_FIRST79_Q3_6".to_string(), 600, 3)]);
     assert_eq!(
         e.games["N5"]
             .trade
@@ -314,7 +314,7 @@ fn nba_5_no_earlier_touch_first78_in_q3_trades_the_q3_lane_at_6_percent() {
 }
 
 #[test]
-fn nba_6_first78_in_q4_consumes_without_a_trade() {
+fn nba_6_first79_in_q4_consumes_without_a_trade() {
     let mut e = engine(CASH_CC);
     let a = nba(&mut e, "N6", 4, 600, T0);
     assert_eq!(submits(&a), 0);
@@ -329,7 +329,7 @@ fn nba_7_a_duplicate_q2_signal_is_one_admission() {
     let mut again = 0;
     let mut adm = 0;
     for k in 1..6 {
-        let a = e.apply(T0 + k, qt("N7", 0, 77, 79, T0 + k)).unwrap();
+        let a = e.apply(T0 + k, qt("N7", 0, 78, 80, T0 + k)).unwrap();
         again += submits(&a);
         adm += admitted(&a).len();
     }
@@ -341,7 +341,7 @@ fn nba_8_restart_after_a_q2_consumption_keeps_q3_blocked() {
     let mut e = engine(CASH_CC);
     nba(&mut e, "N8", 2, 400, T0);
     let mut e = roundtrip(&e);
-    assert_eq!(lane(&e, "N8"), Some(LaneId::NbaFirst78Q2_4));
+    assert_eq!(lane(&e, "N8"), Some(LaneId::NbaFirst79Q2_4));
     assert_eq!(rehit(&mut e, "N8", 3, 600, T0 + 4000), 0);
     // and an outside-window consumption survives a restart too
     nba(&mut e, "N8b", 1, 300, T0 + 6000);
@@ -360,10 +360,22 @@ fn nba_9_a_q2_zero_fill_still_consumes_the_game_and_releases_capacity() {
         2,
         "reserved while the entry can still fill"
     );
-    // Q2 ends: the engine cancels the resting entry; the venue proves zero fills
-    let acts = e
-        .apply(T0 + 6000, sp("N9", "in", 3, 700, T0 + 6000))
+    // a Q2 signal is NOT erased when Q2 ends: it carries into Q3 (same strategy, same units)
+    let carry = e
+        .apply(T0 + 3000, sp("N9", "in", 3, 700, T0 + 3000))
         .unwrap();
+    assert!(
+        !carry.iter().any(|x| matches!(x, Action::Cancel { .. })),
+        "the signal stays alive into Q3: {carry:?}"
+    );
+    assert_eq!(
+        units(&e, T0 + 3000).1,
+        2,
+        "still reserved, still the Q2 lane"
+    );
+    // the END OF Q3 is the final execution window: the engine cancels the resting entry; the venue
+    // proves zero fills
+    let acts = e.apply(T0 + 6000, sp("N9", "in", 3, 0, T0 + 6000)).unwrap();
     assert!(
         acts.iter().any(|x| matches!(x, Action::Cancel { .. })),
         "{acts:?}"
@@ -406,7 +418,7 @@ fn nba_9_a_q2_zero_fill_still_consumes_the_game_and_releases_capacity() {
         0,
         "the game stays consumed"
     );
-    assert_eq!(lane(&e, "N9"), Some(LaneId::NbaFirst78Q2_4));
+    assert_eq!(lane(&e, "N9"), Some(LaneId::NbaFirst79Q2_4));
 }
 
 #[test]
@@ -424,13 +436,13 @@ fn nba_10_a_q2_partial_fill_is_a_normal_smaller_position_and_keeps_its_units() {
         "an open position keeps exactly 2 units"
     );
     assert_eq!(rehit(&mut e, "N10", 3, 650, T0 + 7000), 0);
-    assert_eq!(lane(&e, "N10"), Some(LaneId::NbaFirst78Q2_4));
+    assert_eq!(lane(&e, "N10"), Some(LaneId::NbaFirst79Q2_4));
 }
 
 // ============================================================================ first touch: NCAAB
 
 #[test]
-fn ncaab_1_first78_in_h1_first_ten_consumes_and_blocks_every_later_lane() {
+fn ncaab_1_first79_in_h1_first_ten_consumes_and_blocks_every_later_lane() {
     let mut e = engine(CASH_CC);
     let a = ncaab(&mut e, "C1", 1, 700, T0);
     assert_eq!(submits(&a), 0);
@@ -444,9 +456,9 @@ fn ncaab_2_boundaries_h1_follow_the_frozen_research_window() {
     // research backtest_ncaab.py: H1_2 = period 1 and 0 < remaining <= 600
     for (clock, lane_expected) in [
         (601u16, None),
-        (600, Some(LaneId::NcaabFirst78H1Second10_4)),
-        (599, Some(LaneId::NcaabFirst78H1Second10_4)),
-        (1, Some(LaneId::NcaabFirst78H1Second10_4)),
+        (600, Some(LaneId::NcaabFirst79H1Second10_4)),
+        (599, Some(LaneId::NcaabFirst79H1Second10_4)),
+        (1, Some(LaneId::NcaabFirst79H1Second10_4)),
         (0, None),
     ] {
         let mut e = engine(CASH_CC);
@@ -467,7 +479,7 @@ fn ncaab_3_h1_second_ten_trades_the_early_lane_at_4_percent() {
     assert_eq!(submits(&a), 1);
     assert_eq!(
         admitted(&a),
-        vec![("NCAAB_FIRST78_H1_SECOND10_4".to_string(), 400, 2)]
+        vec![("NCAAB_FIRST79_H1_SECOND10_4".to_string(), 400, 2)]
     );
     assert_eq!(
         e.games["C3"]
@@ -485,7 +497,7 @@ fn ncaab_4_a_later_h2_rehit_after_an_h1_admission_is_blocked() {
     let mut e = engine(CASH_CC);
     ncaab(&mut e, "C4", 1, 300, T0);
     assert_eq!(rehit(&mut e, "C4", 2, 1100, T0 + 5000), 0);
-    assert_eq!(lane(&e, "C4"), Some(LaneId::NcaabFirst78H1Second10_4));
+    assert_eq!(lane(&e, "C4"), Some(LaneId::NcaabFirst79H1Second10_4));
 }
 
 #[test]
@@ -504,7 +516,7 @@ fn ncaab_6_no_earlier_touch_h2_first_ten_trades_the_late_lane_at_6_percent() {
     assert_eq!(submits(&a), 1);
     assert_eq!(
         admitted(&a),
-        vec![("NCAAB_FIRST78_H2_FIRST10_6".to_string(), 600, 3)]
+        vec![("NCAAB_FIRST79_H2_FIRST10_6".to_string(), 600, 3)]
     );
     assert_eq!(
         e.games["C6"]
@@ -521,10 +533,10 @@ fn ncaab_6_no_earlier_touch_h2_first_ten_trades_the_late_lane_at_6_percent() {
 fn ncaab_7_h2_boundaries_follow_the_contract_and_a_late_h2_touch_consumes() {
     // contract + research: H2_1 = period 2 and 600 <= remaining <= 1200
     for (clock, lane_expected) in [
-        (1200u16, Some(LaneId::NcaabFirst78H2First10_6)),
-        (1199, Some(LaneId::NcaabFirst78H2First10_6)),
-        (601, Some(LaneId::NcaabFirst78H2First10_6)),
-        (600, Some(LaneId::NcaabFirst78H2First10_6)),
+        (1200u16, Some(LaneId::NcaabFirst79H2First10_6)),
+        (1199, Some(LaneId::NcaabFirst79H2First10_6)),
+        (601, Some(LaneId::NcaabFirst79H2First10_6)),
+        (600, Some(LaneId::NcaabFirst79H2First10_6)),
         (599, None),
         (500, None),
     ] {
@@ -584,7 +596,7 @@ fn ncaab_10_restart_preserves_the_consumed_state() {
     assert_eq!(rehit(&mut e, "C10", 2, 1100, T0 + 5000), 0);
     ncaab(&mut e, "C10b", 1, 300, T0 + 6000);
     let mut e = roundtrip(&e);
-    assert_eq!(lane(&e, "C10b"), Some(LaneId::NcaabFirst78H1Second10_4));
+    assert_eq!(lane(&e, "C10b"), Some(LaneId::NcaabFirst79H1Second10_4));
     assert_eq!(rehit(&mut e, "C10b", 2, 1100, T0 + 9000), 0);
 }
 
@@ -597,10 +609,10 @@ fn admit_n(e: &mut Engine, prefix: &str, n: usize, kind: LaneId, at: &mut i64) -
         let id = format!("{prefix}{i}");
         *at += 10;
         let a = match kind {
-            LaneId::NbaFirst78Q3_6 => nba(e, &id, 3, 700, *at),
-            LaneId::NbaFirst78Q2_4 => nba(e, &id, 2, 400, *at),
-            LaneId::NcaabFirst78H2First10_6 => ncaab(e, &id, 2, 1100, *at),
-            LaneId::NcaabFirst78H1Second10_4 => ncaab(e, &id, 1, 300, *at),
+            LaneId::NbaFirst79Q3_6 => nba(e, &id, 3, 700, *at),
+            LaneId::NbaFirst79Q2_4 => nba(e, &id, 2, 400, *at),
+            LaneId::NcaabFirst79H2First10_6 => ncaab(e, &id, 2, 1100, *at),
+            LaneId::NcaabFirst79H1Second10_4 => ncaab(e, &id, 1, 300, *at),
         };
         got += usize::from(submits(&a) == 1);
     }
@@ -613,9 +625,9 @@ fn capacity_accepts_every_combination_that_sums_to_at_most_24() {
     for (std_n, early_n) in [(8usize, 0usize), (0, 12), (4, 6), (6, 3), (0, 0)] {
         let mut e = engine(CASH_CC);
         let mut at = T0;
-        assert_eq!(admit_n(&mut e, "S", std_n, NbaFirst78Q3_6, &mut at), std_n);
+        assert_eq!(admit_n(&mut e, "S", std_n, NbaFirst79Q3_6, &mut at), std_n);
         assert_eq!(
-            admit_n(&mut e, "E", early_n, NbaFirst78Q2_4, &mut at),
+            admit_n(&mut e, "E", early_n, NbaFirst79Q2_4, &mut at),
             early_n
         );
         let (used, reserved, avail) = units(&e, at);
@@ -635,18 +647,18 @@ fn capacity_rejects_25_units_in_every_combination() {
     // 7 standard + 2 early = 25: the second early is refused
     let mut e = engine(CASH_CC);
     let mut at = T0;
-    assert_eq!(admit_n(&mut e, "S", 7, NbaFirst78Q3_6, &mut at), 7);
-    assert_eq!(admit_n(&mut e, "E", 2, NbaFirst78Q2_4, &mut at), 1);
+    assert_eq!(admit_n(&mut e, "S", 7, NbaFirst79Q3_6, &mut at), 7);
+    assert_eq!(admit_n(&mut e, "E", 2, NbaFirst79Q2_4, &mut at), 1);
     assert_eq!(units(&e, at).2, 1);
     // 5 standard + 5 early = 25: the fifth early is refused
     let mut e = engine(CASH_CC);
     let mut at = T0;
-    assert_eq!(admit_n(&mut e, "S", 5, NbaFirst78Q3_6, &mut at), 5);
-    assert_eq!(admit_n(&mut e, "E", 5, NbaFirst78Q2_4, &mut at), 4);
+    assert_eq!(admit_n(&mut e, "S", 5, NbaFirst79Q3_6, &mut at), 5);
+    assert_eq!(admit_n(&mut e, "E", 5, NbaFirst79Q2_4, &mut at), 4);
     // a ninth standard is refused (8 x 3 = 24)
     let mut e = engine(CASH_CC);
     let mut at = T0;
-    assert_eq!(admit_n(&mut e, "S", 9, NbaFirst78Q3_6, &mut at), 8);
+    assert_eq!(admit_n(&mut e, "S", 9, NbaFirst79Q3_6, &mut at), 8);
     let blocked = e.games["S8"].first_touch.as_ref().unwrap().reason.clone();
     assert_eq!(blocked.as_deref(), Some("CONCURRENT_HEDGE_CAPACITY_LIMIT"));
 }
@@ -655,17 +667,17 @@ fn capacity_rejects_25_units_in_every_combination() {
 fn ncaab_lanes_share_the_same_24_units_and_there_is_no_separate_pool() {
     let mut e = engine(CASH_CC);
     let mut at = T0;
-    assert_eq!(admit_n(&mut e, "A", 4, LaneId::NbaFirst78Q3_6, &mut at), 4); // 12
+    assert_eq!(admit_n(&mut e, "A", 4, LaneId::NbaFirst79Q3_6, &mut at), 4); // 12
     assert_eq!(
-        admit_n(&mut e, "B", 2, LaneId::NcaabFirst78H2First10_6, &mut at),
+        admit_n(&mut e, "B", 2, LaneId::NcaabFirst79H2First10_6, &mut at),
         2
     ); // 6
     assert_eq!(
-        admit_n(&mut e, "C", 3, LaneId::NcaabFirst78H1Second10_4, &mut at),
+        admit_n(&mut e, "C", 3, LaneId::NcaabFirst79H1Second10_4, &mut at),
         3
     ); // 6
     assert_eq!(units(&e, at), (0, 24, 0), "all reserved, none available");
-    assert_eq!(admit_n(&mut e, "D", 1, LaneId::NbaFirst78Q2_4, &mut at), 0);
+    assert_eq!(admit_n(&mut e, "D", 1, LaneId::NbaFirst79Q2_4, &mut at), 0);
 }
 
 #[test]
@@ -673,24 +685,24 @@ fn capacity_available_but_collateral_short_rejects_and_capacity_full_with_cash_r
     // plenty of units, but cash covers only one $2,000 x 12% reservation... not two
     let mut e = engine(CASH_CC / 6);
     let mut at = T0;
-    let got = admit_n(&mut e, "L", 3, LaneId::NbaFirst78Q3_6, &mut at);
+    let got = admit_n(&mut e, "L", 3, LaneId::NbaFirst79Q3_6, &mut at);
     assert_eq!(got, 1, "collateral, not capacity, stops it");
     assert!(units(&e, at).2 > 0);
     // abundant cash, capacity full
     let mut e = engine(CASH_CC * 10);
     let mut at = T0;
-    assert_eq!(admit_n(&mut e, "F", 9, LaneId::NbaFirst78Q3_6, &mut at), 8);
+    assert_eq!(admit_n(&mut e, "F", 9, LaneId::NbaFirst79Q3_6, &mut at), 8);
     // both available: admits
     let mut e = engine(CASH_CC);
     let mut at = T0;
-    assert_eq!(admit_n(&mut e, "G", 1, LaneId::NbaFirst78Q2_4, &mut at), 1);
+    assert_eq!(admit_n(&mut e, "G", 1, LaneId::NbaFirst79Q2_4, &mut at), 1);
 }
 
 #[test]
 fn two_simultaneous_candidates_for_the_last_capacity_admit_exactly_one() {
     let mut e = engine(CASH_CC);
     let mut at = T0;
-    assert_eq!(admit_n(&mut e, "S", 7, LaneId::NbaFirst78Q3_6, &mut at), 7); // 21 units, 3 left
+    assert_eq!(admit_n(&mut e, "S", 7, LaneId::NbaFirst79Q3_6, &mut at), 7); // 21 units, 3 left
     // two Q3 games touch in the same instant: only one 3-unit slot exists
     pregame(&mut e, "R1", Sport::NBA, false, false, at + 100);
     pregame(&mut e, "R2", Sport::NBA, false, false, at + 100);
@@ -808,7 +820,7 @@ fn settlement_completion_releases_the_units_and_counts_one_unweighted_trade() {
     let lane_row = f
         .lanes
         .iter()
-        .find(|l| l.strategy_id == "NBA_FIRST78_Q2_4")
+        .find(|l| l.strategy_id == "NBA_FIRST79_Q2_4")
         .unwrap();
     assert_eq!(
         lane_row.completions, 1,
@@ -827,8 +839,8 @@ fn the_session_cap_counts_trades_not_capacity_units() {
     account(&mut e, T0, EQUITY_CENTS, CASH_CC * 20);
     let mut at = T0;
     // three 2-unit early trades = 3 trades (not 2.0)
-    assert_eq!(admit_n(&mut e, "E", 3, LaneId::NbaFirst78Q2_4, &mut at), 3);
-    assert_eq!(admit_n(&mut e, "X", 1, LaneId::NbaFirst78Q2_4, &mut at), 0);
+    assert_eq!(admit_n(&mut e, "E", 3, LaneId::NbaFirst79Q2_4, &mut at), 3);
+    assert_eq!(admit_n(&mut e, "X", 1, LaneId::NbaFirst79Q2_4, &mut at), 0);
     assert_eq!(
         e.games["X0"]
             .first_touch
@@ -857,9 +869,10 @@ fn exact_hedge_reserve_is_residual_times_the_ceiling_plus_maker_fees() {
     // 60 filled; the rest of the entry order can still fill: worst-case residual is the whole order
     let t = trade(&e, "H1");
     let worst = i64::from(o.count);
-    let expect = worst * 50 * 100
+    let ceiling = p.hedge_ceiling_cents;
+    let expect = worst * i64::from(ceiling) * 100
         + p.fee_model
-            .order_fee_centicents(Liquidity::Maker, o.count, 50)
+            .order_fee_centicents(Liquidity::Maker, o.count, ceiling)
             .unwrap();
     assert_eq!(exact_hedge_cc(&p, t), expect);
     // the entry is cancelled and settled at 60: residual is exactly 60 contracts
@@ -893,9 +906,9 @@ fn exact_hedge_reserve_is_residual_times_the_ceiling_plus_maker_fees() {
         },
     );
     let t = trade(&e, "H1");
-    let exact = 60 * 50 * 100
+    let exact = 60 * i64::from(p.hedge_ceiling_cents) * 100
         + p.fee_model
-            .order_fee_centicents(Liquidity::Maker, 60, 50)
+            .order_fee_centicents(Liquidity::Maker, 60, p.hedge_ceiling_cents)
             .unwrap();
     assert_eq!(exact_hedge_cc(&p, t), exact);
     assert!(e.fleet_snapshot(T0 + 104).exact_required_hedge_reserve_cc >= exact);
@@ -940,13 +953,13 @@ fn partial_b_fills_release_reserve_and_a_late_a_fill_raises_it_before_the_next_a
         },
     );
     let cost = |q: u32| {
-        i64::from(q) * 50 * 100
+        i64::from(q) * i64::from(p.hedge_ceiling_cents) * 100
             + p.fee_model
-                .order_fee_centicents(Liquidity::Maker, q, 50)
+                .order_fee_centicents(Liquidity::Maker, q, p.hedge_ceiling_cents)
                 .unwrap()
     };
     assert_eq!(exact_hedge_cc(&p, trade(&e, "H2")), cost(40));
-    // B reaches the 36c trigger on a consistent book: the hedge is staged for the residual
+    // B reaches the LOW-bucket stop (best bid 34 for fills at 78) on a consistent book: the hedge is staged for the residual
     let t = T0 + 200;
     let mut acts = e.apply(t, qt("H2", 1, 35, 37, t)).unwrap();
     acts.extend(e.apply(t, qt("H2", 0, 63, 65, t)).unwrap());
@@ -971,12 +984,12 @@ fn partial_b_fills_release_reserve_and_a_late_a_fill_raises_it_before_the_next_a
 fn exact_requirement_never_exceeds_the_conservative_lane_reserve_before_fills() {
     let p = policy();
     for (bps, lane_id) in [
-        (600u32, LaneId::NbaFirst78Q3_6),
-        (400, LaneId::NbaFirst78Q2_4),
+        (600u32, LaneId::NbaFirst79Q3_6),
+        (400, LaneId::NbaFirst79Q2_4),
     ] {
         let mut e = engine(CASH_CC);
         let a = match lane_id {
-            LaneId::NbaFirst78Q3_6 => nba(&mut e, "X", 3, 700, T0),
+            LaneId::NbaFirst79Q3_6 => nba(&mut e, "X", 3, 700, T0),
             _ => nba(&mut e, "X", 2, 400, T0),
         };
         assert_eq!(submits(&a), 1);
@@ -1095,8 +1108,8 @@ fn the_lane_is_fixed_at_admission_and_survives_replay_and_restart() {
     nba(&mut e, "I1", 2, 400, T0);
     nba(&mut e, "I2", 3, 700, T0 + 10);
     let e2 = roundtrip(&e);
-    assert_eq!(lane(&e2, "I1"), Some(LaneId::NbaFirst78Q2_4));
-    assert_eq!(lane(&e2, "I2"), Some(LaneId::NbaFirst78Q3_6));
+    assert_eq!(lane(&e2, "I1"), Some(LaneId::NbaFirst79Q2_4));
+    assert_eq!(lane(&e2, "I2"), Some(LaneId::NbaFirst79Q3_6));
     assert_eq!(
         serde_json::to_string(&e2.fleet_snapshot(T0 + 20)).unwrap(),
         serde_json::to_string(&e.fleet_snapshot(T0 + 20)).unwrap(),
@@ -1124,14 +1137,14 @@ fn fleet_snapshot_reports_per_lane_and_per_game_ownership() {
     );
     let g2 = f.games.iter().find(|g| g.event_id == "F2").unwrap();
     assert_eq!(
-        (g2.first78_period, g2.first78_clock_seconds),
+        (g2.first79_period, g2.first79_clock_seconds),
         (Some(2), Some(400))
     );
     assert_eq!(f.lanes.len(), 4);
     let q2 = f
         .lanes
         .iter()
-        .find(|l| l.strategy_id == "NBA_FIRST78_Q2_4")
+        .find(|l| l.strategy_id == "NBA_FIRST79_Q2_4")
         .unwrap();
     assert_eq!(
         (q2.entry_budget_bps, q2.capacity_units, q2.consumed_games),
@@ -1148,29 +1161,29 @@ fn the_lane_table_is_validated_and_defaults_to_the_owner_values() {
     let spec = |id| t.spec(id).unwrap().clone();
     assert_eq!(
         (
-            spec(LaneId::NbaFirst78Q3_6).entry_budget_bps,
-            spec(LaneId::NbaFirst78Q3_6).capacity_units
+            spec(LaneId::NbaFirst79Q3_6).entry_budget_bps,
+            spec(LaneId::NbaFirst79Q3_6).capacity_units
         ),
         (600, 3)
     );
     assert_eq!(
         (
-            spec(LaneId::NbaFirst78Q2_4).entry_budget_bps,
-            spec(LaneId::NbaFirst78Q2_4).capacity_units
+            spec(LaneId::NbaFirst79Q2_4).entry_budget_bps,
+            spec(LaneId::NbaFirst79Q2_4).capacity_units
         ),
         (400, 2)
     );
     assert_eq!(
         (
-            spec(LaneId::NcaabFirst78H2First10_6).entry_budget_bps,
-            spec(LaneId::NcaabFirst78H2First10_6).capacity_units
+            spec(LaneId::NcaabFirst79H2First10_6).entry_budget_bps,
+            spec(LaneId::NcaabFirst79H2First10_6).capacity_units
         ),
         (600, 3)
     );
     assert_eq!(
         (
-            spec(LaneId::NcaabFirst78H1Second10_4).entry_budget_bps,
-            spec(LaneId::NcaabFirst78H1Second10_4).capacity_units
+            spec(LaneId::NcaabFirst79H1Second10_4).entry_budget_bps,
+            spec(LaneId::NcaabFirst79H1Second10_4).capacity_units
         ),
         (400, 2)
     );
@@ -1205,7 +1218,7 @@ fn the_exact_hedge_reserve_binds_on_its_own_when_the_frozen_lane_reserve_is_weak
         account(&mut e, T0, EQUITY_CENTS, cash_cc);
         e
     };
-    // budget $120.00 + $20.00 frozen reserve = $140.00 passes; exact needs ~$197
+    // budget $120.00 + $20.00 frozen reserve = $140.00 passes; exact needs ~$240 (hedge worst case 74c)
     let mut e = mk(15_000 * 100);
     let a = nba(&mut e, "X1", 3, 700, T0);
     assert_eq!(submits(&a), 0);
@@ -1219,7 +1232,7 @@ fn the_exact_hedge_reserve_binds_on_its_own_when_the_frozen_lane_reserve_is_weak
         Some("INSUFFICIENT_EXACT_HEDGE_COLLATERAL")
     );
     // with the cash the exact proof needs, the same trade is admitted
-    let mut e = mk(20_500 * 100);
+    let mut e = mk(26_000 * 100);
     assert_eq!(submits(&nba(&mut e, "X2", 3, 700, T0)), 1);
     assert_eq!(e.fleet_snapshot(T0).hedge_capacity_safe, Some(true));
 }

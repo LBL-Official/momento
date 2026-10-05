@@ -6,7 +6,7 @@
 //!
 //! A book is trusted only while `Synced`. Any sequence anomaly (gap, duplicate, reorder), malformed
 //! message, unknown market, snapshot/delta mismatch or reconnect makes every affected book
-//! `Uncertain`; nothing derived from an uncertain book may be used for FIRST78 eligibility, and a
+//! `Uncertain`; nothing derived from an uncertain book may be used for FIRST79 eligibility, and a
 //! resync snapshot never fills in what happened during the gap.
 
 use std::collections::{BTreeMap, BTreeSet};

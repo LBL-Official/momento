@@ -19,7 +19,7 @@ use serde_json::Value;
 pub enum Tier {
     /// Open trade: working order, unpaired exposure, hedge or exit. Never throttled.
     Exposure = 0,
-    /// Live inside the FIRST78 window with no first touch yet.
+    /// Live inside the FIRST79 window with no first touch yet.
     WindowLive = 1,
     /// About to enter the window.
     Approaching = 2,
@@ -69,7 +69,7 @@ pub fn classify_forcing(engine: &Engine, force_first_n: usize) -> Vec<(String, T
                 // period or window: exposure management outranks entry-window status.
                 Tier::Exposure
             } else if g.first_touch.is_some() {
-                Tier::Other // FIRST78 consumed: nothing left to detect for this game
+                Tier::Other // FIRST79 consumed: nothing left to detect for this game
             } else if let Some(s) = g.sports.as_ref() {
                 if lanes.classify(g.mapping.sport, s).is_some() {
                     Tier::WindowLive

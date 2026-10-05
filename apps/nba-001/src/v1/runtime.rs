@@ -1,4 +1,4 @@
-//! Supervised FIRST78 Live V1 loop. Production orders stay compiled out.
+//! Supervised FIRST79 Live V1 loop. Production orders stay compiled out.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
@@ -154,7 +154,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             .unwrap_or_else(|_| std::path::PathBuf::from("config/nba-001.toml")),
     )
     .unwrap_or_default());
-    // V1 never reads Config.capital / FIRST78_67 reference bankrolls.
+    // V1 never reads Config.capital / FIRST79_67 reference bankrolls.
     let _ = &cfg.capital;
     let mut public: Option<Public> = Some(Public::production());
     let mut disc_handle: Option<std::thread::JoinHandle<DiscOut>> = None;
@@ -619,7 +619,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                             b.synced = false;
                         }
                         // The stream the model was reading just lost continuity: whatever happened
-                        // inside the gap is unknowable. The reducer marks every game's FIRST78
+                        // inside the gap is unknowable. The reducer marks every game's FIRST79
                         // history uncertain (in-game games stay blocked; pre-game re-establishes).
                         if was_authoritative && !ws_gap_fed {
                             ws_gap_fed = true;
@@ -1368,7 +1368,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             {
                 book.tape_push(serde_json::json!({
                     "t": crate::engine::now_ms(), "src": "MODEL", "game": short, "ok": true,
-                    "detail": format!("FIRST78 TOUCH observed: mid2={} quote_receive_to_decision_ms={} reason={}", f.quote.mid2(), crate::engine::now_ms() - f.quote.receive_ms, f.reason.clone().unwrap_or_else(|| "ELIGIBLE".into())),
+                    "detail": format!("FIRST79 TOUCH observed: mid2={} quote_receive_to_decision_ms={} reason={}", f.quote.mid2(), crate::engine::now_ms() - f.quote.receive_ms, f.reason.clone().unwrap_or_else(|| "ELIGIBLE".into())),
                     "actions": [],
                 }));
                 book.touch_decision_ms
@@ -1555,10 +1555,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             }
             for cl in fresh {
                 cmp_counters.add(&cl);
-                tapes.event(wall, &serde_json::json!({"kind": "FIRST78_CLASSIFICATION", "t": wall, "classification": cl}));
+                tapes.event(wall, &serde_json::json!({"kind": "FIRST79_CLASSIFICATION", "t": wall, "classification": cl}));
                 book.tape_push(serde_json::json!({
                     "t": wall, "src": "MODEL", "game": cl.game, "ok": true,
-                    "detail": format!("WS_VS_REST FIRST78 {:?}: delay {} ms, ws mid2 {}, rest mid2 {}", cl.class, cl.rest_detection_delay_ms.map_or("n/a".to_string(), |d| d.to_string()), cl.ws_first.mid2, cl.rest_first.as_ref().map_or("n/a".to_string(), |r| r.mid2.to_string())),
+                    "detail": format!("WS_VS_REST FIRST79 {:?}: delay {} ms, ws mid2 {}, rest mid2 {}", cl.class, cl.rest_detection_delay_ms.map_or("n/a".to_string(), |d| d.to_string()), cl.ws_first.mid2, cl.rest_first.as_ref().map_or("n/a".to_string(), |r| r.mid2.to_string())),
                     "actions": [],
                 }));
             }
@@ -1852,7 +1852,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "book_a": age(&g.quotes[0]),
                 "book_b": age(&g.quotes[1]),
                 "mapping": g.mapping,
-                "first78": {
+                "first79": {
                     "history_complete": g.history_complete,
                     "pregame_ready": g.pregame_ready,
                     "first_touch_seen": g.first_touch.is_some(),
@@ -2068,7 +2068,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                     "kalshi_book_b": q(&g.quotes[1]),
                     "kalshi_last_success_age_ms": age(book.quotes.get(id).and_then(|p| p.last_ok_ms)),
                     "kalshi_last_error": book.quotes.get(id).and_then(|p| p.last_err.clone()),
-                    "first78": {
+                    "first79": {
                         "history_status": if g.history_complete { "COMPLETE" } else { "UNCERTAIN_OR_NOT_YET_ESTABLISHED" },
                         "pregame_ready": g.pregame_ready,
                         "first_touch": match &g.first_touch {
@@ -2206,18 +2206,18 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "WS_MESSAGES": st.stats.messages,
                 "WS_DROPPED_BY_BACKPRESSURE": st.dropped_messages,
                 "REST_LAST_POLL_AGE_MS": rest_last.map_or_else(unavailable, |v| serde_json::json!(v)),
-                "WS_FIRST78_COUNT": cmp_counters.ws_first78,
-                "REST_FIRST78_COUNT": cmp_counters.rest_first78,
-                "REST_MISSED_FIRST78": cmp_counters.missed,
-                "REST_LATE_FIRST78": cmp_counters.late + cmp_counters.price_late,
-                "REST_FALSE_FIRST78": cmp_counters.false_first,
-                "FIRST78_HISTORY_UNCERTAIN_EVENTS": cmp_counters.uncertain,
+                "WS_FIRST79_COUNT": cmp_counters.ws_first79,
+                "REST_FIRST79_COUNT": cmp_counters.rest_first79,
+                "REST_MISSED_FIRST79": cmp_counters.missed,
+                "REST_LATE_FIRST79": cmp_counters.late + cmp_counters.price_late,
+                "REST_FALSE_FIRST79": cmp_counters.false_first,
+                "FIRST79_HISTORY_UNCERTAIN_EVENTS": cmp_counters.uncertain,
                 "REST_P95_DETECTION_DELAY_MS": cmp_counters.delay_pct(0.95).map_or_else(unavailable, |v| serde_json::json!(v)),
                 "latency": {
                     "socket_receive_to_parsed_us": ws_parse_lat.summary(),
                     "parsed_to_canonical_book_us": ws_book_lat.summary(),
                     "book_update_to_shadow_decision_us": ws_decision_lat.summary(),
-                    "first78_detection_to_durable_intent": "UNAVAILABLE_SHADOW_NEVER_CREATES_INTENT",
+                    "first79_detection_to_durable_intent": "UNAVAILABLE_SHADOW_NEVER_CREATES_INTENT",
                     "durable_intent_to_order_send_boundary": pipe.metrics.snapshot().get("intent_to_boundary").cloned(),
                     "send_to_ack": "UNAVAILABLE_NO_LIVE_ORDER_YET",
                     "clock_note": "monotonic Instant within this process; exchange timestamps are not compared to local clocks",
@@ -2274,7 +2274,7 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
             },
             "rate_limit": budget.snapshot(),
             "backoff_ms": backoff_ms,
-            "first78_detection": if book.touch_decision_ms.is_empty() { serde_json::json!("UNAVAILABLE_NO_TOUCH_YET") } else { serde_json::json!({"n": book.touch_decision_ms.len(), "quote_receive_to_decision_ms_max": book.touch_decision_ms.iter().max()}) },
+            "first79_detection": if book.touch_decision_ms.is_empty() { serde_json::json!("UNAVAILABLE_NO_TOUCH_YET") } else { serde_json::json!({"n": book.touch_decision_ms.len(), "quote_receive_to_decision_ms_max": book.touch_decision_ms.iter().max()}) },
             "queue_age": pipe.metrics.snapshot().get("queue_age").cloned(),
             "process": fastpoll::process_usage(),
         });
@@ -2614,7 +2614,7 @@ fn tape_model_row(
             )
         })
         .unwrap_or_else(|| "no sports state".into());
-    let first78 = if let Some(f) = &g.first_touch {
+    let first79 = if let Some(f) = &g.first_touch {
         format!(
             "TOUCH mid2={} {}",
             f.quote.mid2(),
@@ -2634,7 +2634,7 @@ fn tape_model_row(
         .collect();
     serde_json::json!({
         "t": now, "src": "MODEL", "game": short, "ok": true, "after": after,
-        "detail": format!("{first78} | A {} B {} | {sports} | trade={}", q(&g.quotes[0]), q(&g.quotes[1]), g.trade.is_some()),
+        "detail": format!("{first79} | A {} B {} | {sports} | trade={}", q(&g.quotes[0]), q(&g.quotes[1]), g.trade.is_some()),
         "actions": acts,
     })
 }
@@ -2707,7 +2707,7 @@ pub(crate) fn game_authority_name(
         && (g
             .blocker
             .as_deref()
-            .is_some_and(|b| b.starts_with("FIRST78_HISTORY_UNCERTAIN"))
+            .is_some_and(|b| b.starts_with("FIRST79_HISTORY_UNCERTAIN"))
             || (status == Some("in") && !g.history_complete));
     crate::v1::convergence::game_feed_authority(terminal, live, uncertain, ws_ok).name()
 }
@@ -3481,10 +3481,10 @@ mod tests {
             entry_abandon_mid2: 170,
             hedge_soft_timeout_ms: 15_000,
             hedge_hard_timeout_ms: 60_000,
-            hedge_ceiling_cents: 50,
-            hedge_reprice_ms: 1_000,
+            hedge_ceiling_cents: 74,
+            hedge_reprice_ms: 50,
             hedge_stale_ms: 20_000,
-            entry_reprice_ms: 1000,
+            entry_reprice_ms: 250,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),
             fee_model: FeeModel::new(

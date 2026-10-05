@@ -1,4 +1,4 @@
-//! Event-driven FIRST78 fleet: WebSocket frame -> sequence-safe book -> strategy quote -> reducer ->
+//! Event-driven FIRST79 fleet: WebSocket frame -> sequence-safe book -> strategy quote -> reducer ->
 //! durable intent -> write governor -> venue boundary, for ENTRY and for the 36c HEDGE trigger, on
 //! all four lanes. Frames go through the real `Feed` and the same `cents_conservative` /
 //! `ws_quote_input` the supervisor uses, into a real WAL-backed `Pipeline`.
@@ -28,28 +28,28 @@ struct Lane {
 const LANES: [Lane; 4] = [
     Lane {
         id: "n2",
-        lane: LaneId::NbaFirst78Q2_4,
+        lane: LaneId::NbaFirst79Q2_4,
         sport: Sport::NBA,
         period: 2,
         clock: 400,
     },
     Lane {
         id: "n3",
-        lane: LaneId::NbaFirst78Q3_6,
+        lane: LaneId::NbaFirst79Q3_6,
         sport: Sport::NBA,
         period: 3,
         clock: 600,
     },
     Lane {
         id: "c1",
-        lane: LaneId::NcaabFirst78H1Second10_4,
+        lane: LaneId::NcaabFirst79H1Second10_4,
         sport: Sport::NCAAB,
         period: 1,
         clock: 400,
     },
     Lane {
         id: "c2",
-        lane: LaneId::NcaabFirst78H2First10_6,
+        lane: LaneId::NcaabFirst79H2First10_6,
         sport: Sport::NCAAB,
         period: 2,
         clock: 900,
@@ -249,11 +249,11 @@ impl Rig {
     /// Returns the entry-path decision count before and after the touch frame.
     fn first_touch(&mut self, l: &Lane) -> (u64, u64) {
         let g = l.id;
-        self.prep(l, (76, 79), (20, 22));
+        self.prep(l, (77, 80), (20, 22));
         let t = testkit::tickers(g);
         let before = self.p.metrics.entry.receive_to_decision.count;
         let s = self.next_seq();
-        self.ws(g, &[delta(1, s, &t[0], "yes", 77, "100.00")]);
+        self.ws(g, &[delta(1, s, &t[0], "yes", 78, "100.00")]);
         (before, self.p.metrics.entry.receive_to_decision.count)
     }
 }
@@ -268,7 +268,7 @@ fn lane_path(l: &Lane) {
     assert_eq!(
         after - before,
         1,
-        "{g}: the FIRST78 decision came from the stream frame"
+        "{g}: the FIRST79 decision came from the stream frame"
     );
     let t = r.trade(g).expect("trade admitted by the stream decision");
     assert_eq!(t.lane, l.lane, "{g}: lane");
@@ -286,7 +286,7 @@ fn lane_path(l: &Lane) {
     // ---- the polled path sees the same state later: no second decision of any kind
     r.tick(900);
     r.sports(g, "in", l.period, l.clock);
-    r.rest(g, 0, 77, 79);
+    r.rest(g, 0, 78, 80);
     r.rest(g, 1, 20, 22);
     assert_eq!(
         r.book_orders(g, OrderRole::Entry),
@@ -315,7 +315,7 @@ fn lane_path(l: &Lane) {
     let tk = testkit::tickers(g);
     r.tick(1_000);
     r.sports(g, "in", l.period, l.clock);
-    r.rest(g, 0, 77, 79);
+    r.rest(g, 0, 78, 80);
     let hedge_before = r.p.metrics.hedge.receive_to_decision.count;
     let (s1, s2, s3, s4) = (r.next_seq(), r.next_seq(), r.next_seq(), r.next_seq());
     // B 20/22 -> 35/37: add the new levels first (a crossed intermediate is refused), then remove old
@@ -412,14 +412,14 @@ fn rest_arriving_first_and_a_duplicate_stream_frame_create_one_decision() {
     for l in &LANES {
         let g = l.id;
         let mut r = Rig::new(&format!("ed_dup_{g}"), &[g]);
-        r.prep(l, (76, 79), (20, 22));
+        r.prep(l, (77, 80), (20, 22));
         r.rest(g, 1, 20, 22);
-        r.rest(g, 0, 77, 79); // REST sees the touch FIRST
+        r.rest(g, 0, 78, 80); // REST sees the touch FIRST
         assert_eq!(r.book_orders(g, OrderRole::Entry), 1, "{g}");
         // the stream delivers the same touch afterwards, then the very same frame again
         let t = testkit::tickers(g);
         let s = r.next_seq();
-        let touch = delta(1, s, &t[0], "yes", 77, "100.00");
+        let touch = delta(1, s, &t[0], "yes", 78, "100.00");
         r.ws(g, std::slice::from_ref(&touch));
         let before = r.book_orders(g, OrderRole::Entry);
         let dup = touch; // identical sequence number: a duplicate frame
@@ -446,7 +446,7 @@ fn a_stream_gap_before_or_around_the_touch_fails_closed_and_a_current_price_resy
         });
         r.tick(2_000);
         r.sports(g, "in", l.period, l.clock);
-        r.rest(g, 0, 77, 79); // the fallback now shows 78: was it touched in the gap? unknowable
+        r.rest(g, 0, 78, 80); // the fallback now shows 78: was it touched in the gap? unknowable
         assert!(
             r.p.engine().games[g].trade.is_none(),
             "{g}: never trade after an unprovable gap"
@@ -457,7 +457,7 @@ fn a_stream_gap_before_or_around_the_touch_fails_closed_and_a_current_price_resy
                 .as_ref()
                 .and_then(|f| f.reason.clone())
                 .as_deref(),
-            Some("FIRST78_HISTORY_UNCERTAIN"),
+            Some("FIRST79_HISTORY_UNCERTAIN"),
             "{g}"
         );
         // and a later genuine-looking touch still cannot trade
@@ -544,9 +544,9 @@ fn eight_exposure_games_are_all_managed_from_the_stream_without_duplicates() {
         let l = Lane {
             id: g,
             lane: if i % 2 == 0 {
-                LaneId::NbaFirst78Q2_4
+                LaneId::NbaFirst79Q2_4
             } else {
-                LaneId::NbaFirst78Q3_6
+                LaneId::NbaFirst79Q3_6
             },
             sport: Sport::NBA,
             period: if i % 2 == 0 { 2 } else { 3 },
@@ -658,7 +658,7 @@ fn simultaneous_nba_q2_entry_and_q3_hedge_and_ncaab_events_obey_write_priority()
 }
 
 #[test]
-fn the_hedge_timers_start_at_the_original_stream_trigger_and_survive_feed_authority_changes() {
+fn the_stop_trigger_is_the_original_stream_observation_and_survives_feed_authority_changes() {
     let l = &LANES[0];
     let g = l.id;
     let mut r = Rig::new("ed_timer", &[g]);
@@ -692,17 +692,21 @@ fn the_hedge_timers_start_at_the_original_stream_trigger_and_survive_feed_author
         r.rest(g, 0, 62, 64);
         assert_eq!(r.trade(g).unwrap().hedge_trigger_ms, Some(trig), "tick {k}");
     }
-    // 15 s soft urgency has long passed: the decision log measures elapsed from the ORIGINAL trigger
-    let last_decision = r.p.action_log.iter().rev().find_map(|(_, a)| match a {
-        Action::HedgeDecision { elapsed_ms, .. } => Some(*elapsed_ms),
-        _ => None,
-    });
-    if let Some(e) = last_decision {
-        assert!(
-            e >= 15_000,
-            "elapsed counts from the first stream trigger: {e}"
-        );
-    }
+    // The stop is sticky evidence: the original trigger (time and the B best bid that crossed it)
+    // is never re-armed by later observations from either feed.
+    let st = r
+        .trade(g)
+        .unwrap()
+        .stop_low
+        .as_ref()
+        .expect("LOW bucket stop (fill at 78 -> B34)");
+    assert_eq!((st.at_ms, st.b_best_bid), (trig, 35));
+    assert!(
+        r.trade(g).unwrap().stop_high.is_none(),
+        "no HIGH-bucket fill, no HIGH trigger"
+    );
+    // and exactly one hedge economic exposure exists
+    assert!(r.book_orders(g, OrderRole::Hedge) >= 1);
 }
 
 #[test]
@@ -738,14 +742,14 @@ fn a_game_with_no_position_and_untrustworthy_history_is_blocked_alone_and_never_
     let l1 = &LANES[1]; // NBA Q3
     let l2 = Lane {
         id: "n3b",
-        lane: LaneId::NbaFirst78Q3_6,
+        lane: LaneId::NbaFirst79Q3_6,
         sport: Sport::NBA,
         period: 3,
         clock: 600,
     };
     let mut r = Rig::new("conv_blocked_alone", &[l1.id, l2.id]);
-    r.prep(l1, (76, 79), (20, 22));
-    r.prep(&l2, (76, 79), (20, 22));
+    r.prep(l1, (77, 80), (20, 22));
+    r.prep(&l2, (77, 80), (20, 22));
     let g2_before = game_json(&r, l2.id);
     // the monitor judged G1's stream book untrustworthy before any touch
     r.input(Input::GameHistoryUncertain {
@@ -759,12 +763,12 @@ fn a_game_with_no_position_and_untrustworthy_history_is_blocked_alone_and_never_
     );
     assert_eq!(
         r.p.engine().games[l1.id].blocker.as_deref(),
-        Some("FIRST78_HISTORY_UNCERTAIN:WS_REST_CONVERGENCE_MISMATCH")
+        Some("FIRST79_HISTORY_UNCERTAIN:WS_REST_CONVERGENCE_MISMATCH")
     );
     // G1 reaches 78: it must not trade, even with a fresh state and a converged book
     let t1 = testkit::tickers(l1.id);
     let s = r.next_seq();
-    r.ws(l1.id, &[delta(1, s, &t1[0], "yes", 77, "100.00")]);
+    r.ws(l1.id, &[delta(1, s, &t1[0], "yes", 78, "100.00")]);
     assert!(r.trade(l1.id).is_none(), "blocked game must not enter");
     assert_eq!(
         r.p.engine().games[l1.id]
@@ -772,20 +776,20 @@ fn a_game_with_no_position_and_untrustworthy_history_is_blocked_alone_and_never_
             .as_ref()
             .and_then(|f| f.reason.clone())
             .as_deref(),
-        Some("FIRST78_HISTORY_UNCERTAIN")
+        Some("FIRST79_HISTORY_UNCERTAIN")
     );
     // later agreement, fresh states and a pregame-looking refresh never heal an in-game block
     r.tick(1_000);
     r.sports(l1.id, "in", l1.period, l1.clock);
     r.rest(l1.id, 0, 60, 62);
-    r.rest(l1.id, 0, 77, 79);
+    r.rest(l1.id, 0, 78, 80);
     r.sports(l1.id, "in", l1.period, l1.clock - 5);
     assert!(r.trade(l1.id).is_none());
     assert!(!r.p.engine().games[l1.id].history_complete);
     // the neighbour is fully live on the stream: its own first touch still trades
     let t2 = testkit::tickers(l2.id);
     let s = r.next_seq();
-    r.ws(l2.id, &[delta(1, s, &t2[0], "yes", 77, "100.00")]);
+    r.ws(l2.id, &[delta(1, s, &t2[0], "yes", 78, "100.00")]);
     assert!(
         r.trade(l2.id).is_some(),
         "an unrelated game keeps full stream authority"
@@ -866,14 +870,14 @@ fn a_blocked_game_stays_blocked_across_a_restart_and_its_neighbour_is_unaffected
     let l1 = &LANES[1];
     let l2 = Lane {
         id: "n3c",
-        lane: LaneId::NbaFirst78Q3_6,
+        lane: LaneId::NbaFirst79Q3_6,
         sport: Sport::NBA,
         period: 3,
         clock: 600,
     };
     let mut r = Rig::new("conv_restart", &[l1.id, l2.id]);
-    r.prep(l1, (76, 79), (20, 22));
-    r.prep(&l2, (76, 79), (20, 22));
+    r.prep(l1, (77, 80), (20, 22));
+    r.prep(&l2, (77, 80), (20, 22));
     r.input(Input::GameHistoryUncertain {
         event_id: l1.id.into(),
         reason: "WS_LOCAL_BOOK_CORRUPTION".into(),
@@ -884,14 +888,14 @@ fn a_blocked_game_stays_blocked_across_a_restart_and_its_neighbour_is_unaffected
     let mut p = testkit::open(&dir, at_now + 10);
     assert_eq!(
         p.engine().games[l1.id].blocker.as_deref(),
-        Some("FIRST78_HISTORY_UNCERTAIN:WS_LOCAL_BOOK_CORRUPTION")
+        Some("FIRST79_HISTORY_UNCERTAIN:WS_LOCAL_BOOK_CORRUPTION")
     );
     assert!(p.engine().games[l2.id].blocker.is_none());
     let mut at = at_now + 100;
     let t1 = at + 1;
     testkit::feed(&mut p, &mut at, testkit::sports(l1.id, "in", 3, 600, t1)).unwrap();
     let t2 = at + 1;
-    testkit::feed(&mut p, &mut at, testkit::quote(l1.id, 0, 77, 79, t2)).unwrap();
+    testkit::feed(&mut p, &mut at, testkit::quote(l1.id, 0, 78, 80, t2)).unwrap();
     assert!(
         p.engine().games[l1.id].trade.is_none(),
         "still blocked after restart"

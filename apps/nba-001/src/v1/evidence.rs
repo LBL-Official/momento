@@ -203,7 +203,7 @@ pub fn build(
     let exposure = trade.book.exposure();
 
     let mut pkg = json!({
-        "schema": "first78_trade_evidence_v1",
+        "schema": "first79_trade_evidence_v1",
         "kind": kind.tag(),
         "mode": ctx.mode,
         "release": {
@@ -229,7 +229,7 @@ pub fn build(
             "wal_seq": signal_seq,
             "espn_state_at_signal": last_sports,
             "kalshi_book_at_signal": last_quote,
-            "first78": {
+            "first79": {
                 "history_complete": game.history_complete,
                 "first_touch": game.first_touch,
                 "pre_signal_quote_path": path,
@@ -485,10 +485,10 @@ mod tests {
             entry_abandon_mid2: 170,
             hedge_soft_timeout_ms: 15_000,
             hedge_hard_timeout_ms: 60_000,
-            hedge_ceiling_cents: 50,
-            hedge_reprice_ms: 1_000,
+            hedge_ceiling_cents: 74,
+            hedge_reprice_ms: 50,
             hedge_stale_ms: 20_000,
-            entry_reprice_ms: 1000,
+            entry_reprice_ms: 250,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),
             fee_model: FeeModel::new(
@@ -571,7 +571,7 @@ mod tests {
         feed(&mut p, s("pre", 0, 0, 1004));
         feed(&mut p, s("in", 3, 700, 1005));
         feed(&mut p, q(1, 20, 22, 1006));
-        feed(&mut p, q(0, 77, 79, 1007));
+        feed(&mut p, q(0, 78, 80, 1007));
         let ctx = Context {
             mode: "SHADOW_TEST",
             build_id: "nba001-test",
@@ -589,11 +589,11 @@ mod tests {
         assert_eq!(sig["signal"]["espn_state_at_signal"]["state"]["period"], 3);
         assert_eq!(
             sig["signal"]["kalshi_book_at_signal"][0]["quote"]["bid"],
-            77
+            78
         );
-        assert_eq!(sig["signal"]["first78"]["history_complete"], true);
+        assert_eq!(sig["signal"]["first79"]["history_complete"], true);
         assert!(
-            sig["signal"]["first78"]["pre_signal_quote_path"]
+            sig["signal"]["first79"]["pre_signal_quote_path"]
                 .as_array()
                 .unwrap()
                 .len()

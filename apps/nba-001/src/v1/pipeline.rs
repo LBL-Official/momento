@@ -147,7 +147,7 @@ pub struct Metrics {
     pub event_to_send: Hist,
     /// Fill evidence receipt -> holdings updated.
     pub fill_to_holdings: Hist,
-    /// FIRST78 entry path, per stage (frame -> decision -> durable -> send -> ACK).
+    /// FIRST79 entry path, per stage (frame -> decision -> durable -> send -> ACK).
     pub entry: crate::v1::wsauth::ClassLatency,
     /// 36c hedge-trigger path, per stage.
     pub hedge: crate::v1::wsauth::ClassLatency,
@@ -1186,10 +1186,10 @@ mod fault_tests {
             entry_abandon_mid2: 170,
             hedge_soft_timeout_ms: 15_000,
             hedge_hard_timeout_ms: 60_000,
-            hedge_ceiling_cents: 50,
-            hedge_reprice_ms: 1_000,
+            hedge_ceiling_cents: 74,
+            hedge_reprice_ms: 50,
             hedge_stale_ms: 20_000,
-            entry_reprice_ms: 1000,
+            entry_reprice_ms: 250,
             emergency_start_cents: Some(25),
             emergency_floor_cents: Some(1),
             fee_model: FeeModel::new(
@@ -1309,14 +1309,14 @@ mod fault_tests {
     }
     fn trigger(h: &mut H) -> Input {
         let a = h.at + 1;
-        quote(0, 77, 79, a)
+        quote(0, 78, 80, a)
     }
     fn fresh(h: &mut H, p: &mut Pipeline<SimVenue>) {
         // refresh sports + both quotes so staleness never masks the logic under test
         let a = h.at + 1;
         let _ = h.feed(p, sports("in", 3, 650, a));
         let _ = h.feed(p, quote(1, 20, 22, a));
-        let _ = h.feed(p, quote(0, 77, 79, a));
+        let _ = h.feed(p, quote(0, 78, 80, a));
     }
 
     fn orders(p: &Pipeline<SimVenue>) -> Vec<momento_strategy_nba::OrderRecord> {
@@ -2063,7 +2063,7 @@ mod governor_tests {
         testkit::feed(p, at, testkit::sports(g, "in", period, clock, t)).unwrap();
         testkit::feed(p, at, testkit::quote(g, 1, 20, 22, t)).unwrap();
         let t = *at + 1;
-        testkit::feed(p, at, testkit::quote(g, 0, 77, 79, t)).unwrap();
+        testkit::feed(p, at, testkit::quote(g, 0, 78, 80, t)).unwrap();
     }
 
     fn status(p: &Pipeline<Rests>, g: &str, role: OrderRole) -> Vec<OrderStatus> {
@@ -2168,10 +2168,10 @@ mod governor_tests {
         game_touch_in(&mut p, &mut at, "q3", Sport::NBA, 3, 700);
         game_touch_in(&mut p, &mut at, "h2", Sport::NCAAB, 2, 1100);
         let lane = |g: &str| p.engine().games[g].trade.as_ref().map(|t| t.lane);
-        assert_eq!(lane("e2"), Some(LaneId::NbaFirst78Q2_4));
-        assert_eq!(lane("h1"), Some(LaneId::NcaabFirst78H1Second10_4));
-        assert_eq!(lane("q3"), Some(LaneId::NbaFirst78Q3_6));
-        assert_eq!(lane("h2"), Some(LaneId::NcaabFirst78H2First10_6));
+        assert_eq!(lane("e2"), Some(LaneId::NbaFirst79Q2_4));
+        assert_eq!(lane("h1"), Some(LaneId::NcaabFirst79H1Second10_4));
+        assert_eq!(lane("q3"), Some(LaneId::NbaFirst79Q3_6));
+        assert_eq!(lane("h2"), Some(LaneId::NcaabFirst79H2First10_6));
         let sent = |g: &str| {
             status(&p, g, OrderRole::Entry)
                 .iter()
@@ -2248,11 +2248,11 @@ mod governor_tests {
         let e = p2.engine();
         assert_eq!(
             e.games["e2"].trade.as_ref().unwrap().lane,
-            LaneId::NbaFirst78Q2_4
+            LaneId::NbaFirst79Q2_4
         );
         assert_eq!(
             e.games["h1"].trade.as_ref().unwrap().lane,
-            LaneId::NcaabFirst78H1Second10_4
+            LaneId::NcaabFirst79H1Second10_4
         );
         assert!(e.games["o1"].trade.is_none() && e.games["o1"].first_touch.is_some());
         assert_eq!(

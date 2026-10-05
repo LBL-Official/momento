@@ -266,7 +266,7 @@ fn guided_input(
         return testkit::sports(id, "in", 3, 700, now);
     }
     if g.first_touch.is_none() {
-        return testkit::quote(id, 0, 77, 79, now);
+        return testkit::quote(id, 0, 78, 80, now);
     }
     // a live trade: keep the opponent moving around the hedge trigger
     testkit::quote(id, 1, 33 + r.below(6) as u16, 35 + r.below(6) as u16, now)

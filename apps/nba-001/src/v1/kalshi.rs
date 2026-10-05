@@ -87,7 +87,7 @@ impl Quotes {
     }
 }
 /// Bounded read-only capture for adapter verification. Restart requires Gap
-/// before future observations; a snapshot never repairs earlier FIRST78 history.
+/// before future observations; a snapshot never repairs earlier FIRST79 history.
 pub fn observe(args: &[String]) -> Result<(), (i32, String)> {
     let run = || -> Result<(), String> {
         if args.len() != 3 {

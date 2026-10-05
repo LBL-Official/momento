@@ -299,7 +299,7 @@ fn with_the_defect_the_same_tape_blocks_both_games() {
         assert!(!v.0, "{g}: no trade after the false gap");
         assert!(
             v.4.as_deref()
-                .is_some_and(|b| b.starts_with("FIRST78_HISTORY_UNCERTAIN")),
+                .is_some_and(|b| b.starts_with("FIRST79_HISTORY_UNCERTAIN")),
             "{g}: {v:?}"
         );
     }

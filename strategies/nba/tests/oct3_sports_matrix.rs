@@ -16,10 +16,10 @@ fn policy() -> Policy {
         entry_abandon_mid2: 170,
         hedge_soft_timeout_ms: 15_000,
         hedge_hard_timeout_ms: 60_000,
-        hedge_ceiling_cents: 50,
-        hedge_reprice_ms: 1_000,
+        hedge_ceiling_cents: 74,
+        hedge_reprice_ms: 50,
         hedge_stale_ms: 20_000,
-        entry_reprice_ms: 1000,
+        entry_reprice_ms: 250,
         emergency_start_cents: Some(25),
         emergency_floor_cents: Some(1),
         fee_model: FeeModel::new(
@@ -88,7 +88,7 @@ fn submits(a: &[Action]) -> usize {
         .count()
 }
 
-/// Account + registration + observed pregame with both books: FIRST78 history is complete.
+/// Account + registration + observed pregame with both books: FIRST79 history is complete.
 fn pregame() -> (Engine, i64) {
     let mut e = Engine::new(policy(), 0).unwrap();
     let t = 1000;
@@ -206,7 +206,7 @@ fn invalid_transitions_drop_the_state_and_make_history_uncertain() {
         t += 1000;
         e.apply(t, st("in", 3, 380, [60, 58], t)).unwrap();
         books(&mut e, t);
-        let acts = e.apply(t, q(0, 77, 79, t)).unwrap();
+        let acts = e.apply(t, q(0, 78, 80, t)).unwrap();
         assert_eq!(submits(&acts), 0, "{name}: no entry after a regression");
         assert!(e.games["g"].trade.is_none(), "{name}");
     }
@@ -228,11 +228,11 @@ fn duplicates_are_idempotent_and_overtime_is_not_a_regression() {
     assert_eq!(e.games["g"].sports.as_ref().unwrap().period, 5);
     // OT is outside the Q3 window: a first 78 touch there records a reason and never admits.
     books(&mut e, t);
-    let acts = e.apply(t, q(0, 77, 79, t)).unwrap();
+    let acts = e.apply(t, q(0, 78, 80, t)).unwrap();
     assert_eq!(submits(&acts), 0);
     assert_eq!(
         e.games["g"].first_touch.as_ref().unwrap().reason.as_deref(),
-        Some("PRIOR_FIRST78_OUTSIDE_WINDOW")
+        Some("PRIOR_FIRST79_OUTSIDE_WINDOW")
     );
 }
 
@@ -243,7 +243,7 @@ fn a_stale_sports_state_blocks_entry_even_with_fresh_quotes() {
     e.apply(t, st("in", 3, 700, [0, 0], t)).unwrap();
     let later = t + 6_000; // ESPN went quiet for 6 s; quotes keep arriving
     e.apply(later, q(1, 20, 22, later)).unwrap();
-    let acts = e.apply(later, q(0, 77, 79, later)).unwrap();
+    let acts = e.apply(later, q(0, 78, 80, later)).unwrap();
     assert_eq!(submits(&acts), 0);
     assert_eq!(
         e.games["g"].first_touch.as_ref().unwrap().reason.as_deref(),
@@ -286,7 +286,7 @@ fn existing_position_management_does_not_depend_on_espn() {
     t += 1000;
     e.apply(t, st("in", 3, 700, [0, 0], t)).unwrap();
     books(&mut e, t);
-    let acts = e.apply(t, q(0, 77, 79, t)).unwrap();
+    let acts = e.apply(t, q(0, 78, 80, t)).unwrap();
     let Some(Action::Submit { order, .. }) =
         acts.iter().find(|a| matches!(a, Action::Submit { .. }))
     else {
@@ -354,7 +354,7 @@ fn a_thirty_second_old_account_snapshot_admits_a_genuine_signal() {
     let at = t + 30_000;
     e.apply(at, st("in", 3, 700, [0, 0], at)).unwrap();
     books(&mut e, at);
-    let acts = e.apply(at, q(0, 77, 79, at)).unwrap();
+    let acts = e.apply(at, q(0, 78, 80, at)).unwrap();
     assert_eq!(submits(&acts), 1, "{acts:?}");
 }
 
@@ -368,7 +368,7 @@ fn an_account_snapshot_older_than_two_reconciliation_cycles_still_blocks() {
     e.apply(at, st("pre", 0, 0, [0, 0], at)).unwrap();
     e.apply(at, st("in", 3, 700, [0, 0], at)).unwrap();
     books(&mut e, at);
-    let acts = e.apply(at, q(0, 77, 79, at)).unwrap();
+    let acts = e.apply(at, q(0, 78, 80, at)).unwrap();
     assert_eq!(submits(&acts), 0);
     assert_eq!(
         e.games["g"].first_touch.as_ref().unwrap().reason.as_deref(),
@@ -392,7 +392,7 @@ fn touch_after_silence(silence: i64) -> (bool, Engine) {
     t += silence;
     e.apply(t, st("in", 3, 650, [0, 0], t)).unwrap();
     books(&mut e, t);
-    let acts = e.apply(t, q(0, 77, 79, t)).unwrap();
+    let acts = e.apply(t, q(0, 78, 80, t)).unwrap();
     (submits(&acts) == 1, e)
 }
 
@@ -408,7 +408,7 @@ fn a_short_silence_keeps_history_and_a_long_one_destroys_it_in_game() {
     let g = &e.games["g"];
     assert_eq!(
         g.first_touch.as_ref().unwrap().reason.as_deref(),
-        Some("FIRST78_HISTORY_UNCERTAIN")
+        Some("FIRST79_HISTORY_UNCERTAIN")
     );
 }
 

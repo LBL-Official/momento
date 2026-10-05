@@ -1,9 +1,9 @@
-//! REST-vs-WebSocket FIRST78 comparison. Pure bookkeeping: it never feeds the strategy, takes a
+//! REST-vs-WebSocket FIRST79 comparison. Pure bookkeeping: it never feeds the strategy, takes a
 //! trade slot, or touches P&L. A quote seen only on the WebSocket is market-data evidence, never a
 //! fill.
 //!
-//! The FIRST78 condition mirrors the live reducer exactly: the first quote in which either side's
-//! midpoint is at least 78 cents (`mid2 >= 156`) while the game is in progress. Whether that touch
+//! The FIRST79 condition mirrors the live reducer exactly: the first quote in which either side's
+//! midpoint is at least 79 cents (`mid2 >= 158`) while the game is in progress. Whether that touch
 //! fell inside the entry window is recorded separately, because a touch outside the window is a
 //! blocker, not an opportunity.
 //!
@@ -15,12 +15,12 @@ use std::collections::{BTreeMap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
-pub const FIRST78_MID2: i64 = 156;
-/// The opponent hedge trigger: midpoint >= 36c (bid + ask >= 72).
-pub const HEDGE_MID2: i64 = 72;
+pub const FIRST79_MID2: i64 = 158;
+/// The earliest stop trigger: opponent BEST BID >= 32c (HIGH bucket; LOW is 34c).
+pub const STOP_BID_CENTS: i64 = 32;
 /// REST is "effectively on time" within this many milliseconds of the WebSocket touch.
 pub const ON_TIME_TOLERANCE_MS: i64 = 1_500;
-pub const ABANDON_MID2: i64 = 170;
+pub const ABANDON_MID2: i64 = 173; // ask > 86 shows as mid2 >= 173 only roughly; diagnostic only
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Source {
@@ -167,7 +167,7 @@ pub struct GameCmp {
     /// Set when WS evidence became unreliable while the game was (or was about to be) in progress.
     trust_broken: Option<&'static str>,
     ws_first: Option<Touch>,
-    /// First opponent-of-the-first-touch midpoint >= 36c (mid2 >= 72) seen after the touch.
+    /// First opponent-of-the-first-touch BEST BID >= 32c (the earliest stop trigger) seen after the touch.
     ws_b36_ms: Option<i64>,
     rest_b36_ms: Option<i64>,
     ws_first_trusted: bool,
@@ -283,13 +283,13 @@ impl GameCmp {
         if let Some(f) = &self.ws_first
             && f.side != side
             && synced
-            && mid2 >= HEDGE_MID2
+            && b >= STOP_BID_CENTS * 100
             && self.ws_b36_ms.is_none()
         {
             self.ws_b36_ms = Some(t_ms);
         }
         if self.ws_first.is_some() {
-            if mid2 < FIRST78_MID2
+            if mid2 < FIRST79_MID2
                 && self.ws_touch_ended_ms.is_none()
                 && self.ws_first.as_ref().is_some_and(|f| f.side == side)
             {
@@ -297,7 +297,7 @@ impl GameCmp {
             }
             return;
         }
-        if synced && self.in_game && mid2 >= FIRST78_MID2 {
+        if synced && self.in_game && mid2 >= FIRST79_MID2 {
             let trusted = self.trust_broken.is_none();
             self.ws_first_trusted = trusted;
             self.ws_first = Some(Touch {
@@ -320,7 +320,7 @@ impl GameCmp {
         }
         if let Some(f) = &self.ws_first
             && f.side != side
-            && bid_c + ask_c >= HEDGE_MID2
+            && bid_c >= STOP_BID_CENTS
             && self.rest_b36_ms.is_none()
             && t_ms >= f.t_ms
         {
@@ -330,7 +330,7 @@ impl GameCmp {
             return;
         }
         let mid2 = bid_c + ask_c;
-        if mid2 >= FIRST78_MID2 {
+        if mid2 >= FIRST79_MID2 {
             let (status, period, clock) = {
                 let (a, b, c) = self.status();
                 (a.to_string(), b, c)
@@ -460,8 +460,8 @@ impl GameCmp {
 
 #[derive(Default, Clone, Debug, Serialize)]
 pub struct Counters {
-    pub ws_first78: u64,
-    pub rest_first78: u64,
+    pub ws_first79: u64,
+    pub rest_first79: u64,
     pub exact: u64,
     pub late: u64,
     pub price_late: u64,
@@ -473,9 +473,9 @@ pub struct Counters {
 
 impl Counters {
     pub fn add(&mut self, c: &Classification) {
-        self.ws_first78 += 1;
+        self.ws_first79 += 1;
         if c.rest_first.is_some() {
-            self.rest_first78 += 1;
+            self.rest_first79 += 1;
         }
         match c.class {
             Class::Exact => self.exact += 1,
@@ -493,7 +493,7 @@ impl Counters {
     }
 
     pub fn trusted(&self) -> u64 {
-        self.ws_first78 - self.uncertain
+        self.ws_first79 - self.uncertain
     }
 
     pub fn delay_pct(&self, p: f64) -> Option<i64> {
@@ -569,7 +569,7 @@ pub fn simulate_cadence(
             for (side, path) in sides.iter().enumerate() {
                 if let Some((b, a)) = path.at(t) {
                     let mid2 = (b + a) / 100;
-                    if t >= ws_first.t_ms && mid2 >= FIRST78_MID2 {
+                    if t >= ws_first.t_ms && mid2 >= FIRST79_MID2 {
                         r.detected = true;
                         r.delay_ms = Some(t - ws_first.t_ms);
                         r.observed_mid2 = Some(mid2);
@@ -625,12 +625,12 @@ pub fn report_markdown(
         })
         .count();
     let mut s = String::new();
-    s.push_str(&format!("# WS vs REST FIRST78 report {day}\n\n"));
+    s.push_str(&format!("# WS vs REST FIRST79 report {day}\n\n"));
     s.push_str("Research telemetry only: WebSocket quotes are market-data evidence, never fills. Games whose WebSocket history is uncertain are excluded from every accuracy claim.\n\n");
     s.push_str("## Coverage\n\n");
-    s.push_str(&format!("| games monitored | games with trustworthy complete WS history | FIRST78 events (WS) | trustworthy | history uncertain |\n|---|---|---|---|---|\n| {games_monitored} | {games_trusted} | {} | {trusted} | {} |\n\n", c.ws_first78, c.uncertain));
+    s.push_str(&format!("| games monitored | games with trustworthy complete WS history | FIRST79 events (WS) | trustworthy | history uncertain |\n|---|---|---|---|---|\n| {games_monitored} | {games_trusted} | {} | {trusted} | {} |\n\n", c.ws_first79, c.uncertain));
     s.push_str("## REST accuracy (trustworthy events only)\n\n");
-    s.push_str(&format!("| REST detected | effectively on time | REST_LATE | REST_PRICE_LATE | REST_MISSED_TOUCH | REST_FALSE_FIRST |\n|---|---|---|---|---|---|\n| {} | {} ({}) | {} | {} | {} ({}) | {} |\n\n", c.rest_first78, c.exact, pct(c.exact, trusted), c.late, c.price_late, c.missed, pct(c.missed, trusted), c.false_first));
+    s.push_str(&format!("| REST detected | effectively on time | REST_LATE | REST_PRICE_LATE | REST_MISSED_TOUCH | REST_FALSE_FIRST |\n|---|---|---|---|---|---|\n| {} | {} ({}) | {} | {} | {} ({}) | {} |\n\n", c.rest_first79, c.exact, pct(c.exact, trusted), c.late, c.price_late, c.missed, pct(c.missed, trusted), c.false_first));
     s.push_str(&format!(
         "Detection delay (ms): median {} · p95 {} · max {}\n\n",
         c.delay_pct(0.5)
@@ -761,9 +761,9 @@ mod tests {
     #[test]
     fn exact_when_rest_sees_the_touch_within_tolerance_at_the_same_price() {
         let mut g = game();
-        ws(&mut g, 10_000, 0, 77, 79); // mid2 156 = 78c
+        ws(&mut g, 10_000, 0, 78, 80); // mid2 156 = 78c
         assert!(g.ws_first().is_some());
-        g.on_rest(10_700, 0, 77, 79);
+        g.on_rest(10_700, 0, 78, 80);
         let c = g.poll(10_700, 3, Some(1_000)).unwrap();
         assert_eq!(c.class, Class::Exact);
         assert_eq!(c.rest_detection_delay_ms, Some(700));
@@ -773,9 +773,9 @@ mod tests {
     #[test]
     fn rest_late_when_it_sees_the_same_level_but_much_later() {
         let mut g = game();
-        ws(&mut g, 10_000, 0, 77, 79);
-        ws(&mut g, 14_000, 0, 77, 79);
-        g.on_rest(18_000, 0, 77, 79);
+        ws(&mut g, 10_000, 0, 78, 80);
+        ws(&mut g, 14_000, 0, 78, 80);
+        g.on_rest(18_000, 0, 78, 80);
         let c = g.poll(18_000, 1, Some(10_000)).unwrap();
         assert_eq!(c.class, Class::RestLate);
         assert_eq!(c.rest_detection_delay_ms, Some(8_000));
@@ -784,7 +784,7 @@ mod tests {
     #[test]
     fn price_late_when_rest_first_sees_80_after_the_ws_touched_78() {
         let mut g = game();
-        ws(&mut g, 10_000, 0, 77, 79);
+        ws(&mut g, 10_000, 0, 78, 80);
         ws(&mut g, 12_000, 0, 79, 81);
         g.on_rest(12_500, 0, 79, 81); // mid2 160 = 80c
         let c = g.poll(12_500, 1, None).unwrap();
@@ -801,7 +801,7 @@ mod tests {
     #[test]
     fn a_touch_that_reverses_before_rest_samples_is_a_missed_touch() {
         let mut g = game();
-        ws(&mut g, 10_000, 0, 77, 79);
+        ws(&mut g, 10_000, 0, 78, 80);
         ws(&mut g, 10_900, 0, 74, 76); // back below 78
         assert!(
             g.poll(11_000, 1, None).is_none(),
@@ -816,9 +816,9 @@ mod tests {
     #[test]
     fn false_first_when_rest_attributes_first_to_the_other_side_or_to_a_later_window() {
         let mut g = game();
-        ws(&mut g, 10_000, 0, 77, 79);
+        ws(&mut g, 10_000, 0, 78, 80);
         ws(&mut g, 10_500, 1, 21, 23);
-        g.on_rest(11_000, 1, 77, 79); // REST sees the *other* team at 78 first
+        g.on_rest(11_000, 1, 78, 80); // REST sees the *other* team at 78 first
         let c = g.poll(11_000, 1, None).unwrap();
         assert_eq!(c.class, Class::RestFalseFirst);
         // an earlier touch outside the entry window that REST never saw
@@ -827,10 +827,10 @@ mod tests {
         h.on_ws(1_000, 0, Some(5_000), Some(5_200), true);
         h.on_ws(1_000, 1, Some(4_800), Some(5_000), true);
         h.on_sports("in", 1, 300);
-        ws(&mut h, 20_000, 0, 77, 79); // Q1: outside every lane window
+        ws(&mut h, 20_000, 0, 78, 80); // Q1: outside every lane window
         assert!(!h.ws_first().unwrap().in_window);
         h.on_sports("in", 3, 500);
-        h.on_rest(60_000, 0, 77, 79); // REST's first is now in Q3
+        h.on_rest(60_000, 0, 78, 80); // REST's first is now in Q3
         let c = h.poll(60_000, 1, None).unwrap();
         assert_eq!(c.class, Class::RestFalseFirst);
     }
@@ -839,15 +839,15 @@ mod tests {
     fn a_ws_gap_during_the_game_makes_the_history_uncertain_and_excludes_it() {
         let mut g = game();
         g.on_ws_uncertain("WS_GAP");
-        ws(&mut g, 10_000, 0, 77, 79);
+        ws(&mut g, 10_000, 0, 78, 80);
         g.on_ws_synced(1);
-        g.on_rest(10_200, 0, 77, 79);
+        g.on_rest(10_200, 0, 78, 80);
         let c = g.poll(10_200, 1, None).unwrap();
         assert_eq!(c.class, Class::HistoryUncertain);
         let mut k = Counters::default();
         k.add(&c);
         assert_eq!(
-            (k.ws_first78, k.uncertain, k.trusted(), k.delays_ms.len()),
+            (k.ws_first79, k.uncertain, k.trusted(), k.delays_ms.len()),
             (1, 1, 0, 0),
             "no accuracy claim from uncertain history"
         );
@@ -936,29 +936,29 @@ mod tests {
     }
 
     #[test]
-    fn the_b36_hedge_trigger_is_compared_after_the_first_touch_on_the_opposite_side() {
+    fn the_stop_bid_trigger_is_compared_after_the_first_touch_on_the_opposite_side() {
         let mut g = GameCmp::new("B", true);
         g.on_sports("pre", 0, 0);
         g.on_ws(1_000, 0, Some(5_000), Some(5_200), true);
         g.on_ws(1_000, 1, Some(4_800), Some(5_000), true);
         g.on_sports("in", 2, 400); // Q2 lane window
-        ws(&mut g, 20_000, 0, 77, 79); // first touch on side 0
+        ws(&mut g, 20_000, 0, 78, 80); // first touch on side 0
         assert!(g.ws_first().unwrap().in_window);
-        // the OPPONENT (side 1) reaches 36c on the stream at t=30_000, on REST a second later
+        // the OPPONENT (side 1) best bid reaches 32c+ on the stream at t=30_000, on REST a second later
         g.on_ws(30_000, 1, Some(3_500), Some(3_700), true);
         g.on_rest(31_000, 1, 35, 37);
         assert_eq!(
             (g.first_ws_b36_ms(), g.first_rest_b36_ms()),
             (Some(30_000), Some(31_000))
         );
-        // same side or sub-36 books never count
+        // same side or sub-32 bids never count
         let mut h = GameCmp::new("H", true);
         h.on_sports("pre", 0, 0);
         h.on_ws(1_000, 0, Some(5_000), Some(5_200), true);
         h.on_ws(1_000, 1, Some(4_800), Some(5_000), true);
         h.on_sports("in", 3, 500);
-        ws(&mut h, 20_000, 0, 77, 79);
-        h.on_ws(21_000, 1, Some(3_400), Some(3_700), true); // mid 35.5
+        ws(&mut h, 20_000, 0, 78, 80);
+        h.on_ws(21_000, 1, Some(3_100), Some(3_700), true); // bid 31 < 32
         h.on_ws(22_000, 0, Some(7_800), Some(8_000), true); // the touched side itself
         assert_eq!(h.first_ws_b36_ms(), None);
     }

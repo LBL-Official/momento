@@ -199,7 +199,7 @@ pub fn read_ws_paths(dir: &Path, day: &str) -> BTreeMap<String, ([SidePath; 2], 
 pub fn read_events(dir: &Path, day: &str) -> Vec<Classification> {
     read_lines(&dir.join(format!("events_{day}.jsonl")))
         .into_iter()
-        .filter(|v| v.get("kind").and_then(Value::as_str) == Some("FIRST78_CLASSIFICATION"))
+        .filter(|v| v.get("kind").and_then(Value::as_str) == Some("FIRST79_CLASSIFICATION"))
         .filter_map(|v| serde_json::from_value(v["classification"].clone()).ok())
         .collect()
 }
@@ -242,13 +242,13 @@ pub fn generate_report(
     let cadence = cadence_table(&tapes, day, &rows);
     let out_dir = state_dir.join("reports");
     std::fs::create_dir_all(&out_dir)?;
-    let md = out_dir.join(format!("WS_VS_REST_FIRST78_REPORT_{day}.md"));
+    let md = out_dir.join(format!("WS_VS_REST_FIRST79_REPORT_{day}.md"));
     std::fs::write(
         &md,
         super::feedcmp::report_markdown(day, &c, &rows, &cadence, games_monitored, games_trusted),
     )?;
     std::fs::write(
-        out_dir.join(format!("WS_VS_REST_FIRST78_REPORT_{day}.csv")),
+        out_dir.join(format!("WS_VS_REST_FIRST79_REPORT_{day}.csv")),
         super::feedcmp::report_csv(&rows),
     )?;
     let json = serde_json::json!({
@@ -256,7 +256,7 @@ pub fn generate_report(
         "counters": c, "events": rows, "cadence_simulation": cadence,
     });
     std::fs::write(
-        out_dir.join(format!("WS_VS_REST_FIRST78_REPORT_{day}.json")),
+        out_dir.join(format!("WS_VS_REST_FIRST79_REPORT_{day}.json")),
         serde_json::to_vec_pretty(&json).unwrap_or_default(),
     )?;
     Ok(md)
@@ -326,12 +326,12 @@ mod tests {
         g.on_ws(day_ms, 0, Some(6_900), Some(7_100), true);
         g.on_ws(day_ms, 1, Some(2_800), Some(3_100), true);
         g.on_sports("in", 3, 600);
-        g.on_ws(day_ms + 10_000, 0, Some(7_700), Some(7_900), true);
-        g.on_rest(day_ms + 10_400, 0, 77, 79);
+        g.on_ws(day_ms + 10_000, 0, Some(7_800), Some(8_000), true);
+        g.on_rest(day_ms + 10_400, 0, 78, 80);
         let c = g.poll(day_ms + 10_400, 1, Some(1_000)).unwrap();
         t.event(
             day_ms + 10_400,
-            &serde_json::json!({"kind": "FIRST78_CLASSIFICATION", "classification": c}),
+            &serde_json::json!({"kind": "FIRST79_CLASSIFICATION", "classification": c}),
         );
         t.flush();
         let day = utc_day(day_ms);
@@ -342,7 +342,7 @@ mod tests {
         assert!(text.contains("10 s REST"));
         assert!(
             d.join("reports")
-                .join(format!("WS_VS_REST_FIRST78_REPORT_{day}.json"))
+                .join(format!("WS_VS_REST_FIRST79_REPORT_{day}.json"))
                 .exists()
         );
         let rows = read_events(&d.join("feedtape"), &day);

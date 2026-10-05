@@ -1,4 +1,4 @@
-//! Adversarial model-based test of the FIRST78 reducer. A seeded generator drives arbitrary
+//! Adversarial model-based test of the FIRST79 reducer. A seeded generator drives arbitrary
 //! interleavings of feed, venue-evidence, completion, resize and restart events (including
 //! duplicates, late fills, ambiguity and bogus input) against a small-cap policy, and every step
 //! checks the owner's invariants. A failure prints the seed and step so it replays exactly.
@@ -24,11 +24,11 @@ fn policy(cap: u32, slots: u32) -> Policy {
         entry_abandon_mid2: 170,
         hedge_soft_timeout_ms: 15_000,
         hedge_hard_timeout_ms: 60_000,
-        hedge_ceiling_cents: 50,
+        hedge_ceiling_cents: 74,
         max_quote_gap_ms: 30_000,
-        hedge_reprice_ms: 1_000,
+        hedge_reprice_ms: 50,
         hedge_stale_ms: 20_000,
-        entry_reprice_ms: 1000,
+        entry_reprice_ms: 250,
         emergency_start_cents: Some(25),
         emergency_floor_cents: Some(1),
         fee_model: FeeModel::new(
@@ -354,21 +354,29 @@ fn check_actions(
                             "{}",
                             ctx("1/2: entry without an accepted first touch")
                         );
-                        assert!(order.price_cents <= 82, "{}", ctx("4: entry above 82c"));
-                        if let Some(q) = &g.quotes[0] {
+                        assert!(
+                            (ENTRY_MIN_CENTS..=ENTRY_MAX_CENTS).contains(&order.price_cents),
+                            "{}",
+                            ctx("4: entry outside 77-83c")
+                        );
+                        if let Some(q) = &g.quotes[t.selected] {
                             assert!(
                                 order.price_cents < q.ask,
                                 "{}",
                                 ctx("5: entry at/crossing the ask")
                             );
-                            assert!(q.mid2() < 170, "{}", ctx("6: entry after mid >= 85"));
+                            assert!(
+                                q.ask <= SIGNAL_DEAD_ASK_ABOVE,
+                                "{}",
+                                ctx("6: entry after ask > 86")
+                            );
                         }
                         assert!(
                             g.sports
                                 .as_ref()
-                                .is_some_and(|s| t.lane.window().contains(s)),
+                                .is_some_and(|s| t.lane.window().entry_open(s)),
                             "{}",
-                            ctx("6: entry outside its lane's window")
+                            ctx("6: entry outside its signal's carry window")
                         );
                         assert!(
                             !tr.entry_closed_seen.contains(event_id),
@@ -472,7 +480,7 @@ fn check_state(seed: u64, step: usize, e: &Engine, tr: &mut Track) {
             assert!(
                 f.sports.as_ref().is_none_or(|s| s.status != "pre"),
                 "{}",
-                ctx("a pregame state can never hold the FIRST78 touch")
+                ctx("a pregame state can never hold the FIRST79 touch")
             );
             let key = (f.quote.mid2(), f.quote.receive_ms);
             if !tr.first_touch.contains_key(id) && f.reason.is_none() {
@@ -484,7 +492,7 @@ fn check_state(seed: u64, step: usize, e: &Engine, tr: &mut Track) {
                 );
             }
             let prev = tr.first_touch.entry(id.clone()).or_insert(key);
-            assert_eq!(*prev, key, "{}", ctx("2: the FIRST78 event changed"));
+            assert_eq!(*prev, key, "{}", ctx("2: the FIRST79 event changed"));
         }
         let Some(t) = &g.trade else { continue };
         let seen = tr.lane_seen.entry(id.clone()).or_insert(t.lane);
@@ -830,7 +838,7 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
         at += if rng.chance(1) {
             3_600_000 * (1 + rng.below(6) as i64)
         } else if jumpy && rng.chance(2) {
-            20_000 + rng.below(70_000) as i64 // hedge soft/hard timeouts
+            20_000 + rng.below(70_000) as i64 // long silences
         } else if jumpy && rng.chance(3) {
             force_resize = true; // jump into the next 01:30 LA and attempt a resize there
             next_la_0130(at) - at
@@ -896,14 +904,14 @@ fn run(seed: u64, steps: usize, tr: &mut Track, jumpy: bool, resize_focus: bool)
                 let side = rng.below(2) as usize;
                 let base = if calm {
                     if side == 0 {
-                        74 + rng.below(8)
+                        76 + rng.below(8)
                     } else {
-                        34 + rng.below(14)
+                        30 + rng.below(47) // reaches the stop buckets (32/34) and B75 without becoming a touch
                     }
                 } else if side == 0 {
-                    70 + rng.below(18)
+                    72 + rng.below(18)
                 } else {
-                    12 + rng.below(40)
+                    12 + rng.below(65)
                 } as u16;
                 let ask = (base + 1 + rng.below(3) as u16).min(99);
                 let bid = base.min(ask);

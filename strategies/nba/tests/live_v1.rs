@@ -14,10 +14,10 @@ fn policy() -> Policy {
         entry_abandon_mid2: 170,
         hedge_soft_timeout_ms: 15_000,
         hedge_hard_timeout_ms: 60_000,
-        hedge_ceiling_cents: 50,
-        hedge_reprice_ms: 1_000,
+        hedge_ceiling_cents: 74,
+        hedge_reprice_ms: 50,
         hedge_stale_ms: 20_000,
-        entry_reprice_ms: 1000,
+        entry_reprice_ms: 250,
         emergency_start_cents: Some(1),
         emergency_floor_cents: Some(1),
         fee_model: FeeModel::new(
@@ -98,7 +98,7 @@ fn same_policy_and_lifecycle_at_twenty_and_twenty_thousand() {
     for equity in [2000, 2_000_000] {
         let mut e = ready(equity, Sport::NBA, false);
         e.apply(1000, sports("in", 3, 700, 1000)).unwrap();
-        let a = e.apply(1000, quote(0, 77, 79, 1000)).unwrap();
+        let a = e.apply(1000, quote(0, 78, 80, 1000)).unwrap();
         let order = a
             .iter()
             .find_map(|x| match x {
@@ -170,7 +170,7 @@ fn ncaab_requires_both_p5_and_never_retries_a_prior_touch() {
     for p5 in [false, true] {
         let mut e = ready(2000, Sport::NCAAB, p5);
         e.apply(1000, sports("in", 2, 1000, 1000)).unwrap();
-        let actions = e.apply(1000, quote(0, 77, 79, 1000)).unwrap();
+        let actions = e.apply(1000, quote(0, 78, 80, 1000)).unwrap();
         assert_eq!(
             actions.iter().any(|a| matches!(a, Action::Submit { .. })),
             p5
@@ -178,10 +178,10 @@ fn ncaab_requires_both_p5_and_never_retries_a_prior_touch() {
     }
     let mut e = ready(2000, Sport::NBA, false);
     e.apply(1000, sports("in", 1, 700, 1000)).unwrap();
-    e.apply(1000, quote(0, 77, 79, 1000)).unwrap();
+    e.apply(1000, quote(0, 78, 80, 1000)).unwrap();
     e.apply(1000, sports("in", 3, 700, 1000)).unwrap();
     assert!(
-        !e.apply(1000, quote(0, 78, 80, 1000))
+        !e.apply(1000, quote(0, 79, 81, 1000))
             .unwrap()
             .iter()
             .any(|a| matches!(a, Action::Submit { .. }))
@@ -199,13 +199,13 @@ fn gap_and_stale_pregame_cannot_create_a_second_chance() {
     .unwrap();
     e.apply(1000, sports("in", 3, 700, 1000)).unwrap();
     assert!(matches!(
-        &e.apply(1000, quote(0, 77, 79, 1000)).unwrap()[0],
+        &e.apply(1000, quote(0, 78, 80, 1000)).unwrap()[0],
         Action::Block { .. }
     ));
     // A stale PRE state is not proof the game started: the high quote is unverifiable, it does
-    // not burn FIRST78, and nothing is admitted from it (see tests/first78_pregame.rs).
+    // not burn FIRST79, and nothing is admitted from it (see tests/first79_pregame.rs).
     let mut e = ready(2000, Sport::NBA, false);
-    e.apply(7000, quote(0, 77, 79, 7000)).unwrap();
+    e.apply(7000, quote(0, 78, 80, 7000)).unwrap();
     assert!(e.games["game"].first_touch.is_none());
     assert!(e.games["game"].trade.is_none());
     assert_eq!(e.games["game"].unverified_touch_ms, Some(7000));
@@ -217,14 +217,15 @@ fn submits(a: &[Action]) -> usize {
         .count()
 }
 
-/// §8 exact threshold on integer cents: midpoint 77.5 (155) no, 78.00 (156) yes. No floats.
+/// Exact threshold on integer cents: midpoint 78.5 (157) no, 79.00 (158) yes. No floats.
 #[test]
-fn first78_exact_threshold_77_5_vs_78() {
+fn first79_exact_threshold_78_5_vs_79() {
     for (bid, ask, enters) in [
-        (77u16, 78u16, false),
-        (76, 79, false),
-        (77, 79, true),
-        (78, 79, true),
+        (78u16, 79u16, false), // 78.5
+        (77, 80, false),       // 78.5
+        (76, 81, false),       // 78.5
+        (78, 80, true),        // 79.0
+        (79, 80, true),        // 79.5
     ] {
         let mut e = ready(2000, Sport::NBA, false);
         e.apply(1000, sports("in", 3, 700, 1000)).unwrap();
@@ -239,31 +240,31 @@ fn first78_exact_threshold_77_5_vs_78() {
     }
 }
 
-/// §8 climb 72,73,75,77,78: exactly one admission, and a repeat of the same quote adds no order.
+/// Climb 73,74,76,78,79: exactly one admission, and a repeat of the same quote adds no order.
 #[test]
-fn first78_climb_admits_once_and_duplicates_are_inert() {
+fn first79_climb_admits_once_and_duplicates_are_inert() {
     let mut e = ready(2000, Sport::NBA, false);
     e.apply(1000, sports("in", 3, 700, 1000)).unwrap();
     e.apply(1000, quote(1, 20, 22, 1000)).unwrap();
     let mut total = 0;
-    for mid in [72u16, 73, 75, 77, 78] {
+    for mid in [73u16, 74, 76, 78, 79] {
         total += submits(&e.apply(1000, quote(0, mid - 1, mid + 1, 1000)).unwrap());
     }
     assert_eq!(total, 1);
     for _ in 0..5 {
-        assert_eq!(submits(&e.apply(1000, quote(0, 77, 79, 1000)).unwrap()), 0);
+        assert_eq!(submits(&e.apply(1000, quote(0, 78, 80, 1000)).unwrap()), 0);
     }
     assert_eq!(e.games["game"].trade.as_ref().unwrap().book.orders.len(), 1);
 }
 
 /// §8 window edges: Q3 (late lane) and Q2 (early lane) clock>0 admit; 0:00, halftime, Q1, Q4 do not.
 #[test]
-fn first78_eligibility_window_edges() {
+fn first79_eligibility_window_edges() {
     for (status, period, clock, enters) in [
         ("in", 3u8, 720u16, true),
         ("in", 3, 0, false), // Q3 has ended at 0:00: no entry (owner rule)
         ("in", 3, 721, false),
-        ("in", 2, 1, true),   // Q2 with 0:01 left: NBA_FIRST78_Q2_4
+        ("in", 2, 1, true),   // Q2 with 0:01 left: NBA_FIRST79_Q2_4
         ("in", 2, 720, true), // Q2 start
         ("in", 2, 0, false),  // Q2 clock 0:00 = halftime/intermission: outside, game consumed
         ("in", 2, 721, false),
@@ -274,14 +275,14 @@ fn first78_eligibility_window_edges() {
         let mut e = ready(2000, Sport::NBA, false);
         e.apply(1000, sports(status, period, clock, 1000)).unwrap();
         e.apply(1000, quote(1, 20, 22, 1000)).unwrap();
-        let acts = e.apply(1000, quote(0, 77, 79, 1000)).unwrap();
+        let acts = e.apply(1000, quote(0, 78, 80, 1000)).unwrap();
         assert_eq!(submits(&acts) == 1, enters, "{status} P{period} {clock}");
     }
 }
 
 /// §8 late attachment: first book seen mid-Q3 already at 81 with no earlier history → no entry.
 #[test]
-fn first78_late_attachment_without_history_never_enters() {
+fn first79_late_attachment_without_history_never_enters() {
     let mut e = Engine::new(policy(), 0).unwrap();
     e.apply(1000, account(2000, 1000)).unwrap();
     e.apply(

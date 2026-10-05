@@ -1,4 +1,4 @@
-//! FIRST78 means the first verified IN-GAME touch. Pregame prices never consume it; a stale sports
+//! FIRST79 means the first verified IN-GAME touch. Pregame prices never consume it; a stale sports
 //! state whose last word was `pre` is not proof the game started; an unverifiable interval that may
 //! contain the tip fails closed. Evidence class: FIXTURE.
 use momento_strategy_nba::live_v1::*;
@@ -19,11 +19,11 @@ fn policy() -> Policy {
         entry_abandon_mid2: 170,
         hedge_soft_timeout_ms: 15_000,
         hedge_hard_timeout_ms: 60_000,
-        hedge_ceiling_cents: 50,
+        hedge_ceiling_cents: 74,
         max_quote_gap_ms: 30_000,
-        hedge_reprice_ms: 1_000,
+        hedge_reprice_ms: 50,
         hedge_stale_ms: 20_000,
-        entry_reprice_ms: 1000,
+        entry_reprice_ms: 250,
         emergency_start_cents: Some(25),
         emergency_floor_cents: Some(1),
         fee_model: momento_strategy_nba::FeeModel::new(
@@ -131,7 +131,7 @@ fn untouched(e: &Engine, id: &str) {
     let game = g(e, id);
     assert!(
         game.first_touch.is_none(),
-        "FIRST78 must not be consumed: {:?}",
+        "FIRST79 must not be consumed: {:?}",
         game.first_touch
     );
     assert!(game.trade.is_none());
@@ -147,18 +147,18 @@ fn quiet(e: &mut Engine, id: &str, at: i64) {
 fn q3_touch(e: &mut Engine, id: &str, at: i64) -> Vec<Action> {
     e.apply(at, sp(id, "in", 3, 700, at)).unwrap();
     e.apply(at, qt(id, 1, 20, 22, at)).unwrap();
-    e.apply(at, qt(id, 0, 77, 79, at)).unwrap()
+    e.apply(at, qt(id, 0, 78, 80, at)).unwrap()
 }
 
 // --------------------------------------------------------------------------- A. fresh pre
 
 #[test]
-fn fresh_pre_with_a_midpoint_78_neither_records_nor_consumes_first78() {
+fn fresh_pre_with_a_midpoint_78_neither_records_nor_consumes_first79() {
     let mut e = engine();
     pregame(&mut e, "P1", T0);
-    let a = e.apply(T0 + 1000, qt("P1", 0, 77, 79, T0 + 1000)).unwrap();
+    let a = e.apply(T0 + 1000, qt("P1", 0, 78, 80, T0 + 1000)).unwrap();
     assert_eq!(submits(&a), 0);
-    assert!(!blocks(&a, "PRIOR_FIRST78_OUTSIDE_WINDOW") && !blocks(&a, "SPORTS_STATE_STALE"));
+    assert!(!blocks(&a, "PRIOR_FIRST79_OUTSIDE_WINDOW") && !blocks(&a, "SPORTS_STATE_STALE"));
     untouched(&e, "P1");
     assert_eq!(
         g(&e, "P1").unverified_touch_ms,
@@ -179,9 +179,9 @@ fn stale_pre_with_a_midpoint_78_does_not_burn_and_does_not_count_as_in_game() {
     let mut e = engine();
     pregame(&mut e, "P2", T0);
     let at = T0 + 9_996; // the ESPN state is ~10 s old: stale
-    let a = e.apply(at, qt("P2", 0, 77, 79, at)).unwrap();
+    let a = e.apply(at, qt("P2", 0, 78, 80, at)).unwrap();
     assert_eq!(submits(&a), 0);
-    assert!(!blocks(&a, "PRIOR_FIRST78_OUTSIDE_WINDOW") && !blocks(&a, "SPORTS_STATE_STALE"));
+    assert!(!blocks(&a, "PRIOR_FIRST79_OUTSIDE_WINDOW") && !blocks(&a, "SPORTS_STATE_STALE"));
     untouched(&e, "P2");
     assert_eq!(
         g(&e, "P2").unverified_touch_ms,
@@ -199,14 +199,14 @@ fn stale_pre_with_repeated_78_80_pregame_books_stays_unconsumed() {
     let mut e = engine();
     pregame(&mut e, "P3", T0);
     let first = T0 + 8_000;
-    for (k, (bid, ask)) in [(77u16, 79u16), (78, 80), (79, 81), (78, 80), (77, 79)]
+    for (k, (bid, ask)) in [(78u16, 80u16), (79, 81), (80, 82), (79, 81), (78, 80)]
         .into_iter()
         .enumerate()
     {
         let at = first + k as i64 * 2_000;
         let a = e.apply(at, qt("P3", 0, bid, ask, at)).unwrap();
         assert_eq!(submits(&a), 0);
-        assert!(!blocks(&a, "PRIOR_FIRST78_OUTSIDE_WINDOW"));
+        assert!(!blocks(&a, "PRIOR_FIRST79_OUTSIDE_WINDOW"));
     }
     untouched(&e, "P3");
     assert_eq!(
@@ -223,7 +223,7 @@ fn stale_pre_then_a_fresh_pre_restores_clean_tracking_and_the_game_stays_eligibl
     let mut e = engine();
     pregame(&mut e, "P4", T0);
     let at = T0 + 9_000;
-    e.apply(at, qt("P4", 0, 77, 79, at)).unwrap();
+    e.apply(at, qt("P4", 0, 78, 80, at)).unwrap();
     assert!(g(&e, "P4").unverified_touch_ms.is_some());
     // fresh pregame state arrives: the earlier quote was provably pregame
     e.apply(at + 500, qt("P4", 1, 48, 50, at + 500)).unwrap();
@@ -276,7 +276,7 @@ fn stale_pre_then_an_unverifiable_interval_spanning_the_tip_fails_closed() {
     let mut e = engine();
     pregame(&mut e, "P6", T0);
     let at = T0 + 12_000;
-    e.apply(at, qt("P6", 0, 77, 79, at)).unwrap(); // could be pregame OR the real first touch
+    e.apply(at, qt("P6", 0, 78, 80, at)).unwrap(); // could be pregame OR the real first touch
     assert!(g(&e, "P6").unverified_touch_ms.is_some());
     // the game turns out to be in progress: the interval may contain the tip and the touch
     let t = at + 3_000;
@@ -284,14 +284,14 @@ fn stale_pre_then_an_unverifiable_interval_spanning_the_tip_fails_closed() {
     assert!(!g(&e, "P6").history_complete);
     assert_eq!(
         g(&e, "P6").blocker.as_deref(),
-        Some("FIRST78_HISTORY_UNCERTAIN:UNVERIFIED_INTERVAL_SPANS_TIP")
+        Some("FIRST79_HISTORY_UNCERTAIN:UNVERIFIED_INTERVAL_SPANS_TIP")
     );
     // nothing is invented: the next high quote consumes the game as UNCERTAIN, never as a trade
-    let a = e.apply(t + 100, qt("P6", 0, 77, 79, t + 100)).unwrap();
+    let a = e.apply(t + 100, qt("P6", 0, 78, 80, t + 100)).unwrap();
     assert_eq!(submits(&a), 0);
     assert_eq!(
         g(&e, "P6").first_touch.as_ref().unwrap().reason.as_deref(),
-        Some("FIRST78_HISTORY_UNCERTAIN")
+        Some("FIRST79_HISTORY_UNCERTAIN")
     );
     // and it is never retroactively tradable
     assert_eq!(submits(&q3_touch(&mut e, "P6", t + 30_000)), 0);
@@ -363,16 +363,16 @@ fn a_restart_close_enough_to_tip_that_history_cannot_be_proven_stays_closed() {
 fn a_pregame_78_followed_by_the_first_true_q1_78_consumes_via_the_in_game_touch_only() {
     let mut e = engine();
     pregame(&mut e, "Q1", T0);
-    e.apply(T0 + 1_000, qt("Q1", 0, 77, 79, T0 + 1_000))
+    e.apply(T0 + 1_000, qt("Q1", 0, 78, 80, T0 + 1_000))
         .unwrap(); // pregame: ignored
     untouched(&e, "Q1");
     let t = T0 + 2_000;
     e.apply(t, sp("Q1", "in", 1, 700, t)).unwrap();
     e.apply(t, qt("Q1", 1, 20, 22, t)).unwrap();
-    let a = e.apply(t, qt("Q1", 0, 77, 79, t)).unwrap();
+    let a = e.apply(t, qt("Q1", 0, 78, 80, t)).unwrap();
     assert_eq!(submits(&a), 0);
     assert!(
-        blocks(&a, "PRIOR_FIRST78_OUTSIDE_WINDOW"),
+        blocks(&a, "PRIOR_FIRST79_OUTSIDE_WINDOW"),
         "the genuine Q1 touch consumes it"
     );
     let ft = g(&e, "Q1").first_touch.as_ref().unwrap();
@@ -388,7 +388,7 @@ fn a_pregame_78_followed_by_the_first_true_q1_78_consumes_via_the_in_game_touch_
 fn a_pregame_ge_78_followed_by_the_first_q2_crossing_trades_the_q2_lane() {
     let mut e = engine();
     pregame(&mut e, "Q2", T0);
-    e.apply(T0 + 1_000, qt("Q2", 0, 78, 80, T0 + 1_000))
+    e.apply(T0 + 1_000, qt("Q2", 0, 79, 81, T0 + 1_000))
         .unwrap(); // pregame >= 78: ignored
     untouched(&e, "Q2");
     let t = T0 + 2_000;
@@ -399,11 +399,11 @@ fn a_pregame_ge_78_followed_by_the_first_q2_crossing_trades_the_q2_lane() {
     let t2 = t + 5_000;
     e.apply(t2, sp("Q2", "in", 2, 500, t2)).unwrap();
     e.apply(t2, qt("Q2", 1, 20, 22, t2)).unwrap();
-    let a = e.apply(t2, qt("Q2", 0, 77, 79, t2)).unwrap();
+    let a = e.apply(t2, qt("Q2", 0, 78, 80, t2)).unwrap();
     assert_eq!(submits(&a), 1);
     assert_eq!(
         g(&e, "Q2").trade.as_ref().unwrap().lane,
-        LaneId::NbaFirst78Q2_4
+        LaneId::NbaFirst79Q2_4
     );
 }
 
@@ -449,7 +449,7 @@ fn bkn_at_cha_exact_regression_a_stale_pre_state_no_longer_burns_the_game() {
     account(&mut e, t2);
     e.apply(t2, sp("BKNCHA", "in", 3, 700, t2)).unwrap();
     e.apply(t2, qt("BKNCHA", 0, 20, 22, t2)).unwrap();
-    let a = e.apply(t2, qt("BKNCHA", 1, 77, 79, t2)).unwrap();
+    let a = e.apply(t2, qt("BKNCHA", 1, 78, 80, t2)).unwrap();
     assert_eq!(submits(&a), 1);
     assert_eq!(g(&e, "BKNCHA").trade.as_ref().unwrap().selected, 1);
 }
@@ -458,9 +458,9 @@ fn bkn_at_cha_exact_regression_a_stale_pre_state_no_longer_burns_the_game() {
 
 #[test]
 fn no_pregame_or_unverified_quote_can_create_an_outside_window_block_or_consume_the_token() {
-    // every mix of fresh/stale `pre` state with high books, repeated, never touches FIRST78
+    // every mix of fresh/stale `pre` state with high books, repeated, never touches FIRST79
     for stale_gap in [0i64, 1_000, 4_999, 5_001, 9_996, 25_000] {
-        for (bid, ask) in [(77u16, 79u16), (78, 80), (82, 84), (90, 92)] {
+        for (bid, ask) in [(78u16, 80u16), (79, 81), (83, 85), (90, 92)] {
             let mut e = engine();
             pregame(&mut e, "I1", T0);
             let mut all: Vec<Action> = Vec::new();
@@ -470,7 +470,7 @@ fn no_pregame_or_unverified_quote_can_create_an_outside_window_block_or_consume_
                 all.extend(e.apply(at, qt("I1", 1, 100 - ask, 100 - bid, at)).unwrap());
             }
             assert!(
-                !blocks(&all, "PRIOR_FIRST78_OUTSIDE_WINDOW"),
+                !blocks(&all, "PRIOR_FIRST79_OUTSIDE_WINDOW"),
                 "gap {stale_gap} book {bid}/{ask}"
             );
             assert!(
@@ -493,7 +493,7 @@ fn a_genuine_in_game_gap_still_fails_closed_and_a_stale_in_game_state_still_refu
     e.apply(t, sp("G1", "in", 3, 700, t)).unwrap();
     quiet(&mut e, "G1", t + 1_000);
     let at = t + 9_000; // the in-game state is now 9 s old
-    let a = e.apply(at, qt("G1", 0, 77, 79, at)).unwrap();
+    let a = e.apply(at, qt("G1", 0, 78, 80, at)).unwrap();
     assert_eq!(submits(&a), 0);
     assert_eq!(
         g(&e, "G1").first_touch.as_ref().unwrap().reason.as_deref(),

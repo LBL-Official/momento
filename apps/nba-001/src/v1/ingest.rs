@@ -9,7 +9,7 @@
 //!
 //! When the `Market`/`Exposed` classes overflow, an older quote for the same (game, side) is
 //! replaced by the newer one. Skipping a quote could skip the first 78 touch, so every coalesce or
-//! drop injects exactly one `Gap` (FIRST78 history becomes uncertain, which blocks new entries and
+//! drop injects exactly one `Gap` (FIRST79 history becomes uncertain, which blocks new entries and
 //! never creates one). Telemetry lives in a separate drop-oldest queue so a slow dashboard or
 //! model can never delay the engine.
 

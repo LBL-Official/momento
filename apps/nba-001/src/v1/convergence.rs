@@ -12,7 +12,7 @@
 //! Thresholds come from the 2026-10-04 production tape (772+ logged disagreements >1c, see
 //! `testdata/convergence_2026-10-04.csv`): in live games the largest quiet-window disagreement was 4c
 //! (p50 2c, p99 4c); pregame thin markets disagreed structurally by 14-23c (REST's wide book vs the
-//! stream's), which says nothing about FIRST78 because a pregame price can never be a touch.
+//! stream's), which says nothing about FIRST79 because a pregame price can never be a touch.
 
 use std::collections::BTreeMap;
 
@@ -101,7 +101,7 @@ pub fn respond(verdict: Verdict, game_has_live_position: bool) -> Response {
 }
 
 /// One market's book was corrupted or corrected (class `WS_LOCAL_BOOK_CORRUPTION`): events for that
-/// market after the fault are unknowable. If the game is in play, has not consumed FIRST78 and has no
+/// market after the fault are unknowable. If the game is in play, has not consumed FIRST79 and has no
 /// position, a touch may have been hidden: that game alone is blocked. Never the socket.
 pub fn respond_market_fault(
     in_game: bool,
@@ -527,11 +527,11 @@ mod tests {
 
     #[test]
     fn a_book_fault_blocks_entry_only_when_a_touch_could_have_been_hidden() {
-        // in play, FIRST78 not consumed, no position: blocked
+        // in play, FIRST79 not consumed, no position: blocked
         assert!(respond_market_fault(true, false, false).block_entry);
         // pregame: nothing can have been missed yet
         assert!(!respond_market_fault(false, false, false).block_entry);
-        // FIRST78 already consumed: the touch is history
+        // FIRST79 already consumed: the touch is history
         assert!(!respond_market_fault(true, true, false).block_entry);
         // exposure: managed from REST, never blocked/blinded
         let r = respond_market_fault(true, false, true);

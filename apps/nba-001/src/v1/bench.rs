@@ -242,7 +242,7 @@ fn bench_book_event_to_order_boundary() {
             testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 20, 22, t)).unwrap();
             let t = at + 1;
             let started = Instant::now();
-            testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 77, 79, t)).unwrap();
+            testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 78, 80, t)).unwrap();
             ns.push(started.elapsed().as_nanos() as u64);
             assert!(
                 p.engine().games[&g].trade.is_some(),
@@ -329,7 +329,7 @@ fn bench_hedge_trigger_event_to_first_action() {
             testkit::feed(&mut p, &mut at, testkit::sports(&g, "in", 3, 700, t)).unwrap();
             testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 20, 22, t)).unwrap();
             let t = at + 1;
-            testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 77, 79, t)).unwrap();
+            testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 78, 80, t)).unwrap();
             let (cid, cnt) = {
                 let o = &p.engine().games[&g].trade.as_ref().unwrap().book.orders[0];
                 (o.spec.client_order_id.clone(), o.spec.count)
@@ -518,7 +518,7 @@ fn bench_hot_path_profile() {
         testkit::feed(&mut p, &mut at, testkit::quote(&g, 1, 20, 22, t)).unwrap();
         let t = at + 1;
         let started = Instant::now();
-        testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 77, 79, t)).unwrap();
+        testkit::feed(&mut p, &mut at, testkit::quote(&g, 0, 78, 80, t)).unwrap();
         let total = started.elapsed().as_nanos() as u64;
         let s = p.last_submit;
         entry

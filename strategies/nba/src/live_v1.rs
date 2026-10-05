@@ -1,4 +1,4 @@
-//! FIRST78 midpoint policy. Pure deterministic reducer; never performs I/O.
+//! FIRST79 midpoint policy (strategy version FIRST79_LIVE_V2). Pure deterministic reducer; never performs I/O.
 //! Whole-contract execution uses the existing audited order/exposure primitives.
 //! Production stays blocked until fractional-fill support and all live gates pass.
 use crate::sizing_epoch::{AdmissionBudget, ReconciledEquity, SizingEpochs};
@@ -18,8 +18,8 @@ pub enum Sport {
 }
 
 // ------------------------------------------------------------------------------------------
-// FIRST78 lanes. One strategy family; a lane is only (sport window, entry budget, capacity).
-// Execution behaviour (entry ladder, hedge, recovery, exit ladder, fees) is shared and unchanged.
+// FIRST79 lanes. One strategy family; a lane is the SIGNAL window (sport window, entry budget, capacity).
+// The lane is fixed by when the signal occurs and never changes with the period the fill happens in.
 // ------------------------------------------------------------------------------------------
 
 /// Integer capacity units. A standard 6% position is 3, an early 4% position is 2 (4/6 = 2/3
@@ -31,6 +31,22 @@ pub const PORTFOLIO_CAPACITY_UNITS: u32 = 24;
 pub const STANDARD_ENTRY_BPS: u32 = 600;
 pub const EARLY_ENTRY_BPS: u32 = 400;
 
+/// Strategy family and version of every trade this reducer creates.
+pub const STRATEGY_VERSION: &str = "FIRST79_LIVE_V2";
+/// The signal: the first verified in-game midpoint >= 79c, in integer half-cents (`bid + ask`).
+pub const SIGNAL_MID2: u32 = 158;
+/// Legal intentional A limits after the signal, inclusive.
+pub const ENTRY_MIN_CENTS: u16 = 77;
+pub const ENTRY_MAX_CENTS: u16 = 83;
+/// The signal is terminal for new A acquisition once the best ask is ABOVE this.
+pub const SIGNAL_DEAD_ASK_ABOVE: u16 = 86;
+/// An actual confirmed A fill at or below this is LOW bucket (stop at B34), above it HIGH (B32).
+pub const LOW_BUCKET_MAX_FILL_CENTS: u16 = 78;
+pub const STOP_B_BID_LOW: u16 = 34;
+pub const STOP_B_BID_HIGH: u16 = 32;
+/// B best bid at or above this while A is unpaired: stop adding B and exit the exact unpaired A.
+pub const CATASTROPHE_B_BID: u16 = 75;
+
 /// Immutable strategy identity of a trade. Persisted at admission, never inferred afterwards.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
@@ -38,46 +54,46 @@ pub const EARLY_ENTRY_BPS: u32 = 400;
 pub enum LaneId {
     /// The original late NBA lane (kept as the serde default so pre-lane state decodes unchanged).
     #[default]
-    #[serde(rename = "NBA_FIRST78_Q3_6")]
-    NbaFirst78Q3_6,
-    #[serde(rename = "NBA_FIRST78_Q2_4")]
-    NbaFirst78Q2_4,
-    #[serde(rename = "NCAAB_FIRST78_H2_FIRST10_6")]
-    NcaabFirst78H2First10_6,
-    #[serde(rename = "NCAAB_FIRST78_H1_SECOND10_4")]
-    NcaabFirst78H1Second10_4,
+    #[serde(rename = "NBA_FIRST79_Q3_6")]
+    NbaFirst79Q3_6,
+    #[serde(rename = "NBA_FIRST79_Q2_4")]
+    NbaFirst79Q2_4,
+    #[serde(rename = "NCAAB_FIRST79_H2_FIRST10_6")]
+    NcaabFirst79H2First10_6,
+    #[serde(rename = "NCAAB_FIRST79_H1_SECOND10_4")]
+    NcaabFirst79H1Second10_4,
 }
 
 impl LaneId {
     pub const ALL: [LaneId; 4] = [
-        LaneId::NbaFirst78Q3_6,
-        LaneId::NbaFirst78Q2_4,
-        LaneId::NcaabFirst78H2First10_6,
-        LaneId::NcaabFirst78H1Second10_4,
+        LaneId::NbaFirst79Q3_6,
+        LaneId::NbaFirst79Q2_4,
+        LaneId::NcaabFirst79H2First10_6,
+        LaneId::NcaabFirst79H1Second10_4,
     ];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            LaneId::NbaFirst78Q3_6 => "NBA_FIRST78_Q3_6",
-            LaneId::NbaFirst78Q2_4 => "NBA_FIRST78_Q2_4",
-            LaneId::NcaabFirst78H2First10_6 => "NCAAB_FIRST78_H2_FIRST10_6",
-            LaneId::NcaabFirst78H1Second10_4 => "NCAAB_FIRST78_H1_SECOND10_4",
+            LaneId::NbaFirst79Q3_6 => "NBA_FIRST79_Q3_6",
+            LaneId::NbaFirst79Q2_4 => "NBA_FIRST79_Q2_4",
+            LaneId::NcaabFirst79H2First10_6 => "NCAAB_FIRST79_H2_FIRST10_6",
+            LaneId::NcaabFirst79H1Second10_4 => "NCAAB_FIRST79_H1_SECOND10_4",
         }
     }
 
     pub fn sport(self) -> Sport {
         match self {
-            LaneId::NbaFirst78Q3_6 | LaneId::NbaFirst78Q2_4 => Sport::NBA,
-            LaneId::NcaabFirst78H2First10_6 | LaneId::NcaabFirst78H1Second10_4 => Sport::NCAAB,
+            LaneId::NbaFirst79Q3_6 | LaneId::NbaFirst79Q2_4 => Sport::NBA,
+            LaneId::NcaabFirst79H2First10_6 | LaneId::NcaabFirst79H1Second10_4 => Sport::NCAAB,
         }
     }
 
     pub fn window(self) -> LaneWindow {
         match self {
-            LaneId::NbaFirst78Q3_6 => LaneWindow::NbaQ3,
-            LaneId::NbaFirst78Q2_4 => LaneWindow::NbaQ2,
-            LaneId::NcaabFirst78H2First10_6 => LaneWindow::NcaabH2First10,
-            LaneId::NcaabFirst78H1Second10_4 => LaneWindow::NcaabH1Second10,
+            LaneId::NbaFirst79Q3_6 => LaneWindow::NbaQ3,
+            LaneId::NbaFirst79Q2_4 => LaneWindow::NbaQ2,
+            LaneId::NcaabFirst79H2First10_6 => LaneWindow::NcaabH2First10,
+            LaneId::NcaabFirst79H1Second10_4 => LaneWindow::NcaabH1Second10,
         }
     }
 
@@ -85,7 +101,7 @@ impl LaneId {
     pub fn is_late(self) -> bool {
         matches!(
             self,
-            LaneId::NbaFirst78Q3_6 | LaneId::NcaabFirst78H2First10_6
+            LaneId::NbaFirst79Q3_6 | LaneId::NcaabFirst79H2First10_6
         )
     }
 }
@@ -135,8 +151,43 @@ impl LaneWindow {
             }
     }
 
-    /// The window is over for good (entry must stop): later period, the period clock at zero for
-    /// the windows that end with their period, or the game is final.
+    /// Where an ALIVE signal of this lane may still work its entry. The early lanes carry into the
+    /// next lane's window (NBA Q2 signal through Q3; NCAAB H1-second-10 through the H2 first 10);
+    /// the late lanes end with their own window. Halftime is inside the span (ownership is never
+    /// erased by an intermission).
+    pub fn entry_open(self, s: &SportsState) -> bool {
+        s.status == "in"
+            && match self {
+                LaneWindow::NbaQ2 => {
+                    (s.period == 2 && s.clock_seconds <= 720)
+                        || (s.period == 3 && s.clock_seconds > 0)
+                }
+                LaneWindow::NbaQ3 => s.period == 3 && s.clock_seconds > 0 && s.clock_seconds <= 720,
+                LaneWindow::NcaabH1Second10 => {
+                    (s.period == 1 && s.clock_seconds <= 600)
+                        || (s.period == 2 && (600..=1200).contains(&s.clock_seconds))
+                }
+                LaneWindow::NcaabH2First10 => {
+                    s.period == 2 && (600..=1200).contains(&s.clock_seconds)
+                }
+            }
+    }
+
+    /// The final execution window of the signal is over for good: NBA end of Q3, NCAAB end of the
+    /// H2 first ten minutes, or the game is final. Never reopens.
+    pub fn entry_ended(self, s: &SportsState) -> bool {
+        s.status == "post"
+            || match self {
+                LaneWindow::NbaQ2 | LaneWindow::NbaQ3 => {
+                    s.period > 3 || (s.period == 3 && s.clock_seconds == 0)
+                }
+                LaneWindow::NcaabH1Second10 | LaneWindow::NcaabH2First10 => {
+                    s.period > 2 || (s.period == 2 && s.clock_seconds < 600)
+                }
+            }
+    }
+
+    /// The SIGNAL window is over (a later period...). Used for the signal-owner window only.
     pub fn ended(self, s: &SportsState) -> bool {
         s.status == "post"
             || match self {
@@ -178,22 +229,22 @@ impl Default for LaneTable {
             portfolio_capacity_units: PORTFOLIO_CAPACITY_UNITS,
             lanes: vec![
                 l(
-                    LaneId::NbaFirst78Q3_6,
+                    LaneId::NbaFirst79Q3_6,
                     STANDARD_ENTRY_BPS,
                     STANDARD_6_PERCENT_CAPACITY_UNITS,
                 ),
                 l(
-                    LaneId::NbaFirst78Q2_4,
+                    LaneId::NbaFirst79Q2_4,
                     EARLY_ENTRY_BPS,
                     EARLY_4_PERCENT_CAPACITY_UNITS,
                 ),
                 l(
-                    LaneId::NcaabFirst78H2First10_6,
+                    LaneId::NcaabFirst79H2First10_6,
                     STANDARD_ENTRY_BPS,
                     STANDARD_6_PERCENT_CAPACITY_UNITS,
                 ),
                 l(
-                    LaneId::NcaabFirst78H1Second10_4,
+                    LaneId::NcaabFirst79H1Second10_4,
                     EARLY_ENTRY_BPS,
                     EARLY_4_PERCENT_CAPACITY_UNITS,
                 ),
@@ -345,14 +396,14 @@ pub struct LaneStatus {
     pub sizing_epoch: Option<u64>,
 }
 
-/// Per-game FIRST78 ownership (Control Room).
+/// Per-game FIRST79 ownership (Control Room).
 #[derive(Clone, Debug, Serialize)]
-pub struct GameFirst78 {
+pub struct GameFirst79 {
     pub event_id: String,
-    pub first78_consumed: bool,
-    pub first78_timestamp_ms: Option<i64>,
-    pub first78_period: Option<u8>,
-    pub first78_clock_seconds: Option<u16>,
+    pub first79_consumed: bool,
+    pub first79_timestamp_ms: Option<i64>,
+    pub first79_period: Option<u8>,
+    pub first79_clock_seconds: Option<u16>,
     /// A high quote seen while the sports state could not say pre-vs-in-game (NOT a touch).
     pub unverified_high_quote_ms: Option<i64>,
     /// OUTSIDE_WINDOW | NBA_Q2_4 | NBA_Q3_6 | NCAAB_H1_SECOND10_4 | NCAAB_H2_FIRST10_6 | NOT_TOUCHED
@@ -373,15 +424,15 @@ pub struct FleetSnapshot {
     pub exact_available_collateral_cc: Option<i64>,
     pub hedge_capacity_safe: Option<bool>,
     pub lanes: Vec<LaneStatus>,
-    pub games: Vec<GameFirst78>,
+    pub games: Vec<GameFirst79>,
 }
 
 pub fn lane_label(l: LaneId) -> &'static str {
     match l {
-        LaneId::NbaFirst78Q3_6 => "NBA_Q3_6",
-        LaneId::NbaFirst78Q2_4 => "NBA_Q2_4",
-        LaneId::NcaabFirst78H2First10_6 => "NCAAB_H2_FIRST10_6",
-        LaneId::NcaabFirst78H1Second10_4 => "NCAAB_H1_SECOND10_4",
+        LaneId::NbaFirst79Q3_6 => "NBA_Q3_6",
+        LaneId::NbaFirst79Q2_4 => "NBA_Q2_4",
+        LaneId::NcaabFirst79H2First10_6 => "NCAAB_H2_FIRST10_6",
+        LaneId::NcaabFirst79H1Second10_4 => "NCAAB_H1_SECOND10_4",
     }
 }
 
@@ -418,7 +469,7 @@ pub struct Policy {
     /// Session trade cap: filled trades per session (NBA + NCAAB combined). Owner-resolved: 20.
     #[serde(default = "default_max_filled_trades_per_session")]
     pub max_filled_trades_per_session: u32,
-    /// FIRST78 lanes and the shared portfolio capacity (24 integer units = eight 6% positions).
+    /// FIRST79 lanes and the shared portfolio capacity (24 integer units = eight 6% positions).
     #[serde(default)]
     pub lanes: LaneTable,
     /// Session boundary hour in America/Los_Angeles. Owner-resolved: 4 (04:00).
@@ -440,7 +491,7 @@ pub struct Policy {
     /// Hard catastrophe ceiling for the passive B bid, cents. Owner: 50.
     #[serde(default = "default_hedge_ceiling_cents")]
     pub hedge_ceiling_cents: u16,
-    /// Longest silence between two books of the same contract before FIRST78 history is no longer
+    /// Longest silence between two books of the same contract before FIRST79 history is no longer
     /// trustworthy (an outage or restart could hide a touch). Engineering default; owner review.
     #[serde(default = "default_max_quote_gap_ms")]
     pub max_quote_gap_ms: i64,
@@ -474,6 +525,7 @@ pub fn default_session_start_hour_la() -> u8 {
 pub fn default_hedge_reserve_bps() -> u32 {
     600
 }
+/// Retained for policy compatibility only; the FIRST79 signal ends on `best ask > 86`.
 pub fn default_entry_abandon_mid2() -> u32 {
     170
 }
@@ -484,10 +536,12 @@ pub fn default_hedge_hard_timeout_ms() -> i64 {
     60_000
 }
 pub fn default_hedge_ceiling_cents() -> u16 {
-    50
+    // Highest B price a stop hedge may rest at: strictly below the catastrophe boundary (B bid 75).
+    CATASTROPHE_B_BID - 1
 }
 pub fn default_hedge_reprice_ms() -> i64 {
-    1_000
+    // Anti-thrash only (50 ms), not a strategy timer: B is followed event by event.
+    50
 }
 pub fn default_hedge_stale_ms() -> i64 {
     20_000
@@ -581,20 +635,17 @@ pub struct FirstTouch {
     #[serde(default)]
     pub lane: Option<LaneId>,
 }
-/// How residual original A is being reduced. `Floor25` is a trigger from a still-working or
-/// recovery hedge (B at or below 25c). The others abandon the passive hedge: the economic
-/// comparison or hard ceiling failed, the hard timeout elapsed, the feed went stale, collateral
-/// was short or the market stopped trading. A rising B is NOT a trigger by itself.
+/// Why residual original A is being sold directly instead of paired. A rising B is never a trigger
+/// by itself; the only economic trigger is `B75Catastrophe` (B best bid >= 75 with A unpaired). The
+/// others are safety exits: collateral short for the hedge, or the market stopped trading.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExitKind {
     #[default]
     None,
-    Floor25,
-    HedgeCeiling,
-    HedgeTimeout,
-    HedgeStale,
     HedgeCollateral,
     MarketInactive,
+    /// Opponent best bid reached 75c with A unpaired: B stopped, exact unpaired A sold at 25 -> 1.
+    B75Catastrophe,
 }
 
 /// The direct-exit (emergency) ladder, one state per trade. The ladder is finite: rungs
@@ -632,7 +683,7 @@ pub enum EntryState {
     #[default]
     EntryActive,
     EntryPartial,
-    EntryExpiredPrice85,
+    EntryExpiredAskAbove86,
     EntryExpiredQ3End,
     /// The lane's window ended (early lanes; the late NBA lane keeps `EntryExpiredQ3End`).
     EntryExpiredWindowEnd,
@@ -657,9 +708,19 @@ pub struct BookDepth {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Trade {
-    /// Immutable strategy identity, fixed at admission.
+    /// Immutable strategy identity (= the SIGNAL lane), fixed at admission. Sizing and capacity come
+    /// from it forever, whatever period the fills happen in.
     #[serde(default)]
     pub lane: LaneId,
+    /// Durable signal record, written once at admission (`FIRST79_LIVE_V2`).
+    #[serde(default)]
+    pub signal: SignalRecord,
+    /// First stop trigger of each bucket: engine time and the trusted B best bid that triggered it.
+    /// Sticky: never cleared, never re-armed.
+    #[serde(default)]
+    pub stop_high: Option<StopTrigger>,
+    #[serde(default)]
+    pub stop_low: Option<StopTrigger>,
     pub selected: usize,
     pub budget: AdmissionBudget,
     pub book: GameBook,
@@ -699,6 +760,35 @@ pub struct Trade {
     pub net_pnl_centicents: Option<i64>,
     pub initial_contracts: u32,
 }
+/// The immutable economic ownership record of a FIRST79 signal.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignalRecord {
+    pub strategy_version: String,
+    pub strategy_id: String,
+    pub signal_id: String,
+    pub event_id: String,
+    pub sport: String,
+    pub selected_side: usize,
+    pub signal_ms: i64,
+    pub signal_period: u8,
+    pub signal_clock_seconds: u16,
+    pub signal_bid: u16,
+    pub signal_ask: u16,
+    pub signal_mid2: u32,
+    pub entry_budget_bps: u32,
+    pub capacity_units: u32,
+    pub sizing_epoch: u64,
+    pub frozen_epoch_equity_cents: u64,
+}
+
+/// One bucket's stop trigger evidence.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopTrigger {
+    pub at_ms: i64,
+    /// Trusted opponent best bid (cents) that crossed the bucket threshold.
+    pub b_best_bid: u16,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Game {
     /// Immutable after registration; shared so a state copy is a pointer copy.
@@ -716,7 +806,7 @@ pub struct Game {
     pub trade: Option<Trade>,
     pub blocker: Option<String>,
     /// Receive time of the first midpoint >= 78c seen while the sports state could not say whether
-    /// the game had started (stale, or none yet). It is NOT a FIRST78 touch: it only means the
+    /// the game had started (stale, or none yet). It is NOT a FIRST79 touch: it only means the
     /// interval is unverifiable. A later fresh `pre` proves it was pregame and clears it; a later
     /// fresh in-game state proves the interval may contain the tip and makes history uncertain.
     #[serde(default)]
@@ -856,6 +946,8 @@ pub enum Action {
         epoch: u64,
         first_touch_period: u8,
         first_touch_clock_seconds: u16,
+        /// The durable, immutable signal record (FIRST79_LIVE_V2).
+        signal: SignalRecord,
     },
     /// Entry lifecycle transition (ledger record).
     EntryState {
@@ -1060,15 +1152,17 @@ impl Engine {
                 let g = self.games.get_mut(&event_id).ok_or("UNKNOWN_EVENT")?;
                 g.pregame_ready = false;
                 g.history_complete = false;
-                g.blocker = Some(format!("FIRST78_HISTORY_UNCERTAIN:{reason}"));
+                g.blocker = Some(format!("FIRST79_HISTORY_UNCERTAIN:{reason}"));
             }
             Input::Gap { reason } => {
-                self.account_clean = false;
+                // A market-data gap is market-data evidence only. It never marks the ACCOUNT dirty:
+                // account trust is `local economic state provably equals Kalshi's`, and a price feed
+                // gap says nothing about that. (Positions, orders and reconciliation set it.)
                 for g in self.games.values_mut() {
-                    // FIRST78 history is unprovable for every game: a gap may hide a touch.
+                    // FIRST79 history is unprovable for every game: a gap may hide a touch.
                     g.pregame_ready = false;
                     g.history_complete = false;
-                    g.blocker = Some(format!("FIRST78_HISTORY_UNCERTAIN:{reason}"));
+                    g.blocker = Some(format!("FIRST79_HISTORY_UNCERTAIN:{reason}"));
                     // A game that already carries a live position keeps its last books: they age out
                     // on their own (`quote_max_age_ms`, `hedge_stale_ms`) and the fallback feed
                     // refreshes them. Erasing them here would make the hedge supervision read
@@ -1175,7 +1269,7 @@ impl Engine {
                     g.history_complete = false;
                     g.pregame_ready = false;
                     g.blocker =
-                        Some("FIRST78_HISTORY_UNCERTAIN:UNVERIFIED_INTERVAL_SPANS_TIP".into());
+                        Some("FIRST79_HISTORY_UNCERTAIN:UNVERIFIED_INTERVAL_SPANS_TIP".into());
                 }
                 if state.status == "pre"
                     && g.quotes.iter().all(|q| {
@@ -1227,7 +1321,7 @@ impl Engine {
                     }
                 }
                 g.quotes[quote.side] = Some(quote.clone());
-                // What the sports state can verify right now. Pregame prices never consume FIRST78;
+                // What the sports state can verify right now. Pregame prices never consume FIRST79;
                 // a stale (or missing) state whose last word was `pre` is NOT proof the game
                 // started, so it neither burns the touch nor counts as in-game; a stale state
                 // whose last word was in-game still is in-game (the touch is taken and refused).
@@ -1235,7 +1329,10 @@ impl Engine {
                     now >= s.received_ms && now - s.received_ms <= self.policy.sports_max_age_ms
                 });
                 let last_status_pre = g.sports.as_ref().is_none_or(|s| s.status == "pre");
-                if quote.mid2() >= 156 && g.first_touch.is_none() && !fresh_state && last_status_pre
+                if quote.mid2() >= SIGNAL_MID2
+                    && g.first_touch.is_none()
+                    && !fresh_state
+                    && last_status_pre
                 {
                     if g.unverified_touch_ms.is_none() {
                         g.unverified_touch_ms = Some(quote.receive_ms);
@@ -1243,7 +1340,7 @@ impl Engine {
                     g.blocker = Some("UNVERIFIED_SPORTS_STATE_HIGH_QUOTE".into());
                 }
                 let in_game = g.sports.as_ref().is_some_and(|s| s.status != "pre");
-                if in_game && quote.mid2() >= 156 && g.first_touch.is_none() {
+                if in_game && quote.mid2() >= SIGNAL_MID2 && g.first_touch.is_none() {
                     let sports = g.sports.clone();
                     // The lane is decided by the sports window of THIS first touch, once. A touch
                     // outside every lane's window still consumes the game.
@@ -1251,13 +1348,13 @@ impl Engine {
                         .as_ref()
                         .and_then(|s| self.policy.lanes.classify(g.mapping.sport, s));
                     let reason = if !g.history_complete {
-                        Some("FIRST78_HISTORY_UNCERTAIN")
+                        Some("FIRST79_HISTORY_UNCERTAIN")
                     } else if sports.as_ref().is_none_or(|s| {
                         now < s.received_ms || now - s.received_ms > self.policy.sports_max_age_ms
                     }) {
                         Some("SPORTS_STATE_STALE")
                     } else if lane.is_none() {
-                        Some("PRIOR_FIRST78_OUTSIDE_WINDOW")
+                        Some("PRIOR_FIRST79_OUTSIDE_WINDOW")
                     } else if g.mapping.sport == Sport::NCAAB
                         && (!g.mapping.both_p5 || g.mapping.membership_evidence.is_none())
                     {
@@ -1611,7 +1708,7 @@ impl Engine {
         r
     }
 
-    /// Capacity, exact hedge reserve and per-lane / per-game FIRST78 ownership. Computed from
+    /// Capacity, exact hedge reserve and per-lane / per-game FIRST79 ownership. Computed from
     /// engine state only (hence replay-deterministic).
     pub fn fleet_snapshot(&self, now: i64) -> FleetSnapshot {
         let (mut used, mut reserved, mut exact_cc, mut cons_cc) = (0u32, 0u32, 0i64, 0i64);
@@ -1690,12 +1787,12 @@ impl Engine {
             .iter()
             .map(|(id, g)| {
                 let ft = g.first_touch.as_ref();
-                GameFirst78 {
+                GameFirst79 {
                     event_id: id.clone(),
-                    first78_consumed: ft.is_some(),
-                    first78_timestamp_ms: ft.map(|f| f.quote.receive_ms),
-                    first78_period: ft.and_then(|f| f.sports.as_ref()).map(|s| s.period),
-                    first78_clock_seconds: ft
+                    first79_consumed: ft.is_some(),
+                    first79_timestamp_ms: ft.map(|f| f.quote.receive_ms),
+                    first79_period: ft.and_then(|f| f.sports.as_ref()).map(|s| s.period),
+                    first79_clock_seconds: ft
                         .and_then(|f| f.sports.as_ref())
                         .map(|s| s.clock_seconds),
                     unverified_high_quote_ms: g.unverified_touch_ms,
@@ -1909,8 +2006,8 @@ impl Engine {
             Some("LOSS_BREAKER_EPOCH")
         } else if emergency_unresolved {
             Some("EMERGENCY_EXPOSURE_UNRESOLVED")
-        } else if g.quotes[side].as_ref().unwrap().mid2() >= self.policy.entry_abandon_mid2 {
-            Some("ENTRY_EXPIRED_PRICE_85")
+        } else if g.quotes[side].as_ref().unwrap().ask > SIGNAL_DEAD_ASK_ABOVE {
+            Some("ENTRY_EXPIRED_ASK_ABOVE_86")
         } else if filled + unfilled_open >= self.policy.max_filled_trades_per_session {
             Some("SESSION_TRADE_CAP_REACHED")
         } else if units_used.saturating_add(spec.capacity_units)
@@ -1950,6 +2047,27 @@ impl Engine {
             .as_ref()
             .and_then(|f| f.sports.as_ref())
             .map_or(0, |s| s.clock_seconds);
+        let sq = g.quotes[side]
+            .clone()
+            .expect("selected side has the signal quote");
+        let signal = SignalRecord {
+            strategy_version: STRATEGY_VERSION.into(),
+            strategy_id: lane.as_str().into(),
+            signal_id: format!("{id}:{}", lane.as_str()),
+            event_id: id.into(),
+            sport: format!("{:?}", g.mapping.sport),
+            selected_side: side,
+            signal_ms: now,
+            signal_period: ft_period,
+            signal_clock_seconds: ft_clock,
+            signal_bid: sq.bid,
+            signal_ask: sq.ask,
+            signal_mid2: sq.mid2(),
+            entry_budget_bps: spec.entry_budget_bps,
+            capacity_units: spec.capacity_units,
+            sizing_epoch: budget.epoch,
+            frozen_epoch_equity_cents: epochs.active().starting_equity_cents,
+        };
         out.push(Action::Admitted {
             event_id: id.into(),
             strategy_id: lane.as_str().into(),
@@ -1959,8 +2077,12 @@ impl Engine {
             epoch: budget.epoch,
             first_touch_period: ft_period,
             first_touch_clock_seconds: ft_clock,
+            signal: signal.clone(),
         });
         g.trade = Some(Trade {
+            signal,
+            stop_high: None,
+            stop_low: None,
             lane,
             selected: side,
             budget,
@@ -1980,8 +2102,8 @@ impl Engine {
             exit_state: ExitLadderState::NotStarted,
             entry_closed: false,
             entry_paused: false,
-            last_entry_price: 78,
-            last_entry_ms: now,
+            last_entry_price: ENTRY_MIN_CENTS,
+            last_entry_ms: 0,
             completed: false,
             net_pnl_centicents: None,
             initial_contracts: 0,
@@ -2013,11 +2135,15 @@ impl Engine {
             .as_ref()
             .filter(|s| s.received_ms <= now && now - s.received_ms <= policy.sports_max_age_ms);
         let lane_window = t.lane.window();
-        let eligibility_over = sports_fresh.is_some_and(|s| lane_window.ended(s));
+        // The signal's final execution window (NBA: end of Q3; NCAAB: end of the H2 first ten).
+        let eligibility_over = sports_fresh.is_some_and(|s| lane_window.entry_ended(s));
         let market_inactive = g.market_active.contains(&Some(false));
+        // Working an entry needs a verified in-game state inside the signal's carry span. An
+        // intermission without a verified in-game state pauses the working order; it never erases
+        // the signal's ownership.
         t.entry_paused = !self.authority.entries_allowed()
             || !account_ok
-            || sports_fresh.is_none_or(|s| !lane_window.contains(s))
+            || sports_fresh.is_none_or(|s| !lane_window.entry_open(s))
             || market_inactive;
         let e = t.book.exposure();
         // A staged (unsent) direct exit is a claim on a residual that fill evidence may
@@ -2066,21 +2192,23 @@ impl Engine {
         let opp_idx = 1 - t.selected;
         let opp = valid(&g.quotes[opp_idx]);
         let filled_now = entry_filled(t);
-        // ---- terminal entry conditions (owner): selected midpoint >= 85c, or Q3 over, or the
-        // entry-order bound. Cancel -> reconcile happens below; nothing is released before that.
+        // ---- terminal entry conditions (owner): best ask above 86c (never resurrected), the signal's
+        // final execution window over, or the entry-order bound. Cancel -> reconcile happens below;
+        // nothing is released before that.
         if !t.entry_closed {
             let end = if selected
                 .as_ref()
-                .is_some_and(|q| q.mid2() >= policy.entry_abandon_mid2)
+                .is_some_and(|q| q.ask > SIGNAL_DEAD_ASK_ABOVE)
             {
-                Some("PRICE_85")
+                Some("ASK_ABOVE_86")
             } else if eligibility_over {
-                // The original late NBA lane keeps its historical reason code byte-for-byte.
-                Some(if t.lane == LaneId::NbaFirst78Q3_6 {
-                    "Q3_END"
-                } else {
-                    "WINDOW_END"
-                })
+                Some(
+                    if matches!(t.lane, LaneId::NbaFirst79Q3_6 | LaneId::NbaFirst79Q2_4) {
+                        "Q3_END"
+                    } else {
+                        "WINDOW_END"
+                    },
+                )
             } else if t
                 .book
                 .orders
@@ -2105,110 +2233,99 @@ impl Engine {
                 });
             }
         }
-        // ---- hedge trigger (first valid 36c): one clock, never reset
-        if e.original_long > 0
-            && opp.as_ref().is_some_and(|q| q.mid2() >= 72)
-            && t.hedge_trigger_ms.is_none()
-        {
-            t.hedge_trigger_mid2 = Some(opp.as_ref().unwrap().mid2());
-            t.hedge_trigger_ms = Some(now);
-            close_entry(t, id, "HEDGE_TRIGGER", out);
+        // ---- stop triggers: per bucket, from the ACTUAL confirmed A fills and the trusted opponent
+        // BEST BID (never midpoint, never VWAP). LOW bucket (fills 77-78) stops at B34, HIGH
+        // (79-83) at B32. A trigger is sticky; the first one ends new A acquisition at once.
+        let (low_a, high_a) = bucket_a_qty(t);
+        if let Some(q) = opp.as_ref() {
+            if high_a > 0 && t.stop_high.is_none() && q.bid >= STOP_B_BID_HIGH {
+                t.stop_high = Some(StopTrigger {
+                    at_ms: now,
+                    b_best_bid: q.bid,
+                });
+            }
+            if low_a > 0 && t.stop_low.is_none() && q.bid >= STOP_B_BID_LOW {
+                t.stop_low = Some(StopTrigger {
+                    at_ms: now,
+                    b_best_bid: q.bid,
+                });
+            }
+            if (t.stop_high.is_some() || t.stop_low.is_some()) && t.hedge_trigger_ms.is_none() {
+                t.hedge_trigger_mid2 = Some(u32::from(q.bid));
+                t.hedge_trigger_ms = Some(now);
+                close_entry(t, id, "STOP_TRIGGER", out);
+            }
         }
-        // ---- hedge supervision
+        // ---- stop hedge supervision
         t.hedge_target_cents = None;
         if let (Some(trigger_ms), false, true) =
             (t.hedge_trigger_ms, t.emergency, e.unhedged_original > 0)
         {
             let residual = u32::try_from(e.unhedged_original).map_err(|_| "RESIDUAL_OVERFLOW")?;
+            let need = hedge_need(t, &e);
             let elapsed = now - trigger_ms;
             let mut abandon: Option<ExitKind> = None;
-            if opp.as_ref().is_some_and(|q| q.mid2() <= 50) {
-                abandon = Some(ExitKind::Floor25);
-            } else if elapsed >= policy.hedge_hard_timeout_ms {
-                abandon = Some(ExitKind::HedgeTimeout);
-            } else if g.quotes[opp_idx]
-                .as_ref()
-                .is_none_or(|q| now < q.receive_ms || now - q.receive_ms > policy.hedge_stale_ms)
-            {
-                abandon = Some(ExitKind::HedgeStale);
+            let mut decision = String::new();
+            let mut candidate = 0u16;
+            if opp.as_ref().is_some_and(|q| q.bid >= CATASTROPHE_B_BID) {
+                // B is at 75 or more with A still unpaired: stop adding B, exit the exact unpaired A.
+                abandon = Some(ExitKind::B75Catastrophe);
             } else if market_inactive {
                 abandon = Some(ExitKind::MarketInactive);
-            } else if let Some(q) = opp.as_ref().filter(|q| q.ask >= 2) {
-                let live_price = t
-                    .book
-                    .orders
-                    .iter()
-                    .rev()
-                    .find(|o| o.spec.role == OrderRole::Hedge && !o.is_settled())
-                    .map(|o| o.spec.price_cents);
-                // Urgent when the soft timeout passed or the book left our bid behind.
-                let urgent = elapsed >= policy.hedge_soft_timeout_ms
-                    || live_price.is_some_and(|p| p < q.bid);
-                let normal = q.bid.saturating_add(1).min(q.ask - 1);
-                let price = if urgent { q.ask - 1 } else { normal }.max(1);
-                let cmp = economic_comparison(
-                    policy,
-                    g.quotes[t.selected].as_ref(),
-                    selected.as_ref(),
-                    q,
-                    &g.depth[t.selected],
-                    residual,
-                    price,
-                    now,
-                );
-                let over_hard = price > policy.hedge_ceiling_cents;
-                // Principal cash needed to carry the hedge. A fee-model error only drops the fee
-                // term here; it already makes the comparison unavailable and blocks new entries.
-                let cost_cc = i64::from(residual) * i64::from(price) * 100
-                    + policy
-                        .fee_model
-                        .order_fee_centicents(Liquidity::Maker, residual, price)
-                        .unwrap_or(0);
-                let (pair_cc, exit_cc, depth_qty, depth_age, unavailable) = match cmp {
-                    EconomicComparison::Available {
-                        pairing_cc,
-                        exit_cc,
-                        depth_qty,
-                        depth_age_ms,
-                    } => (pairing_cc, exit_cc, depth_qty, Some(depth_age_ms), None),
-                    EconomicComparison::Unavailable(r) => (0, 0, 0, None, Some(r)),
-                };
-                let decision = if over_hard {
-                    abandon = Some(ExitKind::HedgeCeiling);
-                    "ABANDON_HARD_CEILING".to_string()
-                } else if unavailable.is_none() && pair_cc < exit_cc {
-                    abandon = Some(ExitKind::HedgeCeiling);
-                    "ABANDON_EXIT_BETTER_THAN_PAIRING".to_string()
-                } else if cost_cc > self.account_cash_centicents {
-                    abandon = Some(ExitKind::HedgeCollateral);
-                    "ABANDON_INSUFFICIENT_COLLATERAL".to_string()
-                } else {
-                    // Pair whenever the independent safety conditions hold. Missing economics never
-                    // abandons the hedge on an invented liquidation value, and never freezes it.
-                    t.hedge_target_cents = Some(price);
-                    match unavailable {
-                        None => "PAIR".to_string(),
-                        Some(r) => format!("PAIR_COMPARISON_UNAVAILABLE:{}", r.code()),
+            } else if let Some(q) = opp.as_ref() {
+                if need > 0 {
+                    // Floor: a triggered bucket's hedge is never intentionally priced below its stop.
+                    let floor = if t.stop_low.is_some() {
+                        STOP_B_BID_LOW
+                    } else {
+                        STOP_B_BID_HIGH
+                    };
+                    // Join the CURRENT best bid (never a stale trigger price), maker side only.
+                    let price = q.bid.max(floor).min(policy.hedge_ceiling_cents);
+                    candidate = price;
+                    let need_u = u32::try_from(need).map_err(|_| "RESIDUAL_OVERFLOW")?;
+                    let cost_cc = i64::from(need_u) * i64::from(price) * 100
+                        + policy
+                            .fee_model
+                            .order_fee_centicents(Liquidity::Maker, need_u, price)
+                            .unwrap_or(0);
+                    if cost_cc > self.account_cash_centicents {
+                        abandon = Some(ExitKind::HedgeCollateral);
+                        decision = "ABANDON_INSUFFICIENT_COLLATERAL".into();
+                    } else if price >= q.ask {
+                        // No maker room at the floor right now: hold what is working.
+                        decision = "STOP_HEDGE_NO_MAKER_ROOM".into();
+                    } else {
+                        t.hedge_target_cents = Some(price);
+                        decision = "STOP_HEDGE_JOIN_BID".into();
                     }
-                };
-                let key = format!("{decision}:{price}:{urgent}:{residual}");
+                } else {
+                    decision = "STOP_HEDGE_NOTHING_TRIGGERED_UNPAIRED".into();
+                }
+            } else {
+                // No trustworthy B book right now. Existing orders keep working; REST fallback will
+                // refresh the book. Never invent a price and never fire-sale on a data gap.
+                decision = "STOP_HEDGE_OPPONENT_BOOK_UNAVAILABLE".into();
+            }
+            if abandon.is_none() && !decision.is_empty() {
+                let key = format!("{decision}:{candidate}:{need}:{residual}");
                 if t.hedge_last_decision_key.as_deref() != Some(key.as_str()) {
                     t.hedge_last_decision_key = Some(key);
                     out.push(Action::HedgeDecision {
                         event_id: id.into(),
                         at_ms: now,
-                        residual,
-                        candidate_cents: price,
-                        urgent,
+                        residual: u32::try_from(need.max(0)).unwrap_or(0),
+                        candidate_cents: candidate,
+                        urgent: true,
                         elapsed_ms: elapsed,
-                        pairing_value_centicents: pair_cc,
-                        direct_exit_value_centicents: exit_cc,
-                        exit_priced_from_depth: unavailable.is_none(),
+                        pairing_value_centicents: 0,
+                        direct_exit_value_centicents: 0,
+                        exit_priced_from_depth: false,
                         ceiling_cents: policy.hedge_ceiling_cents,
                         decision,
-                        comparison_unavailable: unavailable.map(|r| r.code().to_string()),
-                        depth_qty,
-                        depth_age_ms: depth_age,
+                        comparison_unavailable: None,
+                        depth_qty: 0,
+                        depth_age_ms: None,
                     });
                 }
             }
@@ -2227,7 +2344,7 @@ impl Engine {
                     direct_exit_value_centicents: 0,
                     exit_priced_from_depth: false,
                     ceiling_cents: policy.hedge_ceiling_cents,
-                    decision: format!("PASSIVE_HEDGE_ABANDONED:{kind:?}"),
+                    decision: format!("STOP_HEDGE_ABANDONED:{kind:?}"),
                     comparison_unavailable: None,
                     depth_qty: 0,
                     depth_age_ms: None,
@@ -2242,20 +2359,28 @@ impl Engine {
             }
             let needs = match o.spec.role {
                 OrderRole::Entry => {
-                    // Book-driven: replace only when the market has moved above our resting order
-                    // and a better maker price exists. No timer escalates a price by itself.
+                    // Event-driven: replace whenever the book's legal maker target (join the best bid
+                    // inside 77-83, up OR down) differs from the working price. Only an anti-thrash
+                    // dwell (`entry_reprice_ms`) separates two replacements.
                     t.entry_closed
                         || t.entry_paused
                         || (now - t.last_entry_ms >= policy.entry_reprice_ms
-                            && selected.as_ref().is_some_and(|q| {
-                                entry_improvement(q, o.spec.price_cents).is_some()
-                            }))
+                            && selected
+                                .as_ref()
+                                .and_then(entry_target)
+                                .is_some_and(|p| p != o.spec.price_cents))
                 }
                 OrderRole::Hedge => {
+                    let need = hedge_need(t, &e);
+                    let potential = i64::from(e.potential_opponent_buy);
                     t.emergency
                         || market_inactive
+                        // never carry more B than the triggered unpaired A (no overhedge) and add
+                        // quantity when more became triggered (late A fill, second bucket)
+                        || (t.hedge_trigger_ms.is_some() && potential != need)
+                        // follow B upward as soon as the current bid is above the working price
                         || t.hedge_target_cents.is_some_and(|p| {
-                            o.spec.price_cents != p
+                            p > o.spec.price_cents
                                 && now - t.hedge_last_reprice_ms >= policy.hedge_reprice_ms
                         })
                 }
@@ -2432,8 +2557,16 @@ impl Engine {
             if let (Residual::Reconciled { unhedged, .. }, Some(price)) =
                 (t.book.reconciled_residual(), t.hedge_target_cents)
             {
-                if unhedged > 0 {
-                    let order = spec(t, id, OrderRole::Hedge, price, unhedged);
+                // exact: the triggered unpaired A, never more than the whole unpaired A
+                let qty = hedge_need(t, &t.book.exposure()).min(i64::from(unhedged));
+                if qty > 0 {
+                    let order = spec(
+                        t,
+                        id,
+                        OrderRole::Hedge,
+                        price,
+                        u32::try_from(qty).map_err(|_| "QUANTITY_OVERFLOW")?,
+                    );
                     t.hedge_last_reprice_ms = now;
                     stage(t, id, order, out)?;
                 }
@@ -2445,21 +2578,16 @@ impl Engine {
                 .orders
                 .iter()
                 .any(|o| o.spec.role == OrderRole::Entry);
-            // Dwell between rungs, so a refused or rejected rung can never be re-staged in a loop.
+            // Anti-thrash dwell between entry orders, so a refused or rejected order can never be
+            // re-staged in a loop and a flickering book cannot spend the write budget.
             if rungs_started && now - t.last_entry_ms < policy.entry_reprice_ms {
                 return Ok(());
             }
-            // First rung is 78. After that the price moves only when the book moved: one cent
-            // above the best bid, never below the previous rung, never above 82, never at or
-            // through the ask. If nothing better exists, the previous price is re-posted.
-            let price = if !rungs_started {
-                78
-            } else {
-                entry_improvement(&q, t.last_entry_price).unwrap_or(t.last_entry_price)
-            };
-            if price >= q.ask {
+            // Join the best bid inside 77-83 (the working price follows the book up and down);
+            // never at or through the ask: a legal maker price must exist.
+            let Some(price) = entry_target(&q) else {
                 return Ok(());
-            } // preserve maker intent
+            };
             if t.book
                 .orders
                 .iter()
@@ -2498,19 +2626,46 @@ impl Engine {
     }
 }
 
-/// The better maker price for a resting entry at `current`, if the book has moved above it:
-/// `best bid + 1c`, capped at 82c and at one cent under the ask. `None` = nothing better.
-pub fn entry_improvement(q: &Quote, current: u16) -> Option<u16> {
-    if q.bid <= current {
-        return None; // we are at or above the best bid: still competitive
+/// The legal maker price for an entry now: join the trusted best bid, clamped into 77-83, and only
+/// if it is strictly below the ask (a maker order never crosses). `None` = no legal maker room.
+pub fn entry_target(q: &Quote) -> Option<u16> {
+    let p = q.bid.clamp(ENTRY_MIN_CENTS, ENTRY_MAX_CENTS);
+    (p < q.ask).then_some(p)
+}
+
+/// Confirmed A contracts by stop bucket, from each ACTUAL venue fill price (never VWAP, never the
+/// signal price or the order's limit): fills at 77-78 are LOW, 79-83 HIGH.
+pub fn bucket_a_qty(t: &Trade) -> (u32, u32) {
+    let (mut low, mut high) = (0u32, 0u32);
+    for f in t
+        .book
+        .orders
+        .iter()
+        .filter(|o| o.spec.role == OrderRole::Entry)
+        .flat_map(|o| &o.fills)
+    {
+        let cents = (f.yes_price_centicents + 50) / 100;
+        if cents <= u32::from(LOW_BUCKET_MAX_FILL_CENTS) {
+            low = low.saturating_add(f.count);
+        } else {
+            high = high.saturating_add(f.count);
+        }
     }
-    let target = q
-        .bid
-        .saturating_add(1)
-        .max(current.saturating_add(1))
-        .min(82)
-        .min(q.ask.saturating_sub(1));
-    (target > current).then_some(target)
+    (low, high)
+}
+
+/// Unfilled B quantity the stop currently requires: the A of every TRIGGERED bucket, minus B already
+/// bought and A already sold (both settle against the oldest triggered exposure first), never more
+/// than the whole unpaired A. Confirmed venue fills only.
+pub fn hedge_need(t: &Trade, e: &crate::exposure::Exposure) -> i64 {
+    let (low, high) = bucket_a_qty(t);
+    let triggered = i64::from(if t.stop_low.is_some() { low } else { 0 })
+        + i64::from(if t.stop_high.is_some() { high } else { 0 });
+    let bought = i64::from(low) + i64::from(high);
+    let sold = (bought - e.original_long).max(0);
+    (triggered - e.opponent_long - sold)
+        .max(0)
+        .min(e.unhedged_original.max(0))
 }
 
 /// Whole-contract entry quantity actually filled (reconciled evidence, not requests).
@@ -2619,10 +2774,11 @@ pub fn exact_required_cc(policy: &Policy, t: &Trade) -> i64 {
 }
 
 /// Exact requirement of a trade that has not been created yet: its whole entry budget, and the
-/// worst hedge of the most it could fill (the cheapest entry rung is 78c).
+/// worst hedge of the most it could fill (the cheapest legal entry is 77c).
 fn new_trade_exact_required_cc(policy: &Policy, budget_cents: u64) -> Result<i64, String> {
     let entry_cc = i64::try_from(budget_cents).map_err(|_| "RESERVE_OVERFLOW")? * 100;
-    let max_qty = i64::try_from(budget_cents / 78).map_err(|_| "RESERVE_OVERFLOW")?;
+    let max_qty =
+        i64::try_from(budget_cents / u64::from(ENTRY_MIN_CENTS)).map_err(|_| "RESERVE_OVERFLOW")?;
     let hedge = hedge_cost_at_ceiling_cc(policy, max_qty).ok_or("UNSUPPORTED_FEE_MODEL")?;
     entry_cc
         .checked_add(hedge)
@@ -2658,7 +2814,7 @@ fn close_entry(t: &mut Trade, id: &str, reason: &str, out: &mut Vec<Action>) {
         EntryState::EntryPartialRemainderCanceled
     } else {
         match reason {
-            "PRICE_85" => EntryState::EntryExpiredPrice85,
+            "ASK_ABOVE_86" => EntryState::EntryExpiredAskAbove86,
             "Q3_END" => EntryState::EntryExpiredQ3End,
             "WINDOW_END" => EntryState::EntryExpiredWindowEnd,
             _ => EntryState::EntryExpiredUnfilled,

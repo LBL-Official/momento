@@ -4,7 +4,7 @@
 //! The caller must serialize admissions, completion and resize under one
 //! writer/transaction, persist the proposed state before publishing it, and
 //! supply an authoritative reconciled equity snapshot (never estimated P&L).
-//! This deliberately does not migrate the legacy FIRST78_67 EquityLedger.
+//! This deliberately does not migrate the legacy FIRST79_67 EquityLedger.
 
 use std::collections::BTreeSet;
 

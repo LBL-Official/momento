@@ -39,10 +39,10 @@ pub fn policy() -> Policy {
         entry_abandon_mid2: 170,
         hedge_soft_timeout_ms: 15_000,
         hedge_hard_timeout_ms: 60_000,
-        hedge_ceiling_cents: 50,
-        hedge_reprice_ms: 1_000,
+        hedge_ceiling_cents: 74,
+        hedge_reprice_ms: 50,
         hedge_stale_ms: 20_000,
-        entry_reprice_ms: 1000,
+        entry_reprice_ms: 250,
         emergency_start_cents: Some(25),
         emergency_floor_cents: Some(1),
         fee_model: FeeModel::new(
@@ -165,7 +165,7 @@ pub fn open_trade(
     feed(p, at, sports(game, "in", 3, 700, t)).unwrap();
     feed(p, at, quote(game, 1, 20, 22, t)).unwrap();
     let t = *at + 1;
-    feed(p, at, quote(game, 0, 77, 79, t)).unwrap();
+    feed(p, at, quote(game, 0, 78, 80, t)).unwrap();
     let o = &p.engine().games[game]
         .trade
         .as_ref()
@@ -298,7 +298,7 @@ pub fn flat_engine() -> (Engine, String, u32) {
     e.apply(t, sports(&game, "pre", 0, 0, t)).unwrap();
     e.apply(t, sports(&game, "in", 3, 700, t)).unwrap();
     e.apply(t, quote(&game, 1, 20, 22, t)).unwrap();
-    let acts = e.apply(t, quote(&game, 0, 77, 79, t)).unwrap();
+    let acts = e.apply(t, quote(&game, 0, 78, 80, t)).unwrap();
     let Some(Action::Submit { order, .. }) =
         acts.iter().find(|a| matches!(a, Action::Submit { .. }))
     else {
@@ -329,8 +329,9 @@ pub fn flat_engine() -> (Engine, String, u32) {
             ts: t,
         }),
     );
-    // hedge triggers (consistent books, same instant) and never goes out; the 60 s hard timeout
-    // then abandons it and the emergency IOC sells everything
+    // the stop hedge triggers (B best bid 36 >= the LOW-bucket 34, consistent books) and never goes
+    // out; B then reaches 75 (the catastrophe boundary), which stops B and the emergency IOC sells
+    // everything
     e.apply(t, quote(&game, 0, 62, 64, t)).unwrap();
     e.apply(t, quote(&game, 1, 36, 38, t)).unwrap();
     let hid = e.games[&game]
@@ -346,9 +347,9 @@ pub fn flat_engine() -> (Engine, String, u32) {
         .spec
         .client_order_id
         .clone();
-    let t2 = t + 61_000;
-    e.apply(t2, quote(&game, 0, 60, 62, t2)).unwrap();
-    e.apply(t2, quote(&game, 1, 38, 40, t2)).unwrap();
+    let t2 = t + 1_000;
+    e.apply(t2, quote(&game, 0, 23, 25, t2)).unwrap();
+    e.apply(t2, quote(&game, 1, 75, 77, t2)).unwrap();
     ord(
         &mut e,
         t2,

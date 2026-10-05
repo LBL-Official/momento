@@ -125,7 +125,7 @@ pub struct Timing {
     pub sync_ns: u64,
 }
 
-const SNAPSHOT_SCHEMA: &str = "first78_wal_snapshot_v1";
+const SNAPSHOT_SCHEMA: &str = "first79_wal_snapshot_v1";
 /// Compact when the active log passes either bound. At the observed ~14 KB per 15 s tick this is
 /// roughly every 5 hours, which keeps restart replay to seconds.
 pub const COMPACT_TAIL_BYTES: u64 = 16 * 1024 * 1024;
@@ -787,10 +787,10 @@ mod tests {
                 entry_abandon_mid2: 170,
                 hedge_soft_timeout_ms: 15_000,
                 hedge_hard_timeout_ms: 60_000,
-                hedge_ceiling_cents: 50,
-                hedge_reprice_ms: 1_000,
+                hedge_ceiling_cents: 74,
+                hedge_reprice_ms: 50,
                 hedge_stale_ms: 20_000,
-                entry_reprice_ms: 1000,
+                entry_reprice_ms: 250,
                 emergency_start_cents: None,
                 emergency_floor_cents: None,
                 fee_model: FeeModel::new(FeeType::Quadratic, 1000, BalancePrecision::Cent),
