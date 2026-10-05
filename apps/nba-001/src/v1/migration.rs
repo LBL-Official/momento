@@ -940,6 +940,18 @@ mod tests {
                 .unwrap_err()
                 .contains("OLD_WAL_CHAIN_BROKEN")
         );
+        // a missing row whose neighbours still link (a gap, not a break)
+        let o = old_dir("mig3g", &[], serde_json::json!({}));
+        let text = std::fs::read_to_string(o.dir.join("replay.jsonl")).unwrap();
+        let mut lines: Vec<String> = text.lines().map(String::from).collect();
+        lines.remove(1); // drop seq 3
+        lines[1] = lines[1].replace(&h(3), &h(2)); // seq 4 now claims to follow seq 2
+        std::fs::write(o.dir.join("replay.jsonl"), lines.join("\n") + "\n").unwrap();
+        assert!(
+            migrate(&opts(&o.dir, false))
+                .unwrap_err()
+                .contains("OLD_WAL_GAP")
+        );
         // an economic row after the snapshot
         let o = old_dir("mig3c", &[], serde_json::json!({}));
         let t = std::fs::read_to_string(o.dir.join("replay.jsonl"))
