@@ -261,3 +261,48 @@ fn the_hedge_dwell_is_enforced_at_the_selected_10_ms_and_not_longer() {
         "{acts:?}"
     );
 }
+
+// ------------------------------------------------------- migration: imported session count
+
+#[test]
+fn an_imported_session_count_enforces_the_cap_and_goes_dormant_in_a_new_session() {
+    let key = |e: &Engine| e.session_key(T0).unwrap();
+    // 20 filled trades already happened in this session under the previous WAL generation
+    let mut e = engine();
+    let k = key(&e);
+    e.session_import = Some(SessionImport {
+        session: k.clone(),
+        filled: 20,
+    });
+    pregame(&mut e, "S", Sport::NBA, T0);
+    let a = touch(&mut e, "S", 3, 600, T0, 78, 80);
+    assert!(
+        submit_of(&a, OrderRole::Entry).is_none(),
+        "cap reached by imported trades"
+    );
+    assert!(
+        e.games["S"]
+            .blocker
+            .as_deref()
+            .unwrap_or("")
+            .contains("SESSION_TRADE_CAP"),
+        "{:?}",
+        e.games["S"].blocker
+    );
+    // 19 imported: one more is allowed
+    let mut e = engine();
+    e.session_import = Some(SessionImport {
+        session: k.clone(),
+        filled: 19,
+    });
+    pregame(&mut e, "S", Sport::NBA, T0);
+    assert!(submit_of(&touch(&mut e, "S", 3, 600, T0, 78, 80), OrderRole::Entry).is_some());
+    // an import labelled with another session never counts
+    let mut e = engine();
+    e.session_import = Some(SessionImport {
+        session: "1999-01-01".into(),
+        filled: 20,
+    });
+    pregame(&mut e, "S", Sport::NBA, T0);
+    assert!(submit_of(&touch(&mut e, "S", 3, 600, T0, 78, 80), OrderRole::Entry).is_some());
+}

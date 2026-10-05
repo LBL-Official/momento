@@ -2493,6 +2493,10 @@ pub fn run_supervised(cfg: &Config, state_dir: &Path, secret: Option<&Path>) -> 
                 "label": "LOSS_CONTAINMENT_STOP (not breakeven, not zero gross)",
                 "entry_min_reprice_interval_ms": engine.policy.entry_reprice_ms,
                 "hedge_min_reprice_interval_ms": engine.policy.hedge_reprice_ms,
+                "migration_state": {
+                    "live_economic_state": engine.session_key(t_now).ok().and_then(|k| crate::v1::migration::live_values(engine, &k).ok()),
+                    "migration_record": std::fs::read(state_dir.join(crate::v1::migration::MIGRATION_FILE)).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()),
+                },
             }),
             market_trust: serde_json::json!({
                 "ws_state": ws_state.name(),
@@ -3003,6 +3007,14 @@ fn open_pipeline(
     let genesis_path = state_dir.join("wal_genesis.json");
     let make_engine = |regenerate: bool| -> Result<Engine, String> {
         let mut e = Engine::new(policy.clone(), 0)?;
+        // A migrated generation always starts from its own genesis (the imported economic state);
+        // it is never regenerated from sizing_epochs.json, which could not carry the rest.
+        if let Some(g) = crate::v1::migration::load_genesis(&genesis_path)?
+            && g.migration.is_some()
+        {
+            crate::v1::migration::apply(&g, &mut e);
+            return Ok(e);
+        }
         if regenerate {
             restore_epochs(&mut e, state_dir);
             let v = serde_json::to_value(&e.epochs).map_err(|x| x.to_string())?;

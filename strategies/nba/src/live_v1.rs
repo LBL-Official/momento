@@ -827,8 +827,18 @@ pub struct Undo {
     game: Option<Game>,
     account_clean: bool,
 }
+/// Filled trades of the CURRENT session carried in from a previous WAL generation (a migration),
+/// so the session cap survives a WAL change. Dormant once the session key changes (04:00 LA).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionImport {
+    pub session: String,
+    pub filled: u32,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Engine {
+    #[serde(default)]
+    pub session_import: Option<SessionImport>,
     #[serde(default)]
     pub loss: LossState,
     #[serde(default)]
@@ -1004,7 +1014,24 @@ impl Engine {
             account_cash_centicents: 0,
             fault_after_confined_apply: false,
             loss: LossState::default(),
+            session_import: None,
         })
+    }
+    /// Seed the economic state a previous WAL generation carried (a migration genesis). Only ever
+    /// called on a fresh engine before its first row; every restart seeds the same values again.
+    pub fn seed_economic_state(
+        &mut self,
+        epochs: Option<SizingEpochs>,
+        loss: LossState,
+        fee_audit: FeeAudit,
+        authority: crate::portfolio_v1::Authority,
+        session_import: Option<SessionImport>,
+    ) {
+        self.epochs = epochs;
+        self.loss = loss;
+        self.fee_audit = fee_audit;
+        self.authority = authority;
+        self.session_import = session_import;
     }
     /// Worker calls on a clone, journals input + actions durably, then publishes.
     /// The one game an input is confined to. `apply` of such an input reads the whole engine
@@ -1942,7 +1969,7 @@ impl Engine {
 
     /// Session key: America/Los_Angeles local time shifted back by the session start hour, so
     /// a session runs from `session_start_hour_la:00` to the same time the next day (DST-aware).
-    fn session_key(&self, now: i64) -> Result<String, String> {
+    pub fn session_key(&self, now: i64) -> Result<String, String> {
         Ok((utc(now)?.with_timezone(&Los_Angeles)
             - chrono::Duration::hours(i64::from(self.policy.session_start_hour_la)))
         .date_naive()
@@ -2007,6 +2034,12 @@ impl Engine {
                 }
             }
         }
+        // the session's filled trades carried in from an earlier WAL generation (migration)
+        filled += self
+            .session_import
+            .as_ref()
+            .filter(|s| s.session == key)
+            .map_or(0, |s| s.filled);
         let emergency_unresolved = self
             .games
             .values()

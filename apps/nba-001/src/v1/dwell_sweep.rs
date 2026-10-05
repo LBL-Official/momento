@@ -397,12 +397,13 @@ fn run_episode(path: &Path, cfg: Cfg, ep_seed: u64) -> Ep {
             break;
         }
         // contract-seconds unhedged while a stop is active
-        if let Some(tr) = e.games.get(id).and_then(|g| g.trade.as_ref()) {
-            if tr.hedge_trigger_ms.is_some() && t > last_t {
-                let x = tr.book.exposure();
-                let need = hedge_need(tr, &x).max(0);
-                m.unhedged_contract_s += need as f64 * (t - last_t) as f64 / 1000.0;
-            }
+        if let Some(tr) = e.games.get(id).and_then(|g| g.trade.as_ref())
+            && tr.hedge_trigger_ms.is_some()
+            && t > last_t
+        {
+            let x = tr.book.exposure();
+            let need = hedge_need(tr, &x).max(0);
+            m.unhedged_contract_s += need as f64 * (t - last_t) as f64 / 1000.0;
         }
         if is_path {
             let (_, bid, ask) = path.ev[idx];
@@ -490,7 +491,7 @@ fn run_episode(path: &Path, cfg: Cfg, ep_seed: u64) -> Ep {
                     let (n, price, side) = (o.count, o.price, o.side);
                     if ioc {
                         // an A exit: fills if A's bid is at or above the limit
-                        let a_bid = i32::from(book.0);
+                        let a_bid = book.0;
                         let fill_n = if a_bid >= i32::from(price) { n } else { 0 };
                         o.filled = fill_n;
                         let mut evs = Vec::new();
@@ -571,21 +572,21 @@ fn run_episode(path: &Path, cfg: Cfg, ep_seed: u64) -> Ep {
             }
         }
         // stop bookkeeping
-        if let Some(tr) = e.games.get(id).and_then(|g| g.trade.as_ref()) {
-            if let Some(tms) = tr.hedge_trigger_ms {
-                m.stop = true;
-                stop_t.get_or_insert(tms);
-                if m.stop_complete_ms.is_none() {
-                    let x = tr.book.exposure();
-                    if hedge_need(tr, &x) == 0
-                        && tr
-                            .book
-                            .orders
-                            .iter()
-                            .all(|o| o.is_settled() || o.spec.role != OrderRole::Hedge)
-                    {
-                        m.stop_complete_ms = Some(last_t - tms);
-                    }
+        if let Some(tr) = e.games.get(id).and_then(|g| g.trade.as_ref())
+            && let Some(tms) = tr.hedge_trigger_ms
+        {
+            m.stop = true;
+            stop_t.get_or_insert(tms);
+            if m.stop_complete_ms.is_none() {
+                let x = tr.book.exposure();
+                if hedge_need(tr, &x) == 0
+                    && tr
+                        .book
+                        .orders
+                        .iter()
+                        .all(|o| o.is_settled() || o.spec.role != OrderRole::Hedge)
+                {
+                    m.stop_complete_ms = Some(last_t - tms);
                 }
             }
         }

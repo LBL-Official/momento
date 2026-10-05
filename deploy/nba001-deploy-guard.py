@@ -12,6 +12,7 @@ import time
 
 MAX_HEARTBEAT_S = 90
 MAX_RECON_AGE_MS = 60_000
+MAX_MIGRATION_AGE_S = 600
 
 
 def verdict(state_dir, now=None):
@@ -28,6 +29,19 @@ def verdict(state_dir, now=None):
     except Exception as e:  # unreadable evidence is never "flat"
         return False, f"DEPLOY_ABORT_LIVE_EXPOSURE_UNKNOWN: status.json unreadable ({e})"
     age = now - int(status.get("heartbeat_at") or 0)
+    # A WAL migration (`v1-migrate-wal`) only succeeds while the old engine's own status proves FLAT
+    # with the single-writer lease held, then moves the old log aside. A fresh migration record with
+    # no new log yet is therefore the proof, even though the stopped service's heartbeat has aged.
+    mig_p = os.path.join(state_dir, "wal_migration.json")
+    if os.path.exists(mig_p):
+        try:
+            mig = json.load(open(mig_p))
+            fresh = now * 1000 - int(mig["migrated_at_ms"]) <= MAX_MIGRATION_AGE_S * 1000
+            no_log = not os.path.exists(os.path.join(state_dir, "replay.jsonl")) or os.path.getsize(os.path.join(state_dir, "replay.jsonl")) == 0
+            if fresh and no_log and mig.get("schema") == "first79_migration_v1":
+                return True, "MIGRATED_FROM_PROVEN_FLAT_STATE"
+        except Exception:
+            pass
     if age > MAX_HEARTBEAT_S:
         return False, f"DEPLOY_ABORT_LIVE_EXPOSURE_UNKNOWN: heartbeat stale {age}s"
     guard = status.get("deploy_guard")

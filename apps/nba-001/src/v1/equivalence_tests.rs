@@ -143,7 +143,7 @@ fn golden_wal_engine_and_outbox_digests_are_unchanged() {
 }
 
 const GOLDEN_WAL: &str = "5f4a5b96f653db2d15324ed35ce435fce2abf8e3d34ecae2f9a2c57fb6a6893f";
-const GOLDEN_ENGINE: &str = "92aa9bbac30f6c352043fb31f34d771d6ec8af30b8334b2676cc24b670a32e14";
+const GOLDEN_ENGINE: &str = "6a876611a0bd45e0d6f34af5026ff9ea18ffdd50bb5da11ff60d621ce7950fd4";
 const GOLDEN_OUTBOX: &str = "b9f82a73e465b3480fda5fe6be121a1b099c818f24dd99de40e28bfb7852bd69";
 const GOLDEN_ROWS: usize = 157;
 

@@ -70,6 +70,8 @@ pub fn replay(args: &[String]) -> Result<(), (i32, String)> {
 #[cfg(test)]
 mod event_driven_tests;
 
+pub mod migration;
+
 #[cfg(test)]
 mod dwell_sweep;
 #[cfg(test)]

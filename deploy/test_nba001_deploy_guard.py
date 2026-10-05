@@ -53,6 +53,21 @@ class T(unittest.TestCase):
         self.assertFalse(self.v(mk(hb, room(ok=False)))[0])
         self.assertFalse(self.v(mk(hb))[0], "no evidence at all")
 
+    def test_a_fresh_migration_record_with_no_new_log_proves_flat_even_with_a_stale_heartbeat(self):
+        d = mk({"heartbeat_at": NOW - 5000, "deploy_guard": {"state": "FLAT"}})
+        rec = {"schema": "first79_migration_v1", "migrated_at_ms": NOW * 1000 - 30_000}
+        json.dump(rec, open(os.path.join(d, "wal_migration.json"), "w"))
+        self.assertEqual(self.v(d), (True, "MIGRATED_FROM_PROVEN_FLAT_STATE"))
+        # a stale record, a new log, or a wrong schema is not proof
+        json.dump({**rec, "migrated_at_ms": NOW * 1000 - 700_000}, open(os.path.join(d, "wal_migration.json"), "w"))
+        self.assertFalse(self.v(d)[0])
+        json.dump(rec, open(os.path.join(d, "wal_migration.json"), "w"))
+        open(os.path.join(d, "replay.jsonl"), "w").write("{}\n")
+        self.assertFalse(self.v(d)[0])
+        os.remove(os.path.join(d, "replay.jsonl"))
+        json.dump({**rec, "schema": "other"}, open(os.path.join(d, "wal_migration.json"), "w"))
+        self.assertFalse(self.v(d)[0])
+
     def test_malformed_status_aborts(self):
         d = tempfile.mkdtemp(); open(os.path.join(d, "status.json"), "w").write("{nope")
         self.assertFalse(self.v(d)[0])

@@ -381,6 +381,14 @@ impl ReplayLog {
                 Err(SnapErr::Unusable) => continue,
             }
         }
+        // A migrated generation's first row chains to the migration record's commitment hash, which
+        // binds the old terminal WAL hash, the quarantine manifest and the imported economic state.
+        if base_seq == 0
+            && previous.is_empty()
+            && let Some(c) = crate::v1::migration::chain_start(dir)?
+        {
+            previous = c;
+        }
         let recovered_from_snapshot_seq = base_seq;
         let tail_bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let mut seq = base_seq;

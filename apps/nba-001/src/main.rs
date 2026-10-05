@@ -112,6 +112,7 @@ fn main() {
         None | Some("run") => run(),
         Some("probe") => probe(),
         Some("v1-replay") => v1::replay(&args[1..]),
+        Some("v1-migrate-wal") => v1::migration::cli(&args[1..]),
         Some("v1-kalshi-observe") => v1::kalshi::observe(&args[1..]),
         Some("v1-espn") => v1::espn::probe(&args[1..]),
         Some("v1-feed-report") => v1::feedtape::report_cli(&args[1..]),

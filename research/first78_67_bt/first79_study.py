@@ -32,6 +32,18 @@ OUT = os.path.join(HERE, "first79_study")
 os.makedirs(OUT, exist_ok=True)
 MAKER, TAKER = 0.0175, 0.07
 THR = 79.0
+# Sensitivity modes (see first79_stop_economics.py): the 1-minute bars cannot order events inside a minute.
+MODES = {
+    "conservative": dict(fill="strict", trig="bh", pB="bh", b75="bh", sell="bl"),
+    "base": dict(fill="base", trig="bc", pB="bc", b75="bc", sell="bc"),
+    "favorable": dict(fill="level", trig="bl", pB="bl", b75="bl", sell="bc"),
+}
+P = dict(MODES["base"])
+
+
+def set_mode(name):
+    P.clear()
+    P.update(MODES[name])
 
 
 def fee(p, c, rate):
@@ -76,7 +88,8 @@ def entry_proxy(sport, lane, A, Bk, i, pbp, end_ts):
         if p >= row.ac:
             continue  # no legal maker room at the close of this minute
         nxt = A.iloc[k + 1]
-        if nxt.al <= p:  # the market definitely crossed our resting bid inside the next minute
+        crossed = nxt.al < p if P["fill"] == "strict" else (nxt.al <= p or nxt.bl < p) if P["fill"] == "level" else nxt.al <= p
+        if crossed:  # the market definitely crossed our resting bid inside the next minute
             return dict(price=p, k=k + 1, ts=int(nxt.ts), period=period, rem=rem), "FILLED"
     return None, "EXPIRED_UNFILLED"
 
@@ -87,18 +100,18 @@ def stop_outcome(F, A, Bk, kfill, payout, a_idx_ts):
     ts0 = int(A.ts.iloc[kfill])
     later = Bk[Bk.ts > ts0].reset_index(drop=True)
     fa = fee(F, 1, MAKER)
-    trig = later[later.bc >= thr]
+    trig = later[later[P["trig"]] >= thr]
     if trig.empty:
         return dict(kind="HOLD", gross=payout - F, net=payout - F - fa, stopped=False, b75=False, bucket="LOW" if F <= 78 else "HIGH")
     j = int(trig.index[0])
     for q in range(j, len(later)):
         r = later.iloc[q]
-        if r.bc >= 75:
+        if r[P["b75"]] >= 75:
             ab = A[A.ts >= int(r.ts)]
-            sell = float(ab.iloc[0].bc) if len(ab) else 0.0
+            sell = float(ab.iloc[0][P["sell"]]) if len(ab) else 0.0
             sell = min(sell, 25.0) if sell > 25 else sell
-            return dict(kind="B75_EXIT", gross=sell - F, net=sell - F - fa - fee(sell, 1, TAKER), stopped=True, b75=True, bucket="LOW" if F <= 78 else "HIGH")
-        pB = float(np.clip(max(r.bc, thr), thr, 74))
+            return dict(kind="B75_EXIT", gross=sell - F, net=sell - F - fa - fee(sell, 1, TAKER), stopped=True, b75=True, bucket="LOW" if F <= 78 else "HIGH", pB=sell)
+        pB = float(np.clip(max(r[P["pB"]], thr), thr, 74))
         if q + 1 < len(later) and later.iloc[q + 1].al <= pB:
             return dict(kind="PAIRED", gross=100 - F - pB, net=100 - F - pB - fa - fee(pB, 1, MAKER), stopped=True, b75=False, bucket="LOW" if F <= 78 else "HIGH", pB=pB)
     # never paired and never reached 75: the residual rides to settlement unhedged (proxy)
@@ -193,7 +206,7 @@ def study(sport):
         F = fill["price"]
         so = stop_outcome(F, A, Bk, fill["k"], payout, ts)
         rec.update(status="FILLED", fill_price=F, bucket=so["bucket"], kind=so["kind"], v2_net=so["net"], v2_gross=so["gross"],
-                   stopped=so["stopped"], b75=so["b75"], fill_delay_s=fill["ts"] - ts,
+                   stopped=so["stopped"], b75=so["b75"], pB=so.get("pB"), thr=thr_owner_ if False else (34 if F <= 78 else 32), fill_delay_s=fill["ts"] - ts,
                    cross_period=bool(fill["period"] != period), win_if_hold=payout > 0)
         # stop economics for the owner's stop and the research-only 50%-of-winner schedule
         thr_owner = 34 if F <= 78 else 32
@@ -201,7 +214,7 @@ def study(sport):
         later = Bk[Bk.ts > int(A.ts.iloc[fill["k"]])].reset_index(drop=True)
         rec["hold_net"] = payout - F - fee(F, 1, MAKER)
         rec["oldhedge_net"] = old_exec(float(F), A, Bk, int(A.ts.iloc[fill["k"]]), payout)["net"]
-        rec["owner_stop_hit"] = bool((later.bc >= thr_owner).any())
+        rec["owner_stop_hit"] = bool((later[P["trig"]] >= thr_owner).any())
         rec["half_stop_hit"] = bool((later.bc >= thr_half).any())
         rec["half_thr"] = thr_half
         # alt: if the research-only threshold had been used, what would the outcome be (same machinery)
