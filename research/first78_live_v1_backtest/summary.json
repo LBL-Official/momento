@@ -1,0 +1,589 @@
+{
+  "coverage": {
+    "NBA_GAMES": 1362,
+    "NCAAB_GAMES": 849,
+    "NCAAB_NOT_P5_VS_P5": 4431
+  },
+  "scenarios": {
+    "BASE (close touch, optimistic fills, strict hedge)": {
+      "admitted_touch_in_lane": 775,
+      "all": {
+        "avg_fill": 79.64,
+        "avg_loss": -42.64,
+        "avg_win": 19.82,
+        "mean_c": -31.637,
+        "n": 630,
+        "outcomes": {
+          "EXIT_B_OUT_OF_REGION": 9,
+          "EXIT_ECON_FAIL": 6,
+          "EXIT_HEDGE_TIMEOUT": 298,
+          "HEDGED": 206,
+          "HOLD_TO_SETTLE_WIN": 111
+        },
+        "se_c": 1.405,
+        "total_c": -19931.4,
+        "win_rate": 0.1762
+      },
+      "by_lane": {
+        "NBA_FIRST78_Q2_4": {
+          "avg_fill": 79.34,
+          "avg_loss": -39.43,
+          "avg_win": 20.1,
+          "mean_c": -29.295,
+          "n": 229,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 1,
+            "EXIT_ECON_FAIL": 3,
+            "EXIT_HEDGE_TIMEOUT": 104,
+            "HEDGED": 82,
+            "HOLD_TO_SETTLE_WIN": 39
+          },
+          "se_c": 2.267,
+          "total_c": -6708.7,
+          "win_rate": 0.1703
+        },
+        "NBA_FIRST78_Q3_6": {
+          "avg_fill": 79.6,
+          "avg_loss": -46.7,
+          "avg_win": 19.89,
+          "mean_c": -34.89,
+          "n": 203,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 4,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 101,
+            "HEDGED": 61,
+            "HOLD_TO_SETTLE_WIN": 36
+          },
+          "se_c": 2.578,
+          "total_c": -7082.7,
+          "win_rate": 0.1773
+        },
+        "NCAAB_FIRST78_H1_SECOND10_4": {
+          "avg_fill": 79.95,
+          "avg_loss": -42.08,
+          "avg_win": 19.31,
+          "mean_c": -35.263,
+          "n": 108,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 2,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 58,
+            "HEDGED": 35,
+            "HOLD_TO_SETTLE_WIN": 12
+          },
+          "se_c": 3.163,
+          "total_c": -3808.5,
+          "win_rate": 0.1111
+        },
+        "NCAAB_FIRST78_H2_FIRST10_6": {
+          "avg_fill": 80.1,
+          "avg_loss": -42.42,
+          "avg_win": 19.51,
+          "mean_c": -25.907,
+          "n": 90,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 2,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 35,
+            "HEDGED": 28,
+            "HOLD_TO_SETTLE_WIN": 24
+          },
+          "se_c": 3.838,
+          "total_c": -2331.6,
+          "win_rate": 0.2667
+        }
+      },
+      "by_sport": {
+        "NBA": {
+          "avg_fill": 79.46,
+          "avg_loss": -42.83,
+          "avg_win": 20.0,
+          "mean_c": -31.924,
+          "n": 432,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 5,
+            "EXIT_ECON_FAIL": 4,
+            "EXIT_HEDGE_TIMEOUT": 205,
+            "HEDGED": 143,
+            "HOLD_TO_SETTLE_WIN": 75
+          },
+          "se_c": 1.709,
+          "total_c": -13791.3,
+          "win_rate": 0.1736
+        },
+        "NCAAB": {
+          "avg_fill": 80.02,
+          "avg_loss": -42.22,
+          "avg_win": 19.45,
+          "mean_c": -31.01,
+          "n": 198,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 4,
+            "EXIT_ECON_FAIL": 2,
+            "EXIT_HEDGE_TIMEOUT": 93,
+            "HEDGED": 63,
+            "HOLD_TO_SETTLE_WIN": 36
+          },
+          "se_c": 2.47,
+          "total_c": -6140.0,
+          "win_rate": 0.1818
+        }
+      },
+      "entry_states": {
+        "EXPIRED_PRICE_85": 141,
+        "EXPIRED_Q3_END": 4,
+        "FILLED": 630
+      },
+      "exclusions": {
+        "CLOCK_LOW_QUALITY": 6,
+        "CLOCK_UNAVAILABLE": 9,
+        "NO_TOUCH": 3,
+        "PREGAME_ONLY": 2,
+        "TOUCH_OUTSIDE_LANE": 1416
+      },
+      "fill_px_hist": {
+        "78": 227,
+        "79": 101,
+        "80": 93,
+        "81": 91,
+        "82": 118
+      }
+    },
+    "LENIENT_HEDGE (urgent ask-1 fills)": {
+      "admitted_touch_in_lane": 775,
+      "all": {
+        "avg_fill": 79.64,
+        "avg_loss": -42.53,
+        "avg_win": 19.82,
+        "mean_c": -31.547,
+        "n": 630,
+        "outcomes": {
+          "EXIT_B_OUT_OF_REGION": 9,
+          "EXIT_ECON_FAIL": 6,
+          "EXIT_HEDGE_TIMEOUT": 283,
+          "HEDGED": 221,
+          "HOLD_TO_SETTLE_WIN": 111
+        },
+        "se_c": 1.405,
+        "total_c": -19874.3,
+        "win_rate": 0.1762
+      },
+      "by_lane": {
+        "NBA_FIRST78_Q2_4": {
+          "avg_fill": 79.34,
+          "avg_loss": -39.43,
+          "avg_win": 20.1,
+          "mean_c": -29.288,
+          "n": 229,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 1,
+            "EXIT_ECON_FAIL": 3,
+            "EXIT_HEDGE_TIMEOUT": 101,
+            "HEDGED": 85,
+            "HOLD_TO_SETTLE_WIN": 39
+          },
+          "se_c": 2.266,
+          "total_c": -6706.9,
+          "win_rate": 0.1703
+        },
+        "NBA_FIRST78_Q3_6": {
+          "avg_fill": 79.6,
+          "avg_loss": -46.61,
+          "avg_win": 19.89,
+          "mean_c": -34.814,
+          "n": 203,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 4,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 96,
+            "HEDGED": 66,
+            "HOLD_TO_SETTLE_WIN": 36
+          },
+          "se_c": 2.579,
+          "total_c": -7067.2,
+          "win_rate": 0.1773
+        },
+        "NCAAB_FIRST78_H1_SECOND10_4": {
+          "avg_fill": 79.95,
+          "avg_loss": -41.81,
+          "avg_win": 19.31,
+          "mean_c": -35.018,
+          "n": 108,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 2,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 53,
+            "HEDGED": 40,
+            "HOLD_TO_SETTLE_WIN": 12
+          },
+          "se_c": 3.171,
+          "total_c": -3781.9,
+          "win_rate": 0.1111
+        },
+        "NCAAB_FIRST78_H2_FIRST10_6": {
+          "avg_fill": 80.1,
+          "avg_loss": -42.22,
+          "avg_win": 19.51,
+          "mean_c": -25.759,
+          "n": 90,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 2,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 33,
+            "HEDGED": 30,
+            "HOLD_TO_SETTLE_WIN": 24
+          },
+          "se_c": 3.829,
+          "total_c": -2318.3,
+          "win_rate": 0.2667
+        }
+      },
+      "by_sport": {
+        "NBA": {
+          "avg_fill": 79.46,
+          "avg_loss": -42.78,
+          "avg_win": 20.0,
+          "mean_c": -31.884,
+          "n": 432,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 5,
+            "EXIT_ECON_FAIL": 4,
+            "EXIT_HEDGE_TIMEOUT": 197,
+            "HEDGED": 151,
+            "HOLD_TO_SETTLE_WIN": 75
+          },
+          "se_c": 1.71,
+          "total_c": -13774.1,
+          "win_rate": 0.1736
+        },
+        "NCAAB": {
+          "avg_fill": 80.02,
+          "avg_loss": -41.98,
+          "avg_win": 19.45,
+          "mean_c": -30.809,
+          "n": 198,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 4,
+            "EXIT_ECON_FAIL": 2,
+            "EXIT_HEDGE_TIMEOUT": 86,
+            "HEDGED": 70,
+            "HOLD_TO_SETTLE_WIN": 36
+          },
+          "se_c": 2.469,
+          "total_c": -6100.2,
+          "win_rate": 0.1818
+        }
+      },
+      "entry_states": {
+        "EXPIRED_PRICE_85": 141,
+        "EXPIRED_Q3_END": 4,
+        "FILLED": 630
+      },
+      "exclusions": {
+        "CLOCK_LOW_QUALITY": 6,
+        "CLOCK_UNAVAILABLE": 9,
+        "NO_TOUCH": 3,
+        "PREGAME_ONLY": 2,
+        "TOUCH_OUTSIDE_LANE": 1416
+      },
+      "fill_px_hist": {
+        "78": 227,
+        "79": 101,
+        "80": 93,
+        "81": 91,
+        "82": 118
+      }
+    },
+    "STRICT_FILL (ask_low <= px-1)": {
+      "admitted_touch_in_lane": 775,
+      "all": {
+        "avg_fill": 79.86,
+        "avg_loss": -40.9,
+        "avg_win": 19.63,
+        "mean_c": -30.852,
+        "n": 548,
+        "outcomes": {
+          "EXIT_B_OUT_OF_REGION": 9,
+          "EXIT_ECON_FAIL": 5,
+          "EXIT_HEDGE_TIMEOUT": 246,
+          "HEDGED": 197,
+          "HOLD_TO_SETTLE_WIN": 91
+        },
+        "se_c": 1.461,
+        "total_c": -16906.9,
+        "win_rate": 0.1661
+      },
+      "by_lane": {
+        "NBA_FIRST78_Q2_4": {
+          "avg_fill": 79.62,
+          "avg_loss": -38.66,
+          "avg_win": 19.84,
+          "mean_c": -29.147,
+          "n": 203,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 1,
+            "EXIT_ECON_FAIL": 2,
+            "EXIT_HEDGE_TIMEOUT": 88,
+            "HEDGED": 79,
+            "HOLD_TO_SETTLE_WIN": 33
+          },
+          "se_c": 2.364,
+          "total_c": -5916.8,
+          "win_rate": 0.1626
+        },
+        "NBA_FIRST78_Q3_6": {
+          "avg_fill": 79.79,
+          "avg_loss": -44.51,
+          "avg_win": 19.72,
+          "mean_c": -33.984,
+          "n": 177,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 4,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 85,
+            "HEDGED": 58,
+            "HOLD_TO_SETTLE_WIN": 29
+          },
+          "se_c": 2.672,
+          "total_c": -6015.2,
+          "win_rate": 0.1638
+        },
+        "NCAAB_FIRST78_H1_SECOND10_4": {
+          "avg_fill": 80.12,
+          "avg_loss": -38.0,
+          "avg_win": 19.17,
+          "mean_c": -32.221,
+          "n": 89,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 2,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 43,
+            "HEDGED": 34,
+            "HOLD_TO_SETTLE_WIN": 9
+          },
+          "se_c": 3.248,
+          "total_c": -2867.7,
+          "win_rate": 0.1011
+        },
+        "NCAAB_FIRST78_H2_FIRST10_6": {
+          "avg_fill": 80.37,
+          "avg_loss": -42.28,
+          "avg_win": 19.37,
+          "mean_c": -26.673,
+          "n": 79,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 2,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 30,
+            "HEDGED": 26,
+            "HOLD_TO_SETTLE_WIN": 20
+          },
+          "se_c": 4.055,
+          "total_c": -2107.2,
+          "win_rate": 0.2532
+        }
+      },
+      "by_sport": {
+        "NBA": {
+          "avg_fill": 79.7,
+          "avg_loss": -41.38,
+          "avg_win": 19.78,
+          "mean_c": -31.4,
+          "n": 380,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 5,
+            "EXIT_ECON_FAIL": 3,
+            "EXIT_HEDGE_TIMEOUT": 173,
+            "HEDGED": 137,
+            "HOLD_TO_SETTLE_WIN": 62
+          },
+          "se_c": 1.775,
+          "total_c": -11932.0,
+          "win_rate": 0.1632
+        },
+        "NCAAB": {
+          "avg_fill": 80.24,
+          "avg_loss": -39.82,
+          "avg_win": 19.31,
+          "mean_c": -29.612,
+          "n": 168,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 4,
+            "EXIT_ECON_FAIL": 2,
+            "EXIT_HEDGE_TIMEOUT": 73,
+            "HEDGED": 60,
+            "HOLD_TO_SETTLE_WIN": 29
+          },
+          "se_c": 2.57,
+          "total_c": -4974.8,
+          "win_rate": 0.1726
+        }
+      },
+      "entry_states": {
+        "EXPIRED_PRICE_85": 219,
+        "EXPIRED_Q3_END": 8,
+        "FILLED": 548
+      },
+      "exclusions": {
+        "CLOCK_LOW_QUALITY": 6,
+        "CLOCK_UNAVAILABLE": 9,
+        "NO_TOUCH": 3,
+        "PREGAME_ONLY": 2,
+        "TOUCH_OUTSIDE_LANE": 1416
+      },
+      "fill_px_hist": {
+        "78": 170,
+        "79": 85,
+        "80": 85,
+        "81": 66,
+        "82": 142
+      }
+    },
+    "TOUCH_HIGH (intra-minute high touches consume game)": {
+      "admitted_touch_in_lane": 762,
+      "all": {
+        "avg_fill": 78.96,
+        "avg_loss": -39.45,
+        "avg_win": 20.43,
+        "mean_c": -29.779,
+        "n": 675,
+        "outcomes": {
+          "EXIT_B_OUT_OF_REGION": 12,
+          "EXIT_ECON_FAIL": 8,
+          "EXIT_HEDGE_TIMEOUT": 303,
+          "HEDGED": 243,
+          "HOLD_TO_SETTLE_WIN": 109
+        },
+        "se_c": 1.3,
+        "total_c": -20101.0,
+        "win_rate": 0.1615
+      },
+      "by_lane": {
+        "NBA_FIRST78_Q2_4": {
+          "avg_fill": 78.81,
+          "avg_loss": -38.65,
+          "avg_win": 20.81,
+          "mean_c": -29.43,
+          "n": 245,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 2,
+            "EXIT_ECON_FAIL": 4,
+            "EXIT_HEDGE_TIMEOUT": 111,
+            "HEDGED": 90,
+            "HOLD_TO_SETTLE_WIN": 38
+          },
+          "se_c": 2.158,
+          "total_c": -7210.3,
+          "win_rate": 0.1551
+        },
+        "NBA_FIRST78_Q3_6": {
+          "avg_fill": 78.96,
+          "avg_loss": -42.34,
+          "avg_win": 20.24,
+          "mean_c": -32.007,
+          "n": 206,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 4,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 98,
+            "HEDGED": 69,
+            "HOLD_TO_SETTLE_WIN": 34
+          },
+          "se_c": 2.426,
+          "total_c": -6593.5,
+          "win_rate": 0.165
+        },
+        "NCAAB_FIRST78_H1_SECOND10_4": {
+          "avg_fill": 79.16,
+          "avg_loss": -39.21,
+          "avg_win": 20.22,
+          "mean_c": -31.9,
+          "n": 130,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 3,
+            "EXIT_ECON_FAIL": 2,
+            "EXIT_HEDGE_TIMEOUT": 64,
+            "HEDGED": 45,
+            "HOLD_TO_SETTLE_WIN": 16
+          },
+          "se_c": 2.86,
+          "total_c": -4147.0,
+          "win_rate": 0.1231
+        },
+        "NCAAB_FIRST78_H2_FIRST10_6": {
+          "avg_fill": 79.05,
+          "avg_loss": -35.27,
+          "avg_win": 20.19,
+          "mean_c": -22.876,
+          "n": 94,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 3,
+            "EXIT_ECON_FAIL": 1,
+            "EXIT_HEDGE_TIMEOUT": 30,
+            "HEDGED": 39,
+            "HOLD_TO_SETTLE_WIN": 21
+          },
+          "se_c": 3.367,
+          "total_c": -2150.3,
+          "win_rate": 0.2234
+        }
+      },
+      "by_sport": {
+        "NBA": {
+          "avg_fill": 78.88,
+          "avg_loss": -40.32,
+          "avg_win": 20.55,
+          "mean_c": -30.607,
+          "n": 451,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 6,
+            "EXIT_ECON_FAIL": 5,
+            "EXIT_HEDGE_TIMEOUT": 209,
+            "HEDGED": 159,
+            "HOLD_TO_SETTLE_WIN": 72
+          },
+          "se_c": 1.613,
+          "total_c": -13803.7,
+          "win_rate": 0.1596
+        },
+        "NCAAB": {
+          "avg_fill": 79.12,
+          "avg_loss": -37.67,
+          "avg_win": 20.2,
+          "mean_c": -28.113,
+          "n": 224,
+          "outcomes": {
+            "EXIT_B_OUT_OF_REGION": 6,
+            "EXIT_ECON_FAIL": 3,
+            "EXIT_HEDGE_TIMEOUT": 94,
+            "HEDGED": 84,
+            "HOLD_TO_SETTLE_WIN": 37
+          },
+          "se_c": 2.195,
+          "total_c": -6297.3,
+          "win_rate": 0.1652
+        }
+      },
+      "entry_states": {
+        "EXPIRED_PRICE_85": 84,
+        "EXPIRED_Q3_END": 3,
+        "FILLED": 675
+      },
+      "exclusions": {
+        "CLOCK_LOW_QUALITY": 6,
+        "CLOCK_UNAVAILABLE": 10,
+        "NO_TOUCH": 2,
+        "PREGAME_ONLY": 2,
+        "TOUCH_OUTSIDE_LANE": 1429
+      },
+      "fill_px_hist": {
+        "78": 430,
+        "79": 61,
+        "80": 44,
+        "81": 62,
+        "82": 78
+      }
+    }
+  }
+}

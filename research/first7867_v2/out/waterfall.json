@@ -1,0 +1,228 @@
+{
+ "label": "PROXY_NOT_EXACT",
+ "BASE_historical_locked936_assumed_78_67": {
+  "N": 647,
+  "net": 5.341654829984544,
+  "ci": [
+   4.0515881761978365,
+   6.631721483771253
+  ]
+ },
+ "ex_ante_all_assumed_78_67": {
+  "N": 751,
+  "net": 4.139333322237019,
+  "ci": [
+   2.983461085219707,
+   5.339662183754994
+  ],
+  "win_stop_split": {
+   "true": 395,
+   "false": 356
+  }
+ },
+ "stop_gap": {
+  "stops": 395,
+  "mean_gap_c": 3.359493670886076,
+  "p90": 8.0,
+  "p99": 20.30000000000001,
+  "pct_with_gap_gt_0": 0.7443037974683544,
+  "pct_gap_ge_3": 0.43037974683544306
+ },
+ "fill_norules": {
+  "N_signals": 751,
+  "N_filled": 624,
+  "P_fill": 0.8308921438082557,
+  "unfilled": {
+   "FILLED": 624,
+   "EXPIRED_END": 127
+  },
+  "win_rate_signals": 0.8189081225033289,
+  "win_rate_filled": 0.782051282051282,
+  "hold_net": -0.09517179487179196,
+  "assumed_stop_net_s0": 0.5653484375000006,
+  "direct_close_s1": -2.368540705128205,
+  "policy_s2": -1.8500464342948715,
+  "ideal_B33_s3": 0.5653484375000006,
+  "stop_rate": 0.6330128205128205,
+  "s2_ci": [
+   -3.3264915394631402,
+   -0.33683151141826756
+  ],
+  "s1_ci": [
+   -3.811002808493589,
+   -0.8939484495192302
+  ],
+  "s0_ci": [
+   -0.6652593749999995,
+   1.7959562500000008
+  ],
+  "s2_per_signal": -1.537189047936085,
+  "s0_per_signal": 0.4697435752330232,
+  "stop_kinds": {
+   "PAIRED": 391,
+   "HOLD": 229,
+   "DIRECT_BETTER": 3,
+   "DIRECT_B75": 1
+  },
+  "mean_fill_delay_s": 476.34615384615387
+ },
+ "fill_rules": {
+  "N_signals": 751,
+  "N_filled": 465,
+  "P_fill": 0.6191744340878829,
+  "unfilled": {
+   "FILLED": 465,
+   "MID_GE_85": 259,
+   "WINDOW_END": 27
+  },
+  "win_rate_signals": 0.8189081225033289,
+  "win_rate_filled": 0.7827956989247312,
+  "hold_net": -0.020730107526877806,
+  "assumed_stop_net_s0": 0.6623472580645168,
+  "direct_close_s1": -2.2124055913978493,
+  "policy_s2": -1.7171313440860212,
+  "ideal_B33_s3": 0.6623472580645168,
+  "stop_rate": 0.6301075268817204,
+  "s2_ci": [
+   -3.4287064784946235,
+   0.035084049731183245
+  ],
+  "s1_ci": [
+   -3.897268306451613,
+   -0.4581358494623651
+  ],
+  "s0_ci": [
+   -0.7736495161290315,
+   2.100139028225814
+  ],
+  "s2_per_signal": -1.0632038282290277,
+  "s0_per_signal": 0.4101084886817581,
+  "stop_kinds": {
+   "PAIRED": 291,
+   "HOLD": 172,
+   "DIRECT_B75": 1,
+   "DIRECT_BETTER": 1
+  },
+  "mean_fill_delay_s": 187.09677419354838
+ },
+ "fill_rules_fav": {
+  "N_signals": 751,
+  "N_filled": 521,
+  "P_fill": 0.6937416777629827,
+  "unfilled": {
+   "FILLED": 521,
+   "MID_GE_85": 206,
+   "WINDOW_END": 24
+  },
+  "win_rate_signals": 0.8189081225033289,
+  "win_rate_filled": 0.7946257197696737,
+  "hold_net": 1.1622719769673735,
+  "assumed_stop_net_s0": 1.5137472648752404,
+  "direct_close_s1": -1.2144790786948174,
+  "policy_s2": -0.6874238003838771,
+  "ideal_B33_s3": 1.5137472648752404,
+  "stop_rate": 0.6046065259117083,
+  "s2_ci": [
+   -2.2669171293186174,
+   0.9491222060940506
+  ],
+  "s1_ci": [
+   -2.8061081238003838,
+   0.4060857101727452
+  ],
+  "s0_ci": [
+   0.16801708253358968,
+   2.9235598368522075
+  ],
+  "s2_per_signal": -0.47689454061251657,
+  "s0_per_signal": 1.0501495672436754,
+  "stop_kinds": {
+   "PAIRED": 312,
+   "HOLD": 206,
+   "DIRECT_BETTER": 2,
+   "DIRECT_B75": 1
+  },
+  "mean_fill_delay_s": 152.936660268714
+ },
+ "waterfall_per_filled_trade_cents": {
+  "HISTORICAL_BASE_EV": 5.341654829984544,
+  "POPULATION_EFFECT": -1.2023215077475253,
+  "ENTRY_SELECTION_EFFECT": -3.573984884737018,
+  "ENTRY_PRICE_EFFECT": 0.0,
+  "WINDOW_EFFECT": 0.09699882056451614,
+  "HEDGE_POLICY_EFFECT": 0.0,
+  "HEDGE_EXECUTION_EFFECT": -2.3677419354838714,
+  "FEE_EFFECT": -0.011736666666666729,
+  "FINAL_LIVE_PROXY_EV": -1.7171313440860212,
+  "reconciles": true,
+  "notes": {
+   "ENTRY_PRICE": "fills are valued at the 78c limit (price improvement is not credited), so 0 by construction",
+   "HEDGE_POLICY": "ideal B33 maker pair has the same -11 gross and, by symmetry, the same fees as a 67 exit",
+   "HEDGE_EXECUTION": "S2: maker B hedge with economic comparison and direct-exit fallback vs the assumed exit at exactly 67 (gross terms)",
+   "FEE": "difference in total fees between S2 and the assumed S0 (taker fee on direct exits, maker on pairs)"
+  }
+ },
+ "CURRENT_V1_vs_V2_identical_candidates": {
+  "N": 751,
+  "CURRENT_FIRST78_V1_PROXY_EV_assumed_fill": 2.30120362849534,
+  "v1_ci": [
+   0.7293596088548608,
+   3.8150654868508664
+  ],
+  "v1_kinds": {
+   "HOLD": 397,
+   "PAIRED": 338,
+   "CEILING_EXIT": 16
+  },
+  "V2_per_filled_trade": -1.7171313440860212,
+  "V2_per_signal": -1.0632038282290277,
+  "V1_on_the_V2_filled_subset": -1.2078601612903224,
+  "note": "V1 proxy assumes the 78c fill (as the repository's midpoint study does); V2 is shown with a maker-fill model. V1 on the V2 filled subset removes the fill-selection difference."
+ },
+ "by_lane": {
+  "NBA/Q2": {
+   "N": 211,
+   "base_assumed": 4.135962203791469,
+   "filled": 150,
+   "s0": 2.3352835000000005,
+   "s1": 0.23388466666666696,
+   "s2": 0.8618991666666669,
+   "s3": 2.3352835000000005,
+   "hold": 3.0330333333333357,
+   "v1": 2.320737914691944
+  },
+  "NBA/Q3": {
+   "N": 236,
+   "base_assumed": 3.5915372881355943,
+   "filled": 146,
+   "s0": 0.20400856164383593,
+   "s1": -3.253189726027397,
+   "s2": -3.1627181506849316,
+   "s3": 0.20400856164383593,
+   "hold": -0.21810821917807957,
+   "v1": 2.4534201271186444
+  },
+  "NCAAB/H1_2": {
+   "N": 166,
+   "base_assumed": 4.000607228915664,
+   "filled": 96,
+   "s0": 0.13731093750000048,
+   "s1": -2.9968416666666666,
+   "s2": -2.3152276041666666,
+   "s3": 0.13731093750000048,
+   "hold": -1.2169666666666628,
+   "v1": 1.0336444277108432
+  },
+  "NCAAB/H2_1": {
+   "N": 138,
+   "base_assumed": 5.248171739130436,
+   "filled": 73,
+   "s0": -1.168056849315068,
+   "s1": -4.125873972602739,
+   "s2": -3.338797945205479,
+   "s3": -1.168056849315068,
+   "hold": -4.32769726027397,
+   "v1": 3.5357688405797103
+  }
+ }
+}
