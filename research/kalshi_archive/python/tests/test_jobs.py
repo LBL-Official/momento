@@ -203,3 +203,30 @@ def test_read_state_rows_returns_ordered_espn_state_dicts(tmp_path):
     EM.write_parquet(gdir / "espn_state.parquet", EM._table(EM.ESPN_STATE, rows), EM.ESPN_STATE.name, already_sorted=True)
     got = EM.read_state_rows(tmp_path, BASE_GAME)
     assert [r["recv_wall_ns"] for r in got] == [50, 100] and got[0]["status_state"] == "in"
+
+
+def test_ws_game_runs_through_compaction_validation_derive_and_shadow(tmp_path):
+    """A game with a WebSocket book goes all the way: compact -> manifest -> derive -> shadow tables written."""
+    from test_compact import GAME as WS_GAME, build_game
+    from test_replay import FakeClock
+    import test_compact as TC
+    w, feeder = build_game(tmp_path, deltas=150, clock=FakeClock())
+    w.close()
+    store = RegistryStore(tmp_path)
+    reg = dict(WS_GAME, state="scheduled", exchange_index=3, espn_game_id=None, kalshi_series="KXNBAGAME",
+               subscribe_from_utc="2026-10-06T21:30:00Z", subscribe_until_utc="2026-10-07T07:00:00Z",
+               mapping_authority="NONE", mapping_confidence="UNMAPPED")
+    reg.pop("schedule_date", None)
+    store.write_day("2026-10-06", [reg])
+    cfg = make_cfg(tmp_path)
+    out = J.run_jobs(cfg, now=ns(2026, 10, 7, 12, 0) / 1e9, do_backfill=False, history=False, replay_check=True)
+    r = out["games"][0]
+    assert r["steps"]["compact_kalshi"] in ("WRITTEN", "REWRITTEN") and r["steps"]["manifest"] == "WRITTEN", r
+    assert r["steps"].get("derive") == "OK" and r["steps"].get("shadow") == "OK", r
+    gdir = C.game_dir(tmp_path, WS_GAME)
+    assert (gdir / "derived" / "v1" / "shadow" / "_shadow.json").exists()
+    assert (gdir / "derived" / "v1" / "candles_1m.parquet").exists()
+    man = M.read_manifest(tmp_path, WS_GAME)
+    assert man["book_class"] in ("LIVE_FULL_BOOK", "LIVE_PARTIAL_BOOK") and man["snapshot_count"] >= 2
+    again = J.run_jobs(cfg, now=ns(2026, 10, 7, 12, 5) / 1e9, do_backfill=False, history=False, replay_check=True)
+    assert again["games"][0]["steps"]["manifest"] == "UNCHANGED"
