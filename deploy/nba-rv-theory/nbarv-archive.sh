@@ -1,6 +1,7 @@
 #!/bin/bash
-# Host-side: archive COMPLETED store days (yesterday and older) to S3 as tar.gz. Raw files stay on
-# the host untouched (nothing is deleted or rewritten); re-runs skip days already uploaded.
+# Host-side: archive COMPLETED store days (yesterday and older) to S3 as tar.gz, then gzip the day's
+# JSONL files in place (content-preserving; the store readers accept .jsonl.gz). Nothing is deleted
+# or rewritten; re-runs skip days already uploaded. The store grows ~5 GB/day uncompressed.
 set -euo pipefail
 STORE=/var/lib/momento/nba-rv-theory/store
 BUCKET=s3://momento-paper-artifacts-895492487332/nba-rv-theory/archive
@@ -13,7 +14,12 @@ for d in $(ls "$STORE" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort); do
   T=$(mktemp /tmp/nbarv-$d.XXXXXX.tgz)
   tar -czf "$T" -C "$STORE" "$d"
   aws s3 cp "$T" "$BUCKET/$d.tgz" --region us-east-1 --only-show-errors
+  # verify the upload size before compressing locally
+  REMOTE=$(aws s3api head-object --bucket momento-paper-artifacts-895492487332 --key "nba-rv-theory/archive/$d.tgz" --region us-east-1 --query ContentLength --output text)
+  LOCAL=$(stat -c %s "$T")
   rm -f "$T"
+  [ "$REMOTE" = "$LOCAL" ] || { echo "upload size mismatch for $d; leaving uncompressed"; continue; }
+  find "$STORE/$d" -name '*.jsonl' -exec gzip -9 {} +
   echo "$d" >> "$MARK"
   echo "archived $d"
 done

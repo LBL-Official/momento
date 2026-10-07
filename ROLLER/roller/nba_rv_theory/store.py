@@ -107,9 +107,14 @@ class EventStore:
     # ---- reading (replay / research) --------------------------------------------------------------
     def iter_stream(self, day: str, game: Optional[str], stream: str):
         path = self.root / day / (game or "_global") / f"{stream}.jsonl"
+        opener = open
         if not path.exists():
-            return
-        with open(path, "r", encoding="utf-8") as fh:
+            gz = path.with_suffix(".jsonl.gz")
+            if not gz.exists():
+                return
+            import gzip
+            path, opener = gz, gzip.open
+        with opener(path, "rt", encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
                 if line:
