@@ -89,10 +89,14 @@ def default_configs(fee_type: str | None, mult_milli: int | None) -> list[L.LCCo
             continue
         cfgs.append(L.LCConfig(label=f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_L{ms}", size_h=P,
                                submit_ms=ms, cancel_ms=ms, fee_type=fee_type, mult_milli=mult_milli))
+    cfgs.append(L.LCConfig(label=CROSS_LABEL, size_h=P, fee_type=fee_type, mult_milli=mult_milli, cross_aware=True))
     return cfgs
 
 
 PRIMARY_LABEL = f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_L{C.SUBMIT_LATENCY_MS}"
+# amendment 8 SENSITIVITY (never the primary): the primary shadow model credits fills from PRINTS only; this independent order on the
+# same stream also credits a quote-driven cross (displayed sell volume at or below our bid / buy volume at or above our 85 sell)
+CROSS_LABEL = f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_CROSS_L{C.SUBMIT_LATENCY_MS}"
 
 
 @dataclass
@@ -199,6 +203,7 @@ class MatchEngine:
         sig_book = self.ts[self.signal_ticker].book if self.signal_ticker else None
         if self.lcs and sig_book is not None:
             for lc in self.lcs.values():
+                lc.cur_ord = self.n_events
                 lc.pre_event(t, sig_book)
         k = type(ev)
         if k is PollEv:
@@ -373,7 +378,7 @@ class MatchEngine:
             self._watch(ts, ev, mid2)
         elif self.stage == "SIGNALED" and ts.ticker == self.signal_ticker:
             if mid2 is not None and self.path is not None:
-                self.path.on_mid(ev.t, mid2, bid)
+                self.path.on_mid(ev.t, mid2, bid, ord=self.n_events)
             for lc in self.lcs.values():
                 lc.on_book(ev.t, ev.rec, book, ev)
         if mid2 is not None:
@@ -443,12 +448,14 @@ class MatchEngine:
         self.path = PT.StructPath(t, mid2)
         if bb and bb[0] > C.ENTRY_E4_MAX:
             self.path.t_escape_above_80 = t                     # the best bid is ALREADY above the maximum entry at the trigger
+            self.path.esc_ord = self.n_events
         self._tr(t, "TRIGGER", ticker=ts.ticker, mid2=mid2, prev_mid2=prev, phase=cls, eligibility=self.eligibility)
         ts.micro.arm(t)
         if self.eligibility in (ELIGIBLE, PENDING_PHASE) or self.simulate_ineligible:
             for cfg in self.cfgs:
                 self.lcs[cfg.label] = L.Lifecycle(cfg, ts.ticker)
             for lc in self.lcs.values():
+                lc.cur_ord = self.n_events
                 lc.start(t, ev.rec, mid2, ts.book)
 
     def _eligibility_after_phase(self, crossing_gap: bool) -> str:
@@ -563,10 +570,14 @@ class MatchEngine:
         return "NEVER_REACHED_REGION"
 
     # ------------------------------------------------------------------ rows
-    def _window_flags(self, t0: int, t1: int, ticker: str) -> list[str]:
+    def _window_flags(self, t0: int, t1: int, ticker: str, end_inclusive: bool = True) -> list[str]:
+        """Quality flags in [t0, t1]. With ``end_inclusive=False`` an event at EXACTLY t1 is not in the window: the ENTRY window ends at
+        the first fill / plan end, and an event at the same nanosecond but LATER in order must not be able to change that entry's class
+        (it is assigned to the position side instead)."""
         flags: set[str] = set()
+        le = (lambda a, b: a <= b) if end_inclusive else (lambda a, b: a < b)
         for (t, ev, tk) in self.quality:
-            if t0 <= t <= t1 and (tk is None or tk == ticker):
+            if t0 <= t and le(t, t1) and (tk is None or tk == ticker):
                 f = QUALITY_FLAG_MAP.get(ev)
                 if f:
                     flags.add(f)
@@ -575,10 +586,10 @@ class MatchEngine:
                 flags.add("STALE_BOOK")
         ts = self.ts[ticker]
         for a, b in ts.gaps:
-            if a <= t1 and (b is None or b >= t0):
+            if le(a, t1) and (b is None or b >= t0):
                 flags.add("ORDERBOOK_GAP")
         for a, b in ts.nomid_spans + ([(ts.nomid_since, t1)] if ts.nomid_since is not None else []):
-            if b - a >= 30 * NS and a <= t1 and b >= t0:
+            if b - a >= 30 * NS and le(a, t1) and b >= t0:
                 flags.add("MIDPOINT_UNAVAILABLE")
         return sorted(flags)
 
@@ -702,6 +713,12 @@ class MatchEngine:
         if prim is not None:
             row.update(self._exec_fields(prim, cand, t_end))
             row["data_quality_flags"] = json.dumps(self._signal_flags(prim, cand, t_end))
+            xa = self.lcs.get(CROSS_LABEL)
+            if xa is not None:
+                xf = self._exec_fields(xa, cand, t_end)
+                for k in ("entry_class", "strategy_trade", "filled_contracts", "barrier_outcome", "exec_first_barrier",
+                          "net_pnl_usd", "outcome_censored", "fill_basis", "entry_outcome", "target_fill_qty", "stop_fill_qty"):
+                    row["xa_" + k] = xf.get(k)
         else:
             row["execution_outcome"] = "NOT_SIMULATED_INELIGIBLE"
             row["entry_outcome"] = "NOT_SIMULATED"
@@ -788,7 +805,7 @@ class MatchEngine:
             "fees_usd": pn["fee_micro"] / 1e6, "net_pnl_usd": (pn["net_micro"] / 1e6) if pn.get("net_micro") is not None else None,
             "entry_cost_usd": pn.get("entry_cost_micro", 0) / 1e6, "fee_unverified": pn.get("fee_unverified", False),
             "fill_basis": json.dumps(_count([f.basis for f in ent])),
-            "shadow_basis": "SHADOW_QUEUE_V1/" + lc.cfg.variant,
+            "shadow_basis": "SHADOW_QUEUE_V1/" + lc.cfg.variant_label,
             "lifecycle_log_json": json.dumps(lc.log, default=str),
             "fills_json": json.dumps([{"t": iso_ns(f.t), "kind": f.kind, "price_c": f.price / 100.0, "qty": f.qty_h / 100.0,
                                        "liq": f.liquidity, "basis": f.basis, "cancel_race": f.cancel_race} for f in lc.fills]),
@@ -801,7 +818,9 @@ class MatchEngine:
         first_fill = lc.first_fill_t
         # a RIP-THROUGH is the market leaving a still-live maximum-80 bid behind; an escape after the plan ended (TTL,
         # market close, stop) is a missed move, labelled by MISSED_WIN / MISSED_LOSS, not a rip-through
-        rip = bool(lc.entry_filled_h == 0 and esc is not None and (lc.entry_end_t is None or esc <= lc.entry_end_t))
+        esc_key = (esc, self.path.esc_ord) if (esc is not None and self.path) else None
+        end_key = (lc.entry_end_t, lc.entry_end_ord or 0) if lc.entry_end_t is not None else None
+        rip = bool(lc.entry_filled_h == 0 and esc_key is not None and (end_key is None or esc_key <= end_key))
         out["rip_through_flag"] = rip
         out["rip_through_label"] = "RIP_THROUGH_80_NO_FILL" if rip else None
         nofill_reason = None
@@ -836,7 +855,8 @@ class MatchEngine:
         out["outcome_censored"] = bool(L.strategy_trade(lc) and (pos_excl or pn.get("net_micro") is None
                                                                  or bo in ("OPEN_UNRESOLVED", "SETTLEMENT_UNKNOWN", "UNRESOLVED")))
         if L.strategy_trade(lc) and lc.first_fill_t is not None:
-            out["fill_phase"] = ("PRE_ESCAPE" if (esc is None or esc > lc.first_fill_t) else "POST_ESCAPE_PULLBACK")
+            out["fill_phase"] = ("PRE_ESCAPE" if (esc_key is None or esc_key > (lc.first_fill_t, lc.first_fill_ord or 0))
+                                 else "POST_ESCAPE_PULLBACK")
             out["fill_latency_from_trigger_s"] = (lc.first_fill_t - t0) / NS
         else:
             out["fill_phase"] = None
@@ -849,6 +869,26 @@ class MatchEngine:
         out["ca_ok"] = ca["ok"]
         for k in ("target_qty_h", "stop_qty_h", "settle_qty_h", "net_target_micro", "net_stop_micro", "net_settle_micro"):
             out["ca_" + k] = ca.get(k, 0)
+        # ---- amendment 8: post-fill reference path, mark-outs, entry window, quote-cross diagnostics (ANALYSIS fields) ----
+        def mc(m2):
+            return (m2 / 200.0) if m2 is not None else None
+        out["fill_mid_c"] = mc(lc.fill_mid2)
+        out["ref_mid_c"] = mc(lc.ref_mid2)
+        out["ref_barrier"] = lc.ref_barrier
+        out["ref_barrier_mid_c"] = mc(lc.ref_barrier_mid2)
+        out["ref_drift_c"] = (mc(lc.ref_barrier_mid2) - mc(lc.ref_mid2)) if (lc.ref_barrier_mid2 is not None and lc.ref_mid2 is not None) else None
+        for hz in L.MARKOUT_HORIZONS_S:
+            m = lc.mid2_at(hz)
+            out[f"markout_event_{hz}s_c"] = (mc(m) - mc(lc.fill_mid2)) if (m is not None and lc.fill_mid2 is not None) else None
+            if hz > L.REF_DELAY_S:
+                out[f"markout_ref_{hz}s_c"] = (mc(m) - mc(lc.ref_mid2)) if (m is not None and lc.ref_mid2 is not None) else None
+        t_entry_end = lc.first_fill_t if lc.first_fill_t is not None else (lc.entry_end_t if lc.entry_end_t is not None else t0)
+        out["entry_window_s"] = (t_entry_end - t0) / NS
+        out["diag_cross_entry_events"] = lc.diag_cross_entry_events
+        out["diag_cross_entry_contracts"] = lc.diag_cross_entry_h / C.H_PER_CONTRACT
+        out["diag_cross_target_events"] = lc.diag_cross_target_events
+        out["diag_cross_target_contracts"] = lc.diag_cross_target_h / C.H_PER_CONTRACT
+        out["diag_cross_snapshot_events"] = lc.diag_cross_snapshot_events
         return out
 
     def _dq_split(self, lc: L.Lifecycle, cand, t_end: int) -> tuple[set, set]:
@@ -864,7 +904,8 @@ class MatchEngine:
         tk = self.signal_ticker
         filled = lc.first_fill_t is not None
         t_entry_end = lc.first_fill_t if filled else (lc.entry_end_t if lc.entry_end_t is not None else t0)
-        entry = set(self._window_flags(t0, t_entry_end, tk))
+        ord_end = (lc.first_fill_ord if filled else (lc.entry_end_ord if lc.entry_end_t is not None else lc.start_ord)) or 0
+        entry = set(self._window_flags(t0, t_entry_end, tk, end_inclusive=False))
         pos: set = set()
         if filled:
             pos = set(self._window_flags(lc.first_fill_t, self._t_resolved(lc, cand, t_end), tk)) - entry
@@ -874,7 +915,7 @@ class MatchEngine:
             if f in position_only:
                 if filled:
                     pos.add(f)
-            elif tf <= t_entry_end:
+            elif (tf, lc.flags.first_ord.get(f, 0)) <= (t_entry_end, ord_end):
                 entry.add(f)
             elif filled:
                 pos.add(f)
@@ -896,7 +937,7 @@ class MatchEngine:
                 "gross_pnl_usd", "fees_usd", "net_pnl_usd", "entry_cost_usd", "no_fill_reason", "fee_unverified",
                 "target_vwap_c", "t_first_fill_to_target_fill_s", "target_mid_reached_no_fill")
         row = {"match_id": srow["match_id"], "ticker": srow["ticker"], "config": label,
-               "variant": lc.cfg.variant, "size_contracts": lc.cfg.size_h / C.H_PER_CONTRACT,
+               "variant": lc.cfg.variant_label, "size_contracts": lc.cfg.size_h / C.H_PER_CONTRACT,
                "latency_ms": lc.cfg.submit_ms, "in_signal_primary": srow["in_signal_primary"], "sample": srow["sample"],
                "tier": srow["tier"], "flags": json.dumps(self._signal_flags(lc, cand, self.last_t or cand["t"])),
                "dq_entry_side": ex.get("dq_entry_side"), "dq_position_side": ex.get("dq_position_side"),

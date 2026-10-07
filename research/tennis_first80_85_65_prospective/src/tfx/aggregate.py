@@ -462,16 +462,26 @@ def micro_block(prim: list[dict]) -> dict:
 
 
 def missingness_block(prim: list[dict]) -> dict:
-    """Selective-missingness diagnostic: do data-quality exclusions remove a different kind of outcome?"""
+    """Selective-missingness diagnostic: do data-quality exclusions remove a different kind of outcome?
+
+    Amendment 8: the exclusion is the one that is FREE of the outcome clock - INDETERMINATE (a fault inside the ENTRY window) or a
+    censored outcome (a fault after the fill) - not the old window that ran to the resolution time (an outcome)."""
     def split(rows):
         c = Counter(r.get("struct_label_trigger") for r in rows)
         return {"n": len(rows), "85_before_65": c[STRUCT_T85], "65_before_85": c[STRUCT_T65],
                 "p_85_before_65": (c[STRUCT_T85] / (c[STRUCT_T85] + c[STRUCT_T65])) if (c[STRUCT_T85] + c[STRUCT_T65]) else None}
-    clean = [r for r in prim if not [f for f in flags_of(r) if f in EXCLUSION_FLAGS]]
-    dirty = [r for r in prim if [f for f in flags_of(r) if f in EXCLUSION_FLAGS]]
-    return {"clean": split(clean), "excluded_for_data_quality": split(dirty),
+    ind = [r for r in prim if r.get("entry_class") == "INDETERMINATE"]
+    cens = [r for r in prim if r.get("entry_class") != "INDETERMINATE" and r.get("outcome_censored")]
+    ids = {id(r) for r in ind} | {id(r) for r in cens}
+    clean = [r for r in prim if id(r) not in ids]
+    dirty = ind + cens
+    legacy = [r for r in prim if [f for f in flags_of(r) if f in EXCLUSION_FLAGS]]
+    return {"clean": split(clean), "excluded_for_data_quality": split(dirty), "entry_indeterminate": split(ind),
+            "outcome_censored": split(cens),
             "excluded_share": (len(dirty) / len(prim)) if prim else None,
-            "interpretation": "if the excluded group's structural outcome mix differs materially, missing data is selective"}
+            "legacy_outcome_window_share_NOT_USED": (len(legacy) / len(prim)) if prim else None,
+            "interpretation": "if the excluded group's structural outcome mix differs materially, missing data is selective. The legacy "
+                              "share is shown only to document the change: its window ended at the outcome time."}
 
 
 # ------------------------------------------------------------------------------------------- conclusion
@@ -498,25 +508,35 @@ def conclude(sig: dict, exe: dict, miss: dict, cov: dict, fa: dict | None = None
     st_ci = sig["from_trigger"]["p_85_before_65"].get("ci90")
     struct_edge = bool(st_ci and st_ci[0] > C.P0)
     exec_ok = bool(n_ex >= 100 and net is not None and net > 0 and pv is not None and pv < 0.05 and boot and boot[0] > 0)
-    if exec_ok and fa is not None:
-        # amendment 6: outcome censoring must not be able to flip the verdict. Either few outcomes are censored (<= 10%) or the
-        # win rate with every censored trade counted as a LOSS still beats the net breakeven.
-        cs = (fa["censoring"] or {}).get("share")
-        lb = ((fa["entry_class_table"]["ACTUAL_FILL"].get("exec_win_bounds")) or {}).get("lower")
-        if cs is not None and cs > 0.10 and not (pbe is not None and lb is not None and lb > pbe):
-            return {"label": "PROMISING_BUT_INCONCLUSIVE",
-                    "reasons": [f"tests pass on uncensored trades but {cs:.1%} of actual fills have censored outcomes and the "
-                                f"worst-case (censored = loss) win rate {lb} does not beat the net breakeven {pbe}"]}
+    # amendment 6 / 8: outcome censoring must not be able to flip the verdict IN EITHER DIRECTION. When more than 10% of the actual fills have
+    # a censored outcome, a positive verdict needs the WORST-CASE net EV (every censored position expires worthless) to be positive and a
+    # negative verdict needs the BEST-CASE net EV (every one settles at 100) to be non-positive. Net EV is bounded, not a win rate.
+    evb = (fa or {}).get("ev_bounds") or {}
+    cs = evb.get("censored_share_of_fills")
+    lo_ev, hi_ev = evb.get("ev_c_per_contract_lower"), evb.get("ev_c_per_contract_upper")
+    censoring_material = cs is not None and cs > 0.10
+    if exec_ok and censoring_material and not (lo_ev is not None and lo_ev > 0):
+        return {"label": "PROMISING_BUT_INCONCLUSIVE",
+                "reasons": [f"tests pass on uncensored trades but {cs:.1%} of actual fills have censored outcomes and the worst-case net EV "
+                            f"{lo_ev} c/contract (every censored position expires worthless) is not positive"]}
     if exec_ok:
         return {"label": "SUPPORTED", "reasons": [f"N={n_ex}", f"net {net:.3f}c/contract", f"p vs net breakeven {pv:.4f}",
                                                   f"bootstrap95 {boot}"]}
+    negative = None
     if struct_edge and (net is None or net <= 0 or (pv is not None and pv >= 0.5)):
-        return {"label": "EXECUTION_DESTROYS_STRUCTURAL_EDGE",
-                "reasons": [f"structural lower 90% CP {st_ci[0]:.3f} > 0.75", f"executable net {net}c/contract"]}
+        negative = {"label": "EXECUTION_DESTROYS_STRUCTURAL_EDGE",
+                    "reasons": [f"structural lower 90% CP {st_ci[0]:.3f} > 0.75", f"executable net {net}c/contract"]}
+    else:
+        pt = sig["from_trigger"]["p_85_before_65"].get("rate")
+        if pt is not None and pt <= C.P0 and (net is None or net <= 0):
+            negative = {"label": "NO_EVIDENCE_OF_EDGE", "reasons": [f"structural point estimate {pt:.3f} <= 0.75", f"net {net}c/contract"]}
+    if negative is not None:
+        if censoring_material and hi_ev is not None and hi_ev > 0:
+            return {"label": "PROMISING_BUT_INCONCLUSIVE",
+                    "reasons": [f"{negative['label']} on uncensored trades, but {cs:.1%} of actual fills have censored outcomes and the "
+                                f"best-case net EV {hi_ev:.2f} c/contract (every censored position settles at 100) is positive"]}
+        return negative
     pt = sig["from_trigger"]["p_85_before_65"].get("rate")
-    if pt is not None and pt <= C.P0 and (net is None or net <= 0):
-        return {"label": "NO_EVIDENCE_OF_EDGE", "reasons": [f"structural point estimate {pt:.3f} <= 0.75",
-                                                            f"net {net}c/contract"]}
     return {"label": "PROMISING_BUT_INCONCLUSIVE",
             "reasons": [f"structural {pt}", f"net {net}c/contract", f"p vs net breakeven {pv}", f"N={n_ex}"]}
 
@@ -524,15 +544,27 @@ def conclude(sig: dict, exe: dict, miss: dict, cov: dict, fa: dict | None = None
 # ------------------------------------------------------------------------------------------- checkpoints
 
 
-def checkpoint_stats(ex_sorted: list[dict]) -> dict:
+def checkpoint_stats(ex_sorted: list[dict], pending_candidate_ns: list[int] | None = None) -> dict:
+    """First-N-trades checkpoints, ordered by CANDIDATE time (an outcome-independent clock). Matches enter the results only when over, so
+    a short match completes before a long one with an EARLIER candidate: a checkpoint written now would then over-select short matches
+    and change later. Amendment 8: a checkpoint is written only when no unresolved signal has a candidate time at or before the N-th
+    trade's, so the set is final the moment it is written. Otherwise it is reported NOT_YET_VALID (with how many earlier ones are open)."""
+    pend = sorted(pending_candidate_ns or [])
     out = {}
     for n in C.CHECKPOINTS:
         if len(ex_sorted) >= n:
             first = ex_sorted[:n]
+            t_n = first[-1].get("candidate_ns")
+            open_earlier = sum(1 for t in pend if t_n is None or t <= t_n)
+            if open_earlier:
+                out[str(n)] = {"status": "NOT_YET_VALID", "n_filled_trades": n, "unresolved_earlier_candidates": open_earlier,
+                               "note": "an earlier-candidate signal is still unresolved; writing this checkpoint now would over-select "
+                                       "short matches"}
+                continue
             w = sum(1 for r in first if r["barrier_outcome"] == "TARGET_ALL")
             l = sum(1 for r in first if r["barrier_outcome"] in LOSS_OUTCOMES)
             pl = pool(first)
-            out[str(n)] = {"n_filled_trades": n, "wins": w, "losses": l,
+            out[str(n)] = {"status": "VALID", "n_filled_trades": n, "wins": w, "losses": l,
                            "partial": sum(1 for r in first if r["barrier_outcome"] == "PARTIAL_TARGET_THEN_STOP"),
                            "win_rate": prop(w, w + l, C.P0), "net_cents_per_contract": pl["net_cents_per_contract"],
                            "gross_cents_per_contract": pl["gross_cents_per_contract"],
@@ -566,7 +598,10 @@ def aggregate(matches: list[dict], signals: list[dict], capacity: list[dict]) ->
         "speed": speed_block(ex), "entry_latency": entry_latency_block(prim), "stop": stop_block(ex),
         "stop_sensitivity": stop_sensitivity(ex), "capacity": capacity_block(cap_prim, len(prim)),
         "ambiguity": ambiguity_block(prim), "tour": tour_block(prim, ex), "players": player_block(prim),
-        "microstructure": micro_block(prim), "missingness": miss, "checkpoints": checkpoint_stats(ex_sorted),
+        "microstructure": micro_block(prim), "missingness": miss,
+        "checkpoints": checkpoint_stats(ex_sorted, [s["candidate_ns"] for s in signals if s["sample"] == "PROSPECTIVE"
+                                                    and not s.get("complete") and s.get("candidate_ns") is not None
+                                                    and s.get("eligibility") in ("ELIGIBLE", "PENDING_PHASE")]),
         "fill_audit": fa,
         "conclusion": conclude(sig, exe, miss, cov, fa),
         "pre_study_context": {"matches": len(sm["matches_pre_study"]), "signals": len(sm["signals_pre_study"]),
@@ -633,9 +668,20 @@ def check_invariants(matches: list[dict], signals: list[dict], capacity: list[di
     put("censored_outcomes_are_bounded_not_dropped",
         cs["n_actual_fills"] == agg["samples"]["execution_realistic"] + cs["n_censored"],
         f"{cs['n_actual_fills']} actual fills = {agg['samples']['execution_realistic']} resolved + {cs['n_censored']} censored")
-    put("entry_class_uses_no_future_information", True,
-        "proved by tests/test_fill_audit.py: truncating the stream at the entry decision leaves every entry-side field unchanged "
-        "(40 random streams) and identical-prefix winner / loser fixtures get identical classes")
+    # computed here: the class is internally consistent with the fields it is built from
+    # INDETERMINATE takes precedence (an entry-window fault makes the fill undecidable whatever the engine did), so ACTUAL_FILL <=>
+    # strategy_trade is required of every other class
+    bad_cls = [s["match_id"] for s in prim if s.get("entry_class") is not None and not (
+        (s["entry_class"] == "INDETERMINATE" and any(f in EXCLUSION_FLAGS for f in json.loads(s.get("dq_entry_side") or "[]")))
+        or ((s["entry_class"] == "ACTUAL_FILL") == bool(s.get("strategy_trade"))
+            and (s["entry_class"] != "RIP_THROUGH_NO_FILL" or not s.get("strategy_trade"))
+            and not any(f in EXCLUSION_FLAGS for f in json.loads(s.get("dq_entry_side") or "[]"))))]
+    put("entry_class_consistent_with_its_fields", not bad_cls, f"{len(bad_cls)} inconsistent rows")
+    # NOT computed here: it is a property of the code, established by the tests, and is labelled as such
+    put("entry_class_uses_no_future_information_ASSERTED_BY_TESTS", True,
+        "ASSERTED, not computed from these ledgers: established by tests/test_fill_audit.py (stream truncated at the entry decision leaves "
+        "every entry-side field unchanged on 40 random streams that include faults, resnapshots and side-less prints; identical-prefix "
+        "winner / loser fixtures get identical classes). Re-run `tools/run_all.sh` (it runs the tests first) to re-establish it.")
     return inv
 
 

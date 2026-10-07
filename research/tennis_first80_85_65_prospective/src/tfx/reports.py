@@ -31,7 +31,19 @@ def prop_s(p, show_p=False):
     s = f"{p['k']}/{p['n']} = {pct(p['rate'])} (95% CP {ci(p)})"
     if show_p and p.get("p_value_one_sided_gt_p0") is not None:
         s += f"; one-sided exact p vs {p['p0']:.3f} = {p['p_value_one_sided_gt_p0']:.4f}"
+    if p.get("uncertain"):
+        b = p["bounds"]
+        s += f" [+{p['uncertain']} UNCERTAIN: bounds {pct(b['lower'])}-{pct(b['upper'])}]"
     return s
+
+
+def boot_s(b, nd=2, unit="c"):
+    """mean (95% bootstrap interval, n) of a ``_boot_mean`` dict."""
+    if not b or not b.get("n"):
+        return "n/a (n=0)"
+    ci_ = b.get("ci95")
+    iv = f"95% bootstrap [{ci_[0]:.{nd}f}, {ci_[1]:.{nd}f}]{unit}, " if ci_ else ""
+    return f"{b['mean']:.{nd}f}{unit} ({iv}n={b['n']})"
 
 
 def table(headers, rows):
@@ -57,7 +69,7 @@ allowed is an actual (shadow-engine) fill, which is itself decided causally.
 
 | # | what | used later information? | finding / action |
 |---|---|---|---|
-| F1 | **Shadow fill** (`lifecycle.on_trade`): a resting order fills only from prints at or through its price AFTER it went live, behind its queue | no: event-time ordered; the fill uses events up to the fill | **clean.** Proved by `tests/test_fill_audit.py`: stopping the stream at the entry decision leaves every entry-side field unchanged (40 random streams); identical-prefix winner / loser fixtures get identical fills |
+| F1 | **Shadow fill** (`lifecycle.on_trade`): a resting order fills only from prints at or through its price AFTER it went live, behind its queue | no: event-time ordered; the fill uses events up to the fill | **clean.** Proved by `tests/test_fill_audit.py`: stopping the stream at the entry decision leaves every entry-side field unchanged (60 random streams with sequence faults, resnapshots and side-less prints; amendment 8 closed a same-nanosecond tie that this found); identical-prefix winner / loser fixtures get identical fills |
 | F2 | Order activation, post-only check, queue ahead, cancel on 85 / 65 / TTL | no: book and mid at the decision instant | clean |
 | F3 | **Pull-back fills.** The 80 bid stays live until 85 / 65 / TTL, so a market that escapes above 80 and later falls back through 80 fills it | not a bias: it is a real fill of a real resting order | **kept and now measured**: `fill_phase` = `PRE_ESCAPE` vs `POST_ESCAPE_PULLBACK` (known at the fill) so the basketball mechanism, if present, is visible instead of hidden |
 | F4 | **Data-quality exclusion window** (`_signal_flags`) | **YES.** The window ended at `_t_resolved`, built from the stop time, the 85 / 65 times and the final fill = the OUTCOME time. A long loser has more exposure to a gap than a quick winner, so exclusion was outcome-dependent | **FIXED (amendment 6).** Faults inside the ENTRY window (trigger -> first fill / plan end) make the class `INDETERMINATE` (information available to the decision). Faults after the fill censor the OUTCOME only: the trade stays, bounded, and a censoring-by-outcome table is published. Old behaviour: whole window to resolution, dropped silently into one bucket |
@@ -66,8 +78,12 @@ allowed is an actual (shadow-engine) fill, which is itself decided causally.
 | F7 | `rip_through_flag` / `RIP_THROUGH_NO_FILL` | partition of NO-FILL signals only, by an observed event (best bid > 80 while our order was live) | acceptable: it never gates a fill; it is the definition of the class |
 | F8 | **Candle-only fallback** (`candle_only_class`, `naive_candle_outcome`: 'an entry bar that also reaches 85 is unconfirmed') | **YES, by construction**: it removes only fast winners (the bar's own high >= 85 is an outcome) while keeping slow paths and losers | **never used for inclusion or inference**; reported only in AMBIGUITY_REPORT. A historical candle win rate 'with same-bar entries removed' (context/) is therefore biased DOWN and must not be read as an executable estimate |
 | F9 | Live-state eligibility (`classify_time` looks at the next poll) | uses a later poll, but only about whether play had started, never price | a label, price-independent: no outcome leak |
-| F10 | Match completeness gate | uses end-of-match state | outcome-independent (every match eventually completes); prevents the opposite bias (judging unfinished paths) |
+| F10 | Match completeness gate | uses end-of-match state | outcome-independent for the headline sample (every match eventually completes); prevents the opposite bias (judging unfinished paths). It DID bias the first-N checkpoints toward short matches: see F14 |
 | F11 | `PRE_ENTRY_*` fillability class (new, `fillability.py`) | **no**: only features at or before the trigger (table below) | **clean by test**; validated (never fitted) against actual fills in the calibration table |
+| F12 | **Fills credited from PRINTS only** (`lifecycle.on_trade`): a displayed sell at or below our live bid (or a displayed bid at or above our live 85 sell) with no print never fills a shadow order | not look-ahead; a MODEL OMISSION found in review: a collapse with no prints gives NO FILL ($0) where one 50-lot print gives a $-236.74 loss, so the no-fill group can hide would-be losers (and an 85 sell crossed by a new bid never fills) | **primary UNCHANGED (section 8 is frozen; changing it is a VERSION decision for the owner).** Amendment 8 adds a `CROSS_AWARE` SENSITIVITY order on the same stream and diagnostic counters on every signal (section 2b) so the size of the omission is measured, not argued |
+| F13 | **The adverse-selection verdict** (`no-fill minus fill`, section 2 before amendment 8) | **flawed test**: in a driftless world with NO information it printed 'EVIDENCE OF MAKER ADVERSE SELECTION' (+36.9 pp, 95% [30.4, 43.3], 262 simulated signals) because a market that escapes up never fills a bid | **REPLACED** by a null-calibrated post-fill drift (zero for any driftless midpoint), mark-outs and fill-by-latency tables. The old gap is kept, labelled as the mechanical cost of passive entry |
+| F14 | **Checkpoints vs the completeness gate** | a match enters the results only when over, so a short match completes before a long one with an EARLIER candidate: a checkpoint written then over-selects short matches | **FIXED (amendment 8):** a checkpoint is written only when no unresolved signal has a candidate time at or before the N-th trade's |
+| F15 | **Excluded-share (DATA_QUALITY_FAILURE) and conclusion censoring guard** | the share still used the old outcome-window flags; the guard compared a win-rate bound with an uncensored breakeven and protected only the positive verdict | **FIXED (amendment 8):** the share is INDETERMINATE + censored; the guard bounds NET EV and protects BOTH directions |
 """
 
 HIGHLIGHT_NOTE = (
@@ -84,7 +100,8 @@ def _row_cells(r: dict):
     ex = r.get("exec_win_rate")
     tb = r.get("actual_target_before_stop")
     return [str(r["n"]), prop_s(st) + (f" [bounds {pct(r['struct_bounds']['lower'])}-{pct(r['struct_bounds']['upper'])}]" if r["struct_uncertain"] else ""),
-            (prop_s(ex) + (f" [censored {r['n_censored']}; bounds {pct(r['exec_win_bounds']['lower'])}-{pct(r['exec_win_bounds']['upper'])}]" if r.get("n_censored") else "")) if ex else "-",
+            (prop_s(ex) + (f" [censored {r['n_censored']}, other {r.get('n_other_outcomes', 0)}: bounds {pct(r['exec_win_bounds_all']['lower'])}-{pct(r['exec_win_bounds_all']['upper'])}]"
+                           if (r.get("n_censored") or r.get("n_other_outcomes")) else "")) if ex else "-",
             prop_s(tb) if tb else "-", (num(r.get("net_cents_per_contract"), 3) + " c/contract") if r.get("net_cents_per_contract") is not None else "-",
             "$" + num(r.get("net_usd_per_signal")) if r.get("net_usd_per_signal") is not None else "-"]
 
@@ -103,6 +120,7 @@ def render_entry_class_table(a: dict) -> str:
 def render_fill_audit(a: dict, meta: dict) -> str:
     fa = a["fill_audit"]
     ad, br, cs = fa["adverse_selection"], fa["breakeven"], fa["censoring"]
+    eb, ie = fa["ev_bounds"], fa["indeterminate_exposure"]
     L = ["## FILL-CONDITIONING BIAS AUDIT", "",
          "Question: does conditioning on 'we were filled at 80' select weak paths and losers (the basketball pattern: no-fill rip-throughs "
          "win ~99%, retrospectively 'high-confidence 80 fills' win 60-64%)? Three probabilities are kept apart: **A** P(85 before 65 | signal), "
@@ -113,12 +131,46 @@ def render_fill_audit(a: dict, meta: dict) -> str:
          "Feature table for the pre-entry classifier:", "",
          table(["FEATURE", "TIMESTAMP", "AVAILABLE BEFORE/AT ENTRY?"], [[n, w, "YES" if ok else "**NO (never used)**"] for n, w, ok in _FEATURE_TABLE()]), "",
          "### 2. Maker adverse selection", "",
+         "The old test (P(85 first | no fill) - P(85 first | fill)) is **not** evidence of adverse selection: a driftless world with no information at all "
+         "produces it (the up-escapes are the no-fills by construction). The test below is calibrated against that null: after a fill, "
+         "**E[mid at the first 85/65 barrier - mid displayed 1 s after the fill] = 0 for any driftless midpoint, whatever the selection into fills**. The verdict is descriptive: it is re-evaluated at every run, so read it at the checkpoints (25 / 50 / 100 / 200 fills) and not as a hypothesis test with a preserved error rate (about one run in twenty can exclude 0 by chance in a driftless world).", "",
          f"- **Verdict: {ad['verdict']}**",
+         f"- null-calibrated post-fill drift D: {boot_s(ad['null_calibrated']['drift_c'])}; fills with a reference and an observed barrier "
+         f"{ad['null_calibrated']['n_with_reference_and_barrier']} of {ad['null_calibrated']['n_fills']}",
+         f"  - fill before the market ever left our bid: {boot_s(ad['null_calibrated']['PRE_ESCAPE']['drift_c'])}",
+         f"  - pull-back fill after an escape above 80: {boot_s(ad['null_calibrated']['POST_ESCAPE_PULLBACK']['drift_c'])}",
+         f"- win-rate excess vs the continuous benchmark (ref - 65)/20 (approximate, ignores overshoot): {boot_s(ad['null_calibrated']['win_excess_vs_continuous_benchmark'], 3, '')}",
          f"- P(85 before 65 | actual fill) {prop_s(ad['fills']['struct'])}; | no fill {prop_s(ad['no_fill']['struct'])}; | rip-through {prop_s(ad['rip_through']['struct'])}"]
-    if ad.get("difference"):
-        d = ad["difference"]
-        L.append(f"- no-fill minus fill: {d['no_fill_minus_fill_pp']:.1f} pp, 95% bootstrap {d['bootstrap95_pp']}")
-    L += ["- Path metrics measured from the TRIGGER with identical definitions in every group:", ""]
+    sb = ad["signal_benchmark"]
+    if sb.get("n"):
+        L.append(f"- **A against its null benchmark**: observed {pct(sb['observed_A'])} vs {pct(sb['null_benchmark_A'])} expected from a driftless midpoint "
+                 f"at these trigger prices (not the fixed {pct(sb['fixed_p0'])}); excess {boot_s(sb['excess_vs_null'], 3, '')} (approximate)")
+    if ad.get("mechanical_gap"):
+        d = ad["mechanical_gap"]
+        L.append(f"- no-fill minus fill, **the mechanical cost of passive entry, NOT a test**: {d['no_fill_minus_fill_pp']:.1f} pp, 95% bootstrap {d['bootstrap95_pp']}")
+    fg = ad["fill_given_outcome"]
+    L.append("- fill probability by where the signal went (descriptive, mechanical: a 65-first path must trade down through 80): "
+             + "; ".join(f"{k} = {prop_s(v)}" for k, v in fg.items()))
+    L += ["", "Post-fill mark-outs (mid at fill + h minus a reference; negative = the market moved against the maker). Reference 1: the mid AT the fill "
+          "event (includes the fill-causing print's own impact, so it is negative by construction when prints precede the book update). Reference 2: "
+          "the mid displayed 1 s after the fill (impact complete; zero in expectation for a driftless world). **These are descriptive: about twenty "
+          "intervals are shown and none is corrected for multiplicity, so about one in twenty can exclude 0 by chance; only the single pre-specified "
+          "statistic D above drives the verdict.**", ""]
+    mt = []
+    for ref, rows_ in (("fill-event mid", ad["markouts"]["vs_fill_event_mid"]), ("reference mid (+1 s)", ad["markouts"]["vs_reference_mid"])):
+        for hz, v in rows_.items():
+            mt.append([ref, hz, boot_s(v["all"]), boot_s(v["PRE_ESCAPE"]), boot_s(v["POST_ESCAPE_PULLBACK"])])
+    L.append(table(["vs", "horizon", "all fills", "fill before escape", "pull-back fill"], mt))
+    L += ["", "Fills by latency after the trigger (the 600 s TTL is frozen and unchanged; this shows how much comes from late pull-back fills):", ""]
+    lb = []
+    for lab, v in ad["latency_buckets"].items():
+        if not v.get("n"):
+            lb.append([lab, 0, "-", "-", "-", "-"])
+            continue
+        lb.append([lab, v["n"], prop_s(v["exec_win_rate"]) if v.get("exec_win_rate") else "-", num(v.get("net_cents_per_contract"), 2),
+                   boot_s(v["drift_c"]), boot_s(v["markout_ref_30s_c"])])
+    L.append(table(["fill latency", "fills", "win rate", "net c/contract", "post-fill drift D", "30 s mark-out (vs +1 s)"], lb))
+    L += ["", "Path metrics measured from the TRIGGER with identical definitions in every group:", ""]
     pm = []
     for g, k in (("actual fills", "fills"), ("no-fill (all)", "no_fill"), ("rip-through", "rip_through")):
         m = ad[k]
@@ -127,6 +179,19 @@ def render_fill_audit(a: dict, meta: dict) -> str:
     L += ["", "**Pull-back mechanism** (fills before the market ever left our bid vs fills after it escaped above 80 and fell back through):", ""]
     L.append(table(["fill phase", "N", "A/B 85-before-65", "win rate", "C: target before stop", "net EV", "net $/signal"],
                    [[k] + _row_cells(v) for k, v in ad["fill_phase"].items()]))
+    xs = fa["cross_sensitivity"]
+    L += ["", "### 2b. Quote-driven fills: how much does the print-only fill model matter? (sensitivity; the primary is unchanged)", ""]
+    if not xs.get("n"):
+        L.append("- no signals yet.")
+    else:
+        L += [f"- {xs['note']}",
+              f"- PRIMARY (prints only): {xs['primary']['n_fills']} fills, {xs['primary']['wins']} W / {xs['primary']['losses']} L, net {num(xs['primary']['net_cents_per_contract'], 3)} c/contract (${num(xs['primary']['net_usd'])})",
+              f"- CROSS_AWARE: {xs['cross_aware']['n_fills']} fills, {xs['cross_aware']['wins']} W / {xs['cross_aware']['losses']} L, net {num(xs['cross_aware']['net_cents_per_contract'], 3)} c/contract (${num(xs['cross_aware']['net_usd'])})",
+              f"- signals filled ONLY when quote-driven crosses are credited: {xs['fills_only_under_cross_aware']} (outcomes {xs['fills_only_under_cross_aware_outcomes']})",
+              f"- diagnostics (primary stream): {xs['diag_entry_cross_event_but_no_primary_fill']} signals saw displayed sell volume at or below our live bid and the primary did NOT fill; "
+              f"{xs['diag_target_cross_event_and_target_unfilled']} filled signals saw displayed buy volume at or above our live 85 sell and the target stayed unfilled; "
+              f"{xs['diag_snapshot_state_crosses']} crossed STATES after resyncs (quantity unknowable, never credited)",
+              f"- class transitions primary -> cross-aware: {xs['transitions']}"]
     L += ["", "### 3. Entry velocity: attractive-and-fillable, or attractive because it escapes?", "",
           "Decided signals only. `p_fill` = ACTUAL_FILL share; `p_rip` = RIP_THROUGH share. If fast approaches have a low `p_fill` and a high "
           "structural rate, the effect is the escape itself (B); if `p_fill` stays high and fills keep the rate, it is fillable (A).", ""]
@@ -158,15 +223,31 @@ def render_fill_audit(a: dict, meta: dict) -> str:
           f"- fill-rate difference HIGH - LOW: {num(pc['fill_rate_high_minus_low_pp'], 1)} pp", "",
           "### 6. Censoring (outcomes hidden after the fill are bounded, never dropped)", "",
           f"- actual fills {cs['n_actual_fills']}, censored {cs['n_censored']} ({pct(cs['share'])}); censored by structural label {cs['censored_by_struct_label']} vs uncensored {cs['uncensored_by_struct_label']}",
-          f"- {cs['note']}", "",
-          "### 7. Net breakeven (observed economics: entry + target + taker-stop fees, actual slippage, partial fills)", "",
+          f"- {cs['note']}",
+          f"- **net EV per contract with every censored outcome bounded**: resolved only {num(eb['ev_c_per_contract_resolved_only'], 3)}c; "
+          f"worst case {num(eb['ev_c_per_contract_lower'], 3)}c .. best case {num(eb['ev_c_per_contract_upper'], 3)}c ({eb['n_resolved']} resolved, {eb['n_censored']} censored). {eb['note']}", "",
+          "**INDETERMINATE exposure** (an entry-window data fault; duration-dependent, so its share is shown by structural label and by entry-window length, "
+          "and every class share is bounded by treating all INDETERMINATE signals as in / out of the class):", "",
+          f"- INDETERMINATE {ie['n_indeterminate']} of {ie['n_signals']} signals ({pct(ie['share'])})", ""]
+    L.append(table(["structural label", "signals", "INDETERMINATE", "share"],
+                   [[k, v["n"], v["indeterminate"], prop_s(v["share"]) if v["n"] else "-"] for k, v in ie["by_struct_label"].items()]))
+    L.append("")
+    L.append(table(["entry window (trigger -> first fill / plan end)", "signals", "share INDETERMINATE"],
+                   [[k, v["n"], prop_s(v["share_indeterminate"]) if v["n"] else "-"] for k, v in ie["by_entry_window"].items()]))
+    L.append("")
+    L.append(table(["class", "share if no INDETERMINATE belongs to it", "share if all do"],
+                   [[k, pct(v["share_lower"]), pct(v["share_upper"])] for k, v in ie["class_share_bounds"].items()]))
+    cl = br.get("vs_contract_level_breakeven")
+    L += ["", "### 7. Net breakeven (observed economics: entry + target + taker-stop fees, actual slippage, partial fills)", "",
           f"- trade level: avg net winner {cents(br['trade_level']['avg_net_winner_c'])}, avg |net loser| {cents(br['trade_level']['avg_abs_net_loser_c'])}, "
           f"**p_BE_net = {num(br['trade_level']['p_breakeven_net'], 4)}**",
           f"- contract level (counts partial exits): {cents(br['contract_level']['avg_net_c_per_contract_exited_on_target'])} per contract exited on the target, "
           f"{cents(br['contract_level']['avg_abs_net_c_per_contract_exited_on_stop'])} per contract exited on the stop, **p_BE_net = {num(br['contract_level']['p_breakeven_net'], 4)}**",
-          f"- ACTUAL-fill win rate {prop_s(br['actual_fill_win_rate'], True)}",
-          f"- vs trade-level breakeven: {prop_s(br.get('vs_trade_level_breakeven'), True) if br.get('vs_trade_level_breakeven') else 'n/a'}; "
-          f"vs contract-level breakeven: {prop_s(br.get('vs_contract_level_breakeven'), True) if br.get('vs_contract_level_breakeven') else 'n/a'}", ""]
+          f"- ACTUAL-fill win rate (trade count, clean wins / clean losses; {br['n_other_outcomes_not_in_wl']} other resolved trades are outside it and bounded in the tables above) {prop_s(br['actual_fill_win_rate'], True)}",
+          f"- vs the TRADE-level breakeven: {prop_s(br.get('vs_trade_level_breakeven'), True) if br.get('vs_trade_level_breakeven') else 'n/a'}",
+          (f"- vs the CONTRACT-level breakeven: contract share exited on target {pct(cl['contract_share_exited_on_target'])} "
+           f"(trade-clustered bootstrap 95% {cl['bootstrap95']}; one-sided bootstrap p that the share is at or below p_BE {cl['bootstrap_p_share_le_breakeven']}). "
+           f"{cl['note']}") if cl else "- vs the CONTRACT-level breakeven: n/a", ""]
     L += [_exploratory_section(meta), "", render_audit_answers(a, meta)]
     return "\n".join(L) + "\n"
 
@@ -224,8 +305,10 @@ def render_audit_answers(a: dict, meta: dict) -> str:
     q5 = ("**Fill DETERMINATION: yes, free of retrospective fill-selection bias** (causal print-driven fills; the entry classification is unchanged "
           "when every later event is removed; identical-prefix winners and losers get identical classes). **Sample EXCLUSION was NOT free of it before "
           "amendment 6** (the data-quality window ended at the outcome time); it is now split into entry-side (decides fillability) and position-side "
-          "(censors the outcome, bounded). Candle-only fallbacks are biased by construction and are not used for inference. Residual risk: censoring "
-          "by outcome is published in section 6; the pull-back fills are real and are measured, not removed.")
+          "(censors the outcome, bounded), and amendment 8 moved the excluded-share and the conclusion guard onto the same outcome-free clock. "
+          "Candle-only fallbacks are biased by construction and are not used for inference. **Two known model limits remain and are measured, not "
+          "hidden:** the primary fill model credits prints only (a quote-driven cross is not a fill in it; section 2b sizes the omission with a "
+          "CROSS_AWARE sensitivity, and changing the primary is a version decision), and the pull-back fills are real and are reported by latency.")
     return "\n".join(["### Conclusions (the five questions)", "",
                        f"1. **Is the 19-3 observation mostly genuine executable trades?** {q1}",
                        f"2. **Do actual 80 fills preserve the FIRST80 continuation effect?** {q2}",
@@ -343,8 +426,10 @@ def render_report(a: dict, meta: dict, inv: dict) -> str:
     L.append("")
     L.append("## 8. CHECKPOINTS (frozen descriptively; the strategy is never altered at a checkpoint)")
     if a["checkpoints"]:
-        L.append(table(["N filled", "wins", "losses", "partial", "win rate (95% CP)", "net c/contract"], [
-            [k, v["wins"], v["losses"], v["partial"], prop_s(v["win_rate"]), num(v["net_cents_per_contract"], 3)]
+        L.append(table(["N filled", "status", "wins", "losses", "partial", "win rate (95% CP)", "net c/contract"], [
+            [k, v.get("status"), v.get("wins", "-"), v.get("losses", "-"), v.get("partial", "-"),
+             prop_s(v["win_rate"]) if v.get("win_rate") else f"not yet valid: {v.get('unresolved_earlier_candidates')} earlier-candidate signals unresolved",
+             num(v.get("net_cents_per_contract"), 3) if v.get("status") == "VALID" else "-"]
             for k, v in a["checkpoints"].items()]))
     else:
         L.append("- no checkpoint reached (first at N = 25 execution-realistic filled trades)")

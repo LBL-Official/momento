@@ -32,6 +32,7 @@ class StructPath:
         self.max_mid2 = mid2_trigger
         self.min_mid2 = mid2_trigger
         self.t_escape_above_80: int | None = None      # best bid > 80 (the market left a maximum-80 bid behind)
+        self.esc_ord: int = 0                          # event ordinal of that observation (ties on time are broken by it)
         self.gap_before_resolution = False
         self.gap_before_resolution_80 = False
         self.n_obs = 0
@@ -50,13 +51,14 @@ class StructPath:
             if self.t65_after80 is None and mid2 <= C.MID2_STOP:
                 self.t65_after80 = t
 
-    def on_mid(self, t: int, mid2: int, best_bid: int | None = None) -> None:
+    def on_mid(self, t: int, mid2: int, best_bid: int | None = None, ord: int = 0) -> None:
         self.n_obs += 1
         self.max_mid2 = max(self.max_mid2, mid2)
         self.min_mid2 = min(self.min_mid2, mid2)
         self._observe_threshold(t, mid2)
         if best_bid is not None and self.t_escape_above_80 is None and best_bid > C.ENTRY_E4_MAX:
             self.t_escape_above_80 = t
+            self.esc_ord = ord
 
     def on_gap(self) -> None:
         if self.resolved_from_trigger() is None:

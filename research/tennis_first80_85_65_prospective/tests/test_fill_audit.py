@@ -53,6 +53,17 @@ def random_stream(seed):
             s.buy_from_asks(A, rnd.choice([ask, ask + 1, 85, 86]), rnd.choice([10, 200, 3000]))
         if rnd.random() < 0.15:
             s.live(dt_ms=rnd.choice([100, 600]))
+        # review LOW-11: the streams must also contain the awkward events a real tape has - sequence faults followed by a
+        # resnapshot, prints with no taker side, a missing-update silence on the other ticker - or the invariance is only proved on
+        # clean data
+        q = rnd.random()
+        if q < 0.06:
+            s.fault(A)
+            s.resnapshot(A, {bid: rnd.choice([100, 800, 3000])}, {ask: rnd.choice([100, 800, 3000])}, dt_ms=rnd.choice([50, 400]))
+        elif q < 0.12:
+            s.trade(A, rnd.choice([bid, ask, 80]), rnd.choice([10, 200]), rnd.choice([None, ""]))
+        elif q < 0.15:
+            s.resnapshot(A, {bid: 1500}, {ask: 1500}, dt_ms=30)
     return s
 
 
@@ -83,7 +94,7 @@ def decision_event_index(events, s):
     return first_fill if first_fill is not None else plan_closed
 
 
-@pytest.mark.parametrize("seed", list(range(40)))
+@pytest.mark.parametrize("seed", list(range(60)))
 def test_entry_classification_is_the_same_when_all_later_events_are_removed(seed):
     """NO LOOK-AHEAD: stop the stream at the event where the entry was decided (and call finish there). Every entry-side field,
     the pre-entry class and the entry class must equal the full-stream result. If any of them used the later price path,
@@ -111,17 +122,21 @@ def test_entry_classification_is_the_same_when_all_later_events_are_removed(seed
 
 
 def test_the_random_streams_actually_exercise_fills_and_no_fills():
-    fills = nofills = 0
-    for seed in range(40):
+    fills = nofills = faults = sideless = resnaps = 0
+    for seed in range(60):
         s = random_stream(seed)
         eng = fresh(s)
         for ev in s.events:
             eng.feed(ev)
+        faults += sum(1 for e in s.events if type(e).__name__ == "FaultEv")
+        resnaps += sum(1 for e in s.events if type(e).__name__ == "SnapshotEv")
+        sideless += sum(1 for e in s.events if type(e).__name__ == "TradeEv" and e.taker_side not in ("yes", "no"))
         lc = eng.lcs.get(PRIMARY_LABEL)
         if lc is not None:
             fills += lc.entry_filled_h > 0
             nofills += lc.entry_filled_h == 0
     assert fills >= 5 and nofills >= 5, (fills, nofills)       # the invariance test is vacuous otherwise
+    assert faults >= 10 and sideless >= 10 and resnaps >= 20, (faults, sideless, resnaps)
 
 
 # ------------------------------------------------------------------------------------------------ adversarial identical prefixes

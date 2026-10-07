@@ -47,6 +47,11 @@ P_CANCEL, P_AMEND, P_STOP, P_ACTIVATE, P_RETRY, P_TTL = 0, 1, 2, 3, 4, 1
 # exit / entry labels
 NO_FILL, PARTIAL_FILL, FULL_FILL = "NO_FILL", "PARTIAL_FILL", "FULL_FILL"
 
+# post-fill ANALYSIS constants (amendment 8; never read by a decision): the reference mid is the first observation REF_DELAY_S after the
+# first fill, so the price impact of the fill-causing print is complete; mark-outs are read at these horizons after the fill
+REF_DELAY_S = 1.0
+MARKOUT_HORIZONS_S = (1, 5, 30, 60)
+
 
 @dataclass
 class LCConfig:
@@ -58,6 +63,13 @@ class LCConfig:
     ttl_s: float = C.ENTRY_TTL_S
     fee_type: str | None = "quadratic_with_maker_fees"
     mult_milli: int | None = 1000
+    # SENSITIVITY ONLY (amendment 8): also credit a QUOTE-DRIVEN cross, i.e. new displayed sell volume at or below our live bid (or new
+    # displayed buy volume at or above our live 85 sell) that no print explains. The primary model credits prints only.
+    cross_aware: bool = False
+
+    @property
+    def variant_label(self) -> str:
+        return self.variant + ("+CROSS_AWARE" if self.cross_aware else "")
 
     @property
     def submit_ns(self) -> int:
@@ -107,10 +119,12 @@ class FlagSet(set):
         super().__init__()
         self.owner = owner
         self.first_t: dict[str, int] = {}
+        self.first_ord: dict[str, int] = {}      # event ordinal at which it was raised: breaks ties between events with the SAME timestamp
 
     def add(self, flag) -> None:
         if flag not in self:
             self.first_t[flag] = self.owner._now
+            self.first_ord[flag] = self.owner.cur_ord
         super().add(flag)
 
 
@@ -134,6 +148,10 @@ class Lifecycle:
         self._heap: list[tuple] = []
         self._seq = 0
         self._now = 0
+        self.cur_ord = 0                  # ordinal of the event being processed (set by the engine; ties on time are broken by it)
+        self.start_ord = 0
+        self.first_fill_ord: int | None = None
+        self.entry_end_ord: int | None = None
         self.flags: FlagSet = FlagSet(self)
         self.entry_first_live_t: int | None = None
         self.t_trigger: int | None = None
@@ -182,6 +200,23 @@ class Lifecycle:
         self.settle_unknown = False
         self.n_trades_seen = 0
         self.n_trades_no_side = 0
+        # DIAGNOSTIC quote-cross counters (every config, never change behaviour): displayed new sell volume at or below a live entry
+        # bid / new buy volume at or above a live target sell, with the quantity the primary (print-only) model did NOT credit
+        self.diag_cross_entry_events = 0
+        self.diag_cross_entry_h = 0
+        self.diag_cross_target_events = 0
+        self.diag_cross_target_h = 0
+        self.diag_cross_snapshot_events = 0
+        # post-fill reference path (ANALYSIS only; never read by any decision): the mid at the fill event, the first mid observed
+        # REF_DELAY_S after it (the fill-causing print's own price impact is complete by then), mark-outs from it, and the first
+        # barrier (>=85 / <=65 mid) observed from the reference on with the mid at which it was observed
+        self.fill_mid2: int | None = None
+        self.ref_t: int | None = None
+        self.ref_mid2: int | None = None
+        self.ref_barrier: str | None = None
+        self.ref_barrier_mid2: int | None = None
+        self.ref_barrier_t: int | None = None
+        self._post_obs: list[tuple[int, int]] = []
 
     # ------------------------------------------------------------------ helpers
     def _log(self, t: int, ev: str, **kw) -> None:
@@ -213,6 +248,7 @@ class Lifecycle:
     def start(self, t: int, rec: int, mid2: int | None, book: Book) -> None:
         self._now = t
         self.t_trigger = t
+        self.start_ord = self.cur_ord
         self.entry_open = True
         self._log(t, "TRIGGER", mid2=mid2, **_bs(book))
         self.entry_price_target = C.ENTRY_E4_MAX if (mid2 is not None and mid2 >= C.MID2_80) else C.ENTRY_E4_LOW
@@ -357,6 +393,7 @@ class Lifecycle:
         self.entry_open = False
         self.entry_end_reason = reason
         self.entry_end_t = t
+        self.entry_end_ord = self.cur_ord
         self._log(t, "ENTRY_CLOSED", reason=reason, filled_h=self.entry_filled_h, **_bs(book))
         for o in self._open_entry_orders():
             self._request_cancel(t, o, reason)
@@ -396,8 +433,10 @@ class Lifecycle:
                 if o.state == LIVE:
                     o.ahead_h = book.bid_qty_at(o.price) if o.side == BUY else book.ask_qty_at(o.price)
             self._log(t, "BOOK_RESYNC")
+            self._diag_cross_state(book)
         elif kind == "DeltaEv":
             self._queue_on_delta(t, ev, book)
+            self._cross_on_delta(t, rec, ev, book)
         mid2 = book.mid2()
         self.last_mid2 = mid2
         if mid2 is not None:
@@ -430,6 +469,56 @@ class Lifecycle:
                     pre = post - ev.delta_h
                     if pre > 0:
                         o.ahead_h = max(0, o.ahead_h - int(unexplained * min(o.ahead_h, pre) / pre))
+
+    def _diag_cross_state(self, book: Book) -> None:
+        """After a resync the displayed book may already sit through one of our live prices. That is a STATE, not a flow: the quantity
+        that traded is unknowable, so it is only counted (never credited, in any config)."""
+        if not book.trusted:
+            return
+        ba, bb = book.best_ask(), book.best_bid()
+        for o in self.orders.values():
+            if o.state != LIVE:
+                continue
+            if o.kind == ENTRY and ba is not None and ba[0] <= o.price:
+                self.diag_cross_snapshot_events += 1
+            elif o.kind == TARGET and bb is not None and bb[0] >= o.price:
+                self.diag_cross_snapshot_events += 1
+
+    def _cross_on_delta(self, t: int, rec: int, ev, book: Book) -> None:
+        """A QUOTE-DRIVEN cross. A newly displayed sell at or below our live bid could not have rested next to our bid: in the
+        counterfactual book it would have traded against us first. Same pessimism as the primary model: what was displayed ahead of
+        us at our price (it cannot be proven to have left without a print) must be consumed before we are credited.
+        Counted for every config; credited only when ``cfg.cross_aware`` (sensitivity)."""
+        if ev.delta_h <= 0 or not book.trusted:
+            return
+        if ev.side == "no":                                   # new SELL volume at YES price ONE - ev.price
+            px = ONE - ev.price
+            orders = sorted((o for o in self.orders.values() if o.kind == ENTRY and o.state == LIVE and px <= o.price),
+                            key=lambda o: o.oid)
+            kind = "entry"
+        elif ev.side == "yes":                                # new BUY volume at YES price ev.price
+            px = ev.price
+            orders = sorted((o for o in self.orders.values() if o.kind == TARGET and o.state == LIVE and px >= o.price),
+                            key=lambda o: o.oid)
+            kind = "target"
+        else:
+            return
+        avail = ev.delta_h
+        for o in orders:
+            take = min(o.ahead_h, avail)
+            avail -= take
+            q = min(o.remaining_h, avail)
+            if kind == "entry":
+                self.diag_cross_entry_events += 1
+                self.diag_cross_entry_h += ev.delta_h
+            else:
+                self.diag_cross_target_events += 1
+                self.diag_cross_target_h += ev.delta_h
+            if self.cfg.cross_aware:
+                o.ahead_h -= take
+                if q > 0:
+                    self._fill_order(o, q, t, rec, "QUOTE_CROSS", book)
+                    avail -= q
 
     def _add_credit(self, key, t: int, qty_h: int) -> None:
         if self.cfg.variant == "PESSIMISTIC":
@@ -523,7 +612,10 @@ class Lifecycle:
             return
         race = o.cancel_eff is not None
         f = Fill(t, rec, o.oid, o.kind, o.price, qty_h, F.MAKER, basis, cancel_race=race)
+        first_entry = o.kind == ENTRY and self.first_fill_t is None
         self._record_fill(f, o)
+        if first_entry:
+            self.fill_mid2 = book.mid2()
         if race:
             self.flags.add("CANCEL_RACE_FILL")
         if o.kind == ENTRY:
@@ -549,8 +641,10 @@ class Lifecycle:
                 self.entry_open = False
                 self.entry_end_reason = "FILLED_COMPLETELY"
                 self.entry_end_t = f.t
+                self.entry_end_ord = self.cur_ord
             if self.first_fill_t is None:
                 self.first_fill_t = f.t
+                self.first_fill_ord = self.cur_ord
             self.last_fill_t = f.t
             for frac in C.FILL_FRACTIONS:
                 if frac not in self.fill_progress_t and self.entry_filled_h >= frac * self.cfg.size_h - 1e-9:
@@ -577,8 +671,50 @@ class Lifecycle:
         self._push(t + self.cfg.submit_ns, P_ACTIVATE, "ACTIVATE", o.oid)
 
     # ------------------------------------------------------------------ midpoint-driven decisions
+    def _track_post_fill(self, t: int, mid2: int) -> None:
+        """Analysis only: the post-fill reference mid, mark-out observations and the first barrier seen from the reference on.
+
+        The reference is the mid DISPLAYED at fill + REF_DELAY_S, i.e. the last observation at or before that time. (Taking the first
+        observation after it lands on the first delta of an update cluster, a half-updated book, and measured a +0.4c upward bias in a
+        simulated driftless world.)"""
+        if t <= self.first_fill_t + int(MARKOUT_HORIZONS_S[-1] * C.NS_PER_S):
+            self._post_obs.append((t, mid2))
+        ref_time = self.first_fill_t + int(REF_DELAY_S * C.NS_PER_S)
+        if self.ref_t is None and t > ref_time and len(self._post_obs) >= 2:
+            # the first observation strictly after the reference time: the reference is the observation before it (carried forward)
+            prev = [o for o in self._post_obs if o[0] <= ref_time]
+            if prev:
+                self.ref_t, self.ref_mid2 = ref_time, prev[-1][1]
+                self._barrier_check(ref_time, self.ref_mid2)
+        if self.ref_t is not None and self.ref_barrier is None:
+            self._barrier_check(t, mid2)
+
+    def _barrier_check(self, t: int, mid2: int) -> None:
+        if self.ref_barrier is not None:
+            return
+        if mid2 >= C.MID2_TARGET:
+            self.ref_barrier, self.ref_barrier_mid2, self.ref_barrier_t = "85", mid2, t
+        elif mid2 <= C.MID2_STOP:
+            self.ref_barrier, self.ref_barrier_mid2, self.ref_barrier_t = "65", mid2, t
+
+    def mid2_at(self, horizon_s: float) -> int | None:
+        """Mid at the last observation at or before ``first_fill + horizon``; None when no fill or the clock never got that far."""
+        if self.first_fill_t is None:
+            return None
+        tt = self.first_fill_t + int(horizon_s * C.NS_PER_S)
+        if self._now < tt:
+            return None
+        last = None
+        for t, m in self._post_obs:
+            if t > tt:
+                break
+            last = m
+        return last
+
     def _check_mid(self, t: int, rec: int, mid2: int, book: Book) -> None:
         self.last_mid2 = mid2
+        if self.first_fill_t is not None:
+            self._track_post_fill(t, mid2)
         if self.first_fill_t is not None and self.pos_h > 0:
             if self.min_mid2 is None or mid2 < self.min_mid2:
                 self.min_mid2 = mid2
@@ -621,6 +757,7 @@ class Lifecycle:
         if self.entry_end_reason is None:
             self.entry_end_reason = "STOP_REACHED_AFTER_PARTIAL_FILL"
             self.entry_end_t = t
+            self.entry_end_ord = self.cur_ord
         delay = (self.cfg.cancel_ns if had else 0) + self.cfg.submit_ns
         self._push(t + delay, P_STOP, "STOP_SELL", None)
 
@@ -691,6 +828,7 @@ class Lifecycle:
             self.entry_open = False
             self.entry_end_reason = self.entry_end_reason or "MARKET_CLOSED_BEFORE_FILL"
             self.entry_end_t = t
+            self.entry_end_ord = self.cur_ord
         self._heap.clear()
         self._log(t, "MARKET_END", result=result, pos_h=self.pos_h)
         if result in ("yes", "no"):

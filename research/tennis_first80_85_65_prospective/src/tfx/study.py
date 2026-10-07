@@ -64,6 +64,9 @@ def persist_checkpoints(study_dir: Path, ex_sorted: list[dict], agg: dict) -> di
     d.mkdir(exist_ok=True)
     out = {}
     for n, cur in agg["checkpoints"].items():
+        if cur.get("status") == "NOT_YET_VALID":          # amendment 8: only written once every earlier-candidate signal is resolved
+            out[n] = {"ok": True, "detail": f"{cur.get('status')}: not written yet ({cur.get('unresolved_earlier_candidates')} earlier-candidate signals unresolved)"}
+            continue
         p = d / f"checkpoint_{n}.json"
         sig = hashlib.sha256(json.dumps([[r["match_id"], r["barrier_outcome"], r["net_pnl_usd"]] for r in ex_sorted[:int(n)]],
                                         sort_keys=True).encode()).hexdigest()

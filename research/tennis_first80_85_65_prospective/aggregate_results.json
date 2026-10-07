@@ -91,28 +91,29 @@
   },
   "coverage": {
    "coverage_fraction_min_ticker": {
-    "mean": 0.9999999998942865,
+    "mean": 0.999999999895165,
     "median": 1.0,
-    "n": 358,
+    "n": 361,
     "share_ge_0.99": 1.0,
     "share_lt_0.90": 0.0
    },
    "dispositions": {
-    "INCOMPLETE_PENDING": 357,
+    "INCOMPLETE_PENDING": 353,
     "MIDPOINT_UNAVAILABLE": 2,
+    "SIGNAL_INELIGIBLE_DISCOVERED_AFTER_START": 1,
     "SIGNAL_INELIGIBLE_LIVE_STATE_UNAVAILABLE": 1,
-    "STARTED_IN_REGION": 1
+    "STARTED_IN_REGION": 4
    },
    "matches_with_any_gap": 1,
    "n_matches": 361,
    "quality_event_counts": {
-    "BOOK_CORRUPTION": 8,
-    "BOOK_RECONCILE_MISMATCH": 7,
-    "SEQ_GAP": 12548,
-    "SNAPSHOT_MISMATCH": 8
+    "BOOK_CORRUPTION": 16,
+    "BOOK_RECONCILE_MISMATCH": 4,
+    "SEQ_GAP": 23017,
+    "SNAPSHOT_MISMATCH": 16
    },
    "with_book_data": 361,
-   "with_live_state": 357
+   "with_live_state": 360
   },
   "entry_latency": {
    "queue_ahead_contracts_at_ack": {},
@@ -192,7 +193,18 @@
   },
   "fill_audit": {
    "adverse_selection": {
-    "difference": null,
+    "fill_given_outcome": {
+     "P(fill | 65_BEFORE_85)": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "P(fill | 85_BEFORE_65)": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
     "fill_phase": {
      "POST_ESCAPE_PULLBACK": {
       "n": 0,
@@ -209,6 +221,7 @@
        "n_total": 0,
        "upper": null
       },
+      "struct_neither": 0,
       "struct_uncertain": 0
      },
      "PRE_ESCAPE": {
@@ -226,6 +239,7 @@
        "n_total": 0,
        "upper": null
       },
+      "struct_neither": 0,
       "struct_uncertain": 0
      }
     },
@@ -244,13 +258,165 @@
       "rate": null
      },
      "struct": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      },
      "time_to_65_s": {},
      "time_to_85_s": {}
     },
+    "latency_buckets": {
+     "10-30 s": {
+      "n": 0
+     },
+     "120-600 s (TTL)": {
+      "n": 0
+     },
+     "30-60 s": {
+      "n": 0
+     },
+     "60-120 s": {
+      "n": 0
+     },
+     "<=10 s": {
+      "n": 0
+     }
+    },
+    "markouts": {
+     "vs_fill_event_mid": {
+      "1s": {
+       "POST_ESCAPE_PULLBACK": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "PRE_ESCAPE": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "all": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       }
+      },
+      "30s": {
+       "POST_ESCAPE_PULLBACK": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "PRE_ESCAPE": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "all": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       }
+      },
+      "5s": {
+       "POST_ESCAPE_PULLBACK": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "PRE_ESCAPE": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "all": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       }
+      },
+      "60s": {
+       "POST_ESCAPE_PULLBACK": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "PRE_ESCAPE": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "all": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       }
+      }
+     },
+     "vs_reference_mid": {
+      "30s": {
+       "POST_ESCAPE_PULLBACK": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "PRE_ESCAPE": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "all": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       }
+      },
+      "5s": {
+       "POST_ESCAPE_PULLBACK": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "PRE_ESCAPE": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "all": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       }
+      },
+      "60s": {
+       "POST_ESCAPE_PULLBACK": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "PRE_ESCAPE": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       },
+       "all": {
+        "ci95": null,
+        "mean": null,
+        "n": 0
+       }
+      }
+     }
+    },
+    "mechanical_gap": null,
+    "mechanical_gap_note": "MECHANICAL COST OF PASSIVE ENTRY, not evidence of adverse selection: it is positive with no information at all (an up-escape never fills a bid). Do not read it as a test.",
     "no_fill": {
      "mae_from_trigger_c": {},
      "mfe_from_trigger_c": {},
@@ -266,12 +432,49 @@
       "rate": null
      },
      "struct": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      },
      "time_to_65_s": {},
      "time_to_85_s": {}
+    },
+    "null_calibrated": {
+     "POST_ESCAPE_PULLBACK": {
+      "drift_c": {
+       "ci95": null,
+       "mean": null,
+       "n": 0
+      }
+     },
+     "PRE_ESCAPE": {
+      "drift_c": {
+       "ci95": null,
+       "mean": null,
+       "n": 0
+      }
+     },
+     "drift_c": {
+      "ci95": null,
+      "mean": null,
+      "n": 0
+     },
+     "n_fills": 0,
+     "n_with_reference_and_barrier": 0,
+     "n_without": 0,
+     "win_excess_vs_continuous_benchmark": {
+      "ci95": null,
+      "mean": null,
+      "n": 0
+     }
     },
     "rip_through": {
      "mae_from_trigger_c": {},
@@ -288,14 +491,25 @@
       "rate": null
      },
      "struct": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      },
      "time_to_65_s": {},
      "time_to_85_s": {}
     },
-    "verdict": "INSUFFICIENT_DATA (needs >= 10 decided fills and >= 10 decided no-fills)"
+    "signal_benchmark": {
+     "n": 0
+    },
+    "verdict": "INSUFFICIENT_DATA (needs >= 10 actual fills with a post-fill reference and an observed barrier; have 0)"
    },
    "breakeven": {
     "actual_fill_win_rate": {
@@ -306,10 +520,12 @@
     "contract_level": {
      "avg_abs_net_c_per_contract_exited_on_stop": null,
      "avg_net_c_per_contract_exited_on_target": null,
+     "contracts_settled": 0.0,
      "contracts_stop": 0.0,
      "contracts_target": 0.0,
      "p_breakeven_net": null
     },
+    "n_other_outcomes_not_in_wl": 0,
     "trade_level": {
      "avg_abs_net_loser_c": null,
      "avg_net_winner_c": null,
@@ -323,6 +539,9 @@
     "note": "A gap or an unresolved settlement AFTER the fill hides the outcome; such trades are kept and bounded, never dropped. If the censored share differs by outcome, exclusion would have been outcome-dependent (this table shows it).",
     "share": null,
     "uncensored_by_struct_label": {}
+   },
+   "cross_sensitivity": {
+    "n": 0
    },
    "entry_class_table": {
     "ACTUAL_FILL": {
@@ -340,6 +559,7 @@
       "n_total": 0,
       "upper": null
      },
+     "struct_neither": 0,
      "struct_uncertain": 0
     },
     "ALL": {
@@ -357,6 +577,7 @@
       "n_total": 0,
       "upper": null
      },
+     "struct_neither": 0,
      "struct_uncertain": 0
     },
     "FULL_FILL": {
@@ -374,6 +595,7 @@
       "n_total": 0,
       "upper": null
      },
+     "struct_neither": 0,
      "struct_uncertain": 0
     },
     "INDETERMINATE": {
@@ -391,6 +613,7 @@
       "n_total": 0,
       "upper": null
      },
+     "struct_neither": 0,
      "struct_uncertain": 0
     },
     "NO_FILL_OTHER": {
@@ -408,6 +631,7 @@
       "n_total": 0,
       "upper": null
      },
+     "struct_neither": 0,
      "struct_uncertain": 0
     },
     "PARTIAL_FILL": {
@@ -425,6 +649,7 @@
       "n_total": 0,
       "upper": null
      },
+     "struct_neither": 0,
      "struct_uncertain": 0
     },
     "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE": {
@@ -442,6 +667,7 @@
       "n_total": 0,
       "upper": null
      },
+     "struct_neither": 0,
      "struct_uncertain": 0
     },
     "RIP_THROUGH_NO_FILL": {
@@ -459,8 +685,18 @@
       "n_total": 0,
       "upper": null
      },
+     "struct_neither": 0,
      "struct_uncertain": 0
     }
+   },
+   "ev_bounds": {
+    "censored_share_of_fills": null,
+    "ev_c_per_contract_lower": null,
+    "ev_c_per_contract_resolved_only": null,
+    "ev_c_per_contract_upper": null,
+    "n_censored": 0,
+    "n_resolved": 0,
+    "note": "lower = every censored position expires worthless; upper = every censored position settles at 100; fees already paid are charged in both. A conclusion that a censored outcome could flip is not drawn."
    },
    "fast_candles": {
     "high_ge_85": {
@@ -473,9 +709,17 @@
      "order_live_before_mid85": 0,
      "partial_fill": 0,
      "struct_85_before_65": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      },
      "target_filled_after_valid_entry": 0,
      "valid_entry_executable_win": {
@@ -494,9 +738,17 @@
      "order_live_before_mid85": 0,
      "partial_fill": 0,
      "struct_85_before_65": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      },
      "target_filled_after_valid_entry": 0,
      "valid_entry_executable_win": {
@@ -515,9 +767,17 @@
      "order_live_before_mid85": 0,
      "partial_fill": 0,
      "struct_85_before_65": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      },
      "target_filled_after_valid_entry": 0,
      "valid_entry_executable_win": {
@@ -528,6 +788,97 @@
     },
     "note": "A high-90 candle is NOT rejected and NOT accepted by itself: the engine's event chronology decides. 'valid entry' = ACTUAL_FILL (order live before the move AND a proven fill before it left)."
    },
+   "indeterminate_exposure": {
+    "by_entry_window": {
+     "10-60 s": {
+      "n": 0,
+      "share_indeterminate": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "60-300 s": {
+      "n": 0,
+      "share_indeterminate": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "<=10 s": {
+      "n": 0,
+      "share_indeterminate": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     ">300 s": {
+      "n": 0,
+      "share_indeterminate": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     }
+    },
+    "by_struct_label": {
+     "65_BEFORE_85": {
+      "indeterminate": 0,
+      "n": 0,
+      "share": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "85_BEFORE_65": {
+      "indeterminate": 0,
+      "n": 0,
+      "share": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "NEITHER": {
+      "indeterminate": 0,
+      "n": 0,
+      "share": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     },
+     "UNCERTAIN": {
+      "indeterminate": 0,
+      "n": 0,
+      "share": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      }
+     }
+    },
+    "class_share_bounds": {
+     "ACTUAL_FILL": {
+      "share_lower": null,
+      "share_upper": null
+     },
+     "NO_FILL_OTHER": {
+      "share_lower": null,
+      "share_upper": null
+     },
+     "RIP_THROUGH_NO_FILL": {
+      "share_lower": null,
+      "share_upper": null
+     }
+    },
+    "n_indeterminate": 0,
+    "n_signals": 0,
+    "share": null
+   },
    "pre_entry_calibration": {
     "INDETERMINATE": {
      "n": 0,
@@ -537,9 +888,17 @@
       "rate": null
      },
      "struct_85_before_65": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      }
     },
     "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE": {
@@ -550,9 +909,17 @@
       "rate": null
      },
      "struct_85_before_65": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      }
     },
     "PRE_ENTRY_LOW_CONFIDENCE": {
@@ -563,9 +930,17 @@
       "rate": null
      },
      "struct_85_before_65": {
+      "bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
       "k": 0,
       "n": 0,
-      "rate": null
+      "neither": 0,
+      "rate": null,
+      "uncertain": 0
      }
     },
     "fill_rate_high_minus_low_pp": null
@@ -768,6 +1143,12 @@
     "n": 0,
     "p_85_before_65": null
    },
+   "entry_indeterminate": {
+    "65_before_85": 0,
+    "85_before_65": 0,
+    "n": 0,
+    "p_85_before_65": null
+   },
    "excluded_for_data_quality": {
     "65_before_85": 0,
     "85_before_65": 0,
@@ -775,7 +1156,14 @@
     "p_85_before_65": null
    },
    "excluded_share": null,
-   "interpretation": "if the excluded group's structural outcome mix differs materially, missing data is selective"
+   "interpretation": "if the excluded group's structural outcome mix differs materially, missing data is selective. The legacy share is shown only to document the change: its window ended at the outcome time.",
+   "legacy_outcome_window_share_NOT_USED": null,
+   "outcome_censored": {
+    "65_before_85": 0,
+    "85_before_65": 0,
+    "n": 0,
+    "p_85_before_65": null
+   }
   },
   "no_fill": {
    "CANCEL_RACE_NO_TRADE_FILLS": 0,
@@ -806,13 +1194,14 @@
    "matches_prospective": 361,
    "matches_total": 361,
    "signal_eligibility_counts_prospective": {
-    "INELIGIBLE_DISCOVERED_AFTER_START": 1,
+    "INELIGIBLE_DISCOVERED_AFTER_START": 6,
+    "INELIGIBLE_INTERRUPTED": 1,
     "INELIGIBLE_LIVE_STATE_UNAVAILABLE": 4
    },
    "signals_pre_study": 0,
    "signals_primary": 0,
-   "signals_prospective": 5,
-   "signals_total": 5
+   "signals_prospective": 11,
+   "signals_total": 11
   },
   "signal_level": {
    "cross_through_rate": {
@@ -1030,7 +1419,7 @@
    "ok": true
   },
   "all_tests_pass": {
-   "detail": "{\"passed\": 174, \"failed\": 0, \"exit\": 0}",
+   "detail": "{\"passed\": 227, \"failed\": 0, \"exit\": 0}",
    "ok": true
   },
   "censored_outcomes_are_bounded_not_dropped": {
@@ -1041,8 +1430,12 @@
    "detail": "361 vs 361",
    "ok": true
   },
-  "entry_class_uses_no_future_information": {
-   "detail": "proved by tests/test_fill_audit.py: truncating the stream at the entry decision leaves every entry-side field unchanged (40 random streams) and identical-prefix winner / loser fixtures get identical classes",
+  "entry_class_consistent_with_its_fields": {
+   "detail": "0 inconsistent rows",
+   "ok": true
+  },
+  "entry_class_uses_no_future_information_ASSERTED_BY_TESTS": {
+   "detail": "ASSERTED, not computed from these ledgers: established by tests/test_fill_audit.py (stream truncated at the entry decision leaves every entry-side field unchanged on 40 random streams that include faults, resnapshots and side-less prints; identical-prefix winner / loser fixtures get identical classes). Re-run `tools/run_all.sh` (it runs the tests first) to re-establish it.",
    "ok": true
   },
   "entry_classes_are_exhaustive_and_exclusive": {
@@ -1058,7 +1451,7 @@
    "ok": true
   },
   "freeze_intact": {
-   "detail": "{\"frozen\": true, \"changed\": [\"COLLECTOR_SOURCE.sha256\", \"VENDOR_SOURCE.sha256\", \"src/tfx/aggregate.py\", \"src/tfx/lifecycle.py\", \"src/tfx/match_engine.py\", \"src/tfx/reports.py\", \"src/vendor/momento_archive/config.py\", \"src/vendor/momento_archive/replay.py\", \"src/vendor/momento_archive/tables.py\", \"src/vendor/momento_archive/tape.py\", \"tests/helpers.py\", \"tests/test_stream.py\", \"tools/DEPLOY.md\"], \"missing\": [], \"added\": [\"src/tfx/fillability.py\", \"src/tfx/fillaudit.py\", \"src/tfx/reconcile_exploratory.py\", \"tests/test_fill_audit.py\", \"tests/test_reconcile_exploratory.py\", \"tools/make_archiver_secret.sh\"], \"unlogged\": []}",
+   "detail": "{\"frozen\": true, \"changed\": [\"COLLECTOR_SOURCE.sha256\", \"VENDOR_SOURCE.sha256\", \"src/tfx/aggregate.py\", \"src/tfx/lifecycle.py\", \"src/tfx/match_engine.py\", \"src/tfx/pathtrack.py\", \"src/tfx/reports.py\", \"src/tfx/study.py\", \"src/vendor/momento_archive/config.py\", \"src/vendor/momento_archive/replay.py\", \"src/vendor/momento_archive/tables.py\", \"src/vendor/momento_archive/tape.py\", \"tests/helpers.py\", \"tests/test_stream.py\", \"tools/DEPLOY.md\"], \"missing\": [], \"added\": [\"src/tfx/fillability.py\", \"src/tfx/fillaudit.py\", \"src/tfx/reconcile_exploratory.py\", \"tests/test_fill_audit.py\", \"tests/test_fill_review.py\", \"tests/test_reconcile_exploratory.py\", \"tools/make_archiver_secret.sh\"], \"unlogged\": []}",
    "ok": true
   },
   "frozen_parameters_hash": {
@@ -1082,7 +1475,7 @@
    "ok": true
   },
   "one_canonical_signal_per_match": {
-   "detail": "5 signals / 5 matches",
+   "detail": "11 signals / 11 matches",
    "ok": true
   },
   "pre_study_not_merged": {
@@ -1107,34 +1500,34 @@
   }
  },
  "meta": {
-  "data_through": "2026-10-07T04:04:06.042630Z",
+  "data_through": "2026-10-07T04:49:28.472519Z",
   "freeze_commit": "2885cdb9a4e5e6bd7bf6f53a49063851cd2f3448",
   "frozen_hash": "9fa6c551440a830f0bbff1d80f0b94eb46cc6782edd27a83682ddfdd15f9e3f8",
-  "generated_at": "2026-10-07T04:16:49Z",
+  "generated_at": "2026-10-07T05:03:34Z",
   "git_hash": "65179761a93a4756d6368c321bb4994cf9af82db",
   "stream_counters": {
-   "q_BOOK_CORRUPTION": 8,
+   "q_BOOK_CORRUPTION": 16,
    "q_COLLECTOR_START": 1,
-   "q_SEQ_GAP": 35,
-   "q_SNAPSHOT_MISMATCH": 8,
+   "q_SEQ_GAP": 64,
+   "q_SNAPSHOT_MISMATCH": 16,
    "q_WS_CONNECT": 1,
-   "q_collector": 43
+   "q_collector": 80
   },
   "study_start_utc": "2026-10-07T01:16:55.302396Z",
   "tape_stats": {
-   "delta_applied": 808618,
-   "last_wall_ns": 1791345846042630000,
+   "delta_applied": 3420321,
+   "last_wall_ns": 1791348568472519000,
    "n_matches": 361,
-   "records": 845371,
-   "snapshot_mismatch": 8,
-   "snapshots": 724,
-   "status_ws": 36,
-   "ticker_updates": 18336,
-   "trades_ws": 10597,
+   "records": 3563618,
+   "snapshot_mismatch": 16,
+   "snapshots": 738,
+   "status_ws": 64,
+   "ticker_updates": 85720,
+   "trades_ws": 45189,
    "unrouted_events": 0,
-   "ws_ctl": 53,
-   "ws_frames": 844309,
-   "ws_ok": 21,
+   "ws_ctl": 107,
+   "ws_frames": 3560218,
+   "ws_ok": 48,
    "ws_subscribed": 4
   },
   "tfx_version": "1.0.0",

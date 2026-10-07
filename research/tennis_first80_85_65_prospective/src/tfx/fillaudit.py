@@ -31,7 +31,10 @@ from . import config as C
 from . import statsx as S
 
 LOSS_OUTCOMES = ("STOP_ALL", "TARGET_MID_REACHED_NO_FILL_THEN_STOP")
+WIN_OUTCOMES = ("TARGET_ALL",)
 T85, T65 = "85_BEFORE_65", "65_BEFORE_85"
+LATENCY_BUCKETS = ((0, 10, "<=10 s"), (10, 30, "10-30 s"), (30, 60, "30-60 s"), (60, 120, "60-120 s"), (120, 1e9, "120-600 s (TTL)"))
+WINDOW_BUCKETS = ((0, 10, "<=10 s"), (10, 60, "10-60 s"), (60, 300, "60-300 s"), (300, 1e9, ">300 s"))
 CLASS_ORDER = ("ALL", "ACTUAL_FILL", "FULL_FILL", "PARTIAL_FILL", "RIP_THROUGH_NO_FILL", "NO_FILL_OTHER", "INDETERMINATE",
                "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE")
 
@@ -56,6 +59,25 @@ def _bounds(k: int, n: int, censored: int) -> dict:
 def _mean(xs):
     xs = [x for x in xs if x is not None]
     return sum(xs) / len(xs) if xs else None
+
+
+def _struct_cell(rows: list[dict], p0: float | None = None) -> dict:
+    """Structural 85-before-65 proportion over DECIDED signals, with the UNCERTAIN labels (a sequence gap before a barrier) carried as
+    Manski bounds instead of being dropped, and NEITHER (data ended with no barrier) counted separately."""
+    st = Counter(r.get("struct_label_trigger") for r in rows)
+    dec = st[T85] + st[T65]
+    out = _p(st[T85], dec, p0)
+    out.update({"uncertain": st["UNCERTAIN"], "neither": st["NEITHER"], "bounds": _bounds(st[T85], dec, st["UNCERTAIN"])})
+    return out
+
+
+def _boot_mean(xs: list[float]) -> dict:
+    xs = [x for x in xs if x is not None]
+    if not xs:
+        return {"n": 0, "mean": None, "ci95": None}
+    ci = S.bootstrap_mean(xs, C.BOOTSTRAP_DRAWS, C.BOOTSTRAP_SEED) if len(xs) >= 3 else None
+    return {"n": len(xs), "mean": sum(xs) / len(xs), "ci95": list(ci) if ci else None,
+            "median": S.quantiles(xs).get("p50")}
 
 
 def _filled(r) -> bool:
@@ -86,16 +108,22 @@ def class_row(rows: list[dict], p0: float = C.P0) -> dict:
     wins = [r for r in filled if r.get("barrier_outcome") == "TARGET_ALL" and not r.get("outcome_censored")]
     losses = [r for r in filled if r.get("barrier_outcome") in LOSS_OUTCOMES and not r.get("outcome_censored")]
     cens = [r for r in filled if r.get("outcome_censored")]
+    # every resolved trade that is neither a clean win nor a clean loss (partial target then stop, settlement-resolved ...) is kept in the
+    # bounds instead of silently leaving the W/L denominator
+    other = [r for r in filled if not r.get("outcome_censored") and r.get("barrier_outcome") not in WIN_OUTCOMES + LOSS_OUTCOMES]
     ef = Counter(r.get("exec_first_barrier") for r in filled if not r.get("outcome_censored"))
     resolved = [r for r in filled if not r.get("outcome_censored") and r.get("net_pnl_usd") is not None]
     q = sum(r["filled_contracts"] for r in resolved)
     net = sum(r["net_pnl_usd"] for r in resolved)
     out = {"n": n, "struct_85_before_65": _p(st[T85], dec, p0), "struct_uncertain": st["UNCERTAIN"],
-           "struct_bounds": _bounds(st[T85], dec, st["UNCERTAIN"]), "n_filled": len(filled)}
+           "struct_bounds": _bounds(st[T85], dec, st["UNCERTAIN"]), "struct_neither": st["NEITHER"], "n_filled": len(filled)}
     if filled:
         nb = len(wins) + len(losses)
         out["exec_win_rate"] = _p(len(wins), nb, p0)
         out["exec_win_bounds"] = _bounds(len(wins), nb, len(cens))
+        out["n_other_outcomes"] = len(other)
+        out["other_outcomes"] = dict(Counter(r.get("barrier_outcome") for r in other))
+        out["exec_win_bounds_all"] = _bounds(len(wins), nb, len(cens) + len(other))
         out["actual_target_before_stop"] = _p(ef["TARGET"], ef["TARGET"] + ef["STOP"], p0)
         out["n_censored"] = len(cens)
         out["net_cents_per_contract"] = (net * 100 / q) if q else None
@@ -151,38 +179,139 @@ def _boot_diff(a_rows, b_rows, draws=C.BOOTSTRAP_DRAWS, seed=C.BOOTSTRAP_SEED) -
 
 
 def adverse_selection(prim: list[dict]) -> dict:
+    """Maker adverse selection, measured WITHOUT a mechanical artefact.
+
+    The gap 'P(85 first | no fill) - P(85 first | fill)' is NOT a test: it is positive in a world with no information at all (a driftless
+    midpoint) because a market that escapes upward never trades back through our bid, so the no-fill group is the up-movers by
+    construction. It is kept, labelled as the mechanical cost of passive entry. The test is the NULL-CALIBRATED drift after the fill:
+    under a martingale midpoint E[mid at the first barrier - mid just after the fill] = 0 whatever the selection, so a negative mean
+    means the market moved against fills beyond what a driftless world produces (tests/test_fill_audit.py simulates that null world)."""
     fills = subset(prim, "ACTUAL_FILL")
     nof = [r for r in prim if entry_class_of(r) in ("RIP_THROUGH_NO_FILL", "NO_FILL_OTHER")]
     rip = subset(prim, "RIP_THROUGH_NO_FILL")
     kf, nf_ = _group_struct(fills)
     kn, nn_ = _group_struct(nof)
-    out = {"fills": {"struct": _p(kf, nf_), **path_metrics(fills)}, "no_fill": {"struct": _p(kn, nn_), **path_metrics(nof)},
-           "rip_through": {"struct": _p(*_group_struct(rip)), **path_metrics(rip)}}
-    diff = None
+    out = {"fills": {"struct": _struct_cell(fills), **path_metrics(fills)}, "no_fill": {"struct": _struct_cell(nof), **path_metrics(nof)},
+           "rip_through": {"struct": _struct_cell(rip), **path_metrics(rip)}}
+    gap = None
     if nf_ and nn_:
-        diff = {"no_fill_minus_fill_pp": 100 * (kn / nn_ - kf / nf_), "bootstrap95_pp": None}
+        gap = {"no_fill_minus_fill_pp": 100 * (kn / nn_ - kf / nf_), "bootstrap95_pp": None}
         ci = _boot_diff(fills, nof)
         if ci:
-            diff["bootstrap95_pp"] = [100 * ci[0], 100 * ci[1]]
-    out["difference"] = diff
-    # the mechanism: fills that happen BEFORE the market ever leaves our bid vs fills on a pull-back after it escaped
+            gap["bootstrap95_pp"] = [100 * ci[0], 100 * ci[1]]
+    out["mechanical_gap"] = gap
+    out["mechanical_gap_note"] = ("MECHANICAL COST OF PASSIVE ENTRY, not evidence of adverse selection: it is positive with no information "
+                                  "at all (an up-escape never fills a bid). Do not read it as a test.")
     pre = [r for r in fills if r.get("fill_phase") == "PRE_ESCAPE"]
     post = [r for r in fills if r.get("fill_phase") == "POST_ESCAPE_PULLBACK"]
     out["fill_phase"] = {"PRE_ESCAPE": class_row(pre), "POST_ESCAPE_PULLBACK": class_row(post)}
-    out["verdict"] = _verdict(diff, nf_, nn_)
+    out["null_calibrated"] = null_calibrated(fills)
+    out["markouts"] = markouts(fills)
+    out["fill_given_outcome"] = fill_given_outcome(prim)
+    out["latency_buckets"] = latency_buckets(fills)
+    out["signal_benchmark"] = signal_benchmark(prim)
+    out["verdict"] = _verdict(out["null_calibrated"])
     return out
 
 
-def _verdict(diff, nf_, nn_) -> str:
-    if diff is None or nf_ < 10 or nn_ < 10:
-        return "INSUFFICIENT_DATA (needs >= 10 decided fills and >= 10 decided no-fills)"
-    ci = diff.get("bootstrap95_pp")
-    if ci and ci[0] > 0:
-        return (f"EVIDENCE OF MAKER ADVERSE SELECTION: no-fill signals continue {diff['no_fill_minus_fill_pp']:.1f} pp more often than "
-                f"actual fills (95% bootstrap [{ci[0]:.1f}, {ci[1]:.1f}] pp, excludes 0)")
+def _ref_rows(fills: list[dict]) -> list[dict]:
+    """Fills with a post-fill reference mid and an observed first barrier (the start of the null-calibrated comparison)."""
+    return [r for r in fills if r.get("ref_mid_c") is not None and r.get("ref_barrier") in ("85", "65")
+            and r.get("ref_drift_c") is not None]
+
+
+def null_calibrated(fills: list[dict]) -> dict:
+    """D = mean over actual fills of (mid at the first 85 / 65 barrier observed after the reference - reference mid), the reference being
+    the mid displayed 1 s after the fill (the fill-causing print's own impact is complete). Optional stopping makes E[D] = 0 for
+    ANY driftless midpoint, with or without selection into fills; a negative D is a post-fill drift against the maker.
+    The win-rate excess uses the continuous benchmark (ref - 65) / 20 and ignores barrier overshoot, so it is APPROXIMATE and is shown
+    only as a read-across."""
+    rr = _ref_rows(fills)
+    drift = [r["ref_drift_c"] for r in rr]
+    excess = [(1.0 if r["ref_barrier"] == "85" else 0.0) - min(1.0, max(0.0, (r["ref_mid_c"] - 65.0) / 20.0)) for r in rr]
+    out = {"n_fills": len(fills), "n_with_reference_and_barrier": len(rr),
+           "n_without": len(fills) - len(rr),
+           "drift_c": _boot_mean(drift), "win_excess_vs_continuous_benchmark": _boot_mean(excess)}
+    for ph in ("PRE_ESCAPE", "POST_ESCAPE_PULLBACK"):
+        g = [r for r in rr if r.get("fill_phase") == ph]
+        out[ph] = {"drift_c": _boot_mean([r["ref_drift_c"] for r in g])}
+    return out
+
+
+def markouts(fills: list[dict]) -> dict:
+    """Mid at fill + h minus (a) the mid AT the fill event (includes the fill-causing print's own impact) and (b) the reference mid 1 s
+    later (impact complete). Fills whose data does not extend to fill + h are not counted for that horizon (n shown)."""
+    out = {"vs_fill_event_mid": {}, "vs_reference_mid": {}}
+    for hz in (1, 5, 30, 60):
+        out["vs_fill_event_mid"][f"{hz}s"] = {"all": _boot_mean([r.get(f"markout_event_{hz}s_c") for r in fills])}
+        for ph in ("PRE_ESCAPE", "POST_ESCAPE_PULLBACK"):
+            out["vs_fill_event_mid"][f"{hz}s"][ph] = _boot_mean([r.get(f"markout_event_{hz}s_c") for r in fills if r.get("fill_phase") == ph])
+    for hz in (5, 30, 60):
+        out["vs_reference_mid"][f"{hz}s"] = {"all": _boot_mean([r.get(f"markout_ref_{hz}s_c") for r in fills])}
+        for ph in ("PRE_ESCAPE", "POST_ESCAPE_PULLBACK"):
+            out["vs_reference_mid"][f"{hz}s"][ph] = _boot_mean([r.get(f"markout_ref_{hz}s_c") for r in fills if r.get("fill_phase") == ph])
+    return out
+
+
+def fill_given_outcome(prim: list[dict]) -> dict:
+    """P(fill | the signal went on to 85 first) vs P(fill | 65 first), decided signals. Descriptive and MECHANICAL: a 65-first path must
+    trade down through 80 (so it fills), an 85-first path need not. It shows where the fills come from, it is not a test."""
+    dec = [r for r in prim if entry_class_of(r) in ("ACTUAL_FILL", "RIP_THROUGH_NO_FILL", "NO_FILL_OTHER")]
+    out = {}
+    for lab in (T85, T65):
+        g = [r for r in dec if r.get("struct_label_trigger") == lab]
+        out[f"P(fill | {lab})"] = _p(sum(1 for r in g if entry_class_of(r) == "ACTUAL_FILL"), len(g))
+    return out
+
+
+def _in_bucket(v, lo, hi) -> bool:
+    """lo < v <= hi, with the first bucket closed at 0."""
+    return v is not None and ((lo < v <= hi) or (lo == 0 and v == 0))
+
+
+def latency_buckets(fills: list[dict]) -> dict:
+    """Fills grouped by how long after the trigger they happened. The 600 s TTL is frozen and is NOT changed: this shows how much of the
+    result comes from late pull-back fills."""
+    out = {}
+    for lo, hi, label in LATENCY_BUCKETS:
+        g = [r for r in fills if _in_bucket(r.get("fill_latency_from_trigger_s"), lo, hi)]
+        if not g:
+            out[label] = {"n": 0}
+            continue
+        cr = class_row(g)
+        out[label] = {"n": len(g), "exec_win_rate": cr.get("exec_win_rate"), "exec_win_bounds_all": cr.get("exec_win_bounds_all"),
+                      "net_cents_per_contract": cr.get("net_cents_per_contract"),
+                      "drift_c": _boot_mean([r["ref_drift_c"] for r in _ref_rows(g)]),
+                      "markout_ref_30s_c": _boot_mean([r.get("markout_ref_30s_c") for r in g]),
+                      "markout_event_5s_c": _boot_mean([r.get("markout_event_5s_c") for r in g])}
+    return out
+
+
+def signal_benchmark(prim: list[dict]) -> dict:
+    """Probability A against its NULL benchmark. A structural edge 'above 75%' can appear with no information at all because the trigger
+    mid is above 79: a driftless mid reaches 85 before 65 with probability (trigger - 65) / 20. Approximate (ignores overshoot)."""
+    dec = [r for r in prim if r.get("struct_label_trigger") in (T85, T65) and r.get("trigger_mid_c") is not None]
+    if not dec:
+        return {"n": 0}
+    exp = [min(1.0, max(0.0, (r["trigger_mid_c"] - 65.0) / 20.0)) for r in dec]
+    win = [1.0 if r["struct_label_trigger"] == T85 else 0.0 for r in dec]
+    return {"n": len(dec), "observed_A": sum(win) / len(win), "null_benchmark_A": sum(exp) / len(exp),
+            "excess_vs_null": _boot_mean([w - e for w, e in zip(win, exp)]), "fixed_p0": C.P0}
+
+
+def _verdict(nc: dict) -> str:
+    d = nc["drift_c"]
+    if d["n"] < 10:
+        return f"INSUFFICIENT_DATA (needs >= 10 actual fills with a post-fill reference and an observed barrier; have {d['n']})"
+    ci = d.get("ci95")
     if ci and ci[1] < 0:
-        return "NO adverse selection: actual fills continue MORE often than no-fill signals (interval entirely below 0)"
-    return "NO CLEAR EVIDENCE of maker adverse selection (the 95% interval of the gap includes 0)"
+        return (f"ADVERSE POST-FILL DRIFT: after a fill the midpoint drifts {d['mean']:.2f}c (95% bootstrap [{ci[0]:.2f}, {ci[1]:.2f}]c, entirely "
+                f"below 0) from the barrier-stopped value, which is zero for any driftless midpoint")
+    if ci and ci[0] > 0:
+        return (f"FAVOURABLE POST-FILL DRIFT: {d['mean']:.2f}c (95% bootstrap [{ci[0]:.2f}, {ci[1]:.2f}]c, entirely above 0): fills are NOT "
+                f"adversely selected on this measure")
+    return (f"NO CLEAR EVIDENCE of maker adverse selection: post-fill drift {d['mean']:.2f}c (95% bootstrap "
+            f"[{ci[0]:.2f}, {ci[1]:.2f}]c includes 0, the driftless-world value)" if ci else "INSUFFICIENT_DATA (no interval)")
 
 
 # ------------------------------------------------------------------------------------------------ velocity
@@ -220,8 +349,8 @@ def velocity(prim: list[dict]) -> dict:
             rip = [r for r in g if entry_class_of(r) == "RIP_THROUGH_NO_FILL"]
             cr = class_row(fl)
             rows[label] = {"n": len(g), "p_fill": _p(len(fl), len(g)), "p_rip_through": _p(len(rip), len(g)),
-                           "struct_85_before_65_all": _p(*_group_struct(g)),
-                           "struct_85_before_65_fills": cr["struct_85_before_65"],
+                           "struct_85_before_65_all": _struct_cell(g),
+                           "struct_85_before_65_fills": _struct_cell(fl),
                            "exec_win_rate_fills": cr.get("exec_win_rate"), "net_cents_per_contract": cr.get("net_cents_per_contract")}
         out[var] = rows
     return out
@@ -244,7 +373,7 @@ def fast_candles(prim: list[dict]) -> dict:
             "indeterminate": sum(1 for r in g if entry_class_of(r) == "INDETERMINATE"),
             "target_filled_after_valid_entry": sum(1 for r in valid if (r.get("target_fill_qty") or 0) > 0),
             "valid_entry_executable_win": _p(sum(1 for r in valid if r.get("barrier_outcome") == "TARGET_ALL"), len(valid)),
-            "struct_85_before_65": _p(*_group_struct(g)),
+            "struct_85_before_65": _struct_cell(g),
             "examples": [{"market": r["ticker"], "class": entry_class_of(r),
                           "replay": f"research/replay_tennis_first80 --market {r['ticker']}"} for r in g[:5]]}
     out["note"] = ("A high-90 candle is NOT rejected and NOT accepted by itself: the engine's event chronology decides. 'valid entry' = "
@@ -262,7 +391,7 @@ def pre_entry_calibration(prim: list[dict]) -> dict:
     for cls in (_HIGH, _LOW, "INDETERMINATE"):
         g = [r for r in dec if r.get("pre_entry_fillability") == cls]
         fl = [r for r in g if entry_class_of(r) == "ACTUAL_FILL"]
-        out[cls] = {"n": len(g), "p_actual_fill": _p(len(fl), len(g)), "struct_85_before_65": _p(*_group_struct(g))}
+        out[cls] = {"n": len(g), "p_actual_fill": _p(len(fl), len(g)), "struct_85_before_65": _struct_cell(g)}
     h, l = out[_HIGH]["p_actual_fill"], out[_LOW]["p_actual_fill"]
     out["fill_rate_high_minus_low_pp"] = (100 * (h["rate"] - l["rate"])) if (h.get("rate") is not None and l.get("rate") is not None) else None
     return out
@@ -287,32 +416,140 @@ def censoring(prim: list[dict]) -> dict:
 
 
 def breakeven(prim: list[dict]) -> dict:
-    """Net breakeven from observed economics (entry + target + taker-stop fees, actual slippage, partial fills):
-    trade level p = L/(W+L) from whole-trade net cents, and CONTRACT level from the per-contract attribution."""
+    """Net breakeven from observed economics (entry + target + taker-stop fees, actual slippage, partial fills).
+
+    TRADE level: p = L/(W+L) from whole-trade net cents, tested (exact binomial) against the TRADE win proportion wins/(wins+losses).
+    CONTRACT level: p = L_c/(W_c+L_c) from the per-contract attribution, compared with the CONTRACT share
+    contracts_target / (contracts_target + contracts_stop) - never with the trade-count rate - with a trade-clustered bootstrap
+    (contracts of one trade are not independent)."""
     fills = [r for r in subset(prim, "ACTUAL_FILL") if not r.get("outcome_censored") and r.get("net_pnl_usd") is not None]
     wins = [r for r in fills if r.get("barrier_outcome") == "TARGET_ALL"]
     losses = [r for r in fills if r.get("barrier_outcome") in LOSS_OUTCOMES]
+    other = [r for r in fills if r.get("barrier_outcome") not in WIN_OUTCOMES + LOSS_OUTCOMES]
     w_t = _mean([r["net_cents_per_contract"] for r in wins])
     l_t = _mean([-r["net_cents_per_contract"] for r in losses])
     tq = sum(r.get("ca_target_qty_h", 0) for r in fills)
     sq = sum(r.get("ca_stop_qty_h", 0) for r in fills)
+    stq = sum(r.get("ca_settle_qty_h", 0) for r in fills)
     w_c = (sum(r.get("ca_net_target_micro", 0) for r in fills) / tq / 100.0) if tq else None
     l_c = (-sum(r.get("ca_net_stop_micro", 0) for r in fills) / sq / 100.0) if sq else None
+
     def be(w, l):
         return (l / (w + l)) if (w is not None and l is not None and (w + l) > 0) else None
     nb = len(wins) + len(losses)
     pbe_t, pbe_c = be(w_t, l_t), be(w_c, l_c)
     out = {"trade_level": {"avg_net_winner_c": w_t, "avg_abs_net_loser_c": l_t, "p_breakeven_net": pbe_t},
            "contract_level": {"avg_net_c_per_contract_exited_on_target": w_c, "avg_abs_net_c_per_contract_exited_on_stop": l_c,
-                              "contracts_target": tq / 100.0, "contracts_stop": sq / 100.0, "p_breakeven_net": pbe_c},
-           "actual_fill_win_rate": _p(len(wins), nb, C.P0)}
-    for key, pbe in (("vs_trade_level_breakeven", pbe_t), ("vs_contract_level_breakeven", pbe_c)):
-        if pbe is not None and nb:
-            out[key] = _p(len(wins), nb, pbe)
+                              "contracts_target": tq / 100.0, "contracts_stop": sq / 100.0, "contracts_settled": stq / 100.0,
+                              "p_breakeven_net": pbe_c},
+           "actual_fill_win_rate": _p(len(wins), nb, C.P0), "n_other_outcomes_not_in_wl": len(other)}
+    if pbe_t is not None and nb:
+        out["vs_trade_level_breakeven"] = _p(len(wins), nb, pbe_t)
+    if pbe_c is not None and (tq + sq) > 0 and fills:
+        share = tq / (tq + sq)
+        import random
+        rnd = random.Random(C.BOOTSTRAP_SEED)
+        T = [r.get("ca_target_qty_h", 0) for r in fills]
+        Sx = [r.get("ca_stop_qty_h", 0) for r in fills]
+        n = len(fills)
+        sh = []
+        for _ in range(C.BOOTSTRAP_DRAWS):
+            idx = [rnd.randrange(n) for _ in range(n)]
+            t_ = sum(T[i] for i in idx)
+            s_ = sum(Sx[i] for i in idx)
+            if t_ + s_ > 0:
+                sh.append(t_ / (t_ + s_))
+        sh.sort()
+        out["vs_contract_level_breakeven"] = {
+            "contract_share_exited_on_target": share, "p_breakeven_net": pbe_c, "n_trades": n,
+            "bootstrap95": [sh[int(0.025 * len(sh))], sh[min(len(sh) - 1, int(0.975 * len(sh)))]] if sh else None,
+            "bootstrap_p_share_le_breakeven": (sum(1 for x in sh if x <= pbe_c) / len(sh)) if sh else None,
+            "note": "contract share with a trade-clustered bootstrap; the exact binomial is not valid for contracts inside one trade"}
     return out
+
+
+def ev_bounds(prim: list[dict]) -> dict:
+    """Net EV per contract of the actual fills with every CENSORED outcome bounded by the worst and best economically possible result for
+    that position: it expires worthless (lose the entry cost and the fees already paid) or settles at 100 (gain 100 - entry less the
+    fees already paid). No assumption about what the unobserved path did."""
+    fills = subset(prim, "ACTUAL_FILL")
+    res = [r for r in fills if not r.get("outcome_censored") and r.get("net_pnl_usd") is not None]
+    cen = [r for r in fills if r.get("outcome_censored") or r.get("net_pnl_usd") is None]
+    q_res = sum(r["filled_contracts"] for r in res)
+    q_cen = sum(r["filled_contracts"] for r in cen)
+    net_res = sum(r["net_pnl_usd"] for r in res)
+    lo = sum(-(r.get("entry_cost_usd") or 0.0) - (r.get("fees_usd") or 0.0) for r in cen)
+    hi = sum(r["filled_contracts"] * (1.0 - (r.get("entry_vwap_c") or 100.0) / 100.0) - (r.get("fees_usd") or 0.0) for r in cen)
+    q = q_res + q_cen
+    return {"n_resolved": len(res), "n_censored": len(cen), "censored_share_of_fills": (len(cen) / len(fills)) if fills else None,
+            "ev_c_per_contract_resolved_only": (100 * net_res / q_res) if q_res else None,
+            "ev_c_per_contract_lower": (100 * (net_res + lo) / q) if q else None,
+            "ev_c_per_contract_upper": (100 * (net_res + hi) / q) if q else None,
+            "note": ("lower = every censored position expires worthless; upper = every censored position settles at 100; fees already "
+                     "paid are charged in both. A conclusion that a censored outcome could flip is not drawn.")}
+
+
+def indeterminate_exposure(prim: list[dict]) -> dict:
+    """INDETERMINATE (an entry-window data fault) exposure is duration-dependent: a long entry window has more chance of a fault, and
+    no-fill windows run to the TTL while fills end at the fill. Its share by structural label and by entry-window length, and
+    class-level bounds that treat every INDETERMINATE signal as belonging / not belonging to each class."""
+    n = len(prim)
+    ind = [r for r in prim if entry_class_of(r) == "INDETERMINATE"]
+    by_label = {}
+    for lab in (T85, T65, "UNCERTAIN", "NEITHER"):
+        g = [r for r in prim if r.get("struct_label_trigger") == lab]
+        by_label[lab] = {"n": len(g), "indeterminate": sum(1 for r in g if entry_class_of(r) == "INDETERMINATE"),
+                         "share": _p(sum(1 for r in g if entry_class_of(r) == "INDETERMINATE"), len(g))}
+    by_win = {}
+    for lo, hi, label in WINDOW_BUCKETS:
+        g = [r for r in prim if _in_bucket(r.get("entry_window_s"), lo, hi)]
+        by_win[label] = {"n": len(g), "share_indeterminate": _p(sum(1 for r in g if entry_class_of(r) == "INDETERMINATE"), len(g))}
+    bounds = {}
+    for cls in ("ACTUAL_FILL", "RIP_THROUGH_NO_FILL", "NO_FILL_OTHER"):
+        k = sum(1 for r in prim if entry_class_of(r) == cls)
+        bounds[cls] = {"share_lower": (k / n) if n else None, "share_upper": ((k + len(ind)) / n) if n else None}
+    return {"n_signals": n, "n_indeterminate": len(ind), "share": (len(ind) / n) if n else None, "by_struct_label": by_label,
+            "by_entry_window": by_win, "class_share_bounds": bounds}
+
+
+def cross_sensitivity(prim: list[dict]) -> dict:
+    """HIGH-1 sensitivity. The PRIMARY model credits a resting order only from PRINTS. The same stream also runs a CROSS_AWARE shadow
+    order that additionally credits a quote-driven cross (new displayed sell volume at or below our live bid, or new buy volume at or
+    above our live 85 sell, behind the same pessimistic queue). The primary stays the headline; this table shows how much it would move."""
+    rows = [r for r in prim if r.get("xa_entry_class") is not None]
+    if not rows:
+        return {"n": 0}
+    trans = Counter((entry_class_of(r), r["xa_entry_class"]) for r in rows)
+    prim_fill = [r for r in rows if entry_class_of(r) == "ACTUAL_FILL"]
+    xa_fill = [r for r in rows if r.get("xa_entry_class") == "ACTUAL_FILL"]
+
+    def econ(rs, pre):
+        ok = [r for r in rs if not r.get(pre + "outcome_censored") and r.get(pre + "net_pnl_usd") is not None]
+        q = sum(r[pre + "filled_contracts"] for r in ok)
+        net = sum(r[pre + "net_pnl_usd"] for r in ok)
+        w = sum(1 for r in ok if r.get(pre + "barrier_outcome") == "TARGET_ALL")
+        l = sum(1 for r in ok if r.get(pre + "barrier_outcome") in LOSS_OUTCOMES)
+        return {"n_fills": len(rs), "n_resolved": len(ok), "wins": w, "losses": l, "net_usd": net,
+                "net_cents_per_contract": (100 * net / q) if q else None}
+    newly = [r for r in rows if entry_class_of(r) != "ACTUAL_FILL" and r["xa_entry_class"] == "ACTUAL_FILL"]
+    return {"n": len(rows), "transitions": {f"{a} -> {b}": v for (a, b), v in sorted(trans.items())},
+            "primary": econ(prim_fill, ""), "cross_aware": econ(xa_fill, "xa_"),
+            "fills_only_under_cross_aware": len(newly),
+            "fills_only_under_cross_aware_outcomes": dict(Counter(r.get("xa_barrier_outcome") for r in newly)),
+            "diag_signals_with_entry_cross_event": sum(1 for r in rows if (r.get("diag_cross_entry_events") or 0) > 0),
+            "diag_entry_cross_event_but_no_primary_fill": sum(1 for r in rows if (r.get("diag_cross_entry_events") or 0) > 0
+                                                              and entry_class_of(r) != "ACTUAL_FILL"),
+            "diag_signals_with_target_cross_event": sum(1 for r in rows if (r.get("diag_cross_target_events") or 0) > 0),
+            "diag_target_cross_event_and_target_unfilled": sum(1 for r in rows if (r.get("diag_cross_target_events") or 0) > 0
+                                                               and (r.get("target_fill_qty") or 0) == 0
+                                                               and entry_class_of(r) == "ACTUAL_FILL"),
+            "diag_snapshot_state_crosses": sum(r.get("diag_cross_snapshot_events") or 0 for r in rows),
+            "note": ("PRIMARY = prints only (frozen SHADOW_QUEUE_V1). CROSS_AWARE is a sensitivity, never the headline. Whether the primary "
+                     "model should change is a section-8 VERSION decision for the owner, not an amendment.")}
 
 
 def fill_audit_block(prim: list[dict]) -> dict:
     return {"entry_class_table": entry_class_table(prim), "adverse_selection": adverse_selection(prim),
             "velocity": velocity(prim), "fast_candles": fast_candles(prim), "pre_entry_calibration": pre_entry_calibration(prim),
-            "censoring": censoring(prim), "breakeven": breakeven(prim)}
+            "censoring": censoring(prim), "breakeven": breakeven(prim), "ev_bounds": ev_bounds(prim),
+            "indeterminate_exposure": indeterminate_exposure(prim), "cross_sensitivity": cross_sensitivity(prim)}
