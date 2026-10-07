@@ -1,0 +1,35 @@
+{
+  "load": {
+    "target_frames_per_s": 5000,
+    "seconds": 30,
+    "frames_sent_after_snapshots": 122650,
+    "achieved_frames_per_s": 4088.0,
+    "synthetic": true
+  },
+  "recorded": {
+    "ws_frames_on_tape": 122660,
+    "dropped_total": 0,
+    "lossless": true
+  },
+  "collector_cpu_percent": {
+    "mean": 4.5,
+    "max": 6.0
+  },
+  "collector_rss_mb": {
+    "max": 5.5
+  },
+  "tape": {
+    "compressed_bytes": 3261221,
+    "uncompressed_bytes": 26023211,
+    "compression_ratio": 7.98,
+    "disk_write_mb_per_s": 0.109,
+    "bytes_per_frame_on_disk": 26.6
+  },
+  "queue_depth_at_end": 0,
+  "not_measured": [
+    "real Kalshi update rates",
+    "network bandwidth from Kalshi",
+    "real ENOSPC",
+    "idle-sleep behaviour"
+  ]
+}

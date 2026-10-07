@@ -180,3 +180,13 @@ def test_health_with_no_files_does_not_crash(tmp_path):
     st = H.collect_status(tmp_path)
     assert st["ARCHIVER_RUNNING"] is False and st["CURRENT_GAMES"] == []
     assert isinstance(H.render_status(st), str)
+
+
+def test_historical_unavailable_is_unrecoverable_not_incomplete(tmp_path):
+    now = datetime(2026, 10, 7, 1, 0, tzinfo=timezone.utc).timestamp()
+    _registry(tmp_path, [_game("G_OLD", "2026-10-05T00:00:00Z", "2026-10-04T22:30:00Z", "2026-10-05T08:00:00Z")])
+    d = tmp_path / "games" / "NBA" / "2026-10-06" / "G_OLD"
+    d.mkdir(parents=True)
+    (d / "manifest.json").write_text(json.dumps({"classification": "HISTORICAL_UNAVAILABLE"}))
+    st = H.collect_status(tmp_path, now=now, pid_check=lambda pid: True)
+    assert st["INCOMPLETE_GAMES"] == [] and st["UNRECOVERABLE_GAMES"] == ["G_OLD"] and st["FAILED_GAMES"] == []

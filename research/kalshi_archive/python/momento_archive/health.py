@@ -94,7 +94,7 @@ def collect_status(root: str | Path, *, now: float | None = None, jobs_interval_
     jobs_ok = jobs_last_ok is not None and (now - jobs_last_ok) < JOBS_STALE_FACTOR * jobs_interval_s
 
     games = registry_games(root)
-    current, incomplete, failed, missing_manifest = [], [], [], []
+    current, incomplete, failed, missing_manifest, unrecoverable = [], [], [], [], []
     for g in games:
         start = _parse_utc(g.get("scheduled_start_utc"))
         frm, until = _parse_utc(g.get("subscribe_from_utc")), _parse_utc(g.get("subscribe_until_utc"))
@@ -109,6 +109,8 @@ def collect_status(root: str | Path, *, now: float | None = None, jobs_interval_
             cls = manifest.get("classification")
             if cls == "FAILED":
                 failed.append(g["game_key"])
+            elif cls == "HISTORICAL_UNAVAILABLE":
+                unrecoverable.append(g["game_key"])         # terminal: depth predates capture, not "incomplete"
             elif cls not in OK_CLASSES and past:
                 incomplete.append(g["game_key"])
         elif past or (start and now_dt > start + timedelta(hours=8)):
@@ -139,6 +141,7 @@ def collect_status(root: str | Path, *, now: float | None = None, jobs_interval_
         "TODAY_ARCHIVE_BYTES": today_bytes,
         "INCOMPLETE_GAMES": sorted(set(incomplete)),
         "FAILED_GAMES": sorted(set(failed)),
+        "UNRECOVERABLE_GAMES": sorted(set(unrecoverable)),
         "LAST_SUCCESSFUL_COMPACTION": _epoch(jobs.get("last_compaction_ok")),
         "COLLECTOR_HEARTBEAT_AGE_S": col_age,
         "AGENT_HEARTBEAT_AGE_S": agent_age,
@@ -160,7 +163,7 @@ def render_status(st: dict) -> str:
     for k in ("ARCHIVER_RUNNING", "COLLECTOR_RUNNING", "AGENT_RUNNING", "JOBS_RUNNING_RECENTLY",
               "CURRENT_GAMES", "MARKETS_SUBSCRIBED", "MARKETS_HEALTHY", "MARKETS_DEGRADED",
               "LAST_EVENT_AGE", "DISK_FREE", "DISK_LEVEL", "TODAY_ARCHIVE_BYTES",
-              "INCOMPLETE_GAMES", "FAILED_GAMES", "LAST_SUCCESSFUL_COMPACTION",
+              "INCOMPLETE_GAMES", "FAILED_GAMES", "UNRECOVERABLE_GAMES", "LAST_SUCCESSFUL_COMPACTION",
               "CAPTURE_STOPPED_DURING_LIVE_GAME", "UNMAPPED_GAMES", "DROPS_TOTAL", "POWER"):
         v = st.get(k)
         if k == "DISK_FREE" and isinstance(v, int):
