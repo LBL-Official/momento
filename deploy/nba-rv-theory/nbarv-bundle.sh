@@ -17,7 +17,7 @@ PY
 cp "$ROOT"/ROLLER/roller/nba_rv_theory/*.py "$STAGE/app/roller/nba_rv_theory/"
 cp "$ROOT/ROLLER/roller/ontologic_x/__init__.py" "$ROOT/ROLLER/roller/ontologic_x/math.py" "$STAGE/app/roller/ontologic_x/"
 cp "$ROOT"/ROLLER/roller/ontologic_x/betonline/{__init__,client,parse}.py "$STAGE/app/roller/ontologic_x/betonline/"
-cp "$ROOT"/deploy/nba-rv-theory/{momento-nba-rv-theory.service,nbarv-fetch-secret.sh,nba-rv-theory.json,nbarv-install.sh} "$STAGE/deploy/"
+cp "$ROOT"/deploy/nba-rv-theory/{momento-nba-rv-theory.service,nbarv-fetch-secret.sh,nba-rv-theory.json,nbarv-install.sh,nbarv-archive.sh,momento-nba-rv-theory-archive.service,momento-nba-rv-theory-archive.timer} "$STAGE/deploy/"
 GIT_SHA="$(git -C "$ROOT" rev-parse HEAD)"
 echo "$GIT_SHA" > "$STAGE/GIT_SHA"
 echo "$BUILD_ID" > "$STAGE/BUILD_ID"

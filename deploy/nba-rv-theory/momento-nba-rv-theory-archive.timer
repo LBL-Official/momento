@@ -1,0 +1,7 @@
+[Unit]
+Description=Daily archive of NBA RV Theory store days
+[Timer]
+OnCalendar=*-*-* 11:30:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

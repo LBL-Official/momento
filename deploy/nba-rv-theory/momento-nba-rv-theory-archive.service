@@ -1,0 +1,6 @@
+[Unit]
+Description=Archive completed NBA RV Theory store days to S3 (read-only on the store)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/nbarv-archive.sh
+Environment=AWS_DEFAULT_REGION=us-east-1

@@ -25,6 +25,13 @@ def main(argv=None) -> int:
     rp.add_argument("--day", required=True)
     rp.add_argument("--out", default=None)
     sub.add_parser("bench", help="fast-path micro benchmark")
+    sm = sub.add_parser("summary", help="prospective-results summary of a store (stdlib only)")
+    sm.add_argument("--root", default=None)
+    sm.add_argument("--days", nargs="*", default=None)
+    dv = sub.add_parser("derive", help="parquet projections of a store day (needs pyarrow)")
+    dv.add_argument("--root", required=True)
+    dv.add_argument("--day", required=True)
+    dv.add_argument("--out", required=True)
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     if args.cmd == "selftest":
@@ -42,6 +49,14 @@ def main(argv=None) -> int:
         diff = compare(rep["recorded"], rep["replayed"])
         print(json.dumps({**rep, "diff": diff, "deterministic": not diff}, indent=1))
         return 0 if not diff else 2
+    if args.cmd == "summary":
+        from roller.nba_rv_theory.summary import summarize
+        print(json.dumps(summarize(args.root or cfg.store_root, args.days), indent=1, default=str))
+        return 0
+    if args.cmd == "derive":
+        from roller.nba_rv_theory.derive import derive_day
+        print(json.dumps(derive_day(args.root, args.day, args.out), indent=1))
+        return 0
     if args.cmd == "bench":
         import pytest  # noqa: F401
         from tests import test_nba_rv_theory_safety_replay as t

@@ -27,6 +27,10 @@ cp GIT_SHA BUILD_ID "$APP/app.new/"
 chown -R root:root "$APP/app.new"; chmod -R a+rX "$APP/app.new"
 install -m 0640 -o root -g momento deploy/nba-rv-theory.json /etc/momento/nba-rv-theory.json
 install -m 0755 -o root -g root deploy/nbarv-fetch-secret.sh /usr/local/libexec/nbarv-fetch-secret.sh
+install -m 0755 -o root -g root deploy/nbarv-archive.sh /usr/local/libexec/nbarv-archive.sh
+install -m 0644 deploy/momento-nba-rv-theory-archive.service /etc/systemd/system/momento-nba-rv-theory-archive.service
+install -m 0644 deploy/momento-nba-rv-theory-archive.timer /etc/systemd/system/momento-nba-rv-theory-archive.timer
+systemctl daemon-reload; systemctl enable --now momento-nba-rv-theory-archive.timer >/dev/null 2>&1 || true
 UNIT=/etc/systemd/system/momento-nba-rv-theory.service
 if ! cmp -s deploy/momento-nba-rv-theory.service "$UNIT"; then install -m 0644 deploy/momento-nba-rv-theory.service "$UNIT"; systemctl daemon-reload; fi
 # atomic swap of the code tree
