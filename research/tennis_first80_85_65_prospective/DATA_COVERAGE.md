@@ -2,15 +2,24 @@
 
 A prospective result is invalid if missing data selectively removes losing periods. This report states what was captured, what was missed, and whether the exclusions look selective.
 
-- matches (prospective): **0**; with book data 0; with live-state polls 0
-- book coverage (trusted time / observed time, min of the two tickers): median n/a, mean n/a, >=99%: n/a, <90%: n/a
+- matches (prospective): **361**; with book data 361; with live-state polls 357
+- book coverage (trusted time / observed time, min of the two tickers): median 100.00%, mean 100.00%, >=99%: 100.0%, <90%: 0.0%
 
 ## Dispositions
 | disposition | matches |
 |---|---|
+| INCOMPLETE_PENDING | 357 |
+| MIDPOINT_UNAVAILABLE | 2 |
+| SIGNAL_INELIGIBLE_LIVE_STATE_UNAVAILABLE | 1 |
+| STARTED_IN_REGION | 1 |
 
 ## Data-quality events (tape + replay, counted, never silently dropped)
-- none
+| event | count |
+|---|---|
+| SEQ_GAP | 12548 |
+| SNAPSHOT_MISMATCH | 8 |
+| BOOK_CORRUPTION | 8 |
+| BOOK_RECONCILE_MISMATCH | 7 |
 
 ## Selective-missingness diagnostic
 | group | n | 85 before 65 | 65 before 85 | p(85 before 65) |

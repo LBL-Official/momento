@@ -386,3 +386,23 @@ def test_ok_reply_to_update_subscription_consumes_a_sequence_number_without_a_ph
     assert stats.get("seq_gap", 0) == 0 and stats.get("ws_ok", 0) == 1
     assert "BAD_SEQUENCE_NUMBER" not in json.loads(r.signal_row["data_quality_flags"])
     assert "ORDERBOOK_GAP" not in json.loads(r.signal_row["data_quality_flags"])
+
+
+def test_a_match_with_no_book_data_yet_is_prospective_not_pre_study():
+    k = TapeKit()
+    k.connect()
+    k.poll(MS_ID, "not_started")
+    k.adv(5)
+    k.poll(MS_ID, "not_started")
+    k.quiet(5)
+    r, _ = run_engine(k.close(), study_start_ns=1)
+    assert r.match_row["disposition"] in ("INCOMPLETE_PENDING", "NO_BOOK_DATA") and r.match_row["sample"] == "PROSPECTIVE"
+    r2, _ = run_engine(TapeKit_with_pre_study_book(), study_start_ns=10**19)
+    assert r2.match_row["sample"] == "PRE_STUDY_EXPLORATORY"
+
+
+def TapeKit_with_pre_study_book():
+    k = TapeKit()
+    base_tape(k)
+    k.poll(MS_ID, "closed", "finished")
+    return k.close()

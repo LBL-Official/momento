@@ -98,6 +98,22 @@ class Fill:
     cancel_race: bool = False
 
 
+class FlagSet(set):
+    """A set of data-quality / operational flags that remembers WHEN each was first raised (the lifecycle's own clock), so a flag
+    can be assigned to the entry side (at or before the first fill / plan end: information available to the fill decision) or the
+    position side (after the fill)."""
+
+    def __init__(self, owner: "Lifecycle"):
+        super().__init__()
+        self.owner = owner
+        self.first_t: dict[str, int] = {}
+
+    def add(self, flag) -> None:
+        if flag not in self:
+            self.first_t[flag] = self.owner._now
+        super().add(flag)
+
+
 def _bs(book: Book | None) -> dict:
     """Queue-relevant book state for the audit log."""
     if book is None:
@@ -117,7 +133,9 @@ class Lifecycle:
         self.log: list[dict] = []
         self._heap: list[tuple] = []
         self._seq = 0
-        self.flags: set[str] = set()
+        self._now = 0
+        self.flags: FlagSet = FlagSet(self)
+        self.entry_first_live_t: int | None = None
         self.t_trigger: int | None = None
         # entry plan
         self.entry_open = False
@@ -193,6 +211,7 @@ class Lifecycle:
 
     # ------------------------------------------------------------------ start
     def start(self, t: int, rec: int, mid2: int | None, book: Book) -> None:
+        self._now = t
         self.t_trigger = t
         self.entry_open = True
         self._log(t, "TRIGGER", mid2=mid2, **_bs(book))
@@ -217,8 +236,10 @@ class Lifecycle:
     # ------------------------------------------------------------------ scheduled actions
     def pre_event(self, t: int, book: Book) -> None:
         """Run scheduled actions due at or before ``t`` against the (pre-event) book."""
+        self._now = t
         while self._heap and self._heap[0][0] <= t:
             ta, _prio, _s, kind, payload = heapq.heappop(self._heap)
+            self._now = ta
             if kind == "ACTIVATE":
                 self._activate(ta, payload, book)
             elif kind == "CANCEL":
@@ -245,6 +266,8 @@ class Lifecycle:
             if not book.trusted:
                 self.flags.add("ENTRY_SEQUENCE_UNCERTAIN")
                 o.state = LIVE
+                if self.entry_first_live_t is None:
+                    self.entry_first_live_t = t
                 o.ahead_h = book.bid_qty_at(o.price)
                 self._log(t, "ACK", oid=oid, kind=ENTRY, price=o.price, ahead_h=o.ahead_h, uncertain=True, **_bs(book))
                 return
@@ -257,6 +280,8 @@ class Lifecycle:
                 return
             o.state = LIVE
             o.ahead_h = book.bid_qty_at(o.price)
+            if self.entry_first_live_t is None:
+                self.entry_first_live_t = t
             self._log(t, "ACK", oid=oid, kind=ENTRY, price=o.price, qty_h=o.remaining_h, ahead_h=o.ahead_h, **_bs(book))
         elif o.kind == TARGET:
             if self.stop_active:
@@ -349,6 +374,7 @@ class Lifecycle:
     # ------------------------------------------------------------------ market events
     def on_book(self, t: int, rec: int, book: Book, ev) -> None:
         """Post-event hook for a SnapshotEv / DeltaEv / FaultEv on the signal ticker."""
+        self._now = t
         if self.ended:
             return
         kind = type(ev).__name__
@@ -430,6 +456,7 @@ class Lifecycle:
     def on_trade(self, t: int, rec: int, ev, book: Book) -> None:
         """Print on the signal ticker: may fill resting entry / target orders. Never fills an order placed AFTER the
         print (orders become live at ``t_live``; events at an earlier time were already processed)."""
+        self._now = t
         if self.ended:
             return
         self.n_trades_seen += 1
@@ -643,11 +670,13 @@ class Lifecycle:
         not an end) with an optional ``status`` and ``result``."""
         s = (status or "").lower()
         et = (event_type or "").lower()
+        self._now = t
         if s in ("closed", "settled", "determined", "finalized") or et in ("determined", "settled") \
                 or (result or "") in ("yes", "no"):
             self.on_market_end(t, result)
 
     def on_market_end(self, t: int, result: str | None, book: Book | None = None) -> None:
+        self._now = t
         if self.ended:
             if result in ("yes", "no") and self.result is None:
                 self._settle(t, result)
@@ -775,3 +804,35 @@ def exec_first_barrier(lc: "Lifecycle") -> str:
     if ts is not None:
         return "STOP"
     return "NONE"
+
+
+def contract_attribution(lc: "Lifecycle") -> dict:
+    """Net cents per contract split by HOW each contract exited, with fees (entry fee pro rata, exit fee per exit fill). Includes
+    contracts of partial-target-then-stop trades, so a breakeven built from it counts partial fills and slippage exactly."""
+    ent = [f for f in lc.fills if f.kind == ENTRY]
+    q_in = sum(f.qty_h for f in ent)
+    out = {"entry_qty_h": q_in, "target_qty_h": 0, "stop_qty_h": 0, "settle_qty_h": 0, "net_target_micro": 0,
+           "net_stop_micro": 0, "net_settle_micro": 0, "ok": True}
+    if q_in <= 0:
+        return out
+    try:
+        entry_fee = sum(F.fee_micro(f.liquidity, f.qty_h, f.price, lc.cfg.fee_type, lc.cfg.mult_milli) for f in ent)
+    except F.FeeUnverified:
+        out["ok"] = False
+        return out
+    vwap = sum(f.qty_h * f.price for f in ent) / q_in
+    for f in lc.fills:
+        if f.kind == ENTRY:
+            continue
+        gross = f.qty_h * (f.price - vwap)                      # micro-dollars (qty_h * price_e4 units)
+        fee_in = entry_fee * f.qty_h / q_in
+        try:
+            fee_out = F.fee_micro(f.liquidity, f.qty_h, f.price, lc.cfg.fee_type, lc.cfg.mult_milli) if f.liquidity in (F.MAKER, F.TAKER) else 0
+        except F.FeeUnverified:
+            out["ok"] = False
+            return out
+        net = gross - fee_in - fee_out
+        key = {"TARGET": "target", "STOP": "stop", "SETTLE": "settle"}[f.kind]
+        out[f"{key}_qty_h"] += f.qty_h
+        out[f"net_{key}_micro"] += net
+    return out

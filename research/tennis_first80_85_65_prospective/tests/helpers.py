@@ -44,7 +44,16 @@ class Sim:
         cfg = LCConfig(label=PRIMARY_LABEL, size_h=h(size), variant=variant, submit_ms=submit_ms, cancel_ms=cancel_ms,
                        fee_type=fee_type, mult_milli=mult)
         cfgs = [cfg] + (extra_cfgs or [])
+        self.cfgs = cfgs
+        self.study_start_ns = study_start_ns
         self.eng = MatchEngine(self.spec, study_start_ns, configs=cfgs, trace=trace)
+        self.events = []                                  # every event fed to the engine (for truncation-invariance tests)
+        _orig = self.eng.feed
+
+        def _rec(ev, _orig=_orig, _log=self.events):
+            _log.append(ev)
+            _orig(ev)
+        self.eng.feed = _rec
         self.t = t0_s * NS
         self.rec = 0
         self.mirror = {A: Book(), B: Book()}

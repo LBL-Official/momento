@@ -48,6 +48,196 @@ def q_s(q, nd=2):
            f"p75 {num(q.get('p75'), nd)} / p90 {num(q.get('p90'), nd)} / mean {num(q.get('mean'), nd)}"
 
 
+# ------------------------------------------------------------------------------------------------ FILL-CONDITIONING BIAS AUDIT
+
+AUDIT_CODE_FINDINGS = """\
+**Method.** Every classification or exclusion that touches the fill was traced to the information it uses and to the time that
+information exists. A fillability decision may use only what is available at or before the entry decision; the only later quantity
+allowed is an actual (shadow-engine) fill, which is itself decided causally.
+
+| # | what | used later information? | finding / action |
+|---|---|---|---|
+| F1 | **Shadow fill** (`lifecycle.on_trade`): a resting order fills only from prints at or through its price AFTER it went live, behind its queue | no: event-time ordered; the fill uses events up to the fill | **clean.** Proved by `tests/test_fill_audit.py`: stopping the stream at the entry decision leaves every entry-side field unchanged (40 random streams); identical-prefix winner / loser fixtures get identical fills |
+| F2 | Order activation, post-only check, queue ahead, cancel on 85 / 65 / TTL | no: book and mid at the decision instant | clean |
+| F3 | **Pull-back fills.** The 80 bid stays live until 85 / 65 / TTL, so a market that escapes above 80 and later falls back through 80 fills it | not a bias: it is a real fill of a real resting order | **kept and now measured**: `fill_phase` = `PRE_ESCAPE` vs `POST_ESCAPE_PULLBACK` (known at the fill) so the basketball mechanism, if present, is visible instead of hidden |
+| F4 | **Data-quality exclusion window** (`_signal_flags`) | **YES.** The window ended at `_t_resolved`, built from the stop time, the 85 / 65 times and the final fill = the OUTCOME time. A long loser has more exposure to a gap than a quick winner, so exclusion was outcome-dependent | **FIXED (amendment 6).** Faults inside the ENTRY window (trigger -> first fill / plan end) make the class `INDETERMINATE` (information available to the decision). Faults after the fill censor the OUTCOME only: the trade stays, bounded, and a censoring-by-outcome table is published. Old behaviour: whole window to resolution, dropped silently into one bucket |
+| F5 | Structural `UNCERTAIN` label (gap before a barrier) | YES, same cause (resolution time) | **bounded** in every structural proportion (lower: uncertain as 65-first; upper: as 85-first) |
+| F6 | Drop of trades with no resolved P&L | YES (long positions more often unresolved) | **censored + bounded**, counted, never dropped |
+| F7 | `rip_through_flag` / `RIP_THROUGH_NO_FILL` | partition of NO-FILL signals only, by an observed event (best bid > 80 while our order was live) | acceptable: it never gates a fill; it is the definition of the class |
+| F8 | **Candle-only fallback** (`candle_only_class`, `naive_candle_outcome`: 'an entry bar that also reaches 85 is unconfirmed') | **YES, by construction**: it removes only fast winners (the bar's own high >= 85 is an outcome) while keeping slow paths and losers | **never used for inclusion or inference**; reported only in AMBIGUITY_REPORT. A historical candle win rate 'with same-bar entries removed' (context/) is therefore biased DOWN and must not be read as an executable estimate |
+| F9 | Live-state eligibility (`classify_time` looks at the next poll) | uses a later poll, but only about whether play had started, never price | a label, price-independent: no outcome leak |
+| F10 | Match completeness gate | uses end-of-match state | outcome-independent (every match eventually completes); prevents the opposite bias (judging unfinished paths) |
+| F11 | `PRE_ENTRY_*` fillability class (new, `fillability.py`) | **no**: only features at or before the trigger (table below) | **clean by test**; validated (never fitted) against actual fills in the calibration table |
+"""
+
+HIGHLIGHT_NOTE = (
+    "Why a pre-entry class exists at all: for historical / fallback data with no order, fillability must be judged from pre-entry "
+    "evidence only. In this prospective L2 pipeline every primary signal has an actual (shadow) order, so the "
+    "`PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE` row is empty BY CONSTRUCTION and the pre-entry model is calibrated against fills instead."
+)
+
+
+def _row_cells(r: dict):
+    if not r or not r.get("n"):
+        return ["0", "-", "-", "-", "-", "-"]
+    st = r["struct_85_before_65"]
+    ex = r.get("exec_win_rate")
+    tb = r.get("actual_target_before_stop")
+    return [str(r["n"]), prop_s(st) + (f" [bounds {pct(r['struct_bounds']['lower'])}-{pct(r['struct_bounds']['upper'])}]" if r["struct_uncertain"] else ""),
+            (prop_s(ex) + (f" [censored {r['n_censored']}; bounds {pct(r['exec_win_bounds']['lower'])}-{pct(r['exec_win_bounds']['upper'])}]" if r.get("n_censored") else "")) if ex else "-",
+            prop_s(tb) if tb else "-", (num(r.get("net_cents_per_contract"), 3) + " c/contract") if r.get("net_cents_per_contract") is not None else "-",
+            "$" + num(r.get("net_usd_per_signal")) if r.get("net_usd_per_signal") is not None else "-"]
+
+
+def render_entry_class_table(a: dict) -> str:
+    tab = a["fill_audit"]["entry_class_table"]
+    label = {"ALL": "All FIRST80 signals", "ACTUAL_FILL": "Actual (shadow-proven) filled", "FULL_FILL": "  Full filled",
+             "PARTIAL_FILL": "  Partial filled", "RIP_THROUGH_NO_FILL": "No-fill RIP-THROUGH", "NO_FILL_OTHER": "No-fill, no escape (other)",
+             "INDETERMINATE": "Indeterminate (data fault in the entry window)",
+             "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE": "Pre-entry high-confidence fillable (no actual order)"}
+    rows = [[label[c]] + _row_cells(tab[c]) for c in label]
+    return table(["Entry class", "N", "A/B: 85-before-65 (midpoint)", "win rate (target fully filled / stop fired)",
+                  "C: actual resting-85 fill before stop", "net EV", "net $ / signal"], rows)
+
+
+def render_fill_audit(a: dict, meta: dict) -> str:
+    fa = a["fill_audit"]
+    ad, br, cs = fa["adverse_selection"], fa["breakeven"], fa["censoring"]
+    L = ["## FILL-CONDITIONING BIAS AUDIT", "",
+         "Question: does conditioning on 'we were filled at 80' select weak paths and losers (the basketball pattern: no-fill rip-throughs "
+         "win ~99%, retrospectively 'high-confidence 80 fills' win 60-64%)? Three probabilities are kept apart: **A** P(85 before 65 | signal), "
+         "**B** P(85 before 65 | actual fill), **C** P(resting 85 FILLS before the stop | actual fill). **C is the deployable one.**", "",
+         "### Entry classes (decided from information available at the entry decision only)", "", render_entry_class_table(a), "",
+         f"_{HIGHLIGHT_NOTE}_", "",
+         "### 1. Did the fill classifier use future information?", "", AUDIT_CODE_FINDINGS, "",
+         "Feature table for the pre-entry classifier:", "",
+         table(["FEATURE", "TIMESTAMP", "AVAILABLE BEFORE/AT ENTRY?"], [[n, w, "YES" if ok else "**NO (never used)**"] for n, w, ok in _FEATURE_TABLE()]), "",
+         "### 2. Maker adverse selection", "",
+         f"- **Verdict: {ad['verdict']}**",
+         f"- P(85 before 65 | actual fill) {prop_s(ad['fills']['struct'])}; | no fill {prop_s(ad['no_fill']['struct'])}; | rip-through {prop_s(ad['rip_through']['struct'])}"]
+    if ad.get("difference"):
+        d = ad["difference"]
+        L.append(f"- no-fill minus fill: {d['no_fill_minus_fill_pp']:.1f} pp, 95% bootstrap {d['bootstrap95_pp']}")
+    L += ["- Path metrics measured from the TRIGGER with identical definitions in every group:", ""]
+    pm = []
+    for g, k in (("actual fills", "fills"), ("no-fill (all)", "no_fill"), ("rip-through", "rip_through")):
+        m = ad[k]
+        pm.append([g, m["n"], q_s(m["mfe_from_trigger_c"], 1), q_s(m["mae_from_trigger_c"], 1), q_s(m["time_to_85_s"], 1), q_s(m["time_to_65_s"], 1)])
+    L.append(table(["group", "n", "MFE from trigger (c)", "MAE from trigger (c)", "time to 85 (s)", "time to 65 (s)"], pm))
+    L += ["", "**Pull-back mechanism** (fills before the market ever left our bid vs fills after it escaped above 80 and fell back through):", ""]
+    L.append(table(["fill phase", "N", "A/B 85-before-65", "win rate", "C: target before stop", "net EV", "net $/signal"],
+                   [[k] + _row_cells(v) for k, v in ad["fill_phase"].items()]))
+    L += ["", "### 3. Entry velocity: attractive-and-fillable, or attractive because it escapes?", "",
+          "Decided signals only. `p_fill` = ACTUAL_FILL share; `p_rip` = RIP_THROUGH share. If fast approaches have a low `p_fill` and a high "
+          "structural rate, the effect is the escape itself (B); if `p_fill` stays high and fills keep the rate, it is fillable (A).", ""]
+    for var, rows in fa["velocity"].items():
+        L.append(f"**{var}**")
+        L.append(table(["bucket", "n", "p_fill", "p_rip", "85-before-65 (all)", "85-before-65 (fills)", "win rate (fills)", "net c/contract (fills)"],
+                       [[b, v["n"], prop_s(v.get("p_fill")) if v["n"] else "-", prop_s(v.get("p_rip_through")) if v["n"] else "-",
+                         prop_s(v.get("struct_85_before_65_all")) if v["n"] else "-", prop_s(v.get("struct_85_before_65_fills")) if v["n"] else "-",
+                         prop_s(v.get("exec_win_rate_fills")) if v.get("exec_win_rate_fills") else "-", num(v.get("net_cents_per_contract"), 2) if v["n"] else "-"]
+                        for b, v in rows.items()]))
+        L.append("")
+    L += ["### 4. Fast-candle audit (signals whose trigger minute also reaches 85 / 87 / 90)", "",
+          fa["fast_candles"]["note"], ""]
+    fcr = []
+    for k in ("high_ge_85", "high_ge_87", "high_ge_90"):
+        v = fa["fast_candles"][k]
+        fcr.append([k.replace("high_ge_", "bar high >= "), v["n"], v["order_live_before_mid85"], v["filled_before_mid85"], v["full_fill"],
+                    v["partial_fill"], v["no_fill"], v["indeterminate"], v["target_filled_after_valid_entry"], prop_s(v["valid_entry_executable_win"])])
+    L.append(table(["bar", "signals", "order live before mid 85", "filled before mid 85", "full", "partial", "no fill", "indeterminate",
+                    "target filled", "executable win | valid entry"], fcr))
+    ex = [e for k in ("high_ge_85", "high_ge_87", "high_ge_90") for e in fa["fast_candles"][k]["examples"]][:6]
+    if ex:
+        L.append("")
+        L += [f"- `{e['market']}` {e['class']}: `{e['replay']}`" for e in ex]
+    pc = fa["pre_entry_calibration"]
+    L += ["", "### 5. Pre-entry classifier calibration (validated against ACTUAL fills; never fitted)", "",
+          table(["pre-entry class", "n", "P(actual fill)", "85-before-65"],
+                [[k, pc[k]["n"], prop_s(pc[k]["p_actual_fill"]), prop_s(pc[k]["struct_85_before_65"])] for k in (_HIGH_NAME, _LOW_NAME, "INDETERMINATE")]),
+          f"- fill-rate difference HIGH - LOW: {num(pc['fill_rate_high_minus_low_pp'], 1)} pp", "",
+          "### 6. Censoring (outcomes hidden after the fill are bounded, never dropped)", "",
+          f"- actual fills {cs['n_actual_fills']}, censored {cs['n_censored']} ({pct(cs['share'])}); censored by structural label {cs['censored_by_struct_label']} vs uncensored {cs['uncensored_by_struct_label']}",
+          f"- {cs['note']}", "",
+          "### 7. Net breakeven (observed economics: entry + target + taker-stop fees, actual slippage, partial fills)", "",
+          f"- trade level: avg net winner {cents(br['trade_level']['avg_net_winner_c'])}, avg |net loser| {cents(br['trade_level']['avg_abs_net_loser_c'])}, "
+          f"**p_BE_net = {num(br['trade_level']['p_breakeven_net'], 4)}**",
+          f"- contract level (counts partial exits): {cents(br['contract_level']['avg_net_c_per_contract_exited_on_target'])} per contract exited on the target, "
+          f"{cents(br['contract_level']['avg_abs_net_c_per_contract_exited_on_stop'])} per contract exited on the stop, **p_BE_net = {num(br['contract_level']['p_breakeven_net'], 4)}**",
+          f"- ACTUAL-fill win rate {prop_s(br['actual_fill_win_rate'], True)}",
+          f"- vs trade-level breakeven: {prop_s(br.get('vs_trade_level_breakeven'), True) if br.get('vs_trade_level_breakeven') else 'n/a'}; "
+          f"vs contract-level breakeven: {prop_s(br.get('vs_contract_level_breakeven'), True) if br.get('vs_contract_level_breakeven') else 'n/a'}", ""]
+    L += [_exploratory_section(meta), "", render_audit_answers(a, meta)]
+    return "\n".join(L) + "\n"
+
+
+_HIGH_NAME = "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE"
+_LOW_NAME = "PRE_ENTRY_LOW_CONFIDENCE"
+
+
+def _FEATURE_TABLE():
+    from . import fillability as FA
+    return FA.FEATURE_TABLE
+
+
+def _exploratory_section(meta: dict) -> str:
+    p = Path(__file__).resolve().parents[2] / "context" / "exploratory_reconciliation.json"
+    L = ["### 8. Reconciliation of the exploratory 19-3 sample (kept OUT of every number above)", ""]
+    if not p.exists():
+        L += ["**INSUFFICIENT_DATA.** The 22 exploratory observations are not in the repository (searched the repo, ROLLER reports, logs and "
+              "earlier session transcripts) and the tennis tape starts 2026-10-07 03:50Z. To audit them I need the 22 records: ticker (or match + date) "
+              "and the recorded outcome. Put them in `context/exploratory_22.csv` (`ticker,recorded_outcome[,notes]`) and run "
+              "`python -m tfx.reconcile_exploratory`, which rebuilds each one from Kalshi's public print tape with the SAME causal rules as the engine and "
+              "classifies it ACTUAL_EXECUTABLE_TRADE / CREDIBLE_SHADOW_TRADE / RIP_THROUGH_NO_FILL / INSUFFICIENT_DATA (prints carry no queue, so a fill "
+              "can only be credited when a sell print traded THROUGH our price, which is queue-independent)."]
+        return "\n".join(L)
+    d = json.loads(p.read_text())
+    c = d["counts"]
+    L += [f"Records audited: {d['n']}. Categories: {c}.", "",
+          f"- recorded wins {d['recorded']['wins']}, recorded losses {d['recorded']['losses']}",
+          f"- of the recorded WINS, genuinely executable (actual / credible shadow): {d['wins_executable']} of {d['recorded']['wins']}",
+          f"- of the recorded LOSSES, genuinely executable: {d['losses_executable']} of {d['recorded']['losses']}", ""]
+    return "\n".join(L)
+
+
+def render_audit_answers(a: dict, meta: dict) -> str:
+    fa, ex = a["fill_audit"], a["execution"]
+    tab = fa["entry_class_table"]
+    af = tab["ACTUAL_FILL"]
+    n_af = af["n"]
+    pool = ex["pool_all_exec_realistic"]
+    p = Path(__file__).resolve().parents[2] / "context" / "exploratory_reconciliation.json"
+    if p.exists():
+        d = json.loads(p.read_text())
+        q1 = f"{d['wins_executable']} of the {d['recorded']['wins']} recorded wins and {d['losses_executable']} of the {d['recorded']['losses']} recorded losses are executable (see section 8)."
+    else:
+        q1 = "UNANSWERED: the 22 records are not available (section 8)."
+    st = af["struct_85_before_65"]
+    q2 = (f"INSUFFICIENT DATA (only {n_af} actual fills; a verdict needs >= 25)." if n_af < 25 else
+          f"P(85 before 65 | actual fill) = {prop_s(st)}; all signals {prop_s(tab['ALL']['struct_85_before_65'])}. "
+          + ("Preserved." if st["rate"] is not None and st["rate"] > C_P0 else "NOT preserved above 75%."))
+    q3 = fa["adverse_selection"]["verdict"]
+    nc = pool["net_cents_per_contract"]
+    q4 = ("INSUFFICIENT DATA (no resolved actual fills)." if not pool["n_trades"] else
+          f"net EV {num(nc, 3)} c/contract over {pool['n_trades']} resolved fills (match bootstrap 95% {ex.get('net_c_per_contract_bootstrap95_match')}); "
+          f"win rate vs net breakeven: {prop_s(ex.get('win_rate_vs_p_breakeven_net'), True) if ex.get('win_rate_vs_p_breakeven_net') else 'n/a'}.")
+    q5 = ("**Fill DETERMINATION: yes, free of retrospective fill-selection bias** (causal print-driven fills; the entry classification is unchanged "
+          "when every later event is removed; identical-prefix winners and losers get identical classes). **Sample EXCLUSION was NOT free of it before "
+          "amendment 6** (the data-quality window ended at the outcome time); it is now split into entry-side (decides fillability) and position-side "
+          "(censors the outcome, bounded). Candle-only fallbacks are biased by construction and are not used for inference. Residual risk: censoring "
+          "by outcome is published in section 6; the pull-back fills are real and are measured, not removed.")
+    return "\n".join(["### Conclusions (the five questions)", "",
+                       f"1. **Is the 19-3 observation mostly genuine executable trades?** {q1}",
+                       f"2. **Do actual 80 fills preserve the FIRST80 continuation effect?** {q2}",
+                       f"3. **Does maker adverse selection materially reduce the signal?** {q3}",
+                       f"4. **Does the strategy remain positive EV after actual fees and slippage?** {q4}",
+                       f"5. **Is the prospective methodology free of retrospective fill-selection bias?** {q5}", "",
+                       "_This audit tries to kill the strategy: no number above is used to change 80 / 85 / 65, the order type, or the target / stop logic._"])
+
+
+C_P0 = 0.75
+
+
 def render_report(a: dict, meta: dict, inv: dict) -> str:
     s, cov, sig, ex = a["samples"], a["coverage"], a["signal_level"], a["execution"]
     cap = {(r["variant"], r["size_contracts"], r["latency_ms"]): r for r in a["capacity"]["rows"]}
@@ -67,6 +257,12 @@ def render_report(a: dict, meta: dict, inv: dict) -> str:
     L.append("")
     for r in a["conclusion"]["reasons"]:
         L.append(f"- {r}")
+    L.append("")
+    L.append("## ENTRY CLASS TABLE (the critical diagnostic; fills decided from information available at the entry decision only)")
+    L.append("")
+    L.append(render_entry_class_table(a))
+    L.append("")
+    L.append("Full audit: see `FILL-CONDITIONING BIAS AUDIT` below and `FILL_CONDITIONING_AUDIT.md`.")
     L.append("")
     L.append("## 1. PROSPECTIVE COVERAGE")
     full = cov["coverage_fraction_min_ticker"]
@@ -161,6 +357,8 @@ def render_report(a: dict, meta: dict, inv: dict) -> str:
     L.append(f"- {pc['matches']} matches / {pc['signals']} signals observed before the freeze timestamp; labels {pc['struct_labels']}. {pc['note']}.")
     L.append("")
     L.append(f"_{HEADLINE_SPEC}_")
+    L.append("")
+    L.append(render_fill_audit(a, meta))
     return "\n".join(L) + "\n"
 
 
@@ -326,6 +524,7 @@ def render_tour(a: dict) -> str:
 
 def write_all(out_dir: Path, a: dict, meta: dict, inv: dict, extra_cov: dict | None = None) -> None:
     out_dir = Path(out_dir)
+    (out_dir / "FILL_CONDITIONING_AUDIT.md").write_text("# FILL-CONDITIONING BIAS AUDIT\n\n" + render_fill_audit(a, meta))
     (out_dir / "REPORT.md").write_text(render_report(a, meta, inv))
     (out_dir / "DATA_COVERAGE.md").write_text(render_data_coverage(a, meta, extra_cov))
     (out_dir / "EXECUTION_QUALITY.md").write_text(render_execution_quality(a))

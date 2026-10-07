@@ -91,18 +91,28 @@
   },
   "coverage": {
    "coverage_fraction_min_ticker": {
-    "mean": null,
-    "median": null,
-    "n": 0,
-    "share_ge_0.99": null,
-    "share_lt_0.90": null
+    "mean": 0.9999999998942865,
+    "median": 1.0,
+    "n": 358,
+    "share_ge_0.99": 1.0,
+    "share_lt_0.90": 0.0
    },
-   "dispositions": {},
-   "matches_with_any_gap": 0,
-   "n_matches": 0,
-   "quality_event_counts": {},
-   "with_book_data": 0,
-   "with_live_state": 0
+   "dispositions": {
+    "INCOMPLETE_PENDING": 357,
+    "MIDPOINT_UNAVAILABLE": 2,
+    "SIGNAL_INELIGIBLE_LIVE_STATE_UNAVAILABLE": 1,
+    "STARTED_IN_REGION": 1
+   },
+   "matches_with_any_gap": 1,
+   "n_matches": 361,
+   "quality_event_counts": {
+    "BOOK_CORRUPTION": 8,
+    "BOOK_RECONCILE_MISMATCH": 7,
+    "SEQ_GAP": 12548,
+    "SNAPSHOT_MISMATCH": 8
+   },
+   "with_book_data": 361,
+   "with_live_state": 357
   },
   "entry_latency": {
    "queue_ahead_contracts_at_ack": {},
@@ -179,6 +189,453 @@
     "rate": null
    },
    "wins": 0
+  },
+  "fill_audit": {
+   "adverse_selection": {
+    "difference": null,
+    "fill_phase": {
+     "POST_ESCAPE_PULLBACK": {
+      "n": 0,
+      "n_filled": 0,
+      "net_usd_per_signal": null,
+      "struct_85_before_65": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "struct_bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
+      "struct_uncertain": 0
+     },
+     "PRE_ESCAPE": {
+      "n": 0,
+      "n_filled": 0,
+      "net_usd_per_signal": null,
+      "struct_85_before_65": {
+       "k": 0,
+       "n": 0,
+       "rate": null
+      },
+      "struct_bounds": {
+       "censored": 0,
+       "lower": null,
+       "n_total": 0,
+       "upper": null
+      },
+      "struct_uncertain": 0
+     }
+    },
+    "fills": {
+     "mae_from_trigger_c": {},
+     "mfe_from_trigger_c": {},
+     "n": 0,
+     "share_reaching_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "share_reaching_85": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "time_to_65_s": {},
+     "time_to_85_s": {}
+    },
+    "no_fill": {
+     "mae_from_trigger_c": {},
+     "mfe_from_trigger_c": {},
+     "n": 0,
+     "share_reaching_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "share_reaching_85": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "time_to_65_s": {},
+     "time_to_85_s": {}
+    },
+    "rip_through": {
+     "mae_from_trigger_c": {},
+     "mfe_from_trigger_c": {},
+     "n": 0,
+     "share_reaching_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "share_reaching_85": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "time_to_65_s": {},
+     "time_to_85_s": {}
+    },
+    "verdict": "INSUFFICIENT_DATA (needs >= 10 decided fills and >= 10 decided no-fills)"
+   },
+   "breakeven": {
+    "actual_fill_win_rate": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "contract_level": {
+     "avg_abs_net_c_per_contract_exited_on_stop": null,
+     "avg_net_c_per_contract_exited_on_target": null,
+     "contracts_stop": 0.0,
+     "contracts_target": 0.0,
+     "p_breakeven_net": null
+    },
+    "trade_level": {
+     "avg_abs_net_loser_c": null,
+     "avg_net_winner_c": null,
+     "p_breakeven_net": null
+    }
+   },
+   "censoring": {
+    "censored_by_struct_label": {},
+    "n_actual_fills": 0,
+    "n_censored": 0,
+    "note": "A gap or an unresolved settlement AFTER the fill hides the outcome; such trades are kept and bounded, never dropped. If the censored share differs by outcome, exclusion would have been outcome-dependent (this table shows it).",
+    "share": null,
+    "uncensored_by_struct_label": {}
+   },
+   "entry_class_table": {
+    "ACTUAL_FILL": {
+     "n": 0,
+     "n_filled": 0,
+     "net_usd_per_signal": null,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_bounds": {
+      "censored": 0,
+      "lower": null,
+      "n_total": 0,
+      "upper": null
+     },
+     "struct_uncertain": 0
+    },
+    "ALL": {
+     "n": 0,
+     "n_filled": 0,
+     "net_usd_per_signal": null,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_bounds": {
+      "censored": 0,
+      "lower": null,
+      "n_total": 0,
+      "upper": null
+     },
+     "struct_uncertain": 0
+    },
+    "FULL_FILL": {
+     "n": 0,
+     "n_filled": 0,
+     "net_usd_per_signal": null,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_bounds": {
+      "censored": 0,
+      "lower": null,
+      "n_total": 0,
+      "upper": null
+     },
+     "struct_uncertain": 0
+    },
+    "INDETERMINATE": {
+     "n": 0,
+     "n_filled": 0,
+     "net_usd_per_signal": null,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_bounds": {
+      "censored": 0,
+      "lower": null,
+      "n_total": 0,
+      "upper": null
+     },
+     "struct_uncertain": 0
+    },
+    "NO_FILL_OTHER": {
+     "n": 0,
+     "n_filled": 0,
+     "net_usd_per_signal": null,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_bounds": {
+      "censored": 0,
+      "lower": null,
+      "n_total": 0,
+      "upper": null
+     },
+     "struct_uncertain": 0
+    },
+    "PARTIAL_FILL": {
+     "n": 0,
+     "n_filled": 0,
+     "net_usd_per_signal": null,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_bounds": {
+      "censored": 0,
+      "lower": null,
+      "n_total": 0,
+      "upper": null
+     },
+     "struct_uncertain": 0
+    },
+    "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE": {
+     "n": 0,
+     "n_filled": 0,
+     "net_usd_per_signal": null,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_bounds": {
+      "censored": 0,
+      "lower": null,
+      "n_total": 0,
+      "upper": null
+     },
+     "struct_uncertain": 0
+    },
+    "RIP_THROUGH_NO_FILL": {
+     "n": 0,
+     "n_filled": 0,
+     "net_usd_per_signal": null,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_bounds": {
+      "censored": 0,
+      "lower": null,
+      "n_total": 0,
+      "upper": null
+     },
+     "struct_uncertain": 0
+    }
+   },
+   "fast_candles": {
+    "high_ge_85": {
+     "examples": [],
+     "filled_before_mid85": 0,
+     "full_fill": 0,
+     "indeterminate": 0,
+     "n": 0,
+     "no_fill": 0,
+     "order_live_before_mid85": 0,
+     "partial_fill": 0,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "target_filled_after_valid_entry": 0,
+     "valid_entry_executable_win": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "high_ge_87": {
+     "examples": [],
+     "filled_before_mid85": 0,
+     "full_fill": 0,
+     "indeterminate": 0,
+     "n": 0,
+     "no_fill": 0,
+     "order_live_before_mid85": 0,
+     "partial_fill": 0,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "target_filled_after_valid_entry": 0,
+     "valid_entry_executable_win": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "high_ge_90": {
+     "examples": [],
+     "filled_before_mid85": 0,
+     "full_fill": 0,
+     "indeterminate": 0,
+     "n": 0,
+     "no_fill": 0,
+     "order_live_before_mid85": 0,
+     "partial_fill": 0,
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "target_filled_after_valid_entry": 0,
+     "valid_entry_executable_win": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "note": "A high-90 candle is NOT rejected and NOT accepted by itself: the engine's event chronology decides. 'valid entry' = ACTUAL_FILL (order live before the move AND a proven fill before it left)."
+   },
+   "pre_entry_calibration": {
+    "INDETERMINATE": {
+     "n": 0,
+     "p_actual_fill": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE": {
+     "n": 0,
+     "p_actual_fill": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "PRE_ENTRY_LOW_CONFIDENCE": {
+     "n": 0,
+     "p_actual_fill": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "struct_85_before_65": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "fill_rate_high_minus_low_pp": null
+   },
+   "velocity": {
+    "pre_n_quote_updates_30s": {
+     "0-9 updates": {
+      "n": 0
+     },
+     "10-29": {
+      "n": 0
+     },
+     ">=30": {
+      "n": 0
+     }
+    },
+    "pre_sell_through_30s": {
+     "0 contracts": {
+      "n": 0
+     },
+     "1-624": {
+      "n": 0
+     },
+     ">=625 (half the size)": {
+      "n": 0
+     }
+    },
+    "pre_t_since_le75_s": {
+     "10-30 s": {
+      "n": 0
+     },
+     "30-120 s": {
+      "n": 0
+     },
+     "<10 s (jump from <=75)": {
+      "n": 0
+     },
+     ">=120 s (slow / never <=75 in 300 s)": {
+      "n": 0
+     }
+    },
+    "pre_t_since_le78_s": {
+     "15-60 s": {
+      "n": 0
+     },
+     "5-15 s": {
+      "n": 0
+     },
+     "<5 s": {
+      "n": 0
+     },
+     ">=60 s": {
+      "n": 0
+     }
+    },
+    "struct_t80_s": {
+     "5-30 s": {
+      "n": 0
+     },
+     "<5 s": {
+      "n": 0
+     },
+     ">=30 s": {
+      "n": 0
+     },
+     "mid >=80 at once": {
+      "n": 0
+     }
+    }
+   }
   },
   "mae": {
    "n": 0,
@@ -338,21 +795,24 @@
    "top10": []
   },
   "pre_study_context": {
-   "matches": 358,
+   "matches": 0,
    "note": "PRE_STUDY_EXPLORATORY: shown for context only, never merged into any inference",
    "signals": 0,
    "struct_labels": {}
   },
   "samples": {
    "execution_realistic": 0,
-   "matches_pre_study": 358,
-   "matches_prospective": 0,
-   "matches_total": 358,
-   "signal_eligibility_counts_prospective": {},
+   "matches_pre_study": 0,
+   "matches_prospective": 361,
+   "matches_total": 361,
+   "signal_eligibility_counts_prospective": {
+    "INELIGIBLE_DISCOVERED_AFTER_START": 1,
+    "INELIGIBLE_LIVE_STATE_UNAVAILABLE": 4
+   },
    "signals_pre_study": 0,
    "signals_primary": 0,
-   "signals_prospective": 0,
-   "signals_total": 0
+   "signals_prospective": 5,
+   "signals_total": 5
   },
   "signal_level": {
    "cross_through_rate": {
@@ -570,15 +1030,27 @@
    "ok": true
   },
   "all_tests_pass": {
-   "detail": "{\"passed\": 110, \"failed\": 0, \"exit\": 0}",
+   "detail": "{\"passed\": 174, \"failed\": 0, \"exit\": 0}",
+   "ok": true
+  },
+  "censored_outcomes_are_bounded_not_dropped": {
+   "detail": "0 actual fills = 0 resolved + 0 censored",
    "ok": true
   },
   "coverage_dispositions_reconcile": {
+   "detail": "361 vs 361",
+   "ok": true
+  },
+  "entry_class_uses_no_future_information": {
+   "detail": "proved by tests/test_fill_audit.py: truncating the stream at the entry decision leaves every entry-side field unchanged (40 random streams) and identical-prefix winner / loser fixtures get identical classes",
+   "ok": true
+  },
+  "entry_classes_are_exhaustive_and_exclusive": {
    "detail": "0 vs 0",
    "ok": true
   },
   "exec_sample_reconciles_with_ledger": {
-   "detail": "",
+   "detail": "0 + exclusions == 0 primary signals",
    "ok": true
   },
   "exits_never_exceed_filled_quantity": {
@@ -586,7 +1058,7 @@
    "ok": true
   },
   "freeze_intact": {
-   "detail": "{\"frozen\": true, \"changed\": [\"COLLECTOR_SOURCE.sha256\", \"VENDOR_SOURCE.sha256\", \"src/tfx/match_engine.py\", \"src/tfx/reports.py\", \"src/vendor/momento_archive/config.py\", \"src/vendor/momento_archive/replay.py\", \"src/vendor/momento_archive/tables.py\", \"src/vendor/momento_archive/tape.py\", \"tests/helpers.py\", \"tests/test_stream.py\", \"tools/DEPLOY.md\"], \"missing\": [], \"added\": [\"tools/make_archiver_secret.sh\"], \"unlogged\": []}",
+   "detail": "{\"frozen\": true, \"changed\": [\"COLLECTOR_SOURCE.sha256\", \"VENDOR_SOURCE.sha256\", \"src/tfx/aggregate.py\", \"src/tfx/lifecycle.py\", \"src/tfx/match_engine.py\", \"src/tfx/reports.py\", \"src/vendor/momento_archive/config.py\", \"src/vendor/momento_archive/replay.py\", \"src/vendor/momento_archive/tables.py\", \"src/vendor/momento_archive/tape.py\", \"tests/helpers.py\", \"tests/test_stream.py\", \"tools/DEPLOY.md\"], \"missing\": [], \"added\": [\"src/tfx/fillability.py\", \"src/tfx/fillaudit.py\", \"src/tfx/reconcile_exploratory.py\", \"tests/test_fill_audit.py\", \"tests/test_reconcile_exploratory.py\", \"tools/make_archiver_secret.sh\"], \"unlogged\": []}",
    "ok": true
   },
   "frozen_parameters_hash": {
@@ -610,7 +1082,7 @@
    "ok": true
   },
   "one_canonical_signal_per_match": {
-   "detail": "0 signals / 0 matches",
+   "detail": "5 signals / 5 matches",
    "ok": true
   },
   "pre_study_not_merged": {
@@ -635,18 +1107,35 @@
   }
  },
  "meta": {
-  "data_through": null,
+  "data_through": "2026-10-07T04:04:06.042630Z",
   "freeze_commit": "2885cdb9a4e5e6bd7bf6f53a49063851cd2f3448",
   "frozen_hash": "9fa6c551440a830f0bbff1d80f0b94eb46cc6782edd27a83682ddfdd15f9e3f8",
-  "generated_at": "2026-10-07T03:52:27Z",
+  "generated_at": "2026-10-07T04:16:49Z",
   "git_hash": "65179761a93a4756d6368c321bb4994cf9af82db",
-  "stream_counters": {},
+  "stream_counters": {
+   "q_BOOK_CORRUPTION": 8,
+   "q_COLLECTOR_START": 1,
+   "q_SEQ_GAP": 35,
+   "q_SNAPSHOT_MISMATCH": 8,
+   "q_WS_CONNECT": 1,
+   "q_collector": 43
+  },
   "study_start_utc": "2026-10-07T01:16:55.302396Z",
   "tape_stats": {
-   "last_wall_ns": 0,
-   "n_matches": 358,
-   "records": 0,
-   "unrouted_events": 0
+   "delta_applied": 808618,
+   "last_wall_ns": 1791345846042630000,
+   "n_matches": 361,
+   "records": 845371,
+   "snapshot_mismatch": 8,
+   "snapshots": 724,
+   "status_ws": 36,
+   "ticker_updates": 18336,
+   "trades_ws": 10597,
+   "unrouted_events": 0,
+   "ws_ctl": 53,
+   "ws_frames": 844309,
+   "ws_ok": 21,
+   "ws_subscribed": 4
   },
   "tfx_version": "1.0.0",
   "tier_mapping_version": "tier-map-1"

@@ -28,6 +28,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from . import candles as CD
+from . import fillability as FA
 from . import classify as CL
 from . import config as C
 from . import fees as F
@@ -37,6 +38,7 @@ from . import pathtrack as PT
 from .book import Book
 from .events import (BookCheckEv, DeltaEv, EndEv, FaultEv, FeedGapEv, PollEv, QualityEv, SnapshotEv, StatusEv, TradeEv)
 from .micro import MicroRecorder, depth_imbalance
+from .aggregate import EXCLUSION_FLAGS
 from .spec import MatchSpec
 
 NS = C.NS_PER_S
@@ -116,6 +118,7 @@ class TickerState:
     micro: MicroRecorder = field(default_factory=MicroRecorder)
     prev_quote: tuple | None = None
     first_poll_phase_ok: bool | None = None
+    mid_hist: deque = field(default_factory=deque)     # (t_ns, mid2) of the last 300 s of decidable midpoints (pre-entry features)
     change_times: deque = field(default_factory=lambda: deque(maxlen=48))   # recent book-change times (reconciliation)
     n_checks: int = 0
     n_check_ok: int = 0
@@ -360,6 +363,12 @@ class MatchEngine:
         elif mid2 is not None and ts.nomid_since is not None:
             ts.nomid_spans.append((ts.nomid_since, ev.t))
             ts.nomid_since = None
+        if mid2 is not None:
+            h = ts.mid_hist
+            if not h or h[-1][1] != mid2:
+                h.append((ev.t, mid2))
+            while h and h[0][0] < ev.t - int(FA.HIST_CAP_S * NS):
+                h.popleft()
         if self.stage == "WATCH":
             self._watch(ts, ev, mid2)
         elif self.stage == "SIGNALED" and ts.ticker == self.signal_ticker:
@@ -413,6 +422,13 @@ class MatchEngine:
                           "d3b": ts.book.depth_bid(3), "d3a": ts.book.depth_ask(3),
                           "bid79_h": ts.book.bid_qty_at(C.ENTRY_E4_LOW), "bid80_h": ts.book.bid_qty_at(C.ENTRY_E4_MAX),
                           "ask85_h": ts.book.ask_qty_at(C.TARGET_E4)}
+        spread_c = ((ba[0] - bb[0]) / 100.0) if (bb and ba) else None
+        feats = FA.pre_entry_features(
+            t, list(ts.mid_hist), list(ts.micro.buf), spread_c=spread_c, bid_depth_best_h=(bb[1] if bb else 0),
+            bid79_h=ts.book.bid_qty_at(C.ENTRY_E4_LOW), bid80_h=ts.book.bid_qty_at(C.ENTRY_E4_MAX),
+            ask_depth3_h=ts.book.depth_ask(3), requested_h=C.PRIMARY_CONTRACTS * C.H_PER_CONTRACT)
+        self.candidate["pre"] = feats
+        self.candidate["pre_class"] = FA.classify_pre_entry(feats)
         self.signal_ticker = ts.ticker
         self.trigger_rec = ev.rec
         if cls == PH.PREMATCH:
@@ -425,6 +441,8 @@ class MatchEngine:
             self.eligibility = self._eligibility_after_phase(crossing_gap)
         self.stage = "SIGNALED"
         self.path = PT.StructPath(t, mid2)
+        if bb and bb[0] > C.ENTRY_E4_MAX:
+            self.path.t_escape_above_80 = t                     # the best bid is ALREADY above the maximum entry at the trigger
         self._tr(t, "TRIGGER", ticker=ts.ticker, mid2=mid2, prev_mid2=prev, phase=cls, eligibility=self.eligibility)
         ts.micro.arm(t)
         if self.eligibility in (ELIGIBLE, PENDING_PHASE) or self.simulate_ineligible:
@@ -577,8 +595,8 @@ class MatchEngine:
             "fee_multiplier_milli": s.fee_multiplier_milli,
             "first_obs_ts": iso_ns(first_obs), "first_obs_ns": first_obs,
             "last_event_ns": self.last_t, "n_events": self.n_events,
-            "sample": ("PROSPECTIVE" if (first_obs is not None and first_obs >= self.study_start_ns)
-                       else "PRE_STUDY_EXPLORATORY"),
+            # no book yet (first_obs is None) is NOT pre-study: the match belongs to the study period and simply has no data
+            "sample": ("PRE_STUDY_EXPLORATORY" if (first_obs is not None and first_obs < self.study_start_ns) else "PROSPECTIVE"),
             "disposition": self.disposition if self.complete else "INCOMPLETE_PENDING",
             "provisional_disposition": self.disposition, "complete": self.complete,
             "complete_reason": self.complete_reason, "n_polls": len(self.phase.polls),
@@ -661,6 +679,24 @@ class MatchEngine:
         if row.get("naive_entry_minute") is not None:
             entry_bar = ts.bars.bars.get(row["naive_entry_minute"])
         row["candle_only_class"] = CD.candle_only_class(None, entry_bar)
+        # pre-entry-only features (every one is available at or before the trigger: see fillability.py)
+        pre = cand.get("pre") or {}
+        for k, v in pre.items():
+            if k.endswith("_h"):
+                row["pre_" + k[:-2]] = v / C.H_PER_CONTRACT
+            elif k not in ("requested_h",):
+                row["pre_" + k] = v
+        row["pre_entry_fillability"] = cand.get("pre_class")
+        # fast-candle audit: the one-minute bar that contains the trigger (an AUDIT field, never a classifier input)
+        tb = ts.bars.bars.get(t0 // CD.NS_MIN)
+        hi_c = None
+        if tb is not None:
+            cs = [x for x in (tb.mid_high / 200.0 if tb.mid_high is not None else None,
+                              tb.px_high / 100.0 if tb.px_high is not None else None) if x is not None]
+            hi_c = max(cs) if cs else None
+        row["trigger_bar_high_c"] = hi_c
+        for lvl in (85, 87, 90):
+            row[f"trigger_bar_high_ge{lvl}"] = bool(hi_c is not None and hi_c >= lvl)
         # microstructure
         row["micro_json"] = json.dumps(ts.micro.stats(), sort_keys=True)
         if prim is not None:
@@ -782,7 +818,67 @@ class MatchEngine:
         out["signal_only_outcome"] = lab
         out["execution_outcome"] = (lc.entry_outcome if L.strategy_trade(lc) else "NO_FILL")
         out["fill_variant_agreement"] = self._variant_agreement()
+        # ---- FILL-CONDITIONING AUDIT: entry class from information available at the entry decision only ----
+        entry_flags, pos_flags = self._dq_split(lc, cand, t_end)
+        entry_excl = sorted(f for f in entry_flags if f in EXCLUSION_FLAGS)
+        pos_excl = sorted(f for f in pos_flags if f in EXCLUSION_FLAGS)
+        out["dq_entry_side"] = json.dumps(sorted(entry_flags))
+        out["dq_position_side"] = json.dumps(sorted(pos_flags))
+        if entry_excl:
+            out["entry_class"] = "INDETERMINATE"
+        elif L.strategy_trade(lc):
+            out["entry_class"] = "ACTUAL_FILL"
+        elif lc.entry_filled_h > 0 or rip:
+            out["entry_class"] = "RIP_THROUGH_NO_FILL"          # a cancel-race fill after the target / stop was reached is NO TRADE
+        else:
+            out["entry_class"] = "NO_FILL_OTHER"
+        bo = out["barrier_outcome"]
+        out["outcome_censored"] = bool(L.strategy_trade(lc) and (pos_excl or pn.get("net_micro") is None
+                                                                 or bo in ("OPEN_UNRESOLVED", "SETTLEMENT_UNKNOWN", "UNRESOLVED")))
+        if L.strategy_trade(lc) and lc.first_fill_t is not None:
+            out["fill_phase"] = ("PRE_ESCAPE" if (esc is None or esc > lc.first_fill_t) else "POST_ESCAPE_PULLBACK")
+            out["fill_latency_from_trigger_s"] = (lc.first_fill_t - t0) / NS
+        else:
+            out["fill_phase"] = None
+            out["fill_latency_from_trigger_s"] = None
+        t85 = self.path.t85 if self.path else None
+        out["entry_first_live_ts"] = iso_ns(lc.entry_first_live_t)
+        out["order_live_before_mid85"] = bool(lc.entry_first_live_t is not None and (t85 is None or lc.entry_first_live_t < t85))
+        out["fill_before_mid85"] = bool(lc.first_fill_t is not None and (t85 is None or lc.first_fill_t <= t85))
+        ca = L.contract_attribution(lc)
+        out["ca_ok"] = ca["ok"]
+        for k in ("target_qty_h", "stop_qty_h", "settle_qty_h", "net_target_micro", "net_stop_micro", "net_settle_micro"):
+            out["ca_" + k] = ca.get(k, 0)
         return out
+
+    def _dq_split(self, lc: L.Lifecycle, cand, t_end: int) -> tuple[set, set]:
+        """Data-quality flags by WHEN they occur relative to the entry decision. ENTRY side = [trigger, first fill] (or [trigger,
+        plan end] if never filled): information available to the fillability decision, so a flag here makes the class
+        INDETERMINATE. POSITION side = (first fill, resolution]: it cannot change whether we were filled, it only censors the
+        OUTCOME (handled by bounds, never by silently dropping the trade). The old rule flagged the whole window up to the
+        resolution time, which is itself an outcome."""
+        info_only = {"POST_ONLY_REJECT", "CANCEL_RACE_FILL", "STOP_PARTIAL_DEPTH", "CLOSED_WITH_OPEN_POSITION"}
+        # flags that concern the target / stop / settlement can never influence whether the ENTRY filled: position side by nature
+        position_only = {"TARGET_SEQUENCE_UNCERTAIN", "STOP_SEQUENCE_UNCERTAIN", "SETTLEMENT_UNKNOWN"}
+        t0 = cand["t"]
+        tk = self.signal_ticker
+        filled = lc.first_fill_t is not None
+        t_entry_end = lc.first_fill_t if filled else (lc.entry_end_t if lc.entry_end_t is not None else t0)
+        entry = set(self._window_flags(t0, t_entry_end, tk))
+        pos: set = set()
+        if filled:
+            pos = set(self._window_flags(lc.first_fill_t, self._t_resolved(lc, cand, t_end), tk)) - entry
+        for f, tf in lc.flags.first_t.items():
+            if f in info_only or f not in lc.flags:
+                continue
+            if f in position_only:
+                if filled:
+                    pos.add(f)
+            elif tf <= t_entry_end:
+                entry.add(f)
+            elif filled:
+                pos.add(f)
+        return entry, pos
 
     def _variant_agreement(self) -> int:
         n = 0
@@ -802,7 +898,9 @@ class MatchEngine:
         row = {"match_id": srow["match_id"], "ticker": srow["ticker"], "config": label,
                "variant": lc.cfg.variant, "size_contracts": lc.cfg.size_h / C.H_PER_CONTRACT,
                "latency_ms": lc.cfg.submit_ms, "in_signal_primary": srow["in_signal_primary"], "sample": srow["sample"],
-               "tier": srow["tier"], "flags": json.dumps(self._signal_flags(lc, cand, self.last_t or cand["t"]))}
+               "tier": srow["tier"], "flags": json.dumps(self._signal_flags(lc, cand, self.last_t or cand["t"])),
+               "dq_entry_side": ex.get("dq_entry_side"), "dq_position_side": ex.get("dq_position_side"),
+               "entry_class": ex.get("entry_class"), "outcome_censored": ex.get("outcome_censored")}
         row.update({k: ex.get(k) for k in keep})
         return row
 

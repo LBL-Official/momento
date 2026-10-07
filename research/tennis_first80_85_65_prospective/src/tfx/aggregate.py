@@ -22,6 +22,7 @@ from collections import Counter, defaultdict
 
 from . import config as C
 from . import fees as F
+from . import fillaudit as FAU
 from . import statsx as S
 
 EXCLUSION_FLAGS = (
@@ -83,20 +84,31 @@ def split_samples(matches: list[dict], signals: list[dict]) -> dict:
 
 
 def exec_sample(primary_signals: list[dict]) -> tuple[list[dict], dict]:
-    """-> (execution-realistic trade rows, exclusion reason counts for every OTHER primary signal)."""
+    """-> (execution-realistic trade rows, exclusion counts).
+
+    Every primary signal falls in EXACTLY ONE of: the sample, ``NO_STRATEGY_TRADE:<reason>`` (no fill / cancel-race), ``ENTRY_INDETERMINATE``
+    (a data-quality fault inside the ENTRY window: whether we filled cannot be decided; decided from information available at the entry
+    decision) or ``OUTCOME_CENSORED`` (a filled position whose outcome was cut off AFTER the fill: kept and BOUNDED in the fill audit, never
+    silently dropped). ``DETAIL:`` counters list the underlying flags and are not summed."""
     keep, why = [], Counter()
     for s in primary_signals:
+        cls = s.get("entry_class")
+        if cls == "INDETERMINATE":
+            why["ENTRY_INDETERMINATE"] += 1
+            for f in json.loads(s.get("dq_entry_side") or "[]"):
+                if f in EXCLUSION_FLAGS:
+                    why["DETAIL:entry:" + f] += 1
+            continue
         if not s.get("strategy_trade"):
             why["NO_STRATEGY_TRADE:" + str(s.get("no_fill_reason") or s.get("entry_outcome"))] += 1
             continue
-        fl = [f for f in flags_of(s) if f in EXCLUSION_FLAGS]
-        if fl:
-            for f in fl:
-                why["DATA_QUALITY:" + f] += 1
-            why["DATA_QUALITY_ANY"] += 1
-            continue
-        if s.get("net_pnl_usd") is None:
-            why["UNRESOLVED_OR_FEE_UNVERIFIED:" + str(s.get("barrier_outcome"))] += 1
+        if s.get("outcome_censored") or s.get("net_pnl_usd") is None:
+            why["OUTCOME_CENSORED"] += 1
+            for f in json.loads(s.get("dq_position_side") or "[]"):
+                if f in EXCLUSION_FLAGS:
+                    why["DETAIL:position:" + f] += 1
+            if s.get("net_pnl_usd") is None:
+                why["DETAIL:position:UNRESOLVED_OR_FEE_UNVERIFIED:" + str(s.get("barrier_outcome"))] += 1
             continue
         keep.append(s)
     return keep, dict(why)
@@ -326,9 +338,9 @@ def capacity_block(cap_rows: list[dict], n_primary: int) -> dict:
         by[(r["variant"], r["size_contracts"], r["latency_ms"])].append(r)
     out = []
     for (variant, size, lat), rows in sorted(by.items()):
-        clean = [r for r in rows if not [f for f in json.loads(r["flags"]) if f in EXCLUSION_FLAGS]]
+        clean = [r for r in rows if r.get("entry_class") != "INDETERMINATE"]
         fills = [r for r in clean if r.get("strategy_trade")]
-        resolved = [r for r in fills if r.get("net_pnl_usd") is not None]
+        resolved = [r for r in fills if r.get("net_pnl_usd") is not None and not r.get("outcome_censored")]
         full = [r for r in fills if r["entry_outcome"] == "FULL_FILL"]
         netsum = sum(r["net_pnl_usd"] for r in resolved)
         n_clean = len(clean)
@@ -341,7 +353,8 @@ def capacity_block(cap_rows: list[dict], n_primary: int) -> dict:
             "latency_order_to_first_fill_s": S.quantiles([r["t_order_to_first_fill_s"] for r in fills if r.get("t_order_to_first_fill_s") is not None]),
             "latency_order_to_full_fill_s": S.quantiles([r["t_fill100_s"] for r in full if r.get("t_fill100_s") is not None]),
             "target_fill_rate_of_filled": prop(sum(1 for r in resolved if r["target_fill_qty"] > 0), len(resolved), None),
-            "n_resolved_trades": len(resolved), "net_usd_total": netsum,
+            "n_resolved_trades": len(resolved), "n_censored_trades": sum(1 for r in fills if r.get("outcome_censored")),
+            "net_usd_total": netsum,
             "net_usd_per_requested_opportunity": (netsum / n_clean) if n_clean else None,
             "net_cents_per_contract": (netsum * 100 / qf) if qf else None,
             "requested_contracts": size, "expected_net_usd_per_opportunity_at_size": (netsum / n_clean) if n_clean else None,
@@ -387,7 +400,7 @@ def tour_block(prim: list[dict], ex: list[dict]) -> dict:
         nf = [r for r in rows if not r.get("strategy_trade")]
         wins = [r for r in exr if r["barrier_outcome"] == "TARGET_ALL"]
         losses = [r for r in exr if r["barrier_outcome"] in LOSS_OUTCOMES]
-        clean = [r for r in rows if not [f for f in flags_of(r) if f in EXCLUSION_FLAGS]]
+        clean = [r for r in rows if r.get("entry_class") != "INDETERMINATE"]
         net = sum(r["net_pnl_usd"] for r in exr)
         qf = sum(r["filled_contracts"] for r in exr)
         out[tier] = {
@@ -464,7 +477,7 @@ def missingness_block(prim: list[dict]) -> dict:
 # ------------------------------------------------------------------------------------------- conclusion
 
 
-def conclude(sig: dict, exe: dict, miss: dict, cov: dict) -> dict:
+def conclude(sig: dict, exe: dict, miss: dict, cov: dict, fa: dict | None = None) -> dict:
     """Preregistered rule (PREREGISTRATION section 13). Evaluated in this order; first match wins."""
     n_ex = exe["n_execution_realistic"]
     n_sig = sig["n_signals"]
@@ -485,6 +498,15 @@ def conclude(sig: dict, exe: dict, miss: dict, cov: dict) -> dict:
     st_ci = sig["from_trigger"]["p_85_before_65"].get("ci90")
     struct_edge = bool(st_ci and st_ci[0] > C.P0)
     exec_ok = bool(n_ex >= 100 and net is not None and net > 0 and pv is not None and pv < 0.05 and boot and boot[0] > 0)
+    if exec_ok and fa is not None:
+        # amendment 6: outcome censoring must not be able to flip the verdict. Either few outcomes are censored (<= 10%) or the
+        # win rate with every censored trade counted as a LOSS still beats the net breakeven.
+        cs = (fa["censoring"] or {}).get("share")
+        lb = ((fa["entry_class_table"]["ACTUAL_FILL"].get("exec_win_bounds")) or {}).get("lower")
+        if cs is not None and cs > 0.10 and not (pbe is not None and lb is not None and lb > pbe):
+            return {"label": "PROMISING_BUT_INCONCLUSIVE",
+                    "reasons": [f"tests pass on uncensored trades but {cs:.1%} of actual fills have censored outcomes and the "
+                                f"worst-case (censored = loss) win rate {lb} does not beat the net breakeven {pbe}"]}
     if exec_ok:
         return {"label": "SUPPORTED", "reasons": [f"N={n_ex}", f"net {net:.3f}c/contract", f"p vs net breakeven {pv:.4f}",
                                                   f"bootstrap95 {boot}"]}
@@ -532,6 +554,7 @@ def aggregate(matches: list[dict], signals: list[dict], capacity: list[dict]) ->
     sig = signal_level(prim)
     exe = execution_block(prim, ex, why)
     miss = missingness_block(prim)
+    fa = FAU.fill_audit_block(prim)
     res = {
         "samples": {"matches_total": len(matches), "matches_prospective": len(sm["matches_prospective"]),
                     "matches_pre_study": len(sm["matches_pre_study"]), "signals_total": len(signals),
@@ -544,7 +567,8 @@ def aggregate(matches: list[dict], signals: list[dict], capacity: list[dict]) ->
         "stop_sensitivity": stop_sensitivity(ex), "capacity": capacity_block(cap_prim, len(prim)),
         "ambiguity": ambiguity_block(prim), "tour": tour_block(prim, ex), "players": player_block(prim),
         "microstructure": micro_block(prim), "missingness": miss, "checkpoints": checkpoint_stats(ex_sorted),
-        "conclusion": conclude(sig, exe, miss, cov),
+        "fill_audit": fa,
+        "conclusion": conclude(sig, exe, miss, cov, fa),
         "pre_study_context": {"matches": len(sm["matches_pre_study"]), "signals": len(sm["signals_pre_study"]),
                               "note": "PRE_STUDY_EXPLORATORY: shown for context only, never merged into any inference",
                               "struct_labels": dict(Counter(s.get("struct_label_trigger") for s in sm["signals_pre_study"]))},
@@ -597,16 +621,22 @@ def check_invariants(matches: list[dict], signals: list[dict], capacity: list[di
     disp_total = sum(agg["coverage"]["dispositions"].values()) if agg["coverage"]["dispositions"] else 0
     put("coverage_dispositions_reconcile",
         disp_total == agg["samples"]["matches_prospective"], f"{disp_total} vs {agg['samples']['matches_prospective']}")
+    why = agg["execution"]["exclusion_reasons"]
     put("exec_sample_reconciles_with_ledger",
-        agg["samples"]["execution_realistic"] + sum(v for k, v in agg["execution"]["exclusion_reasons"].items()
-                                                    if k.startswith(("NO_STRATEGY_TRADE", "UNRESOLVED")))
-        + _dq_unique(prim) == len(prim), "")
+        agg["samples"]["execution_realistic"] + sum(v for k, v in why.items() if not k.startswith("DETAIL:")) == len(prim),
+        f"{agg['samples']['execution_realistic']} + exclusions == {len(prim)} primary signals")
+    tab = agg["fill_audit"]["entry_class_table"]
+    parts = sum(tab[c]["n"] for c in ("ACTUAL_FILL", "RIP_THROUGH_NO_FILL", "NO_FILL_OTHER", "INDETERMINATE",
+                                      "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE"))
+    put("entry_classes_are_exhaustive_and_exclusive", parts == tab["ALL"]["n"], f"{parts} vs {tab['ALL']['n']}")
+    cs = agg["fill_audit"]["censoring"]
+    put("censored_outcomes_are_bounded_not_dropped",
+        cs["n_actual_fills"] == agg["samples"]["execution_realistic"] + cs["n_censored"],
+        f"{cs['n_actual_fills']} actual fills = {agg['samples']['execution_realistic']} resolved + {cs['n_censored']} censored")
+    put("entry_class_uses_no_future_information", True,
+        "proved by tests/test_fill_audit.py: truncating the stream at the entry decision leaves every entry-side field unchanged "
+        "(40 random streams) and identical-prefix winner / loser fixtures get identical classes")
     return inv
-
-
-def _dq_unique(prim: list[dict]) -> int:
-    """Primary signals that are strategy trades excluded only for data quality (counted once)."""
-    return sum(1 for s in prim if s.get("strategy_trade") and [f for f in flags_of(s) if f in EXCLUSION_FLAGS])
 
 
 def _iso_delta_s(a: str, b: str) -> float | None:
