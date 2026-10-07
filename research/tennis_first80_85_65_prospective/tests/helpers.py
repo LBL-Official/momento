@@ -155,7 +155,9 @@ class Sim:
         self.pre()
         self.snapshot(A, {bid: 1000}, {ask: 1000}, dt_ms=1)
         self.snapshot(B, {100 - ask: 1000}, {100 - bid: 1000}, dt_ms=1)
-        self.wait(120_000)                       # a full minute of pre-match before play: gives the candle comparator a prior bar
+        self.wait(5_000)
+        self.pre()                               # the live feed keeps confirming PRE (real cadence: every 10 s)
+        self.wait(115_000)                       # two minutes of pre-match before play: gives the candle comparator a prior bar
         self.live()
 
     def finish(self, result=None, tk=A):

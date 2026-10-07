@@ -374,15 +374,21 @@ class MatchEngine:
 
     # ------------------------------------------------------------------ canonical signal
     def _first_obs_is_prematch(self) -> bool | None:
-        if self.observed_from_prematch is not None:
-            return self.observed_from_prematch
+        """Was the market first observed while the match was confirmed NOT started? The poll immediately BEFORE the first book
+        observation must be PRE and fresh, and the next poll must not already show play (otherwise the first observation sits in
+        the PRE -> LIVE boundary). Independent of when polling began, so a poller that started hours before the collector (or a
+        collector restart) never excludes a match. Recomputed on every call (the next poll may not have arrived yet)."""
         fo = [ts.first_obs_t for ts in self.ts.values() if ts.first_obs_t is not None]
         if not fo or self.first_poll is None:
             return None
         t0 = min(fo)
-        ok = self.first_poll.state == PH.PRE and abs(self.first_poll.t - t0) <= 300 * NS
-        self.observed_from_prematch = ok
-        return ok
+        prev = self.phase.last_at(t0)
+        if prev is None:
+            return False
+        nxt = self.phase.next_after(t0)
+        fresh = (t0 - prev.t) <= C.LIVE_STATE_MAX_AGE_S * NS
+        boundary = nxt is not None and nxt.state in (PH.LIVE, PH.INTERRUPT, PH.FINISHED)
+        return prev.state == PH.PRE and fresh and not boundary
 
     def _watch(self, ts: TickerState, ev, mid2: int | None) -> None:
         if mid2 is None:

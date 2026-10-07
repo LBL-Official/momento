@@ -1,0 +1,56 @@
+{
+ "KXATPMATCH": {
+  "entry_bar_high_ge_82": 0.37775982767905225,
+  "jump_ge_5c_into_entry_bar": 0.44157242864835755,
+  "n_after_removing_same_bar": 3195,
+  "n_candidates": 3714,
+  "naive_outcomes": {
+   "LOSS": 972,
+   "NO_BARRIER": 12,
+   "WIN": 2730
+  },
+  "naive_win_rate_of_decided": 0.7374392220421394,
+  "same_bar_80_and_85_bars": 507,
+  "same_bar_share_of_candidates": 0.13651050080775445,
+  "same_bar_share_of_naive_wins": 0.18571428571428572,
+  "win_rate_if_same_bar_entries_removed": 0.6957746478873239,
+  "win_rate_target_must_be_a_LATER_bar": 0.7149823895963153
+ },
+ "KXWTAMATCH": {
+  "entry_bar_high_ge_82": 0.3458923512747875,
+  "jump_ge_5c_into_entry_bar": 0.35240793201133147,
+  "n_after_removing_same_bar": 3228,
+  "n_candidates": 3530,
+  "naive_outcomes": {
+   "LOSS": 978,
+   "NO_BARRIER": 18,
+   "WIN": 2534
+  },
+  "naive_win_rate_of_decided": 0.7215261958997722,
+  "same_bar_80_and_85_bars": 284,
+  "same_bar_share_of_candidates": 0.08045325779036827,
+  "same_bar_share_of_naive_wins": 0.11207576953433307,
+  "win_rate_if_same_bar_entries_removed": 0.6970260223048327,
+  "win_rate_target_must_be_a_LATER_bar": 0.7031963470319634
+ },
+ "all": {
+  "entry_bar_high_ge_82": 0.36223081170623966,
+  "jump_ge_5c_into_entry_bar": 0.3981225842076201,
+  "n_after_removing_same_bar": 6423,
+  "n_candidates": 7244,
+  "naive_outcomes": {
+   "LOSS": 1950,
+   "NO_BARRIER": 30,
+   "WIN": 5264
+  },
+  "naive_win_rate_of_decided": 0.7296922650401996,
+  "same_bar_80_and_85_bars": 791,
+  "same_bar_share_of_candidates": 0.10919381557150745,
+  "same_bar_share_of_naive_wins": 0.1502659574468085,
+  "win_rate_if_same_bar_entries_removed": 0.6964035497431107,
+  "win_rate_target_must_be_a_LATER_bar": 0.7092425295343989
+ },
+ "events_with_two_usable_tickers": 9023,
+ "label": "PRE_STUDY_EXPLORATORY / HISTORICAL candle-only context. NOT the study, NOT a strategy result.",
+ "tickers_with_usable_bars": 18027
+}

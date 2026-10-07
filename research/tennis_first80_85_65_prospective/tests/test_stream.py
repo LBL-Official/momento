@@ -39,7 +39,9 @@ def base_tape(k: TapeKit):
     k.snapshot(TA, {76: 1000}, {78: 1000})
     k.adv(0.001)
     k.snapshot(TB, {22: 1000}, {24: 1000})
-    k.adv(120)
+    k.adv(5)
+    k.poll(MS_ID, "not_started")                                       # the feed keeps confirming PRE after the first book
+    k.adv(115)
     k.poll(MS_ID, "live", "live")
     k.adv(1)
 
@@ -329,3 +331,42 @@ def test_faults_after_the_match_is_over_do_not_count_as_gaps_of_that_match():
     flags = json.loads(r.signal_row["data_quality_flags"])
     assert "ORDERBOOK_GAP" not in flags and "STRUCT_PATH_GAP" not in flags
     assert r.signal_row["struct_label_trigger"] == "85_BEFORE_65"
+
+
+def test_poller_running_long_before_the_collector_does_not_exclude_the_match():
+    """The agent polled PRE for hours before the collector's first book snapshot: the match is still observed pre-match."""
+    k = TapeKit()
+    k.connect()
+    for _ in range(5):
+        k.poll(MS_ID, "not_started")
+        k.adv(3600)                                                    # five hours of PRE polls with no book data at all
+    k.poll(MS_ID, "not_started")
+    k.adv(2)
+    k.snapshot(TA, {76: 1000}, {78: 1000})
+    k.snapshot(TB, {22: 1000}, {24: 1000})
+    k.quiet(8)
+    k.poll(MS_ID, "not_started")                                       # PRE confirmed again right after the first book
+    k.quiet(60)
+    k.poll(MS_ID, "started", "live")
+    k.adv(1)
+    k.bid(TA, 78, 1000); k.bid(TA, 76, -1000); k.ask(TA, 80, 1000); k.ask(TA, 78, -1000)   # in play: crosses 79
+    k.adv(5)
+    k.poll(MS_ID, "started", "live")
+    k.adv(30)
+    k.poll(MS_ID, "closed", "finished")
+    r, _ = run_engine(k.close())
+    assert r.match_row["observed_from_prematch"] is True
+    assert r.signal_row["eligibility"] == "ELIGIBLE", r.signal_row["eligibility"]
+
+
+def test_first_book_observation_with_a_stale_pre_poll_is_not_assumed_prematch():
+    k = TapeKit()
+    k.connect()
+    k.poll(MS_ID, "not_started")
+    k.adv(600)                                                         # the last PRE poll is 10 minutes older than the first book
+    k.snapshot(TA, {76: 1000}, {78: 1000})
+    k.snapshot(TB, {22: 1000}, {24: 1000})
+    k.adv(5)
+    k.poll(MS_ID, "closed", "finished")
+    r, _ = run_engine(k.close())
+    assert r.match_row["observed_from_prematch"] is False
