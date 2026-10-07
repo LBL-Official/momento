@@ -116,28 +116,27 @@ class EventStore:
 
     # ---- reading (replay / research) --------------------------------------------------------------
     def iter_stream(self, day: str, game: Optional[str], stream: str):
-        path = self.root / day / (game or "_global") / f"{stream}.jsonl"
-        opener = open
-        if not path.exists():
-            gz = path.with_suffix(".jsonl.gz")
-            if not gz.exists():
-                return
-            import gzip
-            path, opener = gz, gzip.open
-        # A gzip member that is still being written (or was cut by a crash) ends without its
-        # end-of-stream marker: everything decoded up to that point is valid and is returned.
-        try:
-            with opener(path, "rt", encoding="utf-8") as fh:
-                for line in fh:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        yield json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-        except EOFError:
-            return
+        """Records of one stream. When both a plain and a gzip file exist (a restart switched the
+        stream to compression), the plain file is read first, then the gzip continuation.
+        A gzip member that is still being written (or was cut by a crash) ends without its
+        end-of-stream marker: everything decoded up to that point is valid and is returned."""
+        import gzip
+        base = self.root / day / (game or "_global") / f"{stream}.jsonl"
+        for path, opener in ((base, open), (base.with_suffix(".jsonl.gz"), gzip.open)):
+            if not path.exists():
+                continue
+            try:
+                with opener(path, "rt", encoding="utf-8") as fh:
+                    for line in fh:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            yield json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+            except EOFError:
+                continue
 
     def games(self, day: str) -> list[str]:
         d = self.root / day

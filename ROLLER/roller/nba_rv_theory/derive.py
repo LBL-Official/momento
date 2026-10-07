@@ -19,15 +19,13 @@ def derive_day(root: str, day: str, out_dir: str) -> dict:
     written = {}
     for stream in STREAMS:
         tables = []
+        from roller.nba_rv_theory.store import EventStore
+        store = EventStore(root, read_only=True)
         for gd in sorted(p for p in src.iterdir() if p.is_dir()):
-            f = gd / f"{stream}.jsonl"
-            if not f.exists() or f.stat().st_size == 0:
+            rows = list(store.iter_stream(day, gd.name if gd.name != "_global" else None, stream))
+            if not rows:
                 continue
-            try:
-                t = pj.read_json(f)
-            except Exception:  # noqa: BLE001 - heterogeneous rows: fall back to python
-                rows = [json.loads(l) for l in open(f, encoding="utf-8") if l.strip()]
-                t = pa.Table.from_pylist([{k: (json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in r.items()} for r in rows])
+            t = pa.Table.from_pylist([{k: (json.dumps(v) if isinstance(v, (dict, list)) else v) for k, v in r.items()} for r in rows])
             t = t.append_column("game_key", pa.array([gd.name] * t.num_rows))
             tables.append(t)
         if tables:
