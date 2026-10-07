@@ -675,3 +675,26 @@ def test_the_whole_report_renders_with_populated_sensitivity_data():
     assert sum(v["n"] for v in a["fill_audit"]["cross_sensitivity"]["evidence_classes"].values()) == len(rows)       # exhaustive and exclusive
     # a populated block also renders on its own (the checkpoint panel)
     assert "EV change versus the PRIMARY" in R.render_cross_block(a["fill_audit"]["cross_sensitivity"], "N = 25")
+
+
+def test_indeterminate_panel_is_the_headline_above_ten_percent_and_shows_the_duration_gradient():
+    from tfx import reports as R
+    quick = [row(entry_window_s=3.0) for _ in range(6)]
+    slow_ok = [row(entry_class="NO_FILL_OTHER", strategy_trade=False, entry_window_s=600.0) for _ in range(2)]
+    slow_bad = [row(entry_class="INDETERMINATE", strategy_trade=False, entry_window_s=600.0) for _ in range(4)]
+    a = {"fill_audit": {"entry_class_table": FA.entry_class_table(quick + slow_ok + slow_bad),
+                        "indeterminate_exposure": FA.indeterminate_exposure(quick + slow_ok + slow_bad)}}
+    txt = R.render_entry_class_table(a)
+    assert "WARNING: INDETERMINATE is 33.3%" in txt and "the bounds below are the headline" in txt
+    assert "Class share if NO INDETERMINATE signal belongs to the class vs if ALL do" in txt
+    assert "| >300 s | 6 | 4/6 = 66.7%" in txt                                                         # the duration gradient is printed
+    assert "| <=10 s | 6 | 0/6 = 0.0%" in txt
+    # below the threshold (1 of 21 = 4.8%) it stays a one-line appendix: no warning, no bounds table, but the gradient is still shown
+    ok = [row(entry_window_s=3.0) for _ in range(20)] + [row(entry_class="INDETERMINATE", strategy_trade=False, entry_window_s=5.0)]
+    a2 = {"fill_audit": {"entry_class_table": FA.entry_class_table(ok), "indeterminate_exposure": FA.indeterminate_exposure(ok)}}
+    txt2 = R.render_entry_class_table(a2)
+    assert "WARNING" not in txt2 and "Class share if NO INDETERMINATE" not in txt2
+    assert "stays an appendix below 10%" in txt2 and "entry-window length" in txt2
+    # empty study: no crash
+    a3 = {"fill_audit": {"entry_class_table": FA.entry_class_table([]), "indeterminate_exposure": FA.indeterminate_exposure([])}}
+    assert "no primary signals yet" in R.render_entry_class_table(a3)

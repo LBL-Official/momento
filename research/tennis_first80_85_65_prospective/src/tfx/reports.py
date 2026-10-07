@@ -114,8 +114,37 @@ def render_entry_class_table(a: dict) -> str:
              "INDETERMINATE": "Indeterminate (data fault in the entry window)",
              "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE": "Pre-entry high-confidence fillable (no actual order)"}
     rows = [[label[c]] + _row_cells(tab[c]) for c in label]
-    return table(["Entry class", "N", "A/B: 85-before-65 (midpoint)", "win rate (target fully filled / stop fired)",
-                  "C: actual resting-85 fill before stop", "net EV", "net $ / signal"], rows)
+    t = table(["Entry class", "N", "A/B: 85-before-65 (midpoint)", "win rate (target fully filled / stop fired)",
+               "C: actual resting-85 fill before stop", "net EV", "net $ / signal"], rows)
+    return t + "\n\n" + render_indeterminate_panel(a)
+
+
+INDETERMINATE_HEADLINE_SHARE = 0.10
+
+
+def render_indeterminate_panel(a: dict) -> str:
+    """INDETERMINATE exposure beside the entry-class table, so the duration gradient is seen BEFORE the win rates: a data fault anywhere in the
+    entry window makes a signal INDETERMINATE, so a 600 s no-fill window is far more exposed than a fill that lands in seconds (gaps arrive in
+    bursts on the shared subscription). Above 10% of primary signals the class-share bounds become the headline: every class row above is then
+    conditional on the non-INDETERMINATE subset, and the bounds say how far its share could move."""
+    ie = a["fill_audit"]["indeterminate_exposure"]
+    n, k = ie["n_signals"], ie["n_indeterminate"]
+    if not n:
+        return "_INDETERMINATE exposure: no primary signals yet._"
+    share = ie["share"] or 0.0
+    big = share > INDETERMINATE_HEADLINE_SHARE
+    L = [("**WARNING: INDETERMINATE is {:.1%} of primary signals ({} of {}), above {:.0%}. Read every row above as conditional on the "
+          "non-INDETERMINATE subset; the bounds below are the headline.**" if big else
+          "INDETERMINATE exposure: {:.1%} of primary signals ({} of {}); it stays an appendix below {:.0%}.").format(
+              share, k, n, INDETERMINATE_HEADLINE_SHARE), "",
+         "INDETERMINATE share by entry-window length (trigger -> first fill / plan end; the duration gradient):", "",
+         table(["entry window", "signals", "INDETERMINATE share"],
+               [[b, v["n"], prop_s(v["share_indeterminate"]) if v["n"] else "-"] for b, v in ie["by_entry_window"].items()])]
+    if big:
+        L += ["", "Class share if NO INDETERMINATE signal belongs to the class vs if ALL do:", "",
+              table(["class", "share (lower)", "share (upper)"],
+                    [[c, pct(v["share_lower"]), pct(v["share_upper"])] for c, v in ie["class_share_bounds"].items()])]
+    return "\n".join(L)
 
 
 def _econ_cells(e: dict) -> list:

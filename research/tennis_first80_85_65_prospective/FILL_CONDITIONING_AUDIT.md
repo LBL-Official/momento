@@ -19,6 +19,8 @@ Question: does conditioning on 'we were filled at 80' select weak paths and lose
 | Indeterminate (data fault in the entry window) | 0 | - | - | - | - | - |
 | Pre-entry high-confidence fillable (no actual order) | 0 | - | - | - | - | - |
 
+_INDETERMINATE exposure: no primary signals yet._
+
 _Why a pre-entry class exists at all: for historical / fallback data with no order, fillability must be judged from pre-entry evidence only. In this prospective L2 pipeline every primary signal has an actual (shadow) order, so the `PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE` row is empty BY CONSTRUCTION and the pre-entry model is calibrated against fills instead._
 
 ### 1. Did the fill classifier use future information?

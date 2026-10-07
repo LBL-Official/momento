@@ -1,6 +1,6 @@
 # REPORT - Tennis FIRST80 -> 85 / 65 (prospective, SHADOW execution)
 
-*Generated 2026-10-07T05:22:37Z from raw tape through 2026-10-07T05:19:30.064012Z.  Study start (UTC) **2026-10-07T01:16:55.302396Z**, freeze commit `2885cdb9a4e5e6bd7bf6f53a49063851cd2f3448` (cut from `65179761a93a4756d6368c321bb4994cf9af82db`), frozen-parameter hash `9fa6c551440a830f`.*
+*Generated 2026-10-07T05:28:03Z from raw tape through 2026-10-07T05:19:30.064012Z.  Study start (UTC) **2026-10-07T01:16:55.302396Z**, freeze commit `2885cdb9a4e5e6bd7bf6f53a49063851cd2f3448` (cut from `65179761a93a4756d6368c321bb4994cf9af82db`), frozen-parameter hash `9fa6c551440a830f`.*
 
 > RESEARCH / SHADOW only. No order is ever sent; every fill below is `SHADOW` (queue-model), never `ACTUAL`. PRE_STUDY_EXPLORATORY observations (including the earlier 11-0 sequence) are excluded from every number here.
 
@@ -20,6 +20,8 @@
 | No-fill, no escape (other) | 0 | - | - | - | - | - |
 | Indeterminate (data fault in the entry window) | 0 | - | - | - | - | - |
 | Pre-entry high-confidence fillable (no actual order) | 0 | - | - | - | - | - |
+
+_INDETERMINATE exposure: no primary signals yet._
 
 Full audit: see `FILL-CONDITIONING BIAS AUDIT` below and `FILL_CONDITIONING_AUDIT.md`.
 
@@ -106,7 +108,7 @@ No-trade reasons:
 | freeze_intact | PASS | {"frozen": true, "changed": ["COLLECTOR_SOURCE.sha256", "VENDOR_SOURCE.sha256", "src/tfx/aggregate.py", "src/tfx/lifecycle.py", "src/tfx/match_engine.py", "src/tfx/pathtrack.py", "src/tfx/reports.py", "src/tfx/study.py", "src/vendor/momento_archive/config.py", "src/vendor/momento_archive/replay.py", "src/vendor/momento_archive/tables.py", "src/vendor/momento_archive/tape.py", "tests/helpers.py", "tests/test_stream.py", "tools/DEPLOY.md"], "missing": [], "added": ["src/tfx/fillability.py", "src/tfx/fillaudit.py", "src/tfx/reconcile_exploratory.py", "tests/test_fill_audit.py", "tests/test_fill_review.py", "tests/test_reconcile_exploratory.py", "tools/make_archiver_secret.sh"], "unlogged": []} |
 | no_order_or_signing_code_in_study_source | PASS |  |
 | frozen_parameters_hash | PASS | 9fa6c551440a830f0bbff1d80f0b94eb46cc6782edd27a83682ddfdd15f9e3f8 |
-| all_tests_pass | PASS | {"passed": 237, "failed": 0, "exit": 0} |
+| all_tests_pass | PASS | {"passed": 238, "failed": 0, "exit": 0} |
 
 ## 10. PRE_STUDY_EXPLORATORY (context only)
 - 0 matches / 0 signals observed before the freeze timestamp; labels {}. PRE_STUDY_EXPLORATORY: shown for context only, never merged into any inference.
@@ -131,6 +133,8 @@ Question: does conditioning on 'we were filled at 80' select weak paths and lose
 | No-fill, no escape (other) | 0 | - | - | - | - | - |
 | Indeterminate (data fault in the entry window) | 0 | - | - | - | - | - |
 | Pre-entry high-confidence fillable (no actual order) | 0 | - | - | - | - | - |
+
+_INDETERMINATE exposure: no primary signals yet._
 
 _Why a pre-entry class exists at all: for historical / fallback data with no order, fillability must be judged from pre-entry evidence only. In this prospective L2 pipeline every primary signal has an actual (shadow) order, so the `PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE` row is empty BY CONSTRUCTION and the pre-entry model is calibrated against fills instead._
 

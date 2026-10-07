@@ -1441,7 +1441,7 @@
    "ok": true
   },
   "all_tests_pass": {
-   "detail": "{\"passed\": 237, \"failed\": 0, \"exit\": 0}",
+   "detail": "{\"passed\": 238, \"failed\": 0, \"exit\": 0}",
    "ok": true
   },
   "censored_outcomes_are_bounded_not_dropped": {
@@ -1529,7 +1529,7 @@
   "data_through": "2026-10-07T05:19:30.064012Z",
   "freeze_commit": "2885cdb9a4e5e6bd7bf6f53a49063851cd2f3448",
   "frozen_hash": "9fa6c551440a830f0bbff1d80f0b94eb46cc6782edd27a83682ddfdd15f9e3f8",
-  "generated_at": "2026-10-07T05:22:37Z",
+  "generated_at": "2026-10-07T05:28:03Z",
   "git_hash": "65179761a93a4756d6368c321bb4994cf9af82db",
   "stream_counters": {
    "q_BOOK_CORRUPTION": 28,
