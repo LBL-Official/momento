@@ -1,6 +1,6 @@
 # REPORT - Tennis FIRST80 -> 85 / 65 (prospective, SHADOW execution)
 
-*Generated 2026-10-07T02:04:45Z from raw tape through None.  Study start (UTC) **2026-10-07T01:16:55.302396Z**, freeze commit `65179761a93a4756d6368c321bb4994cf9af82db`, frozen-parameter hash `9fa6c551440a830f`.*
+*Generated 2026-10-07T03:28:54Z from raw tape through None.  Study start (UTC) **2026-10-07T01:16:55.302396Z**, freeze commit `65179761a93a4756d6368c321bb4994cf9af82db`, frozen-parameter hash `9fa6c551440a830f`.*
 
 > RESEARCH / SHADOW only. No order is ever sent; every fill below is `SHADOW` (queue-model), never `ACTUAL`. PRE_STUDY_EXPLORATORY observations (including the earlier 11-0 sequence) are excluded from every number here.
 
@@ -83,10 +83,10 @@ No-trade reasons:
 | coverage_dispositions_reconcile | PASS | 0 vs 0 |
 | exec_sample_reconciles_with_ledger | PASS |  |
 | aggregate_reconciles_with_ledgers | PASS |  |
-| freeze_intact | PASS | {"frozen": true, "changed": ["src/tfx/match_engine.py", "tests/helpers.py", "tests/test_stream.py"], "missing": [], "added": [], "unlogged": []} |
+| freeze_intact | PASS | {"frozen": true, "changed": ["COLLECTOR_SOURCE.sha256", "VENDOR_SOURCE.sha256", "src/tfx/match_engine.py", "src/vendor/momento_archive/config.py", "src/vendor/momento_archive/replay.py", "src/vendor/momento_archive/tables.py", "src/vendor/momento_archive/tape.py", "tests/helpers.py", "tests/test_stream.py", "tools/DEPLOY.md"], "missing": [], "added": [], "unlogged": []} |
 | no_order_or_signing_code_in_study_source | PASS |  |
 | frozen_parameters_hash | PASS | 9fa6c551440a830f0bbff1d80f0b94eb46cc6782edd27a83682ddfdd15f9e3f8 |
-| all_tests_pass | PASS | {"passed": 109, "failed": 0, "exit": 0} |
+| all_tests_pass | PASS | {"passed": 110, "failed": 0, "exit": 0} |
 
 ## 10. PRE_STUDY_EXPLORATORY (context only)
 - 0 matches / 0 signals observed before the freeze timestamp; labels {}. PRE_STUDY_EXPLORATORY: shown for context only, never merged into any inference.

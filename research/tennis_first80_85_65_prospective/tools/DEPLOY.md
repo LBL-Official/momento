@@ -15,7 +15,7 @@ and `private_key.pem` are NOT used.)
 cd research/tennis_first80_85_65_prospective
 
 # 1. build the unmodified collector into a private target dir and hash its source
-tools/hash_collector.sh
+tools/hash_collector.sh      # re-hash the CURRENT collector source (it is shared and can change; record any change in CHANGELOG_AFTER_FREEZE.md)
 tools/build_collector.sh "$HOME/MomentoArchive/tennis-runtime/build/target"
 
 # 2. dry run: prints the layout, secret SHAPE check (no values), both plists and the launchctl commands

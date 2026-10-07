@@ -24,7 +24,7 @@ Known holes: 14 ATP/WTA markets without a candle file; 2026-09-13 -> today not i
 
 ## Existing infrastructure reused (read-only)
 
-* `research/kalshi_archive/` - the Rust `momento-tape` collector (WebSocket frames verbatim, hash-chained append-only tapes, sequence-gap detection, resnapshot, reconnect, heartbeat) and the deterministic Python replay (`replay-v1.0.0`: snapshots, deltas, trades, top-of-book, generations, quality events). It is NBA/NCAAB-specific only in its Python agent; the collector and the replay are sport-agnostic (registry v1). **Not modified.** A pinned copy of the Python modules is vendored (`src/vendor/`, `VENDOR_SOURCE.sha256`); the collector source hash is `COLLECTOR_SOURCE.sha256`.
+* `research/kalshi_archive/` - the Rust `momento-tape` collector (WebSocket frames verbatim, hash-chained append-only tapes, sequence-gap detection, resnapshot, reconnect, heartbeat) and the deterministic Python replay (vendored at `replay-v1.2.0` since amendment 2; `ok` replies are sequenced: snapshots, deltas, trades, top-of-book, generations, quality events). It is NBA/NCAAB-specific only in its Python agent; the collector and the replay are sport-agnostic (registry v1). **Not modified.** A pinned copy of the Python modules is vendored (`src/vendor/`, `VENDOR_SOURCE.sha256`); the collector source hash is `COLLECTOR_SOURCE.sha256`.
 * Kalshi fee implementation: `strategies/nba/src/fees.rs` + `research/vital/bots/nba-001/FEES.md` (verified); reference values are pinned in `tests/test_units.py`.
 * Sibling convention study: `research/basketball_first80_85_65_engine/` (conventions only).
 

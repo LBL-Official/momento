@@ -11,7 +11,10 @@ Rules worth knowing before reading the code:
   rounded.
 * Sequence numbers are per ``(conn_gen, sid)`` and span *every* market on that sid, so the
   replay must see every frame of the sid even when only a few tickers are materialized. Pass the
-  full record stream; ``tickers`` only filters what is written to the tables.
+  full record stream; ``tickers`` only filters what is written to the tables. Only
+  ``orderbook_snapshot`` / ``orderbook_delta`` frames (and other typed frames that carry a seq on an
+  orderbook sid, including ``ok`` replies to ``update_subscription``, which consume a seq) are sequenced;
+  ``subscribed`` / ``unsubscribed`` / ``error`` replies never are.
 * A market is only ever affected by faults on its own sid or its own data. Corruption of one market
   ends that market's generation only.
 * A delta is applied only while the market's generation is TRUSTED. Any fault ends the generation
@@ -38,7 +41,7 @@ from momento_archive import tables as TB
 from momento_archive import tape as T
 from momento_archive.parquet_io import canonical_json, content_hash
 
-REPLAY_ALGO_VERSION = "replay-v1.0.0"
+REPLAY_ALGO_VERSION = "replay-v1.2.0"
 ONE_DOLLAR_E4 = 10_000
 CLOCK_STEP_THRESHOLD_NS = 1_000_000_000
 
@@ -717,8 +720,13 @@ class Replayer:
             self._on_ticker(d)
         elif typ == "market_lifecycle_v2":
             self._on_lifecycle(d)
-        elif typ in ("subscribed", "ok"):
-            self.cnt["ws_" + typ] += 1
+        elif typ == "ok":
+            # an update_subscription reply consumes a sequence number on its sid (verified on the demo
+            # exchange); it is sequenced like any frame on a known orderbook sid but creates no rows
+            self.cnt["ws_ok"] += 1
+            self._frame_seq(d, "ok", None)
+        elif typ == "subscribed":
+            self.cnt["ws_subscribed"] += 1
         elif typ == "error":
             self.cnt["ws_error"] += 1
             self._q("WS_ERROR", None, {"msg": json.loads(_canon(d.get("msg")))})

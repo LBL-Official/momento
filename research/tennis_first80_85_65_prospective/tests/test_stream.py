@@ -370,3 +370,19 @@ def test_first_book_observation_with_a_stale_pre_poll_is_not_assumed_prematch():
     k.poll(MS_ID, "closed", "finished")
     r, _ = run_engine(k.close())
     assert r.match_row["observed_from_prematch"] is False
+
+
+def test_ok_reply_to_update_subscription_consumes_a_sequence_number_without_a_phantom_gap():
+    """Collector >= the 2026-10-07 demo fix sequences `ok` replies (sid + seq). The replay must count them, or every add / delete /
+    get_snapshot acknowledgement would look like a lost frame and blank every book on the shared subscription."""
+    k = TapeKit()
+    base_tape(k)
+    drive_to_trigger(k)
+    k._frame({"type": "ok", "msg": {"market_tickers": [TA]}})           # sequenced reply: consumes the next seq on the sid
+    k.bid(TA, 79, 400)                                                  # the following delta carries seq + 1
+    k.adv(1)
+    k.poll(MS_ID, "closed", "finished")
+    r, stats = run_engine(k.close())
+    assert stats.get("seq_gap", 0) == 0 and stats.get("ws_ok", 0) == 1
+    assert "BAD_SEQUENCE_NUMBER" not in json.loads(r.signal_row["data_quality_flags"])
+    assert "ORDERBOOK_GAP" not in json.loads(r.signal_row["data_quality_flags"])

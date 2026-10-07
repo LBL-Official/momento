@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import pyarrow as pa
 
-TABLES_VERSION = "tables-v1.0.0"
+TABLES_VERSION = "tables-v1.1.0"
 
 _TYPES = {"i8": pa.int64(), "i4": pa.int32(), "s": pa.string(), "b": pa.bool_()}
 

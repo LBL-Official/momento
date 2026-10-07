@@ -53,6 +53,14 @@ class ArchiveConfig:
     http_backoff_base_s: float = 1.0
     http_backoff_cap_s: float = 60.0
 
+    # REST capture of registered games (public, unsigned, recorded on the rest tape)
+    rest_capture_enabled: bool = True
+    rest_capture_rps: float = 1.5                  # below the shared 2 req/s cap
+    rest_book_pre_s: float = 30.0                  # orderbook sample per market, pre-game window
+    rest_book_live_s: float = 15.0                 # ... while the game is live
+    rest_book_post_s: float = 120.0                # ... after the game, until the window closes
+    rest_market_s: float = 60.0                    # market status poll while pre/live
+
     # ESPN public site API
     espn_base_url: str = "https://site.api.espn.com/apis/site/v2/sports"
     espn_max_rps: float = 2.0
@@ -120,11 +128,13 @@ class ArchiveConfig:
             raise ValueError("kalshi_rest_rps must be in (0, 5]; the shared account limit is ~20/s")
         if not self.user_agent or "mozilla" in self.user_agent.lower() or "chrome" in self.user_agent.lower():
             raise ValueError("user_agent must be an honest identifying string, not a browser UA")
+        if self.rest_capture_rps <= 0 or self.rest_capture_rps > 3:
+            raise ValueError("rest_capture_rps must be in (0, 3]; the shared account limit is ~20/s")
         if self.discovery_days_back < 0 or self.discovery_days_ahead < 0:
             raise ValueError("discovery windows must be >= 0")
 
 
-_TABLES = ("archive", "discovery", "espn", "kalshi", "disk", "agent", "http")
+_TABLES = ("archive", "discovery", "espn", "kalshi", "rest", "disk", "agent", "http")
 
 
 def _flatten(raw: dict) -> dict:
