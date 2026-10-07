@@ -1,6 +1,6 @@
 # Deploying the tennis collector (autonomous capture)
 
-Nothing here runs automatically. Capture needs a **read-only Kalshi archiver credential**, which the study's analysis code never uses and
+Nothing here runs automatically. Capture needs a **dedicated Kalshi API key for the archiver**, which the study's analysis code never uses and
 which this repository does not create or guess; `tfx.deploy` only checks its *shape* (exists, mode 0600, three key names) and never prints a value. The archive collector's convention is `~/.kalshi/archiver.json`:
 
 ```json
@@ -8,6 +8,19 @@ which this repository does not create or guess; `tfx.deploy` only checks its *sh
 ```
 (mode `0600`; production *market data* only; create a read-only key for it in your Kalshi account. The existing `~/.kalshi/demo.json`
 and `private_key.pem` are NOT used.)
+
+## Step 0: create the key (you, in your Kalshi account; nothing here can or will do this for you)
+
+The WebSocket refuses unauthenticated connections (HTTP 401, verified), so a key is required. Kalshi's docs describe key *types* only: I
+found **no read-only scope**, so treat this key as able to trade. Mitigations: it is dedicated and revocable; the collector has no order
+code and a three-command allowlist; the study never loads it; consider a Kalshi subaccount with minimal funds.
+
+1. Kalshi -> account / API keys (docs: https://docs.kalshi.com/getting_started/api_keys) -> create a key of type **RSA** (NOT Ed25519:
+   the collector signs RSA-PSS only). Kalshi shows the private key PEM once: download it, note the key id.
+2. In your own terminal:
+   `tools/make_archiver_secret.sh --pem ~/Downloads/<the-downloaded>.pem`   (prompts for the key id with hidden input; writes
+   `~/.kalshi/archiver.json`, mode 0600, never prints a value, refuses Ed25519, refuses to overwrite). Then delete the downloaded PEM.
+3. Tell the assistant "key is in place". It checks only the file's shape (`tfx.deploy` reports exists / mode / three key names / environment).
 
 ## Steps
 
