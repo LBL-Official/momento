@@ -65,6 +65,7 @@ Heterogeneous reconstruction lake, SQLite artifacts, gitignored large files.
 | W8 | `W8/replay.sqlite` | FIRST01 observational replay |
 | B1 (first in-band) | `B1/features.sqlite` | First TRADE in 80–83¢ band (~2,884 games) |
 | B1 (first exact 83) | `B1/first83/features.sqlite` | First exact 83¢ TRADE (2,906 games) |
+| Kalshi archive (2026-27) | `~/MomentoArchive/2026-27/` (outside the repo) | Raw tapes (WS frames, REST, ESPN) → per-game Parquet, replayable; live capture only, no historical L2 |
 
 Raw W4–W8 sqlite files are gitignored. JSON/CSV research reports are kept.
 

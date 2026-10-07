@@ -1,0 +1,40 @@
+[package]
+name = "momento-tape"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89" # File::try_lock
+license = "UNLICENSED"
+publish = false
+description = "Momento Kalshi microstructure archive: raw WebSocket tape collector. Records market data only; contains no order code."
+
+# Own workspace on purpose: building here never touches the repo root Cargo.lock.
+[workspace]
+
+[lib]
+name = "momento_tape"
+path = "src/lib.rs"
+
+[[bin]]
+name = "momento-tape"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[dependencies]
+# Used ONLY for KalshiCredentials::sign, credentials_from_secret_file, refuse_if_demo,
+# WS_SIGN_PATH and redact_secrets. No other symbol of that crate is referenced.
+momento-kalshi = { path = "../../../crates/kalshi" }
+tungstenite = { version = "0.26.2", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+serde_json = "1.0.145"
+sha2 = "0.10"
+crc32fast = "1"
+zstd = "0.13"
+# Safe SIGTERM/SIGINT handling (tokio::signal): the crate itself forbids unsafe code.
+tokio = { version = "1", default-features = false, features = ["rt", "signal"] }
+
+[profile.release]
+debug = false

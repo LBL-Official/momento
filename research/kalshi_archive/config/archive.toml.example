@@ -1,0 +1,64 @@
+# Momento Kalshi microstructure archive: agent/discovery/ESPN configuration.
+# Copied to ~/MomentoArchive/runtime/config/archive.toml by the installer. Every key is
+# optional; the values below are the defaults. Research / data retention only.
+
+[archive]
+# archive_root = "~/MomentoArchive/2026-27"   # env MOMENTO_ARCHIVE_ROOT or --root wins
+season = "2026-27"
+sports = ["NBA", "NCAAB"]
+ncaab_scope = "all"                    # "all" | "p5_only"
+pregame_minutes = 90                   # subscribe_from = scheduled start - this
+subscribe_until_after_start_hours = 8  # subscribe_until = scheduled start + this
+
+[discovery]
+discovery_interval_s = 600
+discovery_days_back = 1                # also registers recently finished games
+discovery_days_ahead = 2
+kalshi_open_max_pages = 10
+kalshi_settled_max_pages = 3
+
+[kalshi]
+kalshi_rest_rps = 2.0                  # unsigned public endpoints only; the account limit is shared
+http_timeout_s = 20
+http_max_attempts = 4
+
+[rest]
+rest_capture_enabled = true            # recorded on the rest tape; unsigned public endpoints only
+rest_capture_rps = 1.5                 # below the shared 2 req/s cap; intervals stretch on big slates
+rest_book_pre_s = 30                   # orderbook sample per market before tip-off
+rest_book_live_s = 15                  # ... while live
+rest_book_post_s = 120                 # ... after the game
+rest_market_s = 60                     # market status poll
+
+[espn]
+espn_max_rps = 2.0
+espn_live_scoreboard_s = 5             # while a registered game is in its live window (NBA)
+espn_ncaab_live_scoreboard_s = 15      # NCAAB all-D1 scoreboard is ~2.6 MB per poll
+espn_pregame_scoreboard_s = 60         # inside a game's pre-game subscribe window
+espn_idle_scoreboard_s = 600
+espn_summary_plays_s = 30              # summary (plays) per live NBA game
+espn_ncaab_summary_plays_s = 60
+espn_raw_summary_snapshot_s = 300      # full raw summary body at least this often
+espn_final_resnapshot_s = 600
+
+[disk]
+warn_free_gb = 40
+critical_free_gb = 15
+halt_optional_free_gb = 25
+
+[agent]
+jobs_interval_s = 600
+heartbeat_s = 5
+# Honest, identifying User-Agent. Browser-style UAs are refused at startup.
+user_agent = "MomentoArchive/0.1 (research data retention)"
+
+# Season-phase calendar fallback (ESPN's season type and the Kalshi competition string win).
+[phase_calendar.NBA]
+preseason_end = "2026-10-19"
+regular_end = "2027-04-13"
+season_end = "2027-06-30"
+
+[phase_calendar.NCAAB]
+preseason_end = "2026-11-01"
+regular_end = "2027-03-14"
+season_end = "2027-04-10"

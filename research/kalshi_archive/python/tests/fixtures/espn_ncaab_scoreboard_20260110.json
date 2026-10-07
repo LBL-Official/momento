@@ -1,0 +1,798 @@
+{
+ "leagues": [
+  {
+   "id": "41",
+   "uid": "s:40~l:41",
+   "name": "NCAA Men's Basketball",
+   "abbreviation": "NCAAM",
+   "midsizeName": "NCAAM Basketball",
+   "slug": "mens-college-basketball",
+   "season": {
+    "year": 2026,
+    "startDate": "2025-07-01T07:00Z",
+    "endDate": "2026-04-08T06:59Z",
+    "displayName": "2025-26",
+    "type": {
+     "id": "3",
+     "type": 3,
+     "name": "Postseason",
+     "abbreviation": "post"
+    }
+   }
+  }
+ ],
+ "events": [
+  {
+   "id": "401827612",
+   "uid": "s:40~l:41~e:401827612",
+   "date": "2026-01-10T21:00Z",
+   "name": "Arizona Wildcats at TCU Horned Frogs",
+   "shortName": "ARIZ @ TCU",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401827612",
+     "uid": "s:40~l:41~e:401827612~c:401827612",
+     "date": "2026-01-10T21:00Z",
+     "attendance": 6082,
+     "type": {
+      "id": "1",
+      "abbreviation": "STD"
+     },
+     "timeValid": true,
+     "neutralSite": false,
+     "conferenceCompetition": true,
+     "playByPlayAvailable": true,
+     "recent": false,
+     "venue": {
+      "id": "2194",
+      "fullName": "Schollmaier Arena",
+      "address": {
+       "city": "Fort Worth",
+       "state": "TX"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "2628",
+       "uid": "s:40~l:41~t:2628",
+       "type": "team",
+       "order": 0,
+       "homeAway": "home",
+       "winner": false,
+       "team": {
+        "id": "2628",
+        "uid": "s:40~l:41~t:2628",
+        "location": "TCU",
+        "name": "Horned Frogs",
+        "abbreviation": "TCU",
+        "displayName": "TCU Horned Frogs",
+        "shortDisplayName": "TCU",
+        "color": "4d1979",
+        "alternateColor": "ffffff",
+        "isActive": true,
+        "venue": {
+         "id": "2194"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2628.png",
+        "conferenceId": "8"
+       },
+       "score": "73",
+       "curatedRank": {
+        "current": 99
+       }
+      },
+      {
+       "id": "12",
+       "uid": "s:40~l:41~t:12",
+       "type": "team",
+       "order": 1,
+       "homeAway": "away",
+       "winner": true,
+       "team": {
+        "id": "12",
+        "uid": "s:40~l:41~t:12",
+        "location": "Arizona",
+        "name": "Wildcats",
+        "abbreviation": "ARIZ",
+        "displayName": "Arizona Wildcats",
+        "shortDisplayName": "Arizona",
+        "color": "cc0033",
+        "alternateColor": "003366",
+        "isActive": true,
+        "venue": {
+         "id": "1064"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/12.png",
+        "conferenceId": "8"
+       },
+       "score": "86",
+       "curatedRank": {
+        "current": 1
+       }
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 2,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "startDate": "2026-01-10T21:00Z",
+     "broadcast": "ESPN"
+    }
+   ],
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 2,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   }
+  },
+  {
+   "id": "401825432",
+   "uid": "s:40~l:41~e:401825432",
+   "date": "2026-01-10T18:00Z",
+   "name": "Wisconsin Badgers at Michigan Wolverines",
+   "shortName": "WIS @ MICH",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401825432",
+     "uid": "s:40~l:41~e:401825432~c:401825432",
+     "date": "2026-01-10T18:00Z",
+     "attendance": 12707,
+     "type": {
+      "id": "1",
+      "abbreviation": "STD"
+     },
+     "timeValid": true,
+     "neutralSite": false,
+     "conferenceCompetition": true,
+     "playByPlayAvailable": true,
+     "recent": false,
+     "venue": {
+      "id": "1986",
+      "fullName": "Crisler Center",
+      "address": {
+       "city": "Ann Arbor",
+       "state": "MI"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "130",
+       "uid": "s:40~l:41~t:130",
+       "type": "team",
+       "order": 0,
+       "homeAway": "home",
+       "winner": false,
+       "team": {
+        "id": "130",
+        "uid": "s:40~l:41~t:130",
+        "location": "Michigan",
+        "name": "Wolverines",
+        "abbreviation": "MICH",
+        "displayName": "Michigan Wolverines",
+        "shortDisplayName": "Michigan",
+        "color": "00274c",
+        "alternateColor": "ffcb05",
+        "isActive": true,
+        "venue": {
+         "id": "1986"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/130.png",
+        "conferenceId": "7"
+       },
+       "score": "88",
+       "curatedRank": {
+        "current": 2
+       }
+      },
+      {
+       "id": "275",
+       "uid": "s:40~l:41~t:275",
+       "type": "team",
+       "order": 1,
+       "homeAway": "away",
+       "winner": true,
+       "team": {
+        "id": "275",
+        "uid": "s:40~l:41~t:275",
+        "location": "Wisconsin",
+        "name": "Badgers",
+        "abbreviation": "WIS",
+        "displayName": "Wisconsin Badgers",
+        "shortDisplayName": "Wisconsin",
+        "color": "a00000",
+        "alternateColor": "ffffff",
+        "isActive": true,
+        "venue": {
+         "id": "348"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/275.png",
+        "conferenceId": "7"
+       },
+       "score": "91",
+       "curatedRank": {
+        "current": 99
+       }
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 2,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "startDate": "2026-01-10T18:00Z",
+     "broadcast": "CBS"
+    }
+   ],
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 2,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   }
+  },
+  {
+   "id": "401827611",
+   "uid": "s:40~l:41~e:401827611",
+   "date": "2026-01-10T21:00Z",
+   "name": "Oklahoma State Cowboys at Iowa State Cyclones",
+   "shortName": "OKST @ ISU",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401827611",
+     "uid": "s:40~l:41~e:401827611~c:401827611",
+     "date": "2026-01-10T21:00Z",
+     "attendance": 14267,
+     "type": {
+      "id": "1",
+      "abbreviation": "STD"
+     },
+     "timeValid": true,
+     "neutralSite": false,
+     "conferenceCompetition": true,
+     "playByPlayAvailable": true,
+     "recent": false,
+     "venue": {
+      "id": "432",
+      "fullName": "Hilton Coliseum",
+      "address": {
+       "city": "Ames",
+       "state": "IA"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "66",
+       "uid": "s:40~l:41~t:66",
+       "type": "team",
+       "order": 0,
+       "homeAway": "home",
+       "winner": true,
+       "team": {
+        "id": "66",
+        "uid": "s:40~l:41~t:66",
+        "location": "Iowa State",
+        "name": "Cyclones",
+        "abbreviation": "ISU",
+        "displayName": "Iowa State Cyclones",
+        "shortDisplayName": "Iowa State",
+        "color": "ae192d",
+        "alternateColor": "ffc72a",
+        "isActive": true,
+        "venue": {
+         "id": "432"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/66.png",
+        "conferenceId": "8"
+       },
+       "score": "83",
+       "curatedRank": {
+        "current": 3
+       }
+      },
+      {
+       "id": "197",
+       "uid": "s:40~l:41~t:197",
+       "type": "team",
+       "order": 1,
+       "homeAway": "away",
+       "winner": false,
+       "team": {
+        "id": "197",
+        "uid": "s:40~l:41~t:197",
+        "location": "Oklahoma State",
+        "name": "Cowboys",
+        "abbreviation": "OKST",
+        "displayName": "Oklahoma State Cowboys",
+        "shortDisplayName": "Oklahoma St",
+        "color": "fe5c00",
+        "alternateColor": "000000",
+        "isActive": true,
+        "venue": {
+         "id": "1992"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/197.png",
+        "conferenceId": "8"
+       },
+       "score": "71",
+       "curatedRank": {
+        "current": 99
+       }
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 2,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "startDate": "2026-01-10T21:00Z",
+     "broadcast": "ESPN2"
+    }
+   ],
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 2,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   }
+  },
+  {
+   "id": "401822893",
+   "uid": "s:40~l:41~e:401822893",
+   "date": "2026-01-10T17:30Z",
+   "name": "DePaul Blue Demons at UConn Huskies",
+   "shortName": "DEP @ CONN",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401822893",
+     "uid": "s:40~l:41~e:401822893~c:401822893",
+     "date": "2026-01-10T17:30Z",
+     "attendance": 15495,
+     "type": {
+      "id": "1",
+      "abbreviation": "STD"
+     },
+     "timeValid": true,
+     "neutralSite": false,
+     "conferenceCompetition": true,
+     "playByPlayAvailable": true,
+     "recent": false,
+     "venue": {
+      "id": "64",
+      "fullName": "PeoplesBank Arena",
+      "address": {
+       "city": "Hartford",
+       "state": "CT"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "41",
+       "uid": "s:40~l:41~t:41",
+       "type": "team",
+       "order": 0,
+       "homeAway": "home",
+       "winner": true,
+       "team": {
+        "id": "41",
+        "uid": "s:40~l:41~t:41",
+        "location": "UConn",
+        "name": "Huskies",
+        "abbreviation": "CONN",
+        "displayName": "UConn Huskies",
+        "shortDisplayName": "UConn",
+        "color": "0c2340",
+        "alternateColor": "a2aaad",
+        "isActive": true,
+        "venue": {
+         "id": "1956"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/41.png",
+        "conferenceId": "4"
+       },
+       "score": "72",
+       "curatedRank": {
+        "current": 4
+       }
+      },
+      {
+       "id": "305",
+       "uid": "s:40~l:41~t:305",
+       "type": "team",
+       "order": 1,
+       "homeAway": "away",
+       "winner": false,
+       "team": {
+        "id": "305",
+        "uid": "s:40~l:41~t:305",
+        "location": "DePaul",
+        "name": "Blue Demons",
+        "abbreviation": "DEP",
+        "displayName": "DePaul Blue Demons",
+        "shortDisplayName": "DePaul",
+        "color": "2d649c",
+        "alternateColor": "ce1125",
+        "isActive": true,
+        "venue": {
+         "id": "5427"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/305.png",
+        "conferenceId": "4"
+       },
+       "score": "60",
+       "curatedRank": {
+        "current": 99
+       }
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 2,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "startDate": "2026-01-10T17:30Z",
+     "broadcast": "TNT"
+    }
+   ],
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 2,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   }
+  },
+  {
+   "id": "401825433",
+   "uid": "s:40~l:41~e:401825433",
+   "date": "2026-01-10T19:00Z",
+   "name": "Penn State Nittany Lions at Purdue Boilermakers",
+   "shortName": "PSU @ PUR",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401825433",
+     "uid": "s:40~l:41~e:401825433~c:401825433",
+     "date": "2026-01-10T19:00Z",
+     "attendance": 14876,
+     "type": {
+      "id": "1",
+      "abbreviation": "STD"
+     },
+     "timeValid": true,
+     "neutralSite": false,
+     "conferenceCompetition": true,
+     "playByPlayAvailable": true,
+     "recent": false,
+     "venue": {
+      "id": "399",
+      "fullName": "Mackey Arena",
+      "address": {
+       "city": "West Lafayette",
+       "state": "IN"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "2509",
+       "uid": "s:40~l:41~t:2509",
+       "type": "team",
+       "order": 0,
+       "homeAway": "home",
+       "winner": true,
+       "team": {
+        "id": "2509",
+        "uid": "s:40~l:41~t:2509",
+        "location": "Purdue",
+        "name": "Boilermakers",
+        "abbreviation": "PUR",
+        "displayName": "Purdue Boilermakers",
+        "shortDisplayName": "Purdue",
+        "color": "ceb888",
+        "alternateColor": "000000",
+        "isActive": true,
+        "venue": {
+         "id": "399"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2509.png",
+        "conferenceId": "7"
+       },
+       "score": "93",
+       "curatedRank": {
+        "current": 5
+       }
+      },
+      {
+       "id": "213",
+       "uid": "s:40~l:41~t:213",
+       "type": "team",
+       "order": 1,
+       "homeAway": "away",
+       "winner": false,
+       "team": {
+        "id": "213",
+        "uid": "s:40~l:41~t:213",
+        "location": "Penn State",
+        "name": "Nittany Lions",
+        "abbreviation": "PSU",
+        "displayName": "Penn State Nittany Lions",
+        "shortDisplayName": "Penn State",
+        "color": "061440",
+        "alternateColor": "ffffff",
+        "isActive": true,
+        "venue": {
+         "id": "1942"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/213.png",
+        "conferenceId": "7"
+       },
+       "score": "85",
+       "curatedRank": {
+        "current": 99
+       }
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 2,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "startDate": "2026-01-10T19:00Z",
+     "broadcast": "BTN"
+    }
+   ],
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 2,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   }
+  },
+  {
+   "id": "401820657",
+   "uid": "s:40~l:41~e:401820657",
+   "date": "2026-01-10T19:00Z",
+   "name": "SMU Mustangs at Duke Blue Devils",
+   "shortName": "SMU @ DUKE",
+   "season": {
+    "year": 2026,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401820657",
+     "uid": "s:40~l:41~e:401820657~c:401820657",
+     "date": "2026-01-10T19:00Z",
+     "attendance": 9314,
+     "type": {
+      "id": "1",
+      "abbreviation": "STD"
+     },
+     "timeValid": true,
+     "neutralSite": false,
+     "conferenceCompetition": true,
+     "playByPlayAvailable": true,
+     "recent": false,
+     "venue": {
+      "id": "1914",
+      "fullName": "Cameron Indoor Stadium",
+      "address": {
+       "city": "Durham",
+       "state": "NC"
+      },
+      "indoor": true
+     },
+     "competitors": [
+      {
+       "id": "150",
+       "uid": "s:40~l:41~t:150",
+       "type": "team",
+       "order": 0,
+       "homeAway": "home",
+       "winner": true,
+       "team": {
+        "id": "150",
+        "uid": "s:40~l:41~t:150",
+        "location": "Duke",
+        "name": "Blue Devils",
+        "abbreviation": "DUKE",
+        "displayName": "Duke Blue Devils",
+        "shortDisplayName": "Duke",
+        "color": "00539b",
+        "alternateColor": "ffffff",
+        "isActive": true,
+        "venue": {
+         "id": "1914"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/150.png",
+        "conferenceId": "2"
+       },
+       "score": "82",
+       "curatedRank": {
+        "current": 6
+       }
+      },
+      {
+       "id": "2567",
+       "uid": "s:40~l:41~t:2567",
+       "type": "team",
+       "order": 1,
+       "homeAway": "away",
+       "winner": false,
+       "team": {
+        "id": "2567",
+        "uid": "s:40~l:41~t:2567",
+        "location": "SMU",
+        "name": "Mustangs",
+        "abbreviation": "SMU",
+        "displayName": "SMU Mustangs",
+        "shortDisplayName": "SMU",
+        "color": "a80000",
+        "alternateColor": "0033a1",
+        "isActive": true,
+        "venue": {
+         "id": "1961"
+        },
+        "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/2567.png",
+        "conferenceId": "2"
+       },
+       "score": "75",
+       "curatedRank": {
+        "current": 24
+       }
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 2,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final",
+       "shortDetail": "Final"
+      }
+     },
+     "startDate": "2026-01-10T19:00Z",
+     "broadcast": "ESPN"
+    }
+   ],
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 2,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final",
+     "shortDetail": "Final"
+    }
+   }
+  }
+ ],
+ "eventsDate": {
+  "date": "2026-01-10T21:00Z",
+  "seasonType": 2
+ }
+}

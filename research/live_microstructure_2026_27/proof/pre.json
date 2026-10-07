@@ -1,0 +1,70 @@
+{
+  "host": {
+    "armed": false,
+    "binary_sha256": "f23cde8d9e1bb8f6048a548bb3e05472a82195786f0fb4301647d9f56477aec2",
+    "config_hash_reported_by_binary": "2c9e259e7731d4bfc0f5420ec27dcd964fa1a7e0902ab9827bd75cfacac60807",
+    "config_sha256": "2c9e259e7731d4bfc0f5420ec27dcd964fa1a7e0902ab9827bd75cfacac60807",
+    "contract_sha256": "5f49aca586ab0cf202a3d5352a0cfacd6dfa320e3d4ab3d55f18f3d1212e4eec",
+    "executing": false,
+    "identity": {
+      "binary_sha256": "f23cde8d9e1bb8f6048a548bb3e05472a82195786f0fb4301647d9f56477aec2",
+      "build_id": "nba001-20261006T060758Z",
+      "git_sha": "5e03efa390c46faa528a0d78497c3c0d2d1e105a",
+      "mode": "FIRST78_LIVE_V1_PRODUCTION_CAPABLE_SHADOW",
+      "unit": "momento-nba-001.service"
+    },
+    "momento_live_active": "inactive",
+    "observed_at": "2026-10-06T12:21:36Z",
+    "policy_hash": "63353115465e55a781c8c370a9084de46fcbce1ecd5c553dbc3da9198a9c7e29",
+    "production_orders_compiled": true,
+    "status": "OBSERVED",
+    "unit": {
+      "ActiveEnterTimestamp": "Tue 2026-10-06 07:49:00 UTC",
+      "ActiveState": "active",
+      "ExecMainStatus": "0",
+      "MainPID": "3024136",
+      "NRestarts": "0",
+      "SubState": "running"
+    }
+  },
+  "label": "pre",
+  "local": {
+    "cargo_lock_sha256": "12473333968b18d63594731c99a956253e4059ab97e6009a12c7790ec7c72774",
+    "cargo_toml_sha256": "8875574ed2bc0b12890ea5547a7fe836733f2a262fc164eaef35c2d486376d2d",
+    "contract_blob_at_deployed_source_sha256": "5f49aca586ab0cf202a3d5352a0cfacd6dfa320e3d4ab3d55f18f3d1212e4eec",
+    "contract_worktree_sha256": "c2bfd7d1d0296aaeb1099ca929fc2af8f0d64de701979455c439393b00397804",
+    "head": "65179761a93a4756d6368c321bb4994cf9af82db",
+    "nba001_closure_lines": 167,
+    "nba001_closure_sha256": "c2e7c5452d5fb4dc2d675f79aea95521f0276c994e73bcd2f7712f1e6738c46f",
+    "prod_path_tree_ids": {
+      "Cargo.lock": "720e6f9b5f0f561e3de33a16096cd7e870ff9df1",
+      "Cargo.toml": "5f3501e0cf1d1e22a779937dfe109671345e9de6",
+      "apps/nba-001": "5f840a1cc51ce6fb3b72109e65c4e5892cda6d28",
+      "config": "4e7b1dbe4a962212465a804ca163a1b09ae0619b",
+      "crates/core": "023adb11806295186dea246b334f4d80c30eb39e",
+      "crates/kalshi": "61c9ddf0fedddc085d15d771ad7c3b36bfc02bc8",
+      "deploy": "b3c111b5ded2f933d3475f5589e5bcf85ca1b8c6",
+      "research/vital/bots/nba-001": "9dde3a191ac24f9ce7be29733f96b9dc495a7c5d",
+      "rust-toolchain.toml": "aa20bc990d6f843fffb559d502c73c74132111d0",
+      "strategies": "fdab59bd5cb80162d11f5d5381937cc5fd96c327"
+    },
+    "prod_paths": [
+      "apps/nba-001",
+      "strategies",
+      "crates/core",
+      "crates/kalshi",
+      "config",
+      "deploy",
+      "Cargo.lock",
+      "Cargo.toml",
+      "rust-toolchain.toml",
+      "research/vital/bots/nba-001"
+    ],
+    "prod_paths_clean_vs_head": true,
+    "prod_paths_dirty": [],
+    "prod_paths_untracked": [],
+    "rendered_host_config_sha256": "2c9e259e7731d4bfc0f5420ec27dcd964fa1a7e0902ab9827bd75cfacac60807",
+    "rust_toolchain_sha256": "07487db9d6b45de2f308f9fb578c9c46041381c3ee44ef782eca64150a394772"
+  },
+  "taken_at": "2026-10-06T12:21:29Z"
+}

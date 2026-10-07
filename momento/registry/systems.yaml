@@ -796,6 +796,7 @@ systems:
       - ROLLER/roller/maintenance/update.py
       - crates/research-ingest/
       - apps/research-ingest/
+      - research/kalshi_archive/
     research_paths:
       - docs/research/architecture-decisions/ADR-0021-continuous-ingestion-plane.md
       - docs/research/backtesting_rebuild/ingest/
@@ -826,7 +827,7 @@ systems:
       - research-ingest
       - auto_roller
       - ROLLER/roller/maintenance
-    notes: ADAPTER plus POINTER. Autojest is not built. Autoingest program is not built. ROLLER/roller/maintenance/update.py is ingest, not System Maintenance. Polymarket basis is LAST_TRADE_PRINT. Do not merge venues into one quote.
+    notes: ADAPTER plus POINTER. Autojest is not built. Autoingest program is not built. ROLLER/roller/maintenance/update.py is ingest, not System Maintenance. Polymarket basis is LAST_TRADE_PRINT. Do not merge venues into one quote. research/kalshi_archive/ is the 2026-27 raw-first Kalshi order-book/trade/ESPN tape archive (live capture only; no historical L2 exists at the venue). Research only. Does not submit.
 
   - id: trade_reconciliation
     display_name: Trade Reconciliation

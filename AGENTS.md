@@ -96,6 +96,27 @@ routing follows the market `exchange_index`. Desk `#/execution/nba` on `:5190` r
 status over read-only SSM. How-to: `docs/operations/NBA_001.md`. Does not
 touch `momento-live.service`. Does not move funds.
 
+**Kalshi microstructure archive:** Raw-first, replayable 2026-27 NBA/NCAAB
+archive of Kalshi order books, trades, market lifecycle and ESPN state.
+Package `research/kalshi_archive/` (Rust collector `collector/` =
+`momento-tape`; Python `python/momento_archive/`); CLI `bin/momento-data`.
+Runtime and data live OUTSIDE `~/Desktop` at `~/MomentoArchive/` because macOS
+blocks launchd-spawned processes from reading `~/Desktop` (the Auto Roller
+agents exit 126 for that reason). launchd agents
+`com.momento.archive.collector` (gated on `~/.kalshi/archiver.json`) and
+`com.momento.archive.agent`. Tape format `schemas/tape_v1.md` is frozen and
+immutable; Python replay (`schemas/replay_v1.md`) is the canonical
+interpretation. Kalshi exposes no historical order book: depth exists only from
+live capture, and games before capture are `CANDLES_AND_TRADES_ONLY`. Research
+only. Submits nothing; the collector links no order code and signs only the WS
+handshake with its own dedicated key. Never touch `momento-nba-001` /
+`momento-live` or what feeds their binaries (`apps/nba-001`, `crates/core`,
+`crates/kalshi`, `strategies/nba`, root `Cargo.lock`, `rust-toolchain.toml`);
+the collector has its own Cargo workspace and lockfile. Production-identity
+proof: `research/kalshi_archive/tools/prod_guard.py`. How-to:
+`docs/operations/KALSHI_ORDERBOOK_ARCHIVE.md`. Agent rule:
+`.cursor/rules/25-kalshi-archive.mdc`.
+
 **Momento LS:** Direct observe of `momento-live.service`. Not Vital.
 Not the System Maintenance product UI (that is Systimo).
 Package + API: `ROLLER/roller/ls/` and `ROLLER/scripts/ls_api.py`

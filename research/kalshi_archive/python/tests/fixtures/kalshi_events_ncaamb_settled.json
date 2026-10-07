@@ -1,0 +1,162 @@
+{
+ "cursor": "CgYIyIS9zgYSG0tYTkNBQU1CR0FNRS0yNkFQUjAySUxTVEFVQg",
+ "events": [
+  {
+   "category": "Sports",
+   "collateral_return_type": "MECNET",
+   "event_ticker": "KXNCAAMBGAME-26APR04MICHARIZ",
+   "exchange_index": 0,
+   "last_updated_ts": "2026-08-28T22:27:53.081598Z",
+   "mutually_exclusive": true,
+   "product_metadata": {
+    "competition": "CBB Tournament",
+    "competition_scope": "Game"
+   },
+   "series_ticker": "KXNCAAMBGAME",
+   "settlement_sources": [
+    {
+     "name": "ESPN",
+     "url": "https://www.espn.com/"
+    },
+    {
+     "name": "Kalshi using information originating from the NCAA",
+     "url": "https://www.ncaa.com/sports/basketball-men/d1"
+    }
+   ],
+   "strike_period": "",
+   "sub_title": "MICH at ARIZ (Apr 4)",
+   "title": "Michigan at Arizona"
+  },
+  {
+   "category": "Sports",
+   "collateral_return_type": "MECNET",
+   "event_ticker": "KXNCAAMBGAME-26APR04ILLCONN",
+   "exchange_index": 0,
+   "last_updated_ts": "2026-08-28T22:27:53.081598Z",
+   "mutually_exclusive": true,
+   "product_metadata": {
+    "competition": "CBB Tournament",
+    "competition_scope": "Game"
+   },
+   "series_ticker": "KXNCAAMBGAME",
+   "settlement_sources": [
+    {
+     "name": "ESPN",
+     "url": "https://www.espn.com/"
+    },
+    {
+     "name": "Kalshi using information originating from the NCAA",
+     "url": "https://www.ncaa.com/sports/basketball-men/d1"
+    }
+   ],
+   "strike_period": "",
+   "sub_title": "ILL at CONN (Apr 4)",
+   "title": "Illinois at UConn"
+  },
+  {
+   "category": "Sports",
+   "collateral_return_type": "MECNET",
+   "event_ticker": "KXNCAAMBGAME-26APR04WVUCREI",
+   "exchange_index": 0,
+   "last_updated_ts": "2026-08-28T22:23:49.4066Z",
+   "mutually_exclusive": true,
+   "product_metadata": {
+    "competition": "College Basketball Crown",
+    "competition_scope": "Game"
+   },
+   "series_ticker": "KXNCAAMBGAME",
+   "settlement_sources": [
+    {
+     "name": "ESPN",
+     "url": "https://www.espn.com/"
+    },
+    {
+     "name": "Kalshi using information originating from the NCAA",
+     "url": "https://www.ncaa.com/sports/basketball-men/d1"
+    }
+   ],
+   "strike_period": "",
+   "sub_title": "WVU at CREI (Apr 4)",
+   "title": "West Virginia at Creighton"
+  },
+  {
+   "category": "Sports",
+   "collateral_return_type": "MECNET",
+   "event_ticker": "KXNCAAMBGAME-26APR04OKLABAY",
+   "exchange_index": 0,
+   "last_updated_ts": "2026-08-28T22:23:49.4066Z",
+   "mutually_exclusive": true,
+   "product_metadata": {
+    "competition": "College Basketball Crown",
+    "competition_scope": "Game"
+   },
+   "series_ticker": "KXNCAAMBGAME",
+   "settlement_sources": [
+    {
+     "name": "ESPN",
+     "url": "https://www.espn.com/"
+    },
+    {
+     "name": "Kalshi using information originating from the NCAA",
+     "url": "https://www.ncaa.com/sports/basketball-men/d1"
+    }
+   ],
+   "strike_period": "",
+   "sub_title": "OKLA at BAY (Apr 4)",
+   "title": "Oklahoma at Baylor"
+  },
+  {
+   "category": "Sports",
+   "collateral_return_type": "MECNET",
+   "event_ticker": "KXNCAAMBGAME-26APR02RUTGCREI",
+   "exchange_index": 0,
+   "last_updated_ts": "2026-08-28T22:27:53.081598Z",
+   "mutually_exclusive": true,
+   "product_metadata": {
+    "competition": "College Basketball Crown",
+    "competition_scope": "Game"
+   },
+   "series_ticker": "KXNCAAMBGAME",
+   "settlement_sources": [
+    {
+     "name": "ESPN",
+     "url": "https://www.espn.com/"
+    },
+    {
+     "name": "Kalshi using information originating from the NCAA",
+     "url": "https://www.ncaa.com/sports/basketball-men/d1"
+    }
+   ],
+   "strike_period": "",
+   "sub_title": "RUTG at CREI (Apr 2)",
+   "title": "Rutgers at Creighton"
+  },
+  {
+   "category": "Sports",
+   "collateral_return_type": "MECNET",
+   "event_ticker": "KXNCAAMBGAME-26APR02ILSTAUB",
+   "exchange_index": 0,
+   "last_updated_ts": "2026-08-28T22:27:53.081598Z",
+   "mutually_exclusive": true,
+   "product_metadata": {
+    "competition": "NIT",
+    "competition_scope": "Game"
+   },
+   "series_ticker": "KXNCAAMBGAME",
+   "settlement_sources": [
+    {
+     "name": "ESPN",
+     "url": "https://www.espn.com/"
+    },
+    {
+     "name": "Kalshi using information originating from the NCAA",
+     "url": "https://www.ncaa.com/sports/basketball-men/d1"
+    }
+   ],
+   "strike_period": "",
+   "sub_title": "ILST at AUB (Apr 2)",
+   "title": "Illinois St. at Auburn"
+  }
+ ],
+ "milestones": []
+}

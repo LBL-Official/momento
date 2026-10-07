@@ -1,0 +1,6 @@
+#!/bin/sh
+# Kalshi microstructure archive CLI (research/kalshi_archive). Repo source, ROLLER interpreter.
+# The launchd services run the installed copy under ~/MomentoArchive/runtime instead.
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+export PYTHONPATH="$ROOT/research/kalshi_archive/python${PYTHONPATH:+:$PYTHONPATH}"
+exec "$ROOT/ROLLER/.venv/bin/python" -m momento_archive.cli "$@"

@@ -120,3 +120,11 @@ __pycache__/
 *.log
 logs/
 .DS_Store
+
+# Kalshi microstructure archive (research/kalshi_archive): raw tapes and archive data never go to git.
+# The archive root lives outside the repo (~/MomentoArchive); these are safety nets.
+*.mkt
+*.mkt.open
+*.mkt.corrupt
+/research/kalshi_archive/collector/target/
+!/research/kalshi_archive/schemas/fixtures/**/*.mkt

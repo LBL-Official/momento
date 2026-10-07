@@ -1,0 +1,77 @@
+{
+  "limitations": [
+    "2026 candles are raw API candles without the warehouse's is_valid/is_duplicate flags",
+    "tiny samples; differences are not statistically distinguishable unless a p-value says so"
+  ],
+  "method_note": "1-minute candles + ESPN play-by-play for both seasons, one shared code path; PROXY_NOT_EXACT",
+  "microstructure": {
+    "2025": "ORDERBOOK_HISTORY_AVAILABLE = NO: no depth, queue or sub-minute data exists",
+    "2026": "metrics requiring the live order book are 2026-27-only and appear only for games captured by the live collector (none captured yet in the preseason)"
+  },
+  "scope": "NBA PRESEASON ONLY; not regular-season inference",
+  "season_2025": {
+    "fav_mid_median_by_elapsed_min": {
+      "0": 66.5,
+      "120": 66.0,
+      "30": 68.0,
+      "60": 69.5,
+      "90": 70.0
+    },
+    "favorite_win_rate": 0.628,
+    "games": 43,
+    "games_with_in_game_80_touch": 42,
+    "in_lane_hold_net_ev_c": -2.5,
+    "in_lane_hold_win_rate": 0.778,
+    "in_lane_hold_wins": 14,
+    "in_lane_q2_q3": 18,
+    "in_lane_share_of_games": 0.419,
+    "median_in_game_volume_contracts": 215740,
+    "median_max_post_touch_drawdown_c": 20.5,
+    "median_mean_spread_c": 2.68,
+    "median_time_to_90_min": 113.6,
+    "share_reaching_90": 0.953,
+    "touch_period_counts": {
+      "OT/other": 0,
+      "Q1": 11,
+      "Q2": 14,
+      "Q3": 5,
+      "Q4": 12
+    },
+    "touch_share": 0.977
+  },
+  "season_2026": {
+    "fav_mid_median_by_elapsed_min": {
+      "0": 58.5,
+      "120": 29.25,
+      "30": 56.5,
+      "60": 40.5,
+      "90": 34.5
+    },
+    "favorite_win_rate": 0.333,
+    "games": 9,
+    "games_with_in_game_80_touch": 9,
+    "in_lane_hold_net_ev_c": 5.43,
+    "in_lane_hold_win_rate": 0.857,
+    "in_lane_hold_wins": 6,
+    "in_lane_q2_q3": 7,
+    "in_lane_share_of_games": 0.778,
+    "median_in_game_volume_contracts": 1164308,
+    "median_max_post_touch_drawdown_c": 7,
+    "median_mean_spread_c": 1.35,
+    "median_time_to_90_min": 95.15,
+    "share_reaching_90": 0.889,
+    "touch_period_counts": {
+      "OT/other": 0,
+      "Q1": 2,
+      "Q2": 3,
+      "Q3": 4,
+      "Q4": 0
+    },
+    "touch_share": 1.0
+  },
+  "tests": {
+    "in_lane_hold_win_fisher_p": 1.0,
+    "in_lane_share_fisher_p": 0.071,
+    "touch_share_fisher_p": 1.0
+  }
+}

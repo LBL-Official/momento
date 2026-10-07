@@ -1,0 +1,42 @@
+---
+description: Kalshi microstructure archive — raw-first tapes, replay, shadow research
+alwaysApply: true
+---
+
+# Kalshi microstructure archive (2026-27)
+
+Preserves what Kalshi will not retain: order-book snapshots and deltas, trades,
+lifecycle, and ESPN state, as immutable tapes that can be replayed later.
+
+```
+LIVE EXECUTION = FALSE
+RESEARCH ONLY: THE COLLECTOR LINKS NO ORDER CODE
+NO HISTORICAL L2 AT THE VENUE: BOOKS EXIST ONLY FROM LIVE CAPTURE
+TAPE v1 IS FROZEN AND IMMUTABLE
+PYTHON REPLAY IS CANONICAL
+```
+
+Code: `research/kalshi_archive/` (`collector/` Rust `momento-tape`, own Cargo
+workspace and lockfile; `python/momento_archive/`). CLI: `bin/momento-data`.
+Data and runtime: `~/MomentoArchive/` (outside `~/Desktop`; launchd children
+cannot read it). Specs: `research/kalshi_archive/schemas/`.
+How-to: `docs/operations/KALSHI_ORDERBOOK_ARCHIVE.md`.
+
+## Absolute
+
+- Never edit `apps/nba-001`, `crates/core`, `crates/kalshi`, `strategies/nba`,
+  root `Cargo.lock`, `Cargo.toml`, `rust-toolchain.toml`, `config/`, `deploy/`
+  or `research/vital/bots/nba-001` for archive work. Run
+  `research/kalshi_archive/tools/prod_guard.py` before and after.
+- Never run cargo from the repo root for the collector; only inside
+  `research/kalshi_archive/collector/` with `--offline`.
+- Do not send, amend or cancel orders. The collector allows only WS
+  `subscribe`/`unsubscribe`/`update_subscription` on `orderbook_delta`,
+  `trade`, `ticker`, `market_lifecycle_v2`.
+- Archiver REST stays unsigned and public at <= 2 req/s (the account limit is
+  shared with production). Use the dedicated key `~/.kalshi/archiver.json`.
+- Honest identifying User-Agent only. No browser-identity spoofing.
+- Never mutate a sealed tape segment. Never delete archive data automatically.
+- Do not read or print key material.
+- Missing data is `UNAVAILABLE` or a labeled gap, never repaired silently.
+- Candle path is not a fill. A virtual maker intent is a record, not an order.

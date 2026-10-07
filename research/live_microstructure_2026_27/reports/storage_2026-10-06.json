@@ -1,0 +1,113 @@
+{
+  "disk": {
+    "free_bytes": 124146229248,
+    "halt_optional": false,
+    "level": "OK"
+  },
+  "generated_for": "2026-10-06 measured on the real archive",
+  "measured_non_websocket": {
+    "avg_compacted_bytes_per_game": 1035778.0,
+    "games": 10,
+    "nba_season_gb_1230_games": 1.1865114234387875,
+    "raw_tape_bytes_measured": {
+      "backfill": 4498276,
+      "espn": 16100759,
+      "kalshi": 0,
+      "rest": 2554091
+    },
+    "scope": "compacted tables only (trades, status, rest_books, venue candles, ESPN state/plays); excludes raw tapes"
+  },
+  "per_game_summary": [
+    {
+      "espn_bytes": 33399,
+      "game_key": "KXNBAGAME-26OCT03MIATOR",
+      "other_bytes": 739424,
+      "total_bytes": 772823
+    },
+    {
+      "espn_bytes": 33625,
+      "game_key": "KXNBAGAME-26OCT04GSWLAC",
+      "other_bytes": 1621807,
+      "total_bytes": 1655432
+    },
+    {
+      "espn_bytes": 31835,
+      "game_key": "KXNBAGAME-26OCT04UTADEN",
+      "other_bytes": 899608,
+      "total_bytes": 931443
+    },
+    {
+      "espn_bytes": 32360,
+      "game_key": "KXNBAGAME-26OCT05MEMATL",
+      "other_bytes": 571344,
+      "total_bytes": 603704
+    },
+    {
+      "espn_bytes": 33275,
+      "game_key": "KXNBAGAME-26OCT05NYKPHI",
+      "other_bytes": 1127004,
+      "total_bytes": 1160279
+    },
+    {
+      "espn_bytes": 33372,
+      "game_key": "KXNBAGAME-26OCT05PHXDET",
+      "other_bytes": 1005432,
+      "total_bytes": 1038804
+    },
+    {
+      "espn_bytes": 32978,
+      "game_key": "KXNBAGAME-26OCT05MINMIL",
+      "other_bytes": 753142,
+      "total_bytes": 786120
+    },
+    {
+      "espn_bytes": 32838,
+      "game_key": "KXNBAGAME-26OCT05LALSAC",
+      "other_bytes": 1096354,
+      "total_bytes": 1129192
+    },
+    {
+      "espn_bytes": 105560,
+      "game_key": "KXNBAGAME-26OCT06BKNCHA",
+      "other_bytes": 556859,
+      "total_bytes": 662419
+    },
+    {
+      "espn_bytes": 108436,
+      "game_key": "KXNBAGAME-26OCT06NOPOKC",
+      "other_bytes": 1509128,
+      "total_bytes": 1617564
+    }
+  ],
+  "projection_note": "order-book (WebSocket) bytes are UNMEASURED until a game is captured live; no figure is guessed. REST/ESPN/backfill bytes above are measured.",
+  "tape_streams": {
+    "backfill": {
+      "compressed_bytes": 4496436,
+      "file_bytes": 4498276,
+      "ratio": 11.28002555801973,
+      "segments": 1,
+      "uncompressed_bytes": 50719913
+    },
+    "espn": {
+      "compressed_bytes": 16062775,
+      "file_bytes": 16100759,
+      "ratio": 7.48132399289662,
+      "segments": 32,
+      "uncompressed_bytes": 120170824
+    },
+    "kalshi": {
+      "compressed_bytes": 0,
+      "file_bytes": 0,
+      "ratio": null,
+      "segments": 0,
+      "uncompressed_bytes": 0
+    },
+    "rest": {
+      "compressed_bytes": 2540339,
+      "file_bytes": 2554091,
+      "ratio": 5.77435019499366,
+      "segments": 7,
+      "uncompressed_bytes": 14668807
+    }
+  }
+}

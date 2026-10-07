@@ -1,0 +1,53 @@
+{
+ "cursor": "EhIKEAclFQP68bz_SYi5mA5sm3EaDAiGvIbWBhCog83MAQ",
+ "trades": [
+  {
+   "count_fp": "1.00",
+   "created_time": "2026-10-04T00:29:58.429081Z",
+   "is_block_trade": false,
+   "no_price_dollars": "0.0800",
+   "taker_book_side": "bid",
+   "taker_outcome_side": "yes",
+   "taker_side": "yes",
+   "ticker": "KXNBAGAME-26OCT03MIATOR-MIA",
+   "trade_id": "07251515-f059-b374-5b75-e3027a3c0b12",
+   "yes_price_dollars": "0.9200"
+  },
+  {
+   "count_fp": "9.00",
+   "created_time": "2026-10-04T00:29:58.429081Z",
+   "is_block_trade": false,
+   "no_price_dollars": "0.0800",
+   "taker_book_side": "bid",
+   "taker_outcome_side": "yes",
+   "taker_side": "yes",
+   "ticker": "KXNBAGAME-26OCT03MIATOR-MIA",
+   "trade_id": "07251514-2e29-b6c1-7f36-36bc57f6aead",
+   "yes_price_dollars": "0.9200"
+  },
+  {
+   "count_fp": "15.00",
+   "created_time": "2026-10-04T00:29:58.429081Z",
+   "is_block_trade": false,
+   "no_price_dollars": "0.0800",
+   "taker_book_side": "bid",
+   "taker_outcome_side": "yes",
+   "taker_side": "yes",
+   "ticker": "KXNBAGAME-26OCT03MIATOR-MIA",
+   "trade_id": "07251514-2a11-b9ab-478c-030da2c8f45b",
+   "yes_price_dollars": "0.9200"
+  },
+  {
+   "count_fp": "68.00",
+   "created_time": "2026-10-04T00:29:58.429081Z",
+   "is_block_trade": false,
+   "no_price_dollars": "0.0800",
+   "taker_book_side": "bid",
+   "taker_outcome_side": "yes",
+   "taker_side": "yes",
+   "ticker": "KXNBAGAME-26OCT03MIATOR-MIA",
+   "trade_id": "07251503-faf1-bcff-4988-b9980e6c9b71",
+   "yes_price_dollars": "0.9200"
+  }
+ ]
+}

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "momento-archive"
+version = "0.1.0"
+description = "Momento Kalshi microstructure archive: tape reader/writer, discovery, ESPN capture, compaction, deterministic replay, shadow research. Research only; submits nothing."
+requires-python = ">=3.14"
+dependencies = [
+    "pyarrow>=22,<23",
+    "duckdb>=1.1,<2",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<9"]
+
+[project.scripts]
+momento-data = "momento_archive.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["momento_archive*"]
+
+[tool.setuptools.package-data]
+momento_archive = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
