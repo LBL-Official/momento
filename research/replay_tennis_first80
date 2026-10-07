@@ -1,0 +1,5 @@
+#!/bin/bash
+# research/replay_tennis_first80 --market <ticker> : rebuild one tennis match from the raw tapes and show why a trade was (not) counted.
+DIR="$(cd "$(dirname "$0")" && pwd)"
+PY="${TFX_PYTHON:-$DIR/../ROLLER/.venv/bin/python}"
+PYTHONPATH="$DIR/tennis_first80_85_65_prospective/src" exec "$PY" -m tfx.replay_cli "$@"
