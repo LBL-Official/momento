@@ -37,6 +37,7 @@ from . import derive as D
 from . import espn_merge as EM
 from . import health as H
 from . import manifest as M
+from . import markets_meta as MM
 from . import season_index as SI
 from . import storage as ST
 from . import validate as V
@@ -120,6 +121,12 @@ def process_game(cfg: ArchiveConfig, g: dict, *, halt_optional: bool, replay_che
         parts["venue_candles"] = nc.get("inputs_fingerprint")
     except Exception as exc:  # noqa: BLE001
         res["errors"].append(f"candles: {exc!r}"[:300])
+    try:
+        mm = MM.normalize_meta(root, g)
+        res["steps"]["markets_meta"] = mm["status"]
+        parts["markets_meta"] = mm.get("inputs_fingerprint")
+    except Exception as exc:  # noqa: BLE001
+        res["errors"].append(f"markets_meta: {exc!r}"[:300])
     fp = _game_fingerprint(root, g, parts)
     jpath = gdir / "_jobs.json"
     prev = None

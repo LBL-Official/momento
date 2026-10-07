@@ -21,6 +21,7 @@ from pathlib import Path
 from . import backfill as BF  # noqa: F401  (registers the venue_candles_1m table definition)
 from . import compact as C
 from . import espn_merge as EM  # registers the espn_* table definitions
+from . import markets_meta as MM  # noqa: F401  (registers the markets_meta table definition)
 from . import manifest as M
 from . import parquet_io as P
 from . import validate as V
@@ -68,6 +69,11 @@ def verify_game(archive_root, game: dict, *, deep: bool = False) -> dict:
     try:
         vj = json.loads((gdir / "venue" / "_venue.json").read_text())
         tables += _check_tables(gdir / "venue", vj, "venue", problems)
+    except (OSError, ValueError):
+        pass
+    try:
+        mj = json.loads((gdir / "venue" / "_meta.json").read_text())
+        tables += _check_tables(gdir / "venue", mj, "venue_meta", problems)
     except (OSError, ValueError):
         pass
     kal = C.read_compact_json(root, game)

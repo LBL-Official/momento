@@ -76,6 +76,11 @@ work. That run corrected two assumptions (one sid per channel per connection, so
 A real recording is kept as a golden fixture (`research/kalshi_archive/schemas/fixtures/demo_real/`). Delta, `trade` and
 `ticker` payloads were not exercised because the demo markets were static; those remain unverified.
 
+## Next study
+
+`CAPITAL_ALLOCATION_INTERFACE.md` fixes the read-only data interface (`momento_archive.allocation_feed`) the future
+2026-27 capital-allocation study will consume. It sizes nothing and changes no production sizing.
+
 ## Limitations
 
 * 1-minute candles are a proxy (PROXY_NOT_EXACT). Eight to nine games say very little statistically.

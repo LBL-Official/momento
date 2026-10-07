@@ -146,3 +146,41 @@ def test_in_game_rest_book_samples_make_a_live_partial_book(tmp_path):
     assert m["book_class"] == "LIVE_PARTIAL_BOOK" and m["classification"] == "PARTIAL"
     assert "REST_SAMPLED_BOOK_ONLY" in m["classification_reasons"] and "NO_WS_BOOK" in m["classification_reasons"]
     assert m["rest_book_samples_in_game"] == 2
+
+
+def test_markets_meta_keeps_one_row_per_distinct_state_with_exact_fields(tmp_path):
+    from momento_archive import markets_meta as MMeta
+    clock = Clock(ns(2026, 10, 4, 3, 0))
+    w = T.TapeWriter(tmp_path, T.STREAM_REST, clock=clock, block_interval_s=0.0)
+
+    def put(path, body):
+        clock.advance(1)
+        wall, mono = clock()
+        meta = {"source": "kalshi_rest", "method": "GET", "status": 200, "url": f"https://x/trade-api/v2{path}",
+                "date_header": "", "req_start_wall_ns": wall - 1, "req_start_mono_ns": mono - 1,
+                "resp_recv_wall_ns": wall, "resp_recv_mono_ns": mono, "attempt": 1, "error": None}
+        w.append(T.KIND_HTTP_RESP, T.http_resp_payload(meta, json.dumps(body).encode()))
+    mk = lambda status, result: {"market": {"ticker": TK_A, "event_ticker": EV, "title": "MIA wins", "status": status,  # noqa: E731
+                                            "result": result, "open_time": "2026-10-01T00:00:00Z",
+                                            "price_level_structure": "linear_cent"}}
+    put(f"/markets/{TK_A}", mk("active", ""))
+    put(f"/markets/{TK_A}", mk("active", ""))                    # identical body: not a new row
+    put(f"/markets/{TK_A}", mk("finalized", "yes"))              # a real change: new row
+    put(f"/events/{EV}", {"event": {"event_ticker": EV, "title": "MIA vs TOR", "series_ticker": "KXNBAGAME"}, "markets": []})
+    put("/series/KXNBAGAME", {"series": {"ticker": "KXNBAGAME", "fee_type": "quadratic", "fee_multiplier": 1}})
+    put("/markets/KXNBAGAME-26OCT04OTHER-AAA", {"market": {"ticker": "KXNBAGAME-26OCT04OTHER-AAA", "status": "active"}})
+    w.close()
+    out = MMeta.normalize_meta(tmp_path, GAME)
+    assert out["status"] == "WRITTEN" and out["kinds"] == {"market": 2, "event": 1, "series": 1}
+    rows = P.read_parquet(venue_path(tmp_path) / "markets_meta.parquet").to_pylist()
+    mrows = sorted((r for r in rows if r["kind"] == "market"), key=lambda r: r["recv_wall_ns"])
+    assert [(r["status"], r["result"]) for r in mrows] == [("active", ""), ("finalized", "yes")]
+    series = [r for r in rows if r["kind"] == "series"][0]
+    assert series["fee_type"] == "quadratic" and series["fee_multiplier_milli"] == 1000
+    assert all("OTHER" not in r["ticker"] for r in rows)         # another game's market is not included
+    assert MMeta.normalize_meta(tmp_path, GAME)["status"] == "UNCHANGED"
+    assert MMeta._milli(0.5) == 500 and MMeta._milli(1) == 1000 and MMeta._milli("x") is None and MMeta._milli(0.1234) is None
+
+
+def venue_path(root):
+    return BF.venue_dir(root, GAME)
