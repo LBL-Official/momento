@@ -57,7 +57,7 @@ def render_report(a: dict, meta: dict, inv: dict) -> str:
     L.append("# REPORT - Tennis FIRST80 -> 85 / 65 (prospective, SHADOW execution)")
     L.append("")
     L.append(f"*Generated {meta.get('generated_at')} from raw tape through {meta.get('data_through')}.  "
-             f"Study start (UTC) **{meta.get('study_start_utc')}**, freeze commit `{meta.get('git_hash')}`, "
+             f"Study start (UTC) **{meta.get('study_start_utc')}**, freeze commit `{meta.get('freeze_commit') or 'see FREEZE_COMMIT.txt'}` (cut from `{meta.get('git_hash')}`), "
              f"frozen-parameter hash `{meta.get('frozen_hash', '')[:16]}`.*")
     L.append("")
     L.append("> RESEARCH / SHADOW only. No order is ever sent; every fill below is `SHADOW` (queue-model), never `ACTUAL`. "
