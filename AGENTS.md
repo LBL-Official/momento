@@ -117,6 +117,27 @@ proof: `research/kalshi_archive/tools/prod_guard.py`. How-to:
 `docs/operations/KALSHI_ORDERBOOK_ARCHIVE.md`. Agent rule:
 `.cursor/rules/25-kalshi-archive.mdc`.
 
+**NBA RV Theory Bot (`nba-rv-theory-001`, `NBA_RV_THEORY`):** SHADOW-ONLY
+same-game relative-value research service on its OWN EC2 instance
+(`momento-nba-rv-theory`, t4g.small; never the `momento-paper` nano). Package
+`ROLLER/roller/nba_rv_theory/` (event-first engine, leave-one-out fair values
+for Kalshi NBA full-game winner/spread/total, episodes, shadow fills at
+0–1000 ms, convergence/invalidation/timeout/settlement/lock exits,
+counterfactual residual-lifetime snapshots, append-only JSONL store,
+deterministic replay). Reuses the BetOnline scraper
+(`roller.ontologic_x.betonline`, pregame-only; in-play lines are NOT exposed),
+the archive collector's Kalshi WS semantics, ESPN scoreboard mapping, and the
+NBA-001 deploy pattern (`deploy/nba-rv-theory/`). `MODE=SHADOW`,
+`LIVE_EXECUTION=false` are constants; the only order sink is
+`ShadowExecutionRouter`; the package holds no order-endpoint symbols; the
+dedicated key (`momento/kalshi/nba-rv-theory`) signs the WS handshake only.
+`STRUCTURAL_RV` (target family excluded) is never mixed with
+`CROSS_VENUE_DIAGNOSTIC`. Model V1 priors are UNCALIBRATED defaults; do not
+tune thresholds on prospective outcomes and report them as OOS. Does not touch
+FIRST78/FIRST80/80-40 state or `momento-nba-001` / `momento-live`. Desk read:
+`GET /momento/execution/nba-rv-theory` (read-only SSM). How-to:
+`docs/operations/NBA_RV_THEORY.md`.
+
 **Momento LS:** Direct observe of `momento-live.service`. Not Vital.
 Not the System Maintenance product UI (that is Systimo).
 Package + API: `ROLLER/roller/ls/` and `ROLLER/scripts/ls_api.py`

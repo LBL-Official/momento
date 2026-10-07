@@ -351,8 +351,10 @@ systems:
       - ROLLER/roller/momento/relative_value.py
       - ROLLER/roller/momento/tk_ultra.py
       - ROLLER/roller/tk_ultra/
+      - ROLLER/roller/nba_rv_theory/
     research_paths:
       - research/tk_ultra/
+      - docs/operations/NBA_RV_THEORY.md
       - docs/architecture/MOMENTO_SYSTEMS_ROADMAP.md
       - docs/momento/DATAFLOW.md
     frontend_target:
@@ -377,10 +379,11 @@ systems:
     health_check: GET /momento/tk-ultra
     feature_flags:
       - LIVE_EXECUTION=FALSE
+      - NBA_RV_THEORY_SHADOW_ONLY
     live_capability: false
     migration_sources:
       - TK Ultra source letter
-    notes: RESEARCH OBJECT. TK Ultra #/tk-ultra is this system's Frontend. GENERIC_RV is tk_relative_value_v1 (futures ratio). BINARY_COMPLEMENT_V0 is FIRST80 A/B YES with structural β=-1. Independent Austin (604) and Choosin (936) adapters. Optional in-process BallhogHedgeIntent sibling via handle_intent; not upstream evidence. Do not claim the formula is truth. Missing is UNAVAILABLE, never $0. Do not invent B from 100-A as GENERIC_RV. Position Management stays NOT_IMPLEMENTED. This is not roadmap program 13 Relative Value HFT.
+    notes: RESEARCH OBJECT. TK Ultra #/tk-ultra is this system's Frontend. NBA RV Theory Bot (nba-rv-theory-001, momento-nba-rv-theory.service on its own EC2 instance) is a SHADOW-ONLY same-game relative-value worker under this system; it cannot submit (ShadowExecutionRouter only) and is not a 20th system. GENERIC_RV is tk_relative_value_v1 (futures ratio). BINARY_COMPLEMENT_V0 is FIRST80 A/B YES with structural β=-1. Independent Austin (604) and Choosin (936) adapters. Optional in-process BallhogHedgeIntent sibling via handle_intent; not upstream evidence. Do not claim the formula is truth. Missing is UNAVAILABLE, never $0. Do not invent B from 100-A as GENERIC_RV. Position Management stays NOT_IMPLEMENTED. This is not roadmap program 13 Relative Value HFT.
 
   - id: data_modeling
     display_name: Data Modeling

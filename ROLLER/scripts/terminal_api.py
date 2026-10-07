@@ -879,6 +879,14 @@ def momento_nba_execution(kind: str, since: int = 0, x_momento_scope: str | None
     return _momento_http(handle_nba_document, kind, x_momento_scope, since=since)
 
 
+@app.get("/momento/execution/nba-rv-theory")
+def momento_nba_rv_theory(force: bool = False) -> dict:
+    """Read-only SSM observe of the NBA RV Theory SHADOW service. Does not submit. Does not start/stop."""
+    from roller.momento.nba_rv_theory_runtime import observe
+
+    return observe(force=force)
+
+
 @app.get("/momento/season-strategy")
 def momento_season_strategy() -> dict:
     from roller.momento.api import handle_season_strategy
