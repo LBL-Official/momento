@@ -1,0 +1,654 @@
+{
+ "aggregate": {
+  "adverse_selection": {
+   "filled": {
+    "executable": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "structural": {
+     "k": 0,
+     "n": 0,
+     "n_rows": 0,
+     "rate": null,
+     "uncertain_or_neither": 0
+    }
+   },
+   "full_fill": {
+    "executable": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "structural": {
+     "k": 0,
+     "n": 0,
+     "n_rows": 0,
+     "rate": null,
+     "uncertain_or_neither": 0
+    }
+   },
+   "no_fill": {
+    "structural": {
+     "k": 0,
+     "n": 0,
+     "n_rows": 0,
+     "rate": null,
+     "uncertain_or_neither": 0
+    }
+   },
+   "partial_fill": {
+    "executable": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "structural": {
+     "k": 0,
+     "n": 0,
+     "n_rows": 0,
+     "rate": null,
+     "uncertain_or_neither": 0
+    }
+   },
+   "signal_universe": {
+    "k": 0,
+    "n": 0,
+    "n_rows": 0,
+    "rate": null,
+    "uncertain_or_neither": 0
+   }
+  },
+  "ambiguity": {
+   "candle_only_class_counts": {},
+   "crosstab_naive_vs_execution": {},
+   "false_win_share_of_naive_winners": null,
+   "n_primary": 0,
+   "naive_candle_outcome_counts": {},
+   "naive_win_rate_of_decided": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "naive_winners": 0,
+   "naive_winners_no_trade_reasons": {},
+   "naive_winners_that_are_NO_TRADE": 0,
+   "naive_winners_that_are_executed_wins": 0,
+   "same_minute_85_and_executed_trade": 0,
+   "same_minute_85_flag": 0
+  },
+  "capacity": {
+   "n_primary_signals": 0,
+   "rows": []
+  },
+  "checkpoints": {},
+  "conclusion": {
+   "label": "INSUFFICIENT_DATA",
+   "reasons": [
+    "0 execution-realistic trades (< 25) and 0 primary signals (< 100)"
+   ]
+  },
+  "coverage": {
+   "coverage_fraction_min_ticker": {
+    "mean": null,
+    "median": null,
+    "n": 0,
+    "share_ge_0.99": null,
+    "share_lt_0.90": null
+   },
+   "dispositions": {},
+   "matches_with_any_gap": 0,
+   "n_matches": 0,
+   "quality_event_counts": {},
+   "with_book_data": 0,
+   "with_live_state": 0
+  },
+  "entry_latency": {
+   "queue_ahead_contracts_at_ack": {},
+   "t_fill100_s": {},
+   "t_fill25_s": {},
+   "t_fill50_s": {},
+   "t_fill75_s": {},
+   "t_first_79_to_first_order_s": {},
+   "t_first_fill_to_mid85_s": {},
+   "t_first_fill_to_target_fill_s": {},
+   "t_order_to_first_fill_s": {},
+   "target_activation_latency_s": {}
+  },
+  "execution": {
+   "avg_abs_net_loser_c": null,
+   "avg_net_winner_c": null,
+   "contract_weighted_target_share": null,
+   "exclusion_reasons": {},
+   "loss_of_which_target_mid_reached_no_fill": 0,
+   "loss_rate": null,
+   "losses": 0,
+   "n_execution_realistic": 0,
+   "n_primary_signals": 0,
+   "p_breakeven_net": null,
+   "p_exec_target_fill_before_stop_given_fill": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "p_struct_85_before_65_given_filled": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "partial_target_then_stop": 0,
+   "pool_all_exec_realistic": {
+    "contracts": 0,
+    "entry_cost_usd": 0,
+    "ev_per_filled_trade_usd": null,
+    "fees_usd": 0,
+    "gross_cents_per_contract": null,
+    "gross_usd": 0,
+    "n_trades": 0,
+    "net_cents_per_contract": null,
+    "net_usd": 0,
+    "return_per_dollar_deployed": null
+   },
+   "pool_binary_wl_only": {
+    "contracts": 0,
+    "entry_cost_usd": 0,
+    "ev_per_filled_trade_usd": null,
+    "fees_usd": 0,
+    "gross_cents_per_contract": null,
+    "gross_usd": 0,
+    "n_trades": 0,
+    "net_cents_per_contract": null,
+    "net_usd": 0,
+    "return_per_dollar_deployed": null
+   },
+   "settlement_resolved": 0,
+   "stop_rate_of_filled": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "target_fill_rate_of_filled": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "win_rate": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "wins": 0
+  },
+  "mae": {
+   "n": 0,
+   "target_fill_before_touch": {
+    "65": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "67": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "70": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "75": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "77": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "78": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "79": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "target_fill_before_touch_among_winners": {
+    "65": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "67": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "70": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "75": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "77": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "78": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "79": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "touch_rate": {
+    "65": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "67": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "70": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "75": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "77": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "78": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "79": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   }
+  },
+  "microstructure": {
+   "n_signals": 0,
+   "note": "descriptive; no mechanism is asserted. Compare pre vs post windows only as observed behaviour.",
+   "post": {
+    "levels_contracts": {}
+   },
+   "pre": {
+    "levels_contracts": {}
+   }
+  },
+  "missingness": {
+   "clean": {
+    "65_before_85": 0,
+    "85_before_65": 0,
+    "n": 0,
+    "p_85_before_65": null
+   },
+   "excluded_for_data_quality": {
+    "65_before_85": 0,
+    "85_before_65": 0,
+    "n": 0,
+    "p_85_before_65": null
+   },
+   "excluded_share": null,
+   "interpretation": "if the excluded group's structural outcome mix differs materially, missing data is selective"
+  },
+  "no_fill": {
+   "CANCEL_RACE_NO_TRADE_FILLS": 0,
+   "MISSED_LOSS_NO_FILL": 0,
+   "MISSED_WIN_NO_FILL": 0,
+   "RIP_THROUGH_80_NO_FILL": 0,
+   "TARGET_BEFORE_ENTRY_FILL": 0,
+   "n_no_trade": 0,
+   "reasons": {}
+  },
+  "players": {
+   "distinct_players": 0,
+   "hhi": null,
+   "max_share": null,
+   "n_signals": 0,
+   "note": "primary unit is the match; repeated players are acknowledged via the player-clustered bootstrap",
+   "top10": []
+  },
+  "pre_study_context": {
+   "matches": 0,
+   "note": "PRE_STUDY_EXPLORATORY: shown for context only, never merged into any inference",
+   "signals": 0,
+   "struct_labels": {}
+  },
+  "samples": {
+   "execution_realistic": 0,
+   "matches_pre_study": 0,
+   "matches_prospective": 0,
+   "matches_total": 0,
+   "signal_eligibility_counts_prospective": {},
+   "signals_pre_study": 0,
+   "signals_primary": 0,
+   "signals_prospective": 0,
+   "signals_total": 0
+  },
+  "signal_level": {
+   "cross_through_rate": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "escape_above_80_rate": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "from_struct_80": {
+    "counts": {},
+    "n_reached_80": 0,
+    "p_85_before_65": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "from_trigger": {
+    "counts": {},
+    "p_85_before_65": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "n_signals": 0,
+   "rip_through_rate_of_signals": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "same_minute_85_rate": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   }
+  },
+  "speed": {
+   "first_fill_to_mid85": {
+    "completed_within": {
+     "<=1200s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=120s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=15s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=1800s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=1s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=300s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=30s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=5s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=600s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=60s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "label": "first fill -> first midpoint >= 85",
+    "n_filled": 0,
+    "quantiles_s": {}
+   },
+   "first_fill_to_target_fill": {
+    "completed_within": {
+     "<=1200s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=120s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=15s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=1800s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=1s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=300s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=30s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=5s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=600s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "<=60s": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "label": "first fill -> first resting-85 fill",
+    "n_filled": 0,
+    "quantiles_s": {}
+   }
+  },
+  "stop": {
+   "best_bid_at_trigger_c": {},
+   "bid_qty_at_trigger": {},
+   "depth3_at_trigger": {},
+   "latency_s": {},
+   "n_stops": 0,
+   "slippage_c": {},
+   "stops_at_exactly_65": 0,
+   "vwap_c": {},
+   "worst_fill_c": {}
+  },
+  "stop_sensitivity": {
+   "note": "diagnostic: losers re-priced at a flat exit; winners and partial/settled trades unchanged",
+   "rows": [
+    {
+     "complete": true,
+     "flat_stop_exit_c": 65,
+     "net_cents_per_contract": null,
+     "net_usd": 0.0
+    },
+    {
+     "complete": true,
+     "flat_stop_exit_c": 64,
+     "net_cents_per_contract": null,
+     "net_usd": 0.0
+    },
+    {
+     "complete": true,
+     "flat_stop_exit_c": 63,
+     "net_cents_per_contract": null,
+     "net_usd": 0.0
+    },
+    {
+     "complete": true,
+     "flat_stop_exit_c": 62,
+     "net_cents_per_contract": null,
+     "net_usd": 0.0
+    },
+    {
+     "complete": true,
+     "flat_stop_exit_c": 61,
+     "net_cents_per_contract": null,
+     "net_usd": 0.0
+    },
+    {
+     "complete": true,
+     "flat_stop_exit_c": 60,
+     "net_cents_per_contract": null,
+     "net_usd": 0.0
+    }
+   ]
+  },
+  "tour": {}
+ },
+ "invariants": {
+  "aggregate_reconciles_with_ledgers": {
+   "detail": "",
+   "ok": true
+  },
+  "all_tests_pass": {
+   "detail": "{\"passed\": 107, \"failed\": 0, \"exit\": 0}",
+   "ok": true
+  },
+  "coverage_dispositions_reconcile": {
+   "detail": "0 vs 0",
+   "ok": true
+  },
+  "exec_sample_reconciles_with_ledger": {
+   "detail": "",
+   "ok": true
+  },
+  "exits_never_exceed_filled_quantity": {
+   "detail": "",
+   "ok": true
+  },
+  "freeze_intact": {
+   "detail": "{\"frozen\": true, \"changed\": [], \"missing\": [], \"added\": [], \"unlogged\": []}",
+   "ok": true
+  },
+  "frozen_parameters_hash": {
+   "detail": "9fa6c551440a830f0bbff1d80f0b94eb46cc6782edd27a83682ddfdd15f9e3f8",
+   "ok": true
+  },
+  "midpoint_85_not_treated_as_target_fill": {
+   "detail": "",
+   "ok": true
+  },
+  "no_order_or_signing_code_in_study_source": {
+   "detail": "",
+   "ok": true
+  },
+  "no_pre_study_row_in_primary_sample": {
+   "detail": "0 violations",
+   "ok": true
+  },
+  "no_trade_created_after_target_reached_before_fill": {
+   "detail": "0 violations",
+   "ok": true
+  },
+  "one_canonical_signal_per_match": {
+   "detail": "0 signals / 0 matches",
+   "ok": true
+  },
+  "pre_study_not_merged": {
+   "detail": "",
+   "ok": true
+  },
+  "shadow_labelled_not_actual": {
+   "detail": "",
+   "ok": true
+  },
+  "stop_not_assumed_at_65": {
+   "detail": "0 of 0 stops fill exactly at 65 (book-derived)",
+   "ok": true
+  },
+  "target_reached_before_fill_is_no_trade": {
+   "detail": "",
+   "ok": true
+  },
+  "unfilled_quantity_never_generates_pnl": {
+   "detail": "",
+   "ok": true
+  }
+ },
+ "meta": {
+  "data_through": null,
+  "freeze_commit": "2885cdb9a4e5e6bd7bf6f53a49063851cd2f3448",
+  "frozen_hash": "9fa6c551440a830f0bbff1d80f0b94eb46cc6782edd27a83682ddfdd15f9e3f8",
+  "generated_at": "2026-10-07T01:14:26Z",
+  "git_hash": "65179761a93a4756d6368c321bb4994cf9af82db",
+  "stream_counters": {},
+  "study_start_utc": "2026-10-07T01:16:55.302396Z",
+  "tape_stats": {
+   "last_wall_ns": 0,
+   "n_matches": 0,
+   "records": 0,
+   "unrouted_events": 0
+  },
+  "tfx_version": "1.0.0",
+  "tier_mapping_version": "tier-map-1"
+ }
+}

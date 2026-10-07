@@ -1,0 +1,5 @@
+2885cdb9a4e5e6bd7bf6f53a49063851cd2f3448
+tag: tennis-first80-85-65-v1-freeze
+study start (UTC): 2026-10-07T01:16:55.302396Z
+committed (UTC): 2026-10-07T01:14:08Z
+parent HEAD: 65179761a93a4756d6368c321bb4994cf9af82db
