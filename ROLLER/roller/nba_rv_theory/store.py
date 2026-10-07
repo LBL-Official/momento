@@ -16,6 +16,9 @@ from pathlib import Path
 from typing import Optional
 
 STREAMS_RAW = ("raw_kalshi", "raw_betonline", "raw_espn", "raw_markets", "raw_conn", "ticks")
+# High-volume streams are gzip-appended at write time (multi-member gzip; readers accept .jsonl.gz).
+# Measured 2026-10-07: ~1.6 GB/100 min uncompressed with 250 live markets; gzip is ~10x.
+COMPRESSED_STREAMS = frozenset({"ws_frames", "raw_kalshi", "fair", "norm_market", "ticks"})
 STREAMS_DERIVED = ("norm_market", "norm_external", "norm_state", "prior", "model", "fair", "signals", "episodes",
                    "shadow_orders", "shadow_fills", "positions", "exits", "counterfactual", "locks", "settlement",
                    "health", "rejects")
@@ -26,21 +29,28 @@ def day_of(wall_ns: int) -> str:
 
 
 class _Stream:
-    __slots__ = ("path", "fh", "rec_idx", "dirty")
+    __slots__ = ("path", "fh", "rec_idx", "dirty", "gz")
 
-    def __init__(self, path: Path) -> None:
-        self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self.rec_idx = _count_lines(path) if path.exists() else 0
-        self.fh = open(path, "a", encoding="utf-8")
+    def __init__(self, path: Path, gz: bool = False) -> None:
+        import gzip
+        self.gz = gz
+        self.path = path.with_suffix(".jsonl.gz") if gz else path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.rec_idx = _count_lines(self.path) if self.path.exists() else 0
+        self.fh = gzip.open(self.path, "at", encoding="utf-8", compresslevel=6) if gz else open(self.path, "a", encoding="utf-8")
         self.dirty = False
 
 
 def _count_lines(path: Path) -> int:
+    import gzip
     n = 0
-    with open(path, "rb") as fh:
-        for _ in fh:
-            n += 1
+    opener = gzip.open if path.suffix == ".gz" else open
+    try:
+        with opener(path, "rb") as fh:
+            for _ in fh:
+                n += 1
+    except (OSError, EOFError):
+        pass
     return n
 
 
@@ -60,7 +70,7 @@ class EventStore:
         key = (day, game or "_global", stream)
         s = self._streams.get(key)
         if s is None:
-            s = _Stream(self.root / day / (game or "_global") / f"{stream}.jsonl")
+            s = _Stream(self.root / day / (game or "_global") / f"{stream}.jsonl", gz=stream in COMPRESSED_STREAMS)
             self._streams[key] = s
         return s
 
@@ -114,11 +124,20 @@ class EventStore:
                 return
             import gzip
             path, opener = gz, gzip.open
-        with opener(path, "rt", encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if line:
-                    yield json.loads(line)
+        # A gzip member that is still being written (or was cut by a crash) ends without its
+        # end-of-stream marker: everything decoded up to that point is valid and is returned.
+        try:
+            with opener(path, "rt", encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        yield json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+        except EOFError:
+            return
 
     def games(self, day: str) -> list[str]:
         d = self.root / day

@@ -27,6 +27,7 @@ def _dislocate_total(sc, a, cents=15):
 
 def _read(store: EventStore, stream: str, day=None):
     store.maybe_flush(force=True)
+    store.close()   # gzip members are readable to the last sync point; closing is exact
     rows = []
     for d in store.days():
         for g in store.games(d) + [None]:

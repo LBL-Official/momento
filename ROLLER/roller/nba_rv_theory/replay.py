@@ -42,6 +42,7 @@ def run_events(events: Iterable[Event], cfg: Config, out_root: Optional[str] = N
     for ev in events:
         eng.on_event(ev)
     store.maybe_flush(force=True)
+    store.close()   # terminate gzip members before anything reads the output
     return eng, store
 
 
