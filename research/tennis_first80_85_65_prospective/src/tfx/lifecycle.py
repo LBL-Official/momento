@@ -63,13 +63,22 @@ class LCConfig:
     ttl_s: float = C.ENTRY_TTL_S
     fee_type: str | None = "quadratic_with_maker_fees"
     mult_milli: int | None = 1000
-    # SENSITIVITY ONLY (amendment 8): also credit a QUOTE-DRIVEN cross, i.e. new displayed sell volume at or below our live bid (or new
+    # SENSITIVITY ONLY (amendments 8 / 9): also credit a QUOTE-DRIVEN cross, i.e. new displayed sell volume at or below our live bid (or new
     # displayed buy volume at or above our live 85 sell) that no print explains. The primary model credits prints only.
+    #   cross_scope: BOTH | ENTRY | TARGET   which of our orders a cross may fill (entry and target credit are measured separately)
+    #   cross_queue: EFFECTIVE | STALE       EFFECTIVE (amendment 9): the queue ahead of us is capped by what the post-event book still displays
+    #                at our price (an uncrossed book showing a sell at or below our bid proves every displayed bid at or above it is gone, so
+    #                nothing is ahead of the incoming sell); STALE: the amendment-8 rule, the never-shrinking PESSIMISTIC queue
     cross_aware: bool = False
+    cross_scope: str = "BOTH"
+    cross_queue: str = "EFFECTIVE"
 
     @property
     def variant_label(self) -> str:
-        return self.variant + ("+CROSS_AWARE" if self.cross_aware else "")
+        if not self.cross_aware:
+            return self.variant
+        tag = {"BOTH": "CROSS_AWARE", "ENTRY": "CROSS_ENTRY", "TARGET": "CROSS_TARGET"}[self.cross_scope]
+        return f"{self.variant}+{tag}" + ("_STALE_QUEUE" if self.cross_queue == "STALE" else "")
 
     @property
     def submit_ns(self) -> int:
@@ -207,6 +216,10 @@ class Lifecycle:
         self.diag_cross_target_events = 0
         self.diag_cross_target_h = 0
         self.diag_cross_snapshot_events = 0
+        # data-integrity diagnostics (every config, never change behaviour)
+        self.diag_replica_crossed_events = 0       # the displayed replica itself shows best bid >= best ask (the cross rule assumes it never does)
+        self.diag_stale_queue_events = 0           # a level we queue at emptied while our (never-shrinking, PESSIMISTIC) ahead_h was still > 0
+        self._stale_flagged: set[int] = set()
         # post-fill reference path (ANALYSIS only; never read by any decision): the mid at the fill event, the first mid observed
         # REF_DELAY_S after it (the fill-causing print's own price impact is complete by then), mark-outs from it, and the first
         # barrier (>=85 / <=65 mid) observed from the reference on with the mid at which it was observed
@@ -216,7 +229,8 @@ class Lifecycle:
         self.ref_barrier: str | None = None
         self.ref_barrier_mid2: int | None = None
         self.ref_barrier_t: int | None = None
-        self._post_obs: list[tuple[int, int]] = []
+        self.ref_spread_e4: int | None = None      # best ask - best bid displayed at the reference time
+        self._post_obs: list[tuple[int, int, int | None]] = []
 
     # ------------------------------------------------------------------ helpers
     def _log(self, t: int, ev: str, **kw) -> None:
@@ -437,6 +451,7 @@ class Lifecycle:
         elif kind == "DeltaEv":
             self._queue_on_delta(t, ev, book)
             self._cross_on_delta(t, rec, ev, book)
+        self._diag_book_integrity(book)
         mid2 = book.mid2()
         self.last_mid2 = mid2
         if mid2 is not None:
@@ -484,11 +499,19 @@ class Lifecycle:
             elif o.kind == TARGET and bb is not None and bb[0] >= o.price:
                 self.diag_cross_snapshot_events += 1
 
+    def _cross_ahead_h(self, o: Order, book: Book) -> int:
+        """Queue ahead of an INCOMING cross against order ``o``. STALE = the PESSIMISTIC never-shrinking queue. EFFECTIVE = that queue capped by what
+        the post-event book still displays at our price: an uncrossed book that shows a sell at or below our bid has no displayed bid at or above
+        it, so nothing is ahead of the incoming sell (bids that left by a cancel or by a print are gone; a print is credited by ``on_trade``)."""
+        if self.cfg.cross_queue == "STALE":
+            return o.ahead_h
+        shown = book.bid_qty_at(o.price) if o.kind == ENTRY else book.ask_qty_at(o.price)
+        return min(o.ahead_h, shown)
+
     def _cross_on_delta(self, t: int, rec: int, ev, book: Book) -> None:
-        """A QUOTE-DRIVEN cross. A newly displayed sell at or below our live bid could not have rested next to our bid: in the
-        counterfactual book it would have traded against us first. Same pessimism as the primary model: what was displayed ahead of
-        us at our price (it cannot be proven to have left without a print) must be consumed before we are credited.
-        Counted for every config; credited only when ``cfg.cross_aware`` (sensitivity)."""
+        """A QUOTE-DRIVEN cross. A newly displayed sell at or below our live bid could not have rested next to our bid: in the counterfactual book it
+        would have traded against us first, at OUR price. Credited quantity = min(remaining, new displayed volume not already needed by the queue ahead
+        of us). Counted for every config; credited only when ``cfg.cross_aware`` and the scope allows that order."""
         if ev.delta_h <= 0 or not book.trusted:
             return
         if ev.side == "no":                                   # new SELL volume at YES price ONE - ev.price
@@ -503,9 +526,11 @@ class Lifecycle:
             kind = "target"
         else:
             return
+        credit = self.cfg.cross_aware and self.cfg.cross_scope in ("BOTH", kind.upper())
         avail = ev.delta_h
         for o in orders:
-            take = min(o.ahead_h, avail)
+            ahead = self._cross_ahead_h(o, book)
+            take = min(ahead, avail)
             avail -= take
             q = min(o.remaining_h, avail)
             if kind == "entry":
@@ -514,11 +539,30 @@ class Lifecycle:
             else:
                 self.diag_cross_target_events += 1
                 self.diag_cross_target_h += ev.delta_h
-            if self.cfg.cross_aware:
-                o.ahead_h -= take
+            if credit:
+                o.ahead_h = ahead - take
                 if q > 0:
                     self._fill_order(o, q, t, rec, "QUOTE_CROSS", book)
                     avail -= q
+
+    def _diag_book_integrity(self, book: Book) -> None:
+        """Every config, behaviour unchanged. (a) the displayed replica is crossed (best bid >= best ask): the effective-queue cross rule assumes it
+        never is. (b) a level we queue at has emptied while our PESSIMISTIC ahead_h is still positive (the frozen model keeps waiting for it)."""
+        if not book.trusted:
+            return
+        bb, ba = book.best_bid(), book.best_ask()
+        if bb is not None and ba is not None and bb[0] >= ba[0]:
+            self.diag_replica_crossed_events += 1
+        for o in self.orders.values():
+            if o.state != LIVE or o.kind != ENTRY:
+                continue
+            shown = book.bid_qty_at(o.price)
+            if shown == 0 and o.ahead_h > 0:
+                if o.oid not in self._stale_flagged:
+                    self._stale_flagged.add(o.oid)
+                    self.diag_stale_queue_events += 1
+            elif shown > 0:
+                self._stale_flagged.discard(o.oid)
 
     def _add_credit(self, key, t: int, qty_h: int) -> None:
         if self.cfg.variant == "PESSIMISTIC":
@@ -671,20 +715,20 @@ class Lifecycle:
         self._push(t + self.cfg.submit_ns, P_ACTIVATE, "ACTIVATE", o.oid)
 
     # ------------------------------------------------------------------ midpoint-driven decisions
-    def _track_post_fill(self, t: int, mid2: int) -> None:
+    def _track_post_fill(self, t: int, mid2: int, spread_e4: int | None = None) -> None:
         """Analysis only: the post-fill reference mid, mark-out observations and the first barrier seen from the reference on.
 
         The reference is the mid DISPLAYED at fill + REF_DELAY_S, i.e. the last observation at or before that time. (Taking the first
         observation after it lands on the first delta of an update cluster, a half-updated book, and measured a +0.4c upward bias in a
         simulated driftless world.)"""
         if t <= self.first_fill_t + int(MARKOUT_HORIZONS_S[-1] * C.NS_PER_S):
-            self._post_obs.append((t, mid2))
+            self._post_obs.append((t, mid2, spread_e4))
         ref_time = self.first_fill_t + int(REF_DELAY_S * C.NS_PER_S)
         if self.ref_t is None and t > ref_time and len(self._post_obs) >= 2:
             # the first observation strictly after the reference time: the reference is the observation before it (carried forward)
             prev = [o for o in self._post_obs if o[0] <= ref_time]
             if prev:
-                self.ref_t, self.ref_mid2 = ref_time, prev[-1][1]
+                self.ref_t, self.ref_mid2, self.ref_spread_e4 = ref_time, prev[-1][1], prev[-1][2]
                 self._barrier_check(ref_time, self.ref_mid2)
         if self.ref_t is not None and self.ref_barrier is None:
             self._barrier_check(t, mid2)
@@ -705,7 +749,7 @@ class Lifecycle:
         if self._now < tt:
             return None
         last = None
-        for t, m in self._post_obs:
+        for t, m, _spr in self._post_obs:
             if t > tt:
                 break
             last = m
@@ -714,7 +758,8 @@ class Lifecycle:
     def _check_mid(self, t: int, rec: int, mid2: int, book: Book) -> None:
         self.last_mid2 = mid2
         if self.first_fill_t is not None:
-            self._track_post_fill(t, mid2)
+            bb_, ba_ = book.best_bid(), book.best_ask()
+            self._track_post_fill(t, mid2, (ba_[0] - bb_[0]) if (bb_ and ba_) else None)
         if self.first_fill_t is not None and self.pos_h > 0:
             if self.min_mid2 is None or mid2 < self.min_mid2:
                 self.min_mid2 = mid2

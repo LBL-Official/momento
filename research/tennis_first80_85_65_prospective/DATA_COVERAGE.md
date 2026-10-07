@@ -8,19 +8,19 @@ A prospective result is invalid if missing data selectively removes losing perio
 ## Dispositions
 | disposition | matches |
 |---|---|
-| INCOMPLETE_PENDING | 353 |
-| STARTED_IN_REGION | 4 |
+| INCOMPLETE_PENDING | 347 |
+| STARTED_IN_REGION | 9 |
 | MIDPOINT_UNAVAILABLE | 2 |
-| SIGNAL_INELIGIBLE_DISCOVERED_AFTER_START | 1 |
+| SIGNAL_INELIGIBLE_DISCOVERED_AFTER_START | 2 |
 | SIGNAL_INELIGIBLE_LIVE_STATE_UNAVAILABLE | 1 |
 
 ## Data-quality events (tape + replay, counted, never silently dropped)
 | event | count |
 |---|---|
-| SEQ_GAP | 23017 |
-| SNAPSHOT_MISMATCH | 16 |
-| BOOK_CORRUPTION | 16 |
-| BOOK_RECONCILE_MISMATCH | 4 |
+| SEQ_GAP | 38540 |
+| SNAPSHOT_MISMATCH | 28 |
+| BOOK_CORRUPTION | 28 |
+| BOOK_RECONCILE_MISMATCH | 6 |
 
 ## Selective-missingness diagnostic
 | group | n | 85 before 65 | 65 before 85 | p(85 before 65) |

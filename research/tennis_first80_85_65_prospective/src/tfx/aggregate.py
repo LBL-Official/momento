@@ -544,7 +544,7 @@ def conclude(sig: dict, exe: dict, miss: dict, cov: dict, fa: dict | None = None
 # ------------------------------------------------------------------------------------------- checkpoints
 
 
-def checkpoint_stats(ex_sorted: list[dict], pending_candidate_ns: list[int] | None = None) -> dict:
+def checkpoint_stats(ex_sorted: list[dict], pending_candidate_ns: list[int] | None = None, prim: list[dict] | None = None) -> dict:
     """First-N-trades checkpoints, ordered by CANDIDATE time (an outcome-independent clock). Matches enter the results only when over, so
     a short match completes before a long one with an EARLIER candidate: a checkpoint written now would then over-select short matches
     and change later. Amendment 8: a checkpoint is written only when no unresolved signal has a candidate time at or before the N-th
@@ -564,7 +564,9 @@ def checkpoint_stats(ex_sorted: list[dict], pending_candidate_ns: list[int] | No
             w = sum(1 for r in first if r["barrier_outcome"] == "TARGET_ALL")
             l = sum(1 for r in first if r["barrier_outcome"] in LOSS_OUTCOMES)
             pl = pool(first)
-            out[str(n)] = {"status": "VALID", "n_filled_trades": n, "wins": w, "losses": l,
+            # the signals up to the cutoff (final: no earlier-candidate signal is unresolved): PRIMARY beside the CROSS_AWARE sensitivities
+            cross = FAU.cross_block([r for r in (prim or []) if (r.get("candidate_ns") or 0) <= (t_n or 0)]) if prim else None
+            out[str(n)] = {"status": "VALID", "cross": cross, "n_filled_trades": n, "wins": w, "losses": l,
                            "partial": sum(1 for r in first if r["barrier_outcome"] == "PARTIAL_TARGET_THEN_STOP"),
                            "win_rate": prop(w, w + l, C.P0), "net_cents_per_contract": pl["net_cents_per_contract"],
                            "gross_cents_per_contract": pl["gross_cents_per_contract"],
@@ -586,7 +588,7 @@ def aggregate(matches: list[dict], signals: list[dict], capacity: list[dict]) ->
     sig = signal_level(prim)
     exe = execution_block(prim, ex, why)
     miss = missingness_block(prim)
-    fa = FAU.fill_audit_block(prim)
+    fa = FAU.fill_audit_block(prim, cap_prim)
     res = {
         "samples": {"matches_total": len(matches), "matches_prospective": len(sm["matches_prospective"]),
                     "matches_pre_study": len(sm["matches_pre_study"]), "signals_total": len(signals),
@@ -601,7 +603,7 @@ def aggregate(matches: list[dict], signals: list[dict], capacity: list[dict]) ->
         "microstructure": micro_block(prim), "missingness": miss,
         "checkpoints": checkpoint_stats(ex_sorted, [s["candidate_ns"] for s in signals if s["sample"] == "PROSPECTIVE"
                                                     and not s.get("complete") and s.get("candidate_ns") is not None
-                                                    and s.get("eligibility") in ("ELIGIBLE", "PENDING_PHASE")]),
+                                                    and s.get("eligibility") in ("ELIGIBLE", "PENDING_PHASE")], prim),
         "fill_audit": fa,
         "conclusion": conclude(sig, exe, miss, cov, fa),
         "pre_study_context": {"matches": len(sm["matches_pre_study"]), "signals": len(sm["signals_pre_study"]),
@@ -664,6 +666,9 @@ def check_invariants(matches: list[dict], signals: list[dict], capacity: list[di
     parts = sum(tab[c]["n"] for c in ("ACTUAL_FILL", "RIP_THROUGH_NO_FILL", "NO_FILL_OTHER", "INDETERMINATE",
                                       "PRE_ENTRY_HIGH_CONFIDENCE_FILLABLE"))
     put("entry_classes_are_exhaustive_and_exclusive", parts == tab["ALL"]["n"], f"{parts} vs {tab['ALL']['n']}")
+    ev = agg["fill_audit"]["cross_sensitivity"].get("evidence_classes") or FAU.evidence_class_table(prim)
+    put("fill_evidence_classes_are_exhaustive_and_exclusive", sum(v["n"] for v in ev.values()) == len(prim),
+        f"{sum(v['n'] for v in ev.values())} vs {len(prim)} primary signals")
     cs = agg["fill_audit"]["censoring"]
     put("censored_outcomes_are_bounded_not_dropped",
         cs["n_actual_fills"] == agg["samples"]["execution_realistic"] + cs["n_censored"],

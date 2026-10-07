@@ -98,19 +98,19 @@
     "share_lt_0.90": 0.0
    },
    "dispositions": {
-    "INCOMPLETE_PENDING": 353,
+    "INCOMPLETE_PENDING": 347,
     "MIDPOINT_UNAVAILABLE": 2,
-    "SIGNAL_INELIGIBLE_DISCOVERED_AFTER_START": 1,
+    "SIGNAL_INELIGIBLE_DISCOVERED_AFTER_START": 2,
     "SIGNAL_INELIGIBLE_LIVE_STATE_UNAVAILABLE": 1,
-    "STARTED_IN_REGION": 4
+    "STARTED_IN_REGION": 9
    },
    "matches_with_any_gap": 1,
    "n_matches": 361,
    "quality_event_counts": {
-    "BOOK_CORRUPTION": 16,
-    "BOOK_RECONCILE_MISMATCH": 4,
-    "SEQ_GAP": 23017,
-    "SNAPSHOT_MISMATCH": 16
+    "BOOK_CORRUPTION": 28,
+    "BOOK_RECONCILE_MISMATCH": 6,
+    "SEQ_GAP": 38540,
+    "SNAPSHOT_MISMATCH": 28
    },
    "with_book_data": 361,
    "with_live_state": 360
@@ -273,6 +273,19 @@
      "time_to_65_s": {},
      "time_to_85_s": {}
     },
+    "immediate_impact": {
+     "half_spread_at_reference_c": {
+      "ci95": null,
+      "mean": null,
+      "n": 0
+     },
+     "note": "negative = the mid already sits below our entry price one second after the fill",
+     "reference_mid_minus_entry_c": {
+      "ci95": null,
+      "mean": null,
+      "n": 0
+     }
+    },
     "latency_buckets": {
      "10-30 s": {
       "n": 0
@@ -291,7 +304,7 @@
      }
     },
     "markouts": {
-     "vs_fill_event_mid": {
+     "vs_entry_price": {
       "1s": {
        "POST_ESCAPE_PULLBACK": {
         "ci95": null,
@@ -467,14 +480,21 @@
       "mean": null,
       "n": 0
      },
+     "min_detectable_effect_80pct_c": null,
+     "n_barrier_already_at_reference": 0,
      "n_fills": 0,
      "n_with_reference_and_barrier": 0,
      "n_without": 0,
+     "n_without_barrier": 0,
+     "n_without_reference": 0,
+     "sd_c": null,
+     "se_c": null,
      "win_excess_vs_continuous_benchmark": {
       "ci95": null,
       "mean": null,
       "n": 0
-     }
+     },
+     "without_barrier_mean_final_minus_ref_c": null
     },
     "rip_through": {
      "mae_from_trigger_c": {},
@@ -541,7 +561,8 @@
     "uncensored_by_struct_label": {}
    },
    "cross_sensitivity": {
-    "n": 0
+    "n": 0,
+    "n_signals": 0
    },
    "entry_class_table": {
     "ACTUAL_FILL": {
@@ -945,6 +966,7 @@
     },
     "fill_rate_high_minus_low_pp": null
    },
+   "queue_variants": [],
    "velocity": {
     "pre_n_quote_updates_30s": {
      "0-9 updates": {
@@ -1194,14 +1216,14 @@
    "matches_prospective": 361,
    "matches_total": 361,
    "signal_eligibility_counts_prospective": {
-    "INELIGIBLE_DISCOVERED_AFTER_START": 6,
-    "INELIGIBLE_INTERRUPTED": 1,
+    "INELIGIBLE_DISCOVERED_AFTER_START": 8,
+    "INELIGIBLE_INTERRUPTED": 2,
     "INELIGIBLE_LIVE_STATE_UNAVAILABLE": 4
    },
    "signals_pre_study": 0,
    "signals_primary": 0,
-   "signals_prospective": 11,
-   "signals_total": 11
+   "signals_prospective": 14,
+   "signals_total": 14
   },
   "signal_level": {
    "cross_through_rate": {
@@ -1419,7 +1441,7 @@
    "ok": true
   },
   "all_tests_pass": {
-   "detail": "{\"passed\": 227, \"failed\": 0, \"exit\": 0}",
+   "detail": "{\"passed\": 237, \"failed\": 0, \"exit\": 0}",
    "ok": true
   },
   "censored_outcomes_are_bounded_not_dropped": {
@@ -1450,6 +1472,10 @@
    "detail": "",
    "ok": true
   },
+  "fill_evidence_classes_are_exhaustive_and_exclusive": {
+   "detail": "0 vs 0 primary signals",
+   "ok": true
+  },
   "freeze_intact": {
    "detail": "{\"frozen\": true, \"changed\": [\"COLLECTOR_SOURCE.sha256\", \"VENDOR_SOURCE.sha256\", \"src/tfx/aggregate.py\", \"src/tfx/lifecycle.py\", \"src/tfx/match_engine.py\", \"src/tfx/pathtrack.py\", \"src/tfx/reports.py\", \"src/tfx/study.py\", \"src/vendor/momento_archive/config.py\", \"src/vendor/momento_archive/replay.py\", \"src/vendor/momento_archive/tables.py\", \"src/vendor/momento_archive/tape.py\", \"tests/helpers.py\", \"tests/test_stream.py\", \"tools/DEPLOY.md\"], \"missing\": [], \"added\": [\"src/tfx/fillability.py\", \"src/tfx/fillaudit.py\", \"src/tfx/reconcile_exploratory.py\", \"tests/test_fill_audit.py\", \"tests/test_fill_review.py\", \"tests/test_reconcile_exploratory.py\", \"tools/make_archiver_secret.sh\"], \"unlogged\": []}",
    "ok": true
@@ -1475,7 +1501,7 @@
    "ok": true
   },
   "one_canonical_signal_per_match": {
-   "detail": "11 signals / 11 matches",
+   "detail": "14 signals / 14 matches",
    "ok": true
   },
   "pre_study_not_merged": {
@@ -1500,34 +1526,34 @@
   }
  },
  "meta": {
-  "data_through": "2026-10-07T04:49:28.472519Z",
+  "data_through": "2026-10-07T05:19:30.064012Z",
   "freeze_commit": "2885cdb9a4e5e6bd7bf6f53a49063851cd2f3448",
   "frozen_hash": "9fa6c551440a830f0bbff1d80f0b94eb46cc6782edd27a83682ddfdd15f9e3f8",
-  "generated_at": "2026-10-07T05:03:34Z",
+  "generated_at": "2026-10-07T05:22:37Z",
   "git_hash": "65179761a93a4756d6368c321bb4994cf9af82db",
   "stream_counters": {
-   "q_BOOK_CORRUPTION": 16,
+   "q_BOOK_CORRUPTION": 28,
    "q_COLLECTOR_START": 1,
-   "q_SEQ_GAP": 64,
-   "q_SNAPSHOT_MISMATCH": 16,
+   "q_SEQ_GAP": 107,
+   "q_SNAPSHOT_MISMATCH": 28,
    "q_WS_CONNECT": 1,
-   "q_collector": 80
+   "q_collector": 135
   },
   "study_start_utc": "2026-10-07T01:16:55.302396Z",
   "tape_stats": {
-   "delta_applied": 3420321,
-   "last_wall_ns": 1791348568472519000,
+   "delta_applied": 5243961,
+   "last_wall_ns": 1791350370064012000,
    "n_matches": 361,
-   "records": 3563618,
-   "snapshot_mismatch": 16,
-   "snapshots": 738,
-   "status_ws": 64,
-   "ticker_updates": 85720,
-   "trades_ws": 45189,
+   "records": 5483374,
+   "snapshot_mismatch": 28,
+   "snapshots": 750,
+   "status_ws": 100,
+   "ticker_updates": 133547,
+   "trades_ws": 80251,
    "unrouted_events": 0,
-   "ws_ctl": 107,
-   "ws_frames": 3560218,
-   "ws_ok": 48,
+   "ws_ctl": 131,
+   "ws_frames": 5478343,
+   "ws_ok": 60,
    "ws_subscribed": 4
   },
   "tfx_version": "1.0.0",

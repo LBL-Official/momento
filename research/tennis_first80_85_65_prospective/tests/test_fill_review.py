@@ -21,7 +21,7 @@ from tfx import config as C
 from tfx import fillaudit as FA
 from tfx import study
 from tfx.lifecycle import LCConfig
-from tfx.match_engine import CROSS_LABEL, PRIMARY_LABEL
+from tfx.match_engine import CROSS_LABEL, CROSS_STALE_LABEL, PRIMARY_LABEL
 
 
 def cross_sim(**kw):
@@ -75,21 +75,59 @@ def test_diagnostics_count_the_cross_in_the_primary_without_crediting_it():
     assert r["filled_contracts"] == 0                                                   # counted, not credited
 
 
-def test_cross_aware_still_respects_the_queue_ahead_of_us():
-    """2000 contracts displayed at our price 80 are ahead of us. New sell volume smaller than that cannot reach us; once the cumulative
-    new volume exceeds it, the excess fills us (same pessimism as the primary queue)."""
-    s = cross_sim()
+def stale_sim():
+    """The primary-model sibling sensitivities: effective-queue CROSS_AWARE (main) and the amendment-8 stale-queue rule."""
+    return Sim(extra_cfgs=[LCConfig(label=CROSS_LABEL, size_h=h(1250), cross_aware=True),
+                           LCConfig(label=CROSS_STALE_LABEL, size_h=h(1250), cross_aware=True, cross_queue="STALE")])
+
+
+def test_a_deep_level_at_activation_does_not_hide_a_cross_when_the_bids_left_without_prints():
+    """Reviewer's defect (re-review of 50f8312): 3,000 displayed ahead of our 80 bid at activation, then the makers pull their bids and re-quote 8c
+    lower, 500-lot asks at 72 then 64, NO prints. The real exchange is identical to the shallow-level world, so the effective-queue sensitivity must
+    credit both; the stale-queue rule (the never-shrinking PESSIMISTIC ahead) credits only the shallow one."""
+    out = {}
+    for depth in (0, 3000):
+        s = stale_sim()
+        s.open_below(76, 78)
+        s.both(A, 80, 82, dt_ms=1000, bq=depth or 100)           # trigger into the 80 region; `depth` displayed ahead of our 80 bid
+        s.beat(400)
+        s.book(A, {72 - 8: 100}, {72: 500}, dt_ms=100)           # bids gone, a 500-lot ask at 72 (<= our 80), no print
+        s.book(A, {64 - 8: 100}, {64: 500}, dt_ms=100)           # and again at 64
+        s.beat(2000)
+        out[depth] = {k: s.eng.lcs[k].entry_filled_h for k in (PRIMARY_LABEL, CROSS_LABEL, CROSS_STALE_LABEL)}
+    for depth in (0, 3000):
+        assert out[depth][PRIMARY_LABEL] == 0                                     # the frozen primary: prints only
+        assert out[depth][CROSS_LABEL] == h(1000)                                 # 2 x 500 crossed our bid: identical in both worlds
+    assert out[3000][CROSS_STALE_LABEL] == 0                                      # stale queue: still waiting for the 3,000 that left
+    assert out[0][CROSS_STALE_LABEL] > 0                                          # ... but not when little was displayed ahead of us
+
+
+def test_a_crossed_replica_still_respects_the_displayed_queue():
+    """If the replica momentarily shows our level still bid (ask delta before the bid-removal deltas), the displayed quantity IS ahead of the
+    incoming sell, so the effective rule must not credit it; the crossed state is counted as a data-integrity diagnostic."""
+    from tfx.events import DeltaEv
+    s = stale_sim()
     s.open_below(76, 78)
-    s.both(A, 80, 82, dt_ms=1000, bq=2000)                       # trigger straight into the 80 region; 2000 ahead of our 80 bid
+    s.both(A, 80, 82, dt_ms=1000, bq=2000)
     s.beat(400)
-    s.book(A, {70: 1000}, {79: 1500}, dt_ms=100)                 # 1500 new sell volume at 79 <= our 80, the 80 bids vanished with no print
+    t, r = s._tick(100)
+    s.mirror[A].apply("no", 2100, h(1500))                       # NO price 21 = YES ask 79
+    s.eng.feed(DeltaEv(t, r, ticker=A, side="no", price=2100, delta_h=h(1500), gen=1))   # ask 79 while the 2,000 bid at 80 is still displayed
     s.beat(100)
-    r_mid = s.eng.lcs[CROSS_LABEL]
-    assert r_mid.entry_filled_h == 0                             # 1500 < 2000 ahead
-    s.book(A, {70: 1000}, {79: 3500}, dt_ms=100)                 # +2000 more: 3500 - 2000 = 1500 reach us (>= the 1250 requested)
-    s.beat(100)
-    assert r_mid.entry_filled_h == h(1250)
-    assert s.eng.lcs[PRIMARY_LABEL].entry_filled_h == 0
+    assert s.eng.lcs[CROSS_LABEL].entry_filled_h == 0                             # 1,500 < the 2,000 still displayed ahead of us
+    row = s.finish("no").signal_row
+    assert row["diag_replica_crossed_events"] >= 1
+
+
+def test_stale_queue_events_are_counted_in_the_primary_without_changing_it():
+    s = Sim()
+    s.open_below(76, 78)
+    s.both(A, 80, 82, dt_ms=1000, bq=3000)
+    s.beat(400)
+    s.both(A, 70, 72, dt_ms=100)                                  # the level we queue at empties with no print
+    s.beat(300)
+    r = sig(s)
+    assert r["diag_stale_queue_events"] == 1 and r["filled_contracts"] == 0
 
 
 def test_a_new_bid_through_our_resting_85_sell_fills_the_target_only_under_cross_aware():
@@ -129,29 +167,64 @@ def test_the_cross_aware_sensitivity_never_changes_the_primary_row(seed):
         assert rb.get(k) == v, (seed, k)
 
 
-def test_cross_sensitivity_block_summarises_transitions_and_economics():
+def xrow(i, *, p_cls, p_out=None, p_net=0.0, p_q=0, p_tq=0, **kw):
+    """A synthetic signal row: the PRIMARY fields and the four sensitivity prefixes (default: the sensitivities copy the primary)."""
+    r = {"candidate_ns": 1_000 + i, "entry_class": p_cls, "barrier_outcome": p_out, "net_pnl_usd": p_net, "filled_contracts": p_q,
+         "target_fill_qty": p_tq, "outcome_censored": False, "strategy_trade": p_cls == "ACTUAL_FILL",
+         "diag_cross_entry_events": 0, "diag_cross_target_events": 0, "fill_evidence_class": "NO_CROSS_NO_FILL"}
+    for pre in ("xa_", "xe_", "xt_", "xs_"):
+        for k in ("entry_class", "barrier_outcome", "net_pnl_usd", "filled_contracts", "target_fill_qty", "outcome_censored"):
+            r[pre + k] = r[k]
+    r.update(kw)
+    return r
+
+
+def test_cross_block_puts_primary_beside_each_sensitivity_and_separates_entry_from_target_credit():
     rows = [
-        {"entry_class": "NO_FILL_OTHER", "xa_entry_class": "ACTUAL_FILL", "xa_barrier_outcome": "STOP_ALL", "xa_net_pnl_usd": -200.0,
-         "xa_filled_contracts": 1250, "diag_cross_entry_events": 2, "diag_cross_target_events": 0, "target_fill_qty": 0},
-        {"entry_class": "ACTUAL_FILL", "xa_entry_class": "ACTUAL_FILL", "barrier_outcome": "TARGET_ALL", "xa_barrier_outcome": "TARGET_ALL",
-         "net_pnl_usd": 60.0, "xa_net_pnl_usd": 60.0, "filled_contracts": 1250, "xa_filled_contracts": 1250, "strategy_trade": True,
-         "diag_cross_entry_events": 0, "diag_cross_target_events": 1, "target_fill_qty": 1250},
+        # a primary win (nothing changes under any variant)
+        xrow(0, p_cls="ACTUAL_FILL", p_out="TARGET_ALL", p_net=60.0, p_q=1250, p_tq=1250, fill_evidence_class="PRINT_CONFIRMED_FILL"),
+        # ENTRY credit: no primary fill, a quote cross fills it under the entry-crediting variants and it loses
+        xrow(1, p_cls="NO_FILL_OTHER", p_out="NO_TRADE", diag_cross_entry_events=2, fill_evidence_class="QUOTE_CROSS_NO_PRINT",
+             xa_entry_class="ACTUAL_FILL", xa_barrier_outcome="STOP_ALL", xa_net_pnl_usd=-200.0, xa_filled_contracts=1250,
+             xe_entry_class="ACTUAL_FILL", xe_barrier_outcome="STOP_ALL", xe_net_pnl_usd=-200.0, xe_filled_contracts=1250),
+        # TARGET credit: primary filled but its resting 85 never filled (a loss); a bid posted through the 85 converts it into a win
+        xrow(2, p_cls="ACTUAL_FILL", p_out="TARGET_MID_REACHED_NO_FILL_THEN_STOP", p_net=-180.0, p_q=1250, p_tq=0, diag_cross_target_events=1,
+             fill_evidence_class="QUOTE_CROSS_WITH_PRINT", xa_barrier_outcome="TARGET_ALL", xa_net_pnl_usd=55.0, xa_target_fill_qty=1250,
+             xt_barrier_outcome="TARGET_ALL", xt_net_pnl_usd=55.0, xt_target_fill_qty=1250),
+        xrow(3, p_cls="INDETERMINATE", fill_evidence_class="INDETERMINATE"),
     ]
-    out = FA.cross_sensitivity(rows)
-    assert out["fills_only_under_cross_aware"] == 1
-    assert out["transitions"]["NO_FILL_OTHER -> ACTUAL_FILL"] == 1
-    assert out["diag_entry_cross_event_but_no_primary_fill"] == 1
-    assert out["cross_aware"]["net_usd"] == pytest.approx(-140.0) and out["primary"]["net_usd"] == pytest.approx(60.0)
+    b = FA.cross_block(rows)
+    assert b["variants"]["PRIMARY (prints only)"]["n_fills"] == 2 and b["variants"]["PRIMARY (prints only)"]["net_usd"] == pytest.approx(-120.0)
+    assert b["variants"]["CROSS_AWARE (entry + target)"]["n_fills"] == 3
+    assert b["variants"]["CROSS_AWARE (entry + target)"]["net_usd"] == pytest.approx(60.0 - 200.0 + 55.0)
+    assert b["variants"]["CROSS_ENTRY (entry credit only)"]["net_usd"] == pytest.approx(60.0 - 200.0 - 180.0)
+    assert b["variants"]["CROSS_TARGET (target credit only)"]["net_usd"] == pytest.approx(60.0 + 55.0)
+    # additional trades credited only by quote crosses, and what happened to them
+    ex = b["additional_entry_trades"]["CROSS_AWARE (entry + target)"]
+    assert ex["n"] == 1 and ex["outcomes"] == {"STOP_ALL": 1} and ex["net_usd"] == pytest.approx(-200.0)
+    assert b["additional_entry_trades"]["CROSS_TARGET (target credit only)"]["n"] == 0
+    tc = b["target_credit"]["CROSS_TARGET (target credit only)"]
+    assert tc["n"] == 1 and tc["net_usd_delta"] == pytest.approx(55.0 - (-180.0))
+    assert b["target_credit"]["CROSS_ENTRY (entry credit only)"]["n"] == 0
+    # EV change, entry and target separately
+    assert b["ev_change"]["CROSS_ENTRY (entry credit only)"]["net_usd_delta"] == pytest.approx(-200.0)
+    assert b["ev_change"]["CROSS_TARGET (target credit only)"]["net_usd_delta"] == pytest.approx(235.0)
+    assert b["entry_vs_target_usd"]["both"] == pytest.approx(35.0) and b["entry_vs_target_usd"]["interaction"] == pytest.approx(0.0)
+    assert [b["evidence_classes"][c]["n"] for c in FA.EVIDENCE_CLASSES] == [1, 1, 1, 0, 1]
+
+
+def test_cross_block_is_empty_without_sensitivity_fields():
+    assert FA.cross_block([{"entry_class": "ACTUAL_FILL"}]) == {"n_signals": 1, "n": 0}
 
 
 # ================================================================================================ HIGH-2: null world
 
 
-def driftless_stream(seed, momentum=0.0, steps=420):
+def driftless_stream(seed, momentum=0.0, steps=420, cross=False):
     """A midpoint random walk with prints and a book that follow it. momentum > 0 = an informed-seller world (a down-move predicts more).
     The walk is a martingale in the region that matters: the price clamps sit at 3 / 97, far enough that they cannot bias a 60 s mark-out."""
     rnd = random.Random(seed)
-    s = Sim(size=1250)
+    s = all_cross_sim(size=1250) if cross else Sim(size=1250)
     s.open_below(76, 78)
     mid, last = 77, 0
     for _ in range(steps):
@@ -205,12 +278,13 @@ def test_null_world_the_old_gap_fires_but_the_null_calibrated_verdict_does_not()
     assert lo <= 0.0 <= hi, nc["drift_c"]                              # a driftless world has zero post-fill drift
     assert hi - lo < 3.0                                              # and the test has the power to say so
     assert not ad["verdict"].startswith("ADVERSE"), ad["verdict"]
-    assert ad["verdict"].startswith("NO CLEAR EVIDENCE")
+    assert ad["verdict"].startswith("NO CLEAR POST-REFERENCE DRIFT")
+    assert "blind to the immediate fill impact" in ad["verdict"] and "Net EV" in ad["verdict"]
 
 
 def test_informed_seller_world_is_flagged_by_the_null_calibrated_verdict():
     ad = FA.adverse_selection(world(*INFORMED_BLOCK))
-    assert ad["verdict"].startswith("ADVERSE POST-FILL DRIFT"), ad["verdict"]
+    assert ad["verdict"].startswith("ADVERSE POST-REFERENCE DRIFT"), ad["verdict"]
     assert ad["null_calibrated"]["drift_c"]["ci95"][1] < 0
 
 
@@ -432,3 +506,172 @@ def test_an_escape_in_the_same_nanosecond_before_the_fill_is_a_pullback():
     s.sell_into_bids(A, 79, 3000)                                 # ... and a print THROUGH our 80 bid in the same nanosecond, after it
     r = sig(s)
     assert r["entry_class"] == "ACTUAL_FILL" and r["fill_phase"] == "POST_ESCAPE_PULLBACK"
+
+
+# ================================================================================================ owner instruction (amendment 9): evidence classes, scopes, checkpoints
+
+
+def all_cross_sim(**kw):
+    from tfx.match_engine import CROSS_ENTRY_LABEL, CROSS_TARGET_LABEL
+    cfgs = [LCConfig(label=CROSS_LABEL, size_h=h(1250), cross_aware=True),
+            LCConfig(label=CROSS_ENTRY_LABEL, size_h=h(1250), cross_aware=True, cross_scope="ENTRY"),
+            LCConfig(label=CROSS_TARGET_LABEL, size_h=h(1250), cross_aware=True, cross_scope="TARGET"),
+            LCConfig(label=CROSS_STALE_LABEL, size_h=h(1250), cross_aware=True, cross_queue="STALE")]
+    return Sim(extra_cfgs=cfgs, **kw)
+
+
+def test_the_five_evidence_classes_are_each_reachable_and_exclusive():
+    got = {}
+    # PRINT_CONFIRMED_FILL: a print through our bid, no quote cross
+    s = Sim()
+    climb_to_80_fill(s)
+    got["PRINT_CONFIRMED_FILL"] = sig(s)["fill_evidence_class"]
+    # QUOTE_CROSS_WITH_PRINT: displayed sell volume through our live bid AND a print-driven fill
+    s = Sim()
+    s.open_below(76, 78)
+    s.both(A, 80, 82, dt_ms=1000, bq=2000)
+    s.beat(400)
+    s.book(A, {70: 100}, {72: 500}, dt_ms=100)
+    s.sell_into_bids(A, 77, 50, dt_ms=50)
+    got["QUOTE_CROSS_WITH_PRINT"] = sig(s)["fill_evidence_class"]
+    # QUOTE_CROSS_NO_PRINT: the collapse with no print
+    s = Sim()
+    s.open_below(76, 78)
+    s.both(A, 78, 80, dt_ms=1000)
+    s.beat(300)
+    s.both(A, 70, 72, dt_ms=500)
+    s.both(A, 62, 64, dt_ms=500, bq=100_000)
+    s.beat(2000)
+    got["QUOTE_CROSS_NO_PRINT"] = sig(s)["fill_evidence_class"]
+    # NO_CROSS_NO_FILL: the market simply rips away
+    s = Sim()
+    s.open_below(76, 78)
+    s.both(A, 78, 80, dt_ms=1000)
+    s.beat(300)
+    s.both(A, 89, 91, dt_ms=200)
+    got["NO_CROSS_NO_FILL"] = sig(s, "yes")["fill_evidence_class"]
+    # INDETERMINATE: a sequence fault inside the entry window
+    s = Sim()
+    s.open_below(76, 78)
+    s.both(A, 78, 80, dt_ms=1000)
+    s.beat(300)
+    s.fault(A, dt_ms=100)
+    s.resnapshot(A, {70: 1000}, {72: 1000}, dt_ms=300)
+    s.beat(700_000)
+    got["INDETERMINATE"] = sig(s)["fill_evidence_class"]
+    assert got == {c: c for c in FA.EVIDENCE_CLASSES}, got
+
+
+def test_entry_credit_and_target_credit_variants_are_isolated():
+    # entry cross only: the entry-crediting variants fill, the target-only variant does not
+    s = all_cross_sim()
+    s.open_below(76, 78)
+    s.both(A, 78, 80, dt_ms=1000)
+    s.beat(300)
+    s.both(A, 70, 72, dt_ms=500)
+    s.both(A, 62, 64, dt_ms=500, bq=100_000)
+    s.beat(2000)
+    r = sig(s)
+    assert r["entry_class"] == "NO_FILL_OTHER"
+    assert r["xa_entry_class"] == "ACTUAL_FILL" and r["xe_entry_class"] == "ACTUAL_FILL" and r["xs_entry_class"] == "ACTUAL_FILL"
+    assert r["xt_entry_class"] == "NO_FILL_OTHER"
+    # target cross only: the target-crediting variants convert the unfilled 85 sell, the entry-only variant leaves it unfilled
+    s = all_cross_sim()
+    s.open_below(76, 78)
+    s.both(A, 78, 80, dt_ms=1000)
+    s.both(A, 79, 81, dt_ms=100)
+    s.wait(600)
+    s.sell_into_bids(A, 80, 3000)
+    s.beat(400)
+    s.both(A, 88, 90, dt_ms=300, bq=5000)
+    s.beat(500)
+    s.both(A, 62, 64, dt_ms=500, bq=100_000)
+    s.beat(2000)
+    r = sig(s)
+    assert r["target_fill_qty"] == 0 and r["xe_target_fill_qty"] == 0
+    assert r["xa_target_fill_qty"] > 0 and r["xt_target_fill_qty"] > 0
+    assert "QUOTE_CROSS" in r["xa_target_fill_basis"] and "QUOTE_CROSS" not in r["xe_target_fill_basis"]
+
+
+def test_checkpoint_carries_the_primary_and_cross_aware_side_by_side_for_the_same_signals():
+    from tfx import aggregate as AG
+    prim = []
+    for i in range(30):
+        r = xrow(i, p_cls="ACTUAL_FILL", p_out="TARGET_ALL", p_net=10.0, p_q=1250, p_tq=1250, fill_evidence_class="PRINT_CONFIRMED_FILL")
+        r.update({"candidate_ts": f"2026-10-07T00:00:{i:02d}.000000Z", "ticker": "T", "match_id": f"M{i}"})
+        prim.append(r)
+    # a no-fill signal BEFORE the 25th trade's cutoff that a quote cross would have filled (and lost), and one AFTER it
+    early = xrow(0, p_cls="NO_FILL_OTHER", p_out="NO_TRADE", diag_cross_entry_events=1, fill_evidence_class="QUOTE_CROSS_NO_PRINT",
+                 xa_entry_class="ACTUAL_FILL", xa_barrier_outcome="STOP_ALL", xa_net_pnl_usd=-200.0, xa_filled_contracts=1250)
+    early["candidate_ns"] = 1_000 + 3
+    late = dict(early)
+    late["candidate_ns"] = 9_999
+    ex = [dict(trade(i, 1_000 + i), net_pnl_usd=10.0) for i in range(30)]
+    cp = AG.checkpoint_stats(ex, pending_candidate_ns=[], prim=prim + [early, late])["25"]
+    assert cp["status"] == "VALID"
+    cb = cp["cross"]
+    assert cb["n_signals"] == 26                                                    # 25 trades + the early no-fill; the late one is after the cutoff
+    assert cb["variants"]["PRIMARY (prints only)"]["n_fills"] == 25
+    assert cb["variants"]["CROSS_AWARE (entry + target)"]["n_fills"] == 26
+    assert cb["additional_entry_trades"]["CROSS_AWARE (entry + target)"]["n"] == 1
+    assert cb["ev_change"]["CROSS_AWARE (entry + target)"]["net_usd_delta"] == pytest.approx(-200.0)
+    assert cb["evidence_classes"]["QUOTE_CROSS_NO_PRINT"]["n"] == 1
+
+
+def test_the_drift_test_reports_its_blind_spots_and_the_immediate_fill_impact():
+    base = dict(entry_class="ACTUAL_FILL", strategy_trade=True, fill_phase="PRE_ESCAPE", entry_vwap_c=80.0)
+    fills = [dict(base, ref_mid_c=78.0 - (i % 2), ref_barrier="85" if i % 3 else "65", ref_barrier_mid_c=86.0 if i % 3 else 64.0,
+                  ref_drift_c=(8.0 + (i % 2)) if i % 3 else -14.0, immediate_impact_c=-2.0 - (i % 2), ref_spread_c=2.0,
+                  final_mid_c=70.0) for i in range(30)]
+    fills.append(dict(base, ref_mid_c=79.0, ref_barrier=None, ref_drift_c=None, final_mid_c=76.0, immediate_impact_c=-1.0, ref_spread_c=2.0))
+    fills.append(dict(base, ref_mid_c=None, ref_barrier=None, ref_drift_c=None, final_mid_c=None, immediate_impact_c=None, ref_spread_c=None))
+    nc = FA.null_calibrated(fills)
+    assert nc["n_without_barrier"] == 1 and nc["n_without_reference"] == 1 and nc["without_barrier_mean_final_minus_ref_c"] == pytest.approx(-3.0)
+    assert nc["min_detectable_effect_80pct_c"] == pytest.approx(2.8 * nc["se_c"]) and nc["se_c"] > 0
+    imp = FA.immediate_impact(fills)
+    assert imp["reference_mid_minus_entry_c"]["mean"] < -1.0 and imp["half_spread_at_reference_c"]["mean"] == pytest.approx(1.0)
+    ad = FA.adverse_selection(fills)
+    assert "blind to the immediate fill impact" in ad["verdict"] and "vs_entry_price" in ad["markouts"]
+
+
+def test_a_barrier_already_reached_at_the_reference_is_counted_as_zero_drift_and_disclosed():
+    base = dict(entry_class="ACTUAL_FILL", strategy_trade=True, fill_phase="PRE_ESCAPE")
+    fills = [dict(base, ref_mid_c=86.0, ref_barrier="85", ref_drift_c=0.0) for _ in range(4)] + \
+            [dict(base, ref_mid_c=79.0, ref_barrier="65", ref_drift_c=-14.0) for _ in range(4)]
+    nc = FA.null_calibrated(fills)
+    assert nc["n_barrier_already_at_reference"] == 4 and nc["drift_c"]["mean"] == pytest.approx(-7.0)
+
+
+def test_entry_price_markouts_are_read_from_the_stream():
+    s = Sim()
+    climb_to_80_fill(s)
+    s.snapshot(A, {78: 1000}, {80: 1000}, dt_ms=500)
+    s.snapshot(A, {77: 1000}, {79: 1000}, dt_ms=1500)
+    s.snapshot(A, {80: 1000}, {82: 1000}, dt_ms=4000)
+    s.beat(60000)
+    r = sig(s)
+    assert r["markout_entry_5s_c"] == pytest.approx(78.0 - 80.0) and r["markout_entry_30s_c"] == pytest.approx(81.0 - 80.0)
+    assert r["immediate_impact_c"] == pytest.approx(79.0 - 80.0)                 # the mid displayed 1 s after the fill minus our entry price
+    assert r["ref_spread_c"] == pytest.approx(2.0)
+
+
+def test_the_whole_report_renders_with_populated_sensitivity_data():
+    from tfx import aggregate as AG
+    from tfx import reports as R
+    rows = []
+    for seed in range(5000, 5040):
+        r = driftless_stream(seed, 0.0, steps=250, cross=True)
+        if r is not None and r.get("in_signal_primary"):
+            rows.append(r)
+    assert rows and all("xa_entry_class" in r and "fill_evidence_class" in r for r in rows)
+    ex, why = AG.exec_sample(rows)
+    a = {"fill_audit": FA.fill_audit_block(rows), "execution": AG.execution_block(rows, ex, why)}
+    txt = R.render_fill_audit(a, {})
+    assert "No strategy verdict is issued by this section" in txt
+    assert "### 2b. Print-only PRIMARY beside the quote-cross sensitivities" in txt
+    for c in FA.EVIDENCE_CLASSES:
+        assert c in txt
+    assert "CROSS_AWARE_STALE_QUEUE" in txt and "immediate fill impact" in txt
+    assert sum(v["n"] for v in a["fill_audit"]["cross_sensitivity"]["evidence_classes"].values()) == len(rows)       # exhaustive and exclusive
+    # a populated block also renders on its own (the checkpoint panel)
+    assert "EV change versus the PRIMARY" in R.render_cross_block(a["fill_audit"]["cross_sensitivity"], "N = 25")

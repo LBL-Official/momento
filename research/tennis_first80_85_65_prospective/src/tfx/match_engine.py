@@ -89,7 +89,9 @@ def default_configs(fee_type: str | None, mult_milli: int | None) -> list[L.LCCo
             continue
         cfgs.append(L.LCConfig(label=f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_L{ms}", size_h=P,
                                submit_ms=ms, cancel_ms=ms, fee_type=fee_type, mult_milli=mult_milli))
-    cfgs.append(L.LCConfig(label=CROSS_LABEL, size_h=P, fee_type=fee_type, mult_milli=mult_milli, cross_aware=True))
+    for label, scope, queue in CROSS_CONFIGS:
+        cfgs.append(L.LCConfig(label=label, size_h=P, fee_type=fee_type, mult_milli=mult_milli, cross_aware=True, cross_scope=scope,
+                               cross_queue=queue))
     return cfgs
 
 
@@ -97,6 +99,14 @@ PRIMARY_LABEL = f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_L{C.SUBMIT_LA
 # amendment 8 SENSITIVITY (never the primary): the primary shadow model credits fills from PRINTS only; this independent order on the
 # same stream also credits a quote-driven cross (displayed sell volume at or below our bid / buy volume at or above our 85 sell)
 CROSS_LABEL = f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_CROSS_L{C.SUBMIT_LATENCY_MS}"
+CROSS_ENTRY_LABEL = f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_CROSSENTRY_L{C.SUBMIT_LATENCY_MS}"
+CROSS_TARGET_LABEL = f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_CROSSTARGET_L{C.SUBMIT_LATENCY_MS}"
+CROSS_STALE_LABEL = f"s{C.PRIMARY_CONTRACTS}_{C.PRIMARY_QUEUE_VARIANT}_CROSSSTALE_L{C.SUBMIT_LATENCY_MS}"
+# (label, scope, queue rule); the signal-row prefix of each: xa = CROSS_AWARE (entry + target, effective queue), xe = entry credit only,
+# xt = target credit only, xs = CROSS_AWARE with the stricter amendment-8 stale queue
+CROSS_CONFIGS = ((CROSS_LABEL, "BOTH", "EFFECTIVE"), (CROSS_ENTRY_LABEL, "ENTRY", "EFFECTIVE"), (CROSS_TARGET_LABEL, "TARGET", "EFFECTIVE"),
+                 (CROSS_STALE_LABEL, "BOTH", "STALE"))
+CROSS_PREFIXES = {"xa": CROSS_LABEL, "xe": CROSS_ENTRY_LABEL, "xt": CROSS_TARGET_LABEL, "xs": CROSS_STALE_LABEL}
 
 
 @dataclass
@@ -713,12 +723,14 @@ class MatchEngine:
         if prim is not None:
             row.update(self._exec_fields(prim, cand, t_end))
             row["data_quality_flags"] = json.dumps(self._signal_flags(prim, cand, t_end))
-            xa = self.lcs.get(CROSS_LABEL)
-            if xa is not None:
-                xf = self._exec_fields(xa, cand, t_end)
-                for k in ("entry_class", "strategy_trade", "filled_contracts", "barrier_outcome", "exec_first_barrier",
-                          "net_pnl_usd", "outcome_censored", "fill_basis", "entry_outcome", "target_fill_qty", "stop_fill_qty"):
-                    row["xa_" + k] = xf.get(k)
+            for pre, lab in CROSS_PREFIXES.items():
+                xl = self.lcs.get(lab)
+                if xl is None:
+                    continue
+                xf = self._exec_fields(xl, cand, t_end)
+                for k in ("entry_class", "strategy_trade", "filled_contracts", "barrier_outcome", "exec_first_barrier", "net_pnl_usd",
+                          "outcome_censored", "fill_basis", "target_fill_basis", "entry_outcome", "target_fill_qty", "stop_fill_qty"):
+                    row[pre + "_" + k] = xf.get(k)
         else:
             row["execution_outcome"] = "NOT_SIMULATED_INELIGIBLE"
             row["entry_outcome"] = "NOT_SIMULATED"
@@ -889,6 +901,22 @@ class MatchEngine:
         out["diag_cross_target_events"] = lc.diag_cross_target_events
         out["diag_cross_target_contracts"] = lc.diag_cross_target_h / C.H_PER_CONTRACT
         out["diag_cross_snapshot_events"] = lc.diag_cross_snapshot_events
+        out["diag_replica_crossed_events"] = lc.diag_replica_crossed_events
+        out["diag_stale_queue_events"] = lc.diag_stale_queue_events
+        out["target_fill_basis"] = json.dumps(_count([f.basis for f in tgt]))
+        out["final_mid_c"] = mc(lc.last_mid2)
+        out["ref_spread_c"] = (lc.ref_spread_e4 / 100.0) if lc.ref_spread_e4 is not None else None
+        for hz in L.MARKOUT_HORIZONS_S:
+            m = lc.mid2_at(hz)
+            out[f"markout_entry_{hz}s_c"] = (mc(m) - entry_vwap) if (m is not None and entry_vwap is not None) else None
+        out["immediate_impact_c"] = (mc(lc.ref_mid2) - entry_vwap) if (lc.ref_mid2 is not None and entry_vwap is not None) else None
+        # ---- the five-way ENTRY EVIDENCE class (owner's instruction, amendment 9): what kind of evidence about our resting bid exists
+        if out["entry_class"] == "INDETERMINATE":
+            out["fill_evidence_class"] = "INDETERMINATE"
+        elif L.strategy_trade(lc):
+            out["fill_evidence_class"] = ("QUOTE_CROSS_WITH_PRINT" if lc.diag_cross_entry_events > 0 else "PRINT_CONFIRMED_FILL")
+        else:
+            out["fill_evidence_class"] = "QUOTE_CROSS_NO_PRINT" if lc.diag_cross_entry_events > 0 else "NO_CROSS_NO_FILL"
         return out
 
     def _dq_split(self, lc: L.Lifecycle, cand, t_end: int) -> tuple[set, set]:

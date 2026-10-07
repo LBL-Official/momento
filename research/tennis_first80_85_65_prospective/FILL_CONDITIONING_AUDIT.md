@@ -2,6 +2,8 @@
 
 ## FILL-CONDITIONING BIAS AUDIT
 
+> **No strategy verdict is issued by this section.** The conclusion is set only by the preregistered rule (REPORT.md) and stays `INSUFFICIENT_DATA` until the preregistered checkpoint has enough resolved PRIMARY trades. Everything below is diagnostic.
+
 Question: does conditioning on 'we were filled at 80' select weak paths and losers (the basketball pattern: no-fill rip-throughs win ~99%, retrospectively 'high-confidence 80 fills' win 60-64%)? Three probabilities are kept apart: **A** P(85 before 65 | signal), **B** P(85 before 65 | actual fill), **C** P(resting 85 FILLS before the stop | actual fill). **C is the deployable one.**
 
 ### Entry classes (decided from information available at the entry decision only)
@@ -41,6 +43,7 @@ allowed is an actual (shadow-engine) fill, which is itself decided causally.
 | F12 | **Fills credited from PRINTS only** (`lifecycle.on_trade`): a displayed sell at or below our live bid (or a displayed bid at or above our live 85 sell) with no print never fills a shadow order | not look-ahead; a MODEL OMISSION found in review: a collapse with no prints gives NO FILL ($0) where one 50-lot print gives a $-236.74 loss, so the no-fill group can hide would-be losers (and an 85 sell crossed by a new bid never fills) | **primary UNCHANGED (section 8 is frozen; changing it is a VERSION decision for the owner).** Amendment 8 adds a `CROSS_AWARE` SENSITIVITY order on the same stream and diagnostic counters on every signal (section 2b) so the size of the omission is measured, not argued |
 | F13 | **The adverse-selection verdict** (`no-fill minus fill`, section 2 before amendment 8) | **flawed test**: in a driftless world with NO information it printed 'EVIDENCE OF MAKER ADVERSE SELECTION' (+36.9 pp, 95% [30.4, 43.3], 262 simulated signals) because a market that escapes up never fills a bid | **REPLACED** by a null-calibrated post-fill drift (zero for any driftless midpoint), mark-outs and fill-by-latency tables. The old gap is kept, labelled as the mechanical cost of passive entry |
 | F14 | **Checkpoints vs the completeness gate** | a match enters the results only when over, so a short match completes before a long one with an EARLIER candidate: a checkpoint written then over-selects short matches | **FIXED (amendment 8):** a checkpoint is written only when no unresolved signal has a candidate time at or before the N-th trade's |
+| F16 | **CROSS_AWARE queue rule and the drift verdict's blind spot** (re-review of 50f8312) | the sensitivity subtracted a never-shrinking queue, so it credited nothing where the level was deep; the drift D starts 1 s after the fill and cannot see the repricing that causes a bid fill | **FIXED (amendment 9):** effective-ahead rule for the main CROSS_AWARE (stale rule kept as a stricter variant); drift renamed post-reference, immediate fill impact and entry-price mark-outs added, power and excluded fills stated. The PRIMARY queue is unchanged (frozen) and a diagnostic counts levels that emptied while it still waited |
 | F15 | **Excluded-share (DATA_QUALITY_FAILURE) and conclusion censoring guard** | the share still used the old outcome-window flags; the guard compared a win-rate bound with an uncensored breakeven and protected only the positive verdict | **FIXED (amendment 8):** the share is INDETERMINATE + censored; the guard bounds NET EV and protects BOTH directions |
 
 
@@ -65,31 +68,33 @@ Feature table for the pre-entry classifier:
 
 ### 2. Maker adverse selection
 
-The old test (P(85 first | no fill) - P(85 first | fill)) is **not** evidence of adverse selection: a driftless world with no information at all produces it (the up-escapes are the no-fills by construction). The test below is calibrated against that null: after a fill, **E[mid at the first 85/65 barrier - mid displayed 1 s after the fill] = 0 for any driftless midpoint, whatever the selection into fills**. The verdict is descriptive: it is re-evaluated at every run, so read it at the checkpoints (25 / 50 / 100 / 200 fills) and not as a hypothesis test with a preserved error rate (about one run in twenty can exclude 0 by chance in a driftless world).
+The old test (P(85 first | no fill) - P(85 first | fill)) is **not** evidence of adverse selection: a driftless world with no information at all produces it (the up-escapes are the no-fills by construction). Two things are measured instead. **Post-reference drift D** is calibrated against that null: **E[mid at the first 85/65 barrier - mid displayed 1 s after the fill] = 0 for any driftless midpoint, whatever the selection into fills**. It is blind to the first second, so the **immediate fill impact** is shown separately (its null is NOT zero: it is the selection into fills). The verdict is descriptive and re-evaluated at every run: read it at the checkpoints (25 / 50 / 100 / 200 fills), not as a hypothesis test with a preserved error rate.
 
 - **Verdict: INSUFFICIENT_DATA (needs >= 10 actual fills with a post-fill reference and an observed barrier; have 0)**
-- null-calibrated post-fill drift D: n/a (n=0); fills with a reference and an observed barrier 0 of 0
+- post-reference drift D: n/a (n=0); fills used 0 of 0 (no reference 0; reference but no observed barrier 0, whose last mid sits n/ac from their reference on average; barrier already reached at the reference, counted as exactly 0: 0)
+- power: sd n/ac, se n/ac, minimum detectable drift at 80% power n/ac (the decisive range is about +/-1c: D cannot adjudicate before roughly 1,000 fills)
   - fill before the market ever left our bid: n/a (n=0)
   - pull-back fill after an escape above 80: n/a (n=0)
+- **immediate fill impact** = reference mid (1 s after the fill) minus our entry price: n/a (n=0), against half the displayed spread n/a (n=0) (negative = the mid already sits below our entry price one second after the fill); net EV, not this, carries the economic verdict
 - win-rate excess vs the continuous benchmark (ref - 65)/20 (approximate, ignores overshoot): n/a (n=0)
 - P(85 before 65 | actual fill) n/a (n=0); | no fill n/a (n=0); | rip-through n/a (n=0)
 - fill probability by where the signal went (descriptive, mechanical: a 65-first path must trade down through 80): P(fill | 85_BEFORE_65) = n/a (n=0); P(fill | 65_BEFORE_85) = n/a (n=0)
 
-Post-fill mark-outs (mid at fill + h minus a reference; negative = the market moved against the maker). Reference 1: the mid AT the fill event (includes the fill-causing print's own impact, so it is negative by construction when prints precede the book update). Reference 2: the mid displayed 1 s after the fill (impact complete; zero in expectation for a driftless world). **These are descriptive: about twenty intervals are shown and none is corrected for multiplicity, so about one in twenty can exclude 0 by chance; only the single pre-specified statistic D above drives the verdict.**
+Post-fill mark-outs (mid at fill + h minus a baseline; negative = the market moved against the maker). Baseline 1: **our entry price** (net of the spread the maker captured). Baseline 2: the mid displayed 1 s after the fill (impact complete; zero in expectation for a driftless world). The mid AT the fill event is not used: whether the consumed level's delta precedes or follows the trade frame is unknown. **Descriptive: about twenty intervals are shown, none corrected for multiplicity, so about one in twenty can exclude 0 by chance; the fixed-horizon marks are the better-powered selection check (sd 1-2c), the net-EV bootstrap the economic one.**
 
 | vs | horizon | all fills | fill before escape | pull-back fill |
 |---|---|---|---|---|
-| fill-event mid | 1s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
-| fill-event mid | 5s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
-| fill-event mid | 30s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
-| fill-event mid | 60s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
+| entry price | 1s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
+| entry price | 5s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
+| entry price | 30s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
+| entry price | 60s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
 | reference mid (+1 s) | 5s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
 | reference mid (+1 s) | 30s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
 | reference mid (+1 s) | 60s | n/a (n=0) | n/a (n=0) | n/a (n=0) |
 
 Fills by latency after the trigger (the 600 s TTL is frozen and unchanged; this shows how much comes from late pull-back fills):
 
-| fill latency | fills | win rate | net c/contract | post-fill drift D | 30 s mark-out (vs +1 s) |
+| fill latency | fills | win rate | net c/contract | post-reference drift D | 30 s mark-out (vs +1 s) |
 |---|---|---|---|---|---|
 | <=10 s | 0 | - | - | - | - |
 | 10-30 s | 0 | - | - | - | - |
@@ -112,9 +117,11 @@ Path metrics measured from the TRIGGER with identical definitions in every group
 | PRE_ESCAPE | 0 | - | - | - | - | - |
 | POST_ESCAPE_PULLBACK | 0 | - | - | - | - | - |
 
-### 2b. Quote-driven fills: how much does the print-only fill model matter? (sensitivity; the primary is unchanged)
+### 2b. Print-only PRIMARY beside the quote-cross sensitivities (the primary is frozen and unchanged)
 
-- no signals yet.
+The primary credits a resting order from PRINTS only. A quote crossing our price is evidence that the market repriced through the level, not proof that our order was filled, so the CROSS variants are prespecified sensitivities on the SAME raw stream and are never merged into the primary. Actual exchange fill acknowledgements would supersede both inferences; no order is sent in this study, so none exist.
+
+- no signals with sensitivity data yet.
 
 ### 3. Entry velocity: attractive-and-fillable, or attractive because it escapes?
 
