@@ -1,0 +1,46 @@
+[Unit]
+Description=Momento NBA RV Theory Bot (nba-rv-theory-001) SHADOW-ONLY research service; LIVE_EXECUTION=false
+After=network-online.target
+Wants=network-online.target
+# Capture must not end because of a burst of restarts; exit 78 (configuration refusal) is still refused.
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=momento
+Group=momento
+WorkingDirectory=/var/lib/momento/nba-rv-theory
+Environment=NBA_RV_CONFIG=/etc/momento/nba-rv-theory.json
+Environment=NBA_RV_STATE_DIR=/var/lib/momento/nba-rv-theory
+Environment=NBA_RV_MODE=SHADOW
+Environment=NBA_RV_LIVE_EXECUTION=false
+Environment=MOMENTO_KALSHI_SECRET_FILE=/dev/shm/momento-kalshi-nba-rv-theory.json
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/momento-nba-rv-theory/app
+Environment=AWS_DEFAULT_REGION=us-east-1
+Environment=AWS_REGION=us-east-1
+ExecStartPre=/usr/local/libexec/nbarv-fetch-secret.sh
+ExecStart=/opt/momento-nba-rv-theory/venv/bin/python -m roller.nba_rv_theory run
+ExecStopPost=/bin/rm -f /dev/shm/momento-kalshi-nba-rv-theory.json
+Restart=always
+# status.json + WATCHDOG=1 every 5 s; 120 s covers a slow discovery pass at startup.
+WatchdogSec=120
+NotifyAccess=main
+RestartPreventExitStatus=78
+RestartSec=10
+TimeoutStopSec=20
+MemoryHigh=700M
+MemoryMax=900M
+CPUQuota=150%
+Nice=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/momento/nba-rv-theory
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=momento-nba-rv-theory
+
+[Install]
+WantedBy=multi-user.target

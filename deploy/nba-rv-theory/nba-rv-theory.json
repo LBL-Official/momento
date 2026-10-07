@@ -1,0 +1,9 @@
+{
+  "bot_id": "nba-rv-theory-001",
+  "mode": "SHADOW",
+  "live_execution": false,
+  "state_dir": "/var/lib/momento/nba-rv-theory",
+  "store_root": "/var/lib/momento/nba-rv-theory/store",
+  "status_interval_s": 5.0,
+  "tick_interval_ms": 250
+}
