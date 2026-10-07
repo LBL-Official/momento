@@ -10,7 +10,8 @@ cd "$WORK"
 aws s3 cp "$PREFIX/nbarv-$BUILD_ID.tgz" . --region us-east-1 --only-show-errors
 echo "$SHA  nbarv-$BUILD_ID.tgz" | sha256sum -c -
 tar -xzf "nbarv-$BUILD_ID.tgz"
-grep -R -l -E 'portfolio/orders|create_order|ENABLE_LIVE_TRADING|VITAL_AWS_CONTROL' app && { echo "REFUSING: order symbols in bundle"; exit 78; } || true
+# safety.py holds the forbidden-pattern list itself; every other file must be clean
+if grep -R -l -E 'portfolio/orders|create_order|ENABLE_LIVE_TRADING|VITAL_AWS_CONTROL' app --exclude=safety.py | grep -q .; then echo "REFUSING: order symbols in bundle"; exit 78; fi
 id momento >/dev/null 2>&1 || useradd --system --home-dir /var/lib/momento --create-home --shell /sbin/nologin momento
 install -d -o momento -g momento -m 0750 /var/lib/momento/nba-rv-theory /var/lib/momento/nba-rv-theory/store
 install -d -o root -g root -m 0755 "$APP" /usr/local/libexec /etc/momento

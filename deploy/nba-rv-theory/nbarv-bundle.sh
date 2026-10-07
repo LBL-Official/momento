@@ -21,7 +21,7 @@ cp "$ROOT"/deploy/nba-rv-theory/{momento-nba-rv-theory.service,nbarv-fetch-secre
 GIT_SHA="$(git -C "$ROOT" rev-parse HEAD)"
 echo "$GIT_SHA" > "$STAGE/GIT_SHA"
 echo "$BUILD_ID" > "$STAGE/BUILD_ID"
-( cd "$STAGE" && tar --exclude='__pycache__' -czf "/tmp/nbarv-$BUILD_ID.tgz" app deploy GIT_SHA BUILD_ID )
+( cd "$STAGE" && COPYFILE_DISABLE=1 tar --no-xattrs --exclude='__pycache__' -czf "/tmp/nbarv-$BUILD_ID.tgz" app deploy GIT_SHA BUILD_ID )
 SHA="$(shasum -a 256 "/tmp/nbarv-$BUILD_ID.tgz" | awk '{print $1}')"
 echo "$SHA  nbarv-$BUILD_ID.tgz" > "/tmp/nbarv-$BUILD_ID.sha256"
 aws s3 cp "/tmp/nbarv-$BUILD_ID.tgz" "$PREFIX/nbarv-$BUILD_ID.tgz" --region us-east-1 --only-show-errors
