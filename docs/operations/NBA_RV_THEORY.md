@@ -152,15 +152,81 @@ aws ssm ... "tar -czf - -C /var/lib/momento/nba-rv-theory store" is too large fo
 Startup prints `MODE=SHADOW`, `LIVE_EXECUTION=false`, the safety self-test, storage probe,
 credential purpose, mapping summary, BetOnline and Kalshi REST checks, then begins capture.
 
+
+## V2 (2026-10-08): calibrated sigma, real BetOnline board, mechanism classification
+
+**Model `NBA_RV_V2_CALIBRATED_SIGMA`** (calibration `NBA_RV_SIGMA_V2_2024-25DEV_2025-26VAL`, file
+`research/nba_rv_theory/calibration/CALIBRATION_V2.json`, script `calibrate_sigma.py`, tables
+`CALIBRATION_V2.md`). Chronological splits: DEV = 2024-25 possession-level state (1,315 games,
+275k rows), VAL = 2025-26 games tipping before 2026-02-01 (766 games), HOLDOUT = 2025-26 from
+2026-02-01 (586 games, touched once). Residuals `R_M = M_final − d`, `R_T = T_final − s − f·mu_T0`.
+Findings and the chosen form:
+
+* `sigma_M(f) = 15.24 · f^0.467` (V1: `13·√f`). The exponent is close to ½ (sqrt-time survives in
+  shape) but V1's level was ~25 % low in every time bin. The level is the DEV no-line level
+  (16.01) times a with-line factor 0.952 estimated on VAL with the Kalshi pregame moneyline as the
+  only historical line; HOLDOUT check sd ratio 0.992, 90 % coverage 0.902, 99 % coverage 0.988.
+* Late-game heteroskedasticity is real: in the last 4 minutes tied games (|d| ≤ 3) have 1.47× the
+  power-law sd, blowouts 0.87–0.93×. V2 applies these Q4-late multipliers; all other time × margin
+  cells are within ±5 % of 1.
+* `sigma_T(f) = 18.55 · f^0.350` (V1: `20·√f`), conditioned on the DEV season-mean total because no
+  historical sportsbook total exists; VAL/HOLDOUT sd ratio 1.06/1.01, 90 % coverage 0.91. A pace
+  projection fit was rejected (a power law does not fit it). With a real pregame total the early
+  sd is somewhat smaller than modelled: flag `TOTAL_SIGMA_NO_HISTORICAL_LINE`.
+* `rho(R_M, R_T | state)`: within ±0.03 overall in every time bin; conditional on who leads it is
+  −0.25 (home leading, Q4 mid) / +0.19 (home trailing, Q4 late). V2 keeps ρ = 0 for valuation; a
+  leader-conditional dependence model is the next ablation, not a deployment.
+* Ablation stream `fair_ablation` logs `PRIOR_ONLY` (state + pregame prior, no ladder) beside the
+  baseline so the calibration report can compare Brier/log loss per family prospectively. Under
+  ρ = 0 total information cannot change winner/spread fair values by construction, so the
+  "spread+total" winner variant is identical to the baseline and is not logged separately.
+
+Every fair value, signal and model record now carries `model_version`, `model_id`,
+`calibration_version`, `calibration_hash`, `config_fingerprint` and `code_commit`. V1 records
+(2026-10-07, `NBA_RV_V1_NORMAL_LOO`) are immutable; a V2 replay of that day is labelled
+`RETROSPECTIVE_REPLAY_V2_2026-10-07` under `/var/lib/momento/nba-rv-theory/retro/`.
+
+**BetOnline (corrected).** The same public offering API serves the preseason board under league
+key `Preseason` (and the regular-season board under `NBA`); the league payload carries spread,
+moneyline and total, so one request per key per poll covers every game. V2 polls both keys with a
+time-to-tip cadence (60 s > 6 h, 30 s > 1 h, 10 s > 10 min, 5 s to tip, 10 s for 30 min after,
+then 60 s; floor 5 s; exponential backoff on failures/blocks) and tracks per-board freshness
+(`BETONLINE_FRESH / UNCHANGED / STALE / SUSPENDED / MISSING / ERROR / POSTTIP_ACTIVE /
+POSTTIP_FROZEN`; STALE needs elapsed time AND other boards moving). Raw league payloads are stored
+on change, every poll's timing in `betonline_polls`, de-vig by proportional and power methods with
+raw odds preserved (`devig.py`). The prior follows the board until tip and freezes with a
+`PREGAME_PRIOR_VERSION` (`prior_id`); post-tip observations go to `live_external`, never to the
+prior. Measured 2026-10-07/08: games leave the board at tip (POSTTIP_FROZEN), so no in-play lines
+exist through this path; the live-external ablation stays dormant until a permitted post-tip source
+appears.
+
+**Fees.** No fills exist for KXNBASPREAD/KXNBATOTAL anywhere (the winner series itself is verified by
+analogy to WNBA/MLB fills). Both ladders are `FEE_UNVERIFIED`: an extra 1c buffer enters SAFE_EDGE,
+the service checks `/series/{ticker}` fee metadata at startup and every 50 REST calls, and a
+mismatch blocks that family (`FEE_MISMATCH`).
+
+**Reports** (`python -m roller.nba_rv_theory report --root <store> [--days …] --label …`; the host
+runs it after the daily archive and exposes `report_summary.json` through the desk endpoint):
+MODEL_CALIBRATION (Brier, log loss, reliability, game-block bootstrap, baseline vs PRIOR_ONLY),
+MICROSTRUCTURE (|z| buckets 2–2.5/2.5–3/3–4/4+, survival at 50…1000 ms, convergence decomposition
+TARGET_PRICE / FAIR_VALUE / MIXED with `delta_market`/`delta_fair`, mechanism classification
+ASYNC_KALSHI_REPRICING / PERSISTENT_STRUCTURAL_RV / FAIR_VALUE_MOVED / GAME_STATE_FEED_ORDERING /
+EXTERNAL_PRIOR_DRIVEN / STALE_EXTERNAL_ARTIFACT / UNKNOWN with confidence+reason, family lead/lag at
+10 ms…2 s, 100 ms accessibility = safe edge > 0 AND depth ≥ order size at simulated arrival) and
+EXECUTION (fill rate by latency, decision-vs-arrival gap, fees, realised P&L by scenario/reason).
+Preseason/regular/postseason are tagged from ESPN `season_type` and never pooled by default.
+Thresholds (`z_entry/z_exit/z_reset`, buffers, timeout) are unchanged from V1 and must not be tuned
+on the prospective stream.
+
 ## Known weaknesses (honest list)
 
 * **BetOnline latency / coverage**: pregame only through this scraper; no preseason board; no
   in-play lines → in-game location comes from Kalshi non-target ladders + state; the cross-venue
   diagnostic is pregame only until a live source exists.
-* **Model under-identification**: one central line does not identify the shape; `sigma` defaults
-  are uncalibrated; ρ(M, T) = 0; overtime handled crudely; the state transform uses the pregame
-  rate for the remaining time (no in-game pace/possession model).
-* **Calibration sample**: none yet — everything prospective; thresholds are conservative defaults,
+* **Model under-identification**: one central line does not identify the shape; V2 sigmas are
+  calibrated but the total lacks a historical line (`TOTAL_SIGMA_NO_HISTORICAL_LINE`); ρ(M, T) = 0
+  although a leader-conditional dependence exists late; overtime handled crudely.
+* **Calibration sample**: historical 2024-25/2025-26 for sigma only; everything else prospective; thresholds are conservative defaults,
   not optimized, and must not be tuned on the prospective outcomes and then reported as OOS.
 * **Kalshi liquidity**: ladders are thin pregame (many one-sided quotes); `QUOTE_TOO_WIDE`/`NO_DEPTH`
   will dominate early rejects; preseason volumes are not regular-season volumes.
