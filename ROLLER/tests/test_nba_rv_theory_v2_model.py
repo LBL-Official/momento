@@ -82,7 +82,7 @@ def test_v2_engine_stamps_versions_and_logs_prior_only_ablation():
     sigs = [r for r in store.iter_stream(day, GAME, "signals") if r.get("signal_type") == "STRUCTURAL_RV"]
     assert sigs and all(r["model_version"] == MODEL_VERSION_V2 and r["calibration_hash"] == cfg.model.calibration_hash and r["code_commit"] not in ("", None) for r in sigs)
     abl = list(store.iter_stream(day, GAME, "fair_ablation"))
-    assert abl and {r["model_id"] for r in abl} == {"PRIOR_ONLY"}
+    assert abl and {r["model_id"] for r in abl} == {"PRIOR_ONLY", "NO_SAME_FAMILY"}
     models = list(store.iter_stream(day, GAME, "model"))
     assert models[-1]["calibration_version"] == cfg.model.calibration_version and models[-1]["code_commit"]
 
@@ -91,3 +91,24 @@ def test_v1_defaults_unchanged_without_calibration():
     m = Config().model
     assert (m.sigma_margin_full, m.sigma_total_full, m.margin_time_exponent, m.total_time_exponent) == (13.0, 20.0, 0.5, 0.5)
     assert m.q4_late_margin_multipliers == {} and m.calibration_version == "UNCALIBRATED_PRIOR_DEFAULTS"
+
+
+def test_no_same_family_ablation_is_logged_and_distinct():
+    cfg = _v2_cfg()
+    eng, store, _ = fresh_engine(cfg)
+    sc = Scenario(eng)
+    sc.markets(); sc.betonline(); sc.snapshots(); sc.state("in", 2, 300.0, 55, 50); sc.tick()
+    a = eng.actors[GAME]
+    from tests.nba_rv_fixtures import SPREAD_EV, WINNER_EV
+    sp = f"{SPREAD_EV}-IND5"
+    base, nsf, po = a.fit.fairs[sp], a.fit.ablations["NO_SAME_FAMILY"][sp], a.fit.ablations["PRIOR_ONLY"][sp]
+    assert nsf.model_id == "NO_SAME_FAMILY" and nsf.n_points < base.n_points and nsf.n_points > 0, "spread target keeps winner points only"
+    assert base.p_fair != nsf.p_fair and nsf.p_fair != po.p_fair
+    tot = f"{TOTAL_EV}-225"
+    assert a.fit.ablations["NO_SAME_FAMILY"][tot].n_points == 0, "total target without its ladder has no market information"
+    win = f"{WINNER_EV}-IND"
+    assert a.fit.ablations["NO_SAME_FAMILY"][win].p_fair == a.fit.fairs[win].p_fair, "winner baseline already excludes its family"
+    store.maybe_flush(force=True); store.close()
+    day = store.days()[0]
+    ids = {r["model_id"] for r in store.iter_stream(day, GAME, "fair_ablation")}
+    assert ids == {"PRIOR_ONLY", "NO_SAME_FAMILY"}

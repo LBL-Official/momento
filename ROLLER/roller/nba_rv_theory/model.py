@@ -368,6 +368,24 @@ def fit_game(specs: dict, tops: dict, state: GameState, prior: Prior, cfg: Model
                                            fit_id, phase, f, False, f"{prior.source_margin}/{prior.source_total}", cfg.calibration_version,
                                            cfg.calibration_hash, "PRIOR_ONLY")
         gf.ablations["PRIOR_ONLY"] = prior_only
+        # NO_SAME_FAMILY ablation: the target's whole family is dropped from the ladder information
+        # (spread target <- winner points only; total target <- nothing, i.e. the prior; winner target <- unchanged baseline)
+        nsf = {}
+        for ticker, spec in specs.items():
+            v = spec.variable
+            reduced = Sums()
+            for pt in points:
+                if pt.variable == v and pt.family != spec.family:
+                    reduced.add(pt)
+            fit = fit_from_sums(reduced, *priors[v], cfg, floors[v])
+            p, sd = fair_from_fit(spec, fit, cfg)
+            lp = logit(p)
+            nsf[ticker] = FairValue(ticker, spec.family, v, p, sd, expit(lp - cfg.confidence_z * sd), expit(lp + cfg.confidence_z * sd),
+                                    fit.mu, fit.sigma, fit.var_mu, fit.n_points, tuple(sorted(pt.ticker for pt in points if pt.variable == v and pt.family == spec.family)),
+                                    True, cfg.structural_excludes_external_same_family, prior.version, external_version, state.version, mv, wall_ns,
+                                    fit_id, phase, f, fit.ladder_sigma_used, f"{prior.source_margin}/{prior.source_total}", cfg.calibration_version,
+                                    cfg.calibration_hash, "NO_SAME_FAMILY")
+        gf.ablations["NO_SAME_FAMILY"] = nsf
     return gf
 
 

@@ -99,8 +99,9 @@ class GameData:
         self.externals = [r for r in store.iter_stream(day, game, "norm_external")]
         self.live_external = [r for r in store.iter_stream(day, game, "live_external")]
         self.settlement = next(iter(store.iter_stream(day, game, "settlement")), None)
-        self.fair = [r for r in store.iter_stream(day, game, "fair")]
-        self.fair_ablation = [r for r in store.iter_stream(day, game, "fair_ablation")]
+        # fair snapshots are only needed for calibration, which needs a settlement: skip the load otherwise (memory)
+        self.fair = [r for r in store.iter_stream(day, game, "fair")] if self.settlement else []
+        self.fair_ablation = [r for r in store.iter_stream(day, game, "fair_ablation")] if self.settlement else []
         self.tops = [r for r in store.iter_stream(day, game, "norm_market")]
         self.season = None
         for r in store.iter_stream(day, game, "raw_espn"):
@@ -173,11 +174,20 @@ def classify_episode(gd: GameData, ep_id: str, z_exit: float = 0.75, pre_window_
 
 
 # ------------------------------------------------------------------------------------- lead/lag
-def leadlag(gd: GameData, min_move_c: float = 1.0) -> dict:
-    """P(family B has a >= min_move_c mid move within h after a >= min_move_c mid move of family A)."""
+def leadlag(gd: GameData, min_move_c: float = 1.0, period_filter: Optional[int] = None) -> dict:
+    """P(family B has a >= min_move_c mid move within h after a >= min_move_c mid move of family A).
+    ``period_filter`` restricts moves to one game period (state at the time of the move)."""
     moves = []
     last = {}
+    periods = sorted(((s_["wall_ns"], s_.get("period")) for s_ in gd.states), key=lambda x: x[0]) if period_filter is not None else []
+    pi = 0
     for t in gd.tops:
+        if period_filter is not None:
+            while pi + 1 < len(periods) and periods[pi + 1][0] <= t["wall_ns"]:
+                pi += 1
+            cur = periods[pi][1] if periods and periods[pi][0] <= t["wall_ns"] else None
+            if cur != period_filter:
+                continue
         if t.get("bid_e4") is None or t.get("ask_e4") is None:
             continue
         mid = (t["bid_e4"] + t["ask_e4"]) / 200.0
@@ -328,18 +338,40 @@ def microstructure(games: list) -> dict:
         }
     mech_counts = Counter(c["mechanism"] for c in classified)
     conv_counts = Counter(c["convergence"] for c in classified)
+    ll_by_period = {}
+    for per in (1, 2, 3, 4):
+        acc = None
+        for gd in games:
+            ll = leadlag(gd, period_filter=per)
+            if acc is None:
+                acc = {k: (dict(v) if isinstance(v, dict) else v) for k, v in ll.items()}
+            else:
+                for k, v in ll.items():
+                    if isinstance(v, dict):
+                        a0 = acc[k]
+                        n0, n1 = a0["n"], v["n"]
+                        for h in LEADLAG_H:
+                            x0, x1 = a0[str(h)] or 0.0, v[str(h)] or 0.0
+                            a0[str(h)] = None if n0 + n1 == 0 else round((x0 * n0 + x1 * n1) / (n0 + n1), 3)
+                        a0["n"] = n0 + n1
+                    else:
+                        acc[k] += v
+        if acc:
+            ll_by_period[f"P{per}"] = {k: v for k, v in acc.items() if isinstance(v, dict) and v["n"]}
     return {"by_z_bucket": table, "mechanisms": dict(mech_counts), "convergence_decomposition": dict(conv_counts),
-            "episodes_classified": classified, "leadlag": ll_total or {}}
+            "episodes_classified": classified, "leadlag": ll_total or {}, "leadlag_by_period": ll_by_period}
 
 
 # ------------------------------------------------------------------------------- calibration
-def model_calibration(games: list, seed: int = 7, source: str = "fair") -> dict:
+def model_calibration(games: list, seed: int = 7, source: str = "fair", model_id: Optional[str] = None) -> dict:
     rows = []
     for gd in games:
         if not gd.settlement:
             continue
         labels = gd.settlement.get("labels") or {}
         for r in (gd.fair if source == "fair" else gd.fair_ablation):
+            if model_id is not None and r.get("model_id") != model_id:
+                continue
             lab = labels.get(r["ticker"])
             if lab is None:
                 continue
@@ -420,6 +452,42 @@ def execution(games: list) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------------- breakdowns
+def breakdowns(games: list) -> dict:
+    """Episodes and 100 ms edge by family, game period, liquidity regime, mechanism and season (section 31)."""
+    rows = []
+    for gd in games:
+        cls = {c["episode_id"]: c for c in (classify_episode(gd, ep) for ep in gd.episodes_open)}
+        exits100 = {x["episode_id"]: x for x in gd.exits if x.get("scenario_ms") == 100 and x.get("realized_c") is not None}
+        for sig in gd.signals:
+            r100 = next((r for r in gd.cf.get(sig["signal_id"], []) if r["horizon_ms"] == 100), None)
+            depth = (sig.get("depth_ask_h") if sig["side"] == "YES" else sig.get("depth_bid_h")) or 0
+            rows.append({"family": sig["market_family"], "period": f"P{sig.get('period')}" if sig.get("phase") == "in" else "pre",
+                         "depth_contracts": depth / 100.0, "mechanism": cls.get(sig["episode_id"], {}).get("mechanism", UNKNOWN),
+                         "convergence": cls.get(sig["episode_id"], {}).get("convergence", NO_CONV), "season": gd.season, "game": gd.game,
+                         "zb": zbucket(sig["z_score"]), "accessible100": bool(r100 and r100.get("accessible")),
+                         "realized100": exits100.get(sig["episode_id"], {}).get("realized_c"), "entry": bool(sig.get("shadow_order_generated"))})
+    if not rows:
+        return {"n": 0}
+    depths = sorted(r["depth_contracts"] for r in rows)
+    t1, t2 = _q(depths, 1 / 3), _q(depths, 2 / 3)
+    for r in rows:
+        r["liquidity"] = "thin" if r["depth_contracts"] <= t1 else ("mid" if r["depth_contracts"] <= t2 else "deep")
+    def agg(key):
+        out = {}
+        for val in sorted({r[key] for r in rows}, key=str):
+            sub = [r for r in rows if r[key] == val]
+            real = [r["realized100"] for r in sub if r["realized100"] is not None]
+            out[str(val)] = {"signals": len(sub), "entries": sum(1 for r in sub if r["entry"]), "games": len({r["game"] for r in sub}),
+                             "accessible_100ms": _rate(sum(1 for r in sub if r["accessible100"]), len(sub)),
+                             "target_price_converged": _rate(sum(1 for r in sub if r["convergence"] == TARGET_CONV), len(sub)),
+                             "realized_100ms_c": {"n": len(real), "mean": None if not real else round(_mean(real), 2)}}
+        return out
+    return {"n": len(rows), "liquidity_terciles_contracts": [t1, t2], "by_family": agg("family"), "by_period": agg("period"),
+            "by_liquidity": agg("liquidity"), "by_mechanism": agg("mechanism"), "by_season": agg("season"), "by_z": agg("zb"),
+            "episodes_per_game": round(sum(len(g.episodes_open) for g in games) / max(1, len(games)), 2)}
+
+
 # -------------------------------------------------------------------------------- feed health
 def betonline_movements(store: EventStore, days: list, games: list) -> dict:
     """Every detected BetOnline line movement with the polling context that bounds its observation latency."""
@@ -491,7 +559,9 @@ def build_report(root: str, days: Optional[list] = None, label: str = "daily") -
         "by_season": {},
         "MICROSTRUCTURE": {k: v for k, v in micro.items() if k != "episodes_classified"},
         "MODEL_CALIBRATION": model_calibration(games),
-        "MODEL_CALIBRATION_ABLATION_PRIOR_ONLY": model_calibration(games, source="fair_ablation"),
+        "MODEL_CALIBRATION_ABLATION_PRIOR_ONLY": model_calibration(games, source="fair_ablation", model_id="PRIOR_ONLY"),
+        "MODEL_CALIBRATION_ABLATION_NO_SAME_FAMILY": model_calibration(games, source="fair_ablation", model_id="NO_SAME_FAMILY"),
+        "BREAKDOWNS": breakdowns(games),
         "EXECUTION": execution(games),
         "locks": {"cross_contract_opportunities": sum(1 for g in games for l in g.locks if _lock_kind(l) != "SAME_CONTRACT_OFFSET"),
                   "by_kind": dict(Counter(_lock_kind(l) for g in games for l in g.locks)),
@@ -542,8 +612,18 @@ def render_markdown(rep: dict) -> str:
     for k, v in m["leadlag"].items():
         if isinstance(v, dict):
             L.append(f"- {k}: n={v['n']} " + " ".join(f"{h}ms={v[str(h)]}" for h in LEADLAG_H))
+    bd = rep.get("BREAKDOWNS", {})
+    if bd.get("n"):
+        L += ["", "Breakdowns (signals / entries / accessible 100 ms / target-price converged / realised 100 ms mean c):"]
+        for key in ("by_family", "by_period", "by_liquidity", "by_mechanism", "by_season"):
+            L.append(f"- {key}: " + "; ".join(f"{k}: {v['signals']}/{v['entries']}/{v['accessible_100ms']}/{v['target_price_converged']}/{v['realized_100ms_c']['mean']}" for k, v in bd[key].items()))
+        L.append(f"- episodes per game {bd['episodes_per_game']}, liquidity terciles (contracts at decision) {bd['liquidity_terciles_contracts']}")
     c = rep["MODEL_CALIBRATION"]
-    L += ["", "## MODEL_CALIBRATION", f"- {json.dumps({k: c[k] for k in c if k in ('n_rows', 'n_games', 'all', 'brier_game_bootstrap_95', 'note')}, default=str)[:1500]}", ""]
+    L += ["", "## MODEL_CALIBRATION", f"- {json.dumps({k: c[k] for k in c if k in ('n_rows', 'n_games', 'all', 'brier_game_bootstrap_95', 'note')}, default=str)[:1500]}"]
+    for abl in ("MODEL_CALIBRATION_ABLATION_PRIOR_ONLY", "MODEL_CALIBRATION_ABLATION_NO_SAME_FAMILY"):
+        a = rep.get(abl) or {}
+        L.append(f"- {abl}: brier {(a.get('all') or {}).get('brier')} log_loss {(a.get('all') or {}).get('log_loss')} rows {(a.get('all') or {}).get('n_rows', a.get('n_rows'))}")
+    L.append("")
     e = rep["EXECUTION"]
     L += ["## EXECUTION", f"- fills by latency: {e['fills_by_latency_ms']}", f"- realized by scenario: {e['realized_c_by_scenario']}", f"- by exit reason: {e['realized_c_by_exit_reason']}", f"- depth at decision (contracts): {e['depth_at_decision_contracts']}", ""]
     L += ["## Locks", f"- {rep['locks']}", "", "## Warnings"] + [f"- {w}" for w in rep["warnings"]] + ["", rep["note"], ""]
