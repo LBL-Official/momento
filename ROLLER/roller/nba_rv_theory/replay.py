@@ -23,16 +23,29 @@ DETERMINISTIC_STREAMS = ("fair", "model", "signals", "episodes", "shadow_orders"
 VOLATILE_KEYS = {"rec_idx"}
 
 
-def load_events(store: EventStore, day: str, games: Optional[Iterable[str]] = None) -> list[Event]:
-    """All raw events of a day (global + selected games), ordered by (wall_ns, seq_id)."""
-    rows = []
+def _stream_events(store: EventStore, day: str, game: Optional[str], stream: str):
+    """One stream's events in file order, which is wall-clock order within a stream; a restart boundary
+    (plain file followed by its gzip continuation) is monotone too. Yields (wall_ns, seq_id, Event)."""
+    for rec in store.iter_stream(day, game, stream):
+        if "kind" in rec and "payload" in rec:
+            ev = Event.from_record(rec)
+            yield (ev.wall_ns, ev.seq_id, ev)
+
+
+def iter_events(store: EventStore, day: str, games: Optional[Iterable[str]] = None):
+    """All raw events of a day merged by (wall_ns, seq_id) WITHOUT materialising them (a live day is ~1 GB)."""
+    import heapq
+    iters = []
     for g in [None] + list(games if games is not None else store.games(day)):
         for stream in RAW_STREAMS:
-            for rec in store.iter_stream(day, g, stream):
-                if "kind" in rec and "payload" in rec:
-                    rows.append(Event.from_record(rec))
-    rows.sort(key=lambda e: (e.wall_ns, e.seq_id))
-    return rows
+            iters.append(_stream_events(store, day, g, stream))
+    for _, _, ev in heapq.merge(*iters, key=lambda t: (t[0], t[1])):
+        yield ev
+
+
+def load_events(store: EventStore, day: str, games: Optional[Iterable[str]] = None) -> list[Event]:
+    """Materialised variant for tests/small days; prefer ``iter_events`` for real days."""
+    return list(iter_events(store, day, games))
 
 
 def run_events(events: Iterable[Event], cfg: Config, out_root: Optional[str] = None) -> tuple[Engine, EventStore]:
@@ -67,10 +80,16 @@ def digest(store: EventStore, day: str, streams=DETERMINISTIC_STREAMS) -> dict:
 
 def replay_day(src_root: str, day: str, cfg: Config, games: Optional[list] = None, out_root: Optional[str] = None) -> dict:
     src = EventStore(src_root, read_only=True)
-    events = load_events(src, day, games)
-    eng, out = run_events(events, cfg, out_root)
-    return {"day": day, "events": len(events), "recorded": digest(src, day), "replayed": digest(out, day),
-            "out_root": str(out.root), "config_fingerprint": cfg.engine_fingerprint()}
+    n = 0
+
+    def counted():
+        nonlocal n
+        for ev in iter_events(src, day, games):
+            n += 1
+            yield ev
+    eng, out = run_events(counted(), cfg, out_root)
+    return {"day": day, "events": n, "recorded": digest(src, day), "replayed": digest(out, day),
+            "out_root": str(out.root), "config_fingerprint": cfg.engine_fingerprint(), "model_version": eng.summary(0)["model_version"]}
 
 
 def compare(a: dict, b: dict) -> dict:
