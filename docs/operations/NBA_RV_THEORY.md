@@ -96,8 +96,9 @@ at `confidence_z = 2.326` (the original 99 % bound idea).
 Residual: `r = logit(p_exec) − logit(p_fair)`, `z = r / sqrt(sd_logit² + half_spread_logit²)`,
 `RV_SCORE = Φ(z_mid)`. Entries use the executable side (ask for a YES buy, bid for a NO buy);
 exits use the opposite side. `SAFE_EDGE = 100·p_lcb − ask − fee − 1c slippage − 1c adverse` (YES);
-mirror for NO. Signal only when `|z| ≥ 2.0`, safe edge > 0.5c, the game is warm (≥ 90 % of books
-snapshotted) and ≥ 3 non-target points exist.
+mirror for NO. Signal only when `|z| ≥ 2.0`, safe edge > 0.5c, the game is warm (≥ 90 % of books snapshotted OR the
+subscription has been live ≥ 10 s with at least one snapshot: Kalshi sends no snapshot for an empty
+book, so the fraction alone is never met in play; a reconnect resets warm) and ≥ 3 non-target points exist.
 
 ## Episodes, shadow execution, exits, locks
 
