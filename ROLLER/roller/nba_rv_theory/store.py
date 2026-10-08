@@ -29,14 +29,18 @@ def day_of(wall_ns: int) -> str:
 
 
 class _Stream:
-    __slots__ = ("path", "fh", "rec_idx", "dirty", "gz")
+    __slots__ = ("path", "fh", "rec_idx", "dirty", "gz", "last_write_mono")
 
-    def __init__(self, path: Path, gz: bool = False) -> None:
+    def __init__(self, path: Path, gz: bool = False, known_idx: Optional[int] = None) -> None:
         import gzip
         self.gz = gz
+        self.last_write_mono = time.monotonic()
         self.path = path.with_suffix(".jsonl.gz") if gz else path
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        if gz and self.path.exists():
+        if known_idx is not None and self.path.exists():
+            # reopened by this process: the file tail is intact (we closed it) and the index is known
+            self.rec_idx = known_idx
+        elif gz and self.path.exists():
             # A gzip stream whose tail is unreadable (process killed mid-write) is never appended to:
             # the bytes stay as they are and writing continues in a fresh numbered segment.
             ok, n = _gz_readable(self.path)
@@ -100,6 +104,7 @@ class EventStore:
         if not read_only:
             self.root.mkdir(parents=True, exist_ok=True)
         self._streams: dict[tuple[str, str, str], _Stream] = {}
+        self._closed_idx: dict[tuple[str, str, str], tuple[Path, int]] = {}   # streams closed by this process
         self._last_flush = time.monotonic()
         self.flush_interval_s = flush_interval_s
         self.written = 0
@@ -111,8 +116,13 @@ class EventStore:
         key = (day, game or "_global", stream)
         s = self._streams.get(key)
         if s is None:
-            s = _Stream(self.root / day / (game or "_global") / f"{stream}.jsonl", gz=stream in COMPRESSED_STREAMS)
+            known = self._closed_idx.pop(key, None)
+            s = _Stream(self.root / day / (game or "_global") / f"{stream}.jsonl", gz=stream in COMPRESSED_STREAMS,
+                        known_idx=None if known is None else known[1])
+            if known is not None:
+                s.path = known[0]
             self._streams[key] = s
+        s.last_write_mono = time.monotonic()
         return s
 
     def append(self, stream: str, record: dict, wall_ns: int, game_key: Optional[str] = None) -> int:
@@ -148,15 +158,23 @@ class EventStore:
                 s.dirty = False
         self._last_flush = now
 
-    def close_idle(self, max_open: int = 400) -> None:
-        """Close file handles for streams of past days to bound open descriptors."""
-        if len(self._streams) <= max_open:
-            return
+    def close_idle(self, idle_s: float = 300.0, max_open: int = 120) -> None:
+        """Close handles (and their compressor buffers) of streams idle for ``idle_s`` or of past days, and
+        the least recently written ones beyond ``max_open``. Reopening is cheap: the index is remembered,
+        so the file is not rescanned. A closed gzip member is complete; the next write starts a new member."""
+        now = time.monotonic()
         today = day_of(time.time_ns())
-        for key in list(self._streams):
-            if key[0] != today:
-                self._streams[key].fh.close()
-                del self._streams[key]
+        victims = [k for k, s in self._streams.items() if k[0] != today or now - s.last_write_mono > idle_s]
+        if len(self._streams) - len(victims) > max_open:
+            rest = sorted((k for k in self._streams if k not in victims), key=lambda k: self._streams[k].last_write_mono)
+            victims += rest[: len(self._streams) - len(victims) - max_open]
+        for key in victims:
+            s = self._streams.pop(key)
+            try:
+                s.fh.close()
+            except Exception:  # noqa: BLE001
+                pass
+            self._closed_idx[key] = (s.path, s.rec_idx)
 
     def close(self) -> None:
         for s in self._streams.values():

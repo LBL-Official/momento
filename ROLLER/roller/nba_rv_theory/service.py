@@ -434,7 +434,8 @@ class Service:
                       "discovery": {k: v for k, v in self.health.get("discovery", {}).items() if k != "mappings"},
                       "mappings": self.health.get("discovery", {}).get("mappings", {}),
                       "espn": self.health.get("espn", {}), "betonline": self.health.get("betonline", {}), "fees": self.health.get("fees", {})},
-            "queue_depth": self.queue.qsize(), "store": {"root": str(self.store.root), "records": self.store.written, "bytes": self.store.bytes, "errors": self.store.errors},
+            "queue_depth": self.queue.qsize(), "store": {"root": str(self.store.root), "records": self.store.written, "bytes": self.store.bytes, "errors": self.store.errors,
+                                                        "open_streams": len(self.store._streams)}, "process": self.health.get("process", {}),
             "engine_latency_us": {"fast_path": _pct(self.engine_lat_us), "with_refit": _pct(self.refit_lat_us)},
             "engine": self.engine.summary(now_ns),
         }
@@ -456,6 +457,9 @@ class Service:
                         f"entries={e['global']['entries']} exits={e['global']['exits']} locks={e['global']['locks']} ws_frames={st['feeds']['kalshi_ws'].get('frames')} "
                         f"queue={st['queue_depth']} store_recs={st['store']['records']} mode={MODE} live_execution={LIVE_EXECUTION}")
                 self.store.close_idle()
+                import resource
+                st_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                self.health["process"] = {"max_rss_mb": round(st_rss / 1024 / 1024 if st_rss > 1e7 else st_rss / 1024), "open_streams": len(self.store._streams)}
             except Exception as exc:  # noqa: BLE001
                 log(f"STATUS_ERROR {type(exc).__name__}: {exc}")
             await asyncio.sleep(self.cfg.status_interval_s)

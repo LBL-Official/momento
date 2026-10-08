@@ -271,3 +271,21 @@ def test_warm_by_subscription_age_when_empty_books_send_no_snapshot():
     assert a.warm, "subscription live for > warm_seconds with snapshots present"
     sc.emit("kalshi_conn", {"state": "connected", "conn_gen": 2}, game_key=None)
     assert not a.warm, "a reconnect resets warm until the new subscription has been observed"
+
+
+def test_close_idle_reopens_without_rescanning_and_keeps_records_contiguous():
+    from roller.nba_rv_theory.store import EventStore
+    root = tempfile.mkdtemp(prefix="nbarv-idle-")
+    st = EventStore(root)
+    t0 = 1_791_500_000_000_000_000
+    for i in range(20):
+        st.append("ticks", {"i": i}, t0 + i, None)
+        st.append("raw_kalshi", {"i": i}, t0 + i, "26OCT07-MIN@IND")
+    st.close_idle(idle_s=0.0)
+    assert st._streams == {} and len(st._closed_idx) == 2
+    for i in range(20, 30):
+        assert st.append("ticks", {"i": i}, t0 + i, None) == i
+    st.close()
+    rows = [r["i"] for r in EventStore(root, read_only=True).iter_stream(day_of(t0), None, "ticks")]
+    assert rows == list(range(30))
+    assert [r["rec_idx"] for r in EventStore(root, read_only=True).iter_stream(day_of(t0), None, "ticks")] == list(range(30))
