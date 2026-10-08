@@ -32,6 +32,12 @@ def main(argv=None) -> int:
     dv.add_argument("--root", required=True)
     dv.add_argument("--day", required=True)
     dv.add_argument("--out", required=True)
+    rd = sub.add_parser("report", help="daily/season research report (MODEL_CALIBRATION, MICROSTRUCTURE, EXECUTION)")
+    rd.add_argument("--root", default=None)
+    rd.add_argument("--days", nargs="*", default=None)
+    rd.add_argument("--label", default="daily")
+    rd.add_argument("--out", default=None)
+    rd.add_argument("--summary-to", default=None, help="also write a concise summary json (e.g. the state dir for the desk)")
     args = ap.parse_args(argv)
     cfg = load_config(args.config)
     if args.cmd == "selftest":
@@ -52,6 +58,15 @@ def main(argv=None) -> int:
     if args.cmd == "summary":
         from roller.nba_rv_theory.summary import summarize
         print(json.dumps(summarize(args.root or cfg.store_root, args.days), indent=1, default=str))
+        return 0
+    if args.cmd == "report":
+        from roller.nba_rv_theory.analysis import write_report
+        root = args.root or cfg.store_root
+        out = args.out or str(Path(root).parent / "reports")
+        res = write_report(root, out, args.days, args.label)
+        if args.summary_to:
+            Path(args.summary_to).write_text(json.dumps(res["summary"], indent=1, default=str))
+        print(json.dumps(res, indent=1, default=str))
         return 0
     if args.cmd == "derive":
         from roller.nba_rv_theory.derive import derive_day

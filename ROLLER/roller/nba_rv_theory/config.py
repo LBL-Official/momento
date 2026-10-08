@@ -96,9 +96,14 @@ class FeedConfig:
     kalshi_rest_min_interval_s: float = 0.6   # <= 2 req/s, the public cap shared with other collectors
     espn_live_interval_s: float = 5.0
     espn_pregame_interval_s: float = 60.0
-    betonline_pregame_interval_s: int = 60
-    betonline_live_interval_s: int = 30       # cadence_for("BETONLINE") floor
     betonline_enabled: bool = True
+    betonline_league_keys: tuple = ("NBA", "Preseason")   # public offering API league keys (verified 2026-10-08)
+    # poll interval (seconds) by time to tip; the floor is a courtesy to the public source
+    betonline_cadence: dict = field(default_factory=lambda: {"far": 60.0, "near": 30.0, "close": 10.0, "imminent": 5.0,
+                                                             "posttip": 10.0, "posttip_late": 60.0})
+    betonline_min_interval_s: float = 5.0
+    betonline_stale_after_s: float = 900.0
+    betonline_event_refresh_s: float = 120.0
     game_lookahead_hours: float = 30.0
     game_retention_hours_after_final: float = 2.0
 

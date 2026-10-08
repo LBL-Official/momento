@@ -361,6 +361,7 @@ class Engine:
         if old.status == "pre" and new.status == "in" and not a.prior.frozen:
             a.prior.frozen = True
             a.tip_wall_ns = ev.wall_ns
+            a.prior.prior_id = _prior_id(a.game_key, a.prior)
             self.store.append("prior", {**rec(a.prior), "event": "FROZEN_AT_TIP"}, ev.wall_ns, a.game_key)
         self.store.append("norm_state", rec(new), ev.wall_ns, a.game_key)
         if changed:
@@ -378,23 +379,44 @@ class Engine:
         self.store.append("raw_betonline", ev.to_record(), ev.wall_ns, a.game_key)
         p = ev.payload
         old = a.external
+        post_tip = a.state.status != "pre" or a.prior.frozen
         new = ExternalState(provider_event_id=p.get("provider_event_id"), spread_home_line=p.get("spread_home_line"),
                             spread_home_novig=p.get("spread_home_novig"), total_line=p.get("total_line"),
                             total_over_novig=p.get("total_over_novig"), ml_home_novig=p.get("ml_home_novig"),
                             overround_spread=p.get("overround_spread"), overround_total=p.get("overround_total"),
                             overround_ml=p.get("overround_ml"), status=str(p.get("status") or "UNAVAILABLE"),
                             observed_wall_ns=ev.wall_ns, version=old.version + 1, poll_count=old.poll_count + 1,
-                            change_count=old.change_count)
+                            change_count=old.change_count,
+                            state=str(p.get("state") or ("BETONLINE_MISSING" if p.get("status") in (None, "UNAVAILABLE") else "BETONLINE_FRESH")),
+                            first_seen_wall_ns=old.first_seen_wall_ns or (ev.wall_ns if p.get("status") not in (None, "UNAVAILABLE") else 0),
+                            last_change_wall_ns=old.last_change_wall_ns, consecutive_failures=int(p.get("consecutive_failures") or 0),
+                            request_start_ns=int(p.get("request_start_ns") or 0), response_end_ns=int(p.get("response_end_ns") or 0),
+                            league_key=p.get("league_key"), post_tip=post_tip,
+                            spread_home_american=p.get("spread_home_american"), spread_away_american=p.get("spread_away_american"),
+                            total_over_american=p.get("total_over_american"), total_under_american=p.get("total_under_american"),
+                            ml_home_american=p.get("ml_home_american"), ml_away_american=p.get("ml_away_american"))
         same = (new.spread_home_line, new.spread_home_novig, new.total_line, new.total_over_novig, new.ml_home_novig, new.status) == \
                (old.spread_home_line, old.spread_home_novig, old.total_line, old.total_over_novig, old.ml_home_novig, old.status)
         new.identical_since_wall_ns = old.identical_since_wall_ns if same and old.identical_since_wall_ns else ev.wall_ns
         if not same:
             new.change_count += 1
+            new.last_change_wall_ns = ev.wall_ns
         a.external = new
         self.store.append("norm_external", rec(new), ev.wall_ns, a.game_key)
-        if not a.prior.frozen and a.state.status == "pre":
-            a.prior = build_prior(new, a.specs, a.tops, self.cfg.model, a.prior.version + 1)
-            self.store.append("prior", {**rec(a.prior), "event": "REBUILT_FROM_EXTERNAL"}, ev.wall_ns, a.game_key)
+        if post_tip:
+            # LIVE_EXTERNAL_INFORMATION: never an edit to the frozen prior; logged for the live-external ablation
+            if not same or new.state in ("BETONLINE_POSTTIP_ACTIVE",):
+                self.store.append("live_external", {**rec(new), "frozen_prior_id": a.prior.prior_id}, ev.wall_ns, a.game_key)
+        elif new.status == "open":
+            prev = a.prior
+            a.prior = build_prior(new, a.specs, a.tops, self.cfg.model, prev.version + 1)
+            a.prior.external_observations = prev.external_observations + 1
+            a.prior.earliest_spread_home_line = prev.earliest_spread_home_line if prev.earliest_spread_home_line is not None else new.spread_home_line
+            a.prior.earliest_total_line = prev.earliest_total_line if prev.earliest_total_line is not None else new.total_line
+            a.prior.latest_spread_home_line = new.spread_home_line
+            a.prior.latest_total_line = new.total_line
+            if not same or prev.version == 0:
+                self.store.append("prior", {**rec(a.prior), "event": "REBUILT_FROM_EXTERNAL"}, ev.wall_ns, a.game_key)
         if not same:
             if not a.fit_dirty:
                 a.dirty_since_wall_ns = ev.wall_ns
@@ -437,6 +459,8 @@ class Engine:
             changed = (round(new.mu_margin, 2), round(new.mu_total, 2), new.source_margin, new.source_total) != \
                       (round(a.prior.mu_margin, 2), round(a.prior.mu_total, 2), a.prior.source_margin, a.prior.source_total)
             if a.prior.version == 0 or changed:
+                for f_ in ("earliest_spread_home_line", "earliest_total_line", "latest_spread_home_line", "latest_total_line", "external_observations"):
+                    setattr(new, f_, getattr(a.prior, f_))
                 a.prior = new
                 self.store.append("prior", {**rec(a.prior), "event": "BUILT" if a.prior.version == 1 else "PREGAME_UPDATE"}, wall_ns, a.game_key)
         elif a.prior.version == 0:
@@ -515,7 +539,8 @@ class Engine:
             "signal_id": sid, "episode_id": ep.episode_id, "game_key": a.game_key, "market_ticker": spec.ticker,
             "market_family": spec.family, "side": edge.side, "signal_type": signal_type, "timestamp_ns": wall_ns,
             "surface_version": fv.fit_id, "model_version": fv.model_version, "engine_version": ENGINE_VERSION,
-            "pregame_prior_version": fv.prior_version, "prior_source": fv.prior_source,
+            "pregame_prior_version": fv.prior_version, "prior_id": a.prior.prior_id, "prior_source": fv.prior_source,
+            "external_state": a.external.state,
             "betonline_version": fv.external_version, "kalshi_book_version": top.get("generation"),
             "game_state_version": fv.game_state_version, "target_price_excluded": fv.target_price_excluded,
             "excluded_tickers": list(fv.excluded), "best_bid": top.get("bid_e4"), "best_ask": top.get("ask_e4"),
@@ -794,7 +819,8 @@ class Engine:
             row = {"signal_id": cf.signal_id, "episode_id": cf.episode_id, "ticker": cf.ticker, "side": cf.side,
                    "horizon_ms": cf.horizon_ms, "due_wall_ns": cf.due_wall_ns, "resolved_wall_ns": now_ns,
                    "lag_ms": (now_ns - cf.due_wall_ns) / 1e6, "bid_e4": top.get("bid_e4"), "ask_e4": top.get("ask_e4"),
-                   "synced": top.get("synced")}
+                   "bid_qty_h": top.get("bid_qty_h"), "ask_qty_h": top.get("ask_qty_h"), "synced": top.get("synced"),
+                   "order_qty": self.cfg.execution.order_qty}
             if fv is not None and top.get("bid_e4") is not None and top.get("ask_e4") is not None and top["ask_e4"] > top["bid_e4"]:
                 res = residual(fv, top["bid_e4"], top["ask_e4"])
                 eds = edges(fv, top["bid_e4"], top["ask_e4"], top.get("bid_qty_h", 0), top.get("ask_qty_h", 0), self.cfg.signal, fees_for_ticker(cf.ticker))
@@ -806,7 +832,10 @@ class Engine:
                     mark_c = 100.0 - top["ask_e4"] / 100.0
                     pnl = mark_c - cf.entry_exec_price_c - cf.entry_fee_c
                 still = abs(res.z) >= self.cfg.signal.z_entry and e is not None and e.safe_edge_c > self.cfg.signal.min_safe_edge_cents
-                row.update({"fair": fv.p_fair, "fair_lcb": fv.p_lcb, "fair_ucb": fv.p_ucb, "logit_residual": res.logit_residual,
+                depth_h = top.get("ask_qty_h", 0) if cf.side == SIDE_YES else top.get("bid_qty_h", 0)
+                accessible = bool(e is not None and e.safe_edge_c > 0 and (depth_h or 0) >= self.cfg.execution.order_qty * 100)
+                row.update({"accessible": accessible, "depth_h": depth_h,
+                            "fair": fv.p_fair, "fair_lcb": fv.p_lcb, "fair_ucb": fv.p_ucb, "logit_residual": res.logit_residual,
                             "z": res.z, "rv_score": res.rv_score, "safe_edge": None if e is None else e.safe_edge_c,
                             "signal_still_exists": still, "hypothetical_pnl_c": pnl, "mark_c": mark_c,
                             "converged": abs(res.z) <= self.cfg.signal.z_exit,
@@ -911,6 +940,12 @@ def _game_key_of(ticker: str) -> Optional[str]:
     ek = parse_event_ticker(ev)
     return None if ek is None else ek.game_key
 
+
+
+def _prior_id(game_key: str, prior: Prior) -> str:
+    import hashlib
+    payload = f"{prior.mu_margin:.4f}|{prior.mu_total:.4f}|{prior.sigma_margin:.4f}|{prior.sigma_total:.4f}|{prior.source_margin}|{prior.source_total}"
+    return f"{game_key}|v{prior.version}|{hashlib.sha256(payload.encode()).hexdigest()[:12]}"
 
 
 def _pos_rec(pos: Position) -> dict:

@@ -261,37 +261,62 @@ class Service:
         return live
 
     # ---------------------------------------------------------------------------- BetOnline
+    def _betonline_interval(self) -> float:
+        from roller.nba_rv_theory.betonline_feed import cadence_for_seconds_to_tip
+        now = datetime.now(timezone.utc)
+        best = self.cfg.feeds.betonline_cadence["far"]
+        for g in self.registry.games.values():
+            if not g.get("active", True):
+                continue
+            st = g.get("start_utc")
+            try:
+                tip = datetime.fromisoformat(str(st).replace("Z", "+00:00")) if st else None
+            except ValueError:
+                tip = None
+            a = self.engine.actors.get(g["game_key"])
+            if a is not None and a.settled:
+                continue
+            secs = None if tip is None else (tip - now).total_seconds()
+            if a is not None and a.state.status == "in" and (secs is None or secs > 0):
+                secs = -1.0
+            best = min(best, cadence_for_seconds_to_tip(secs, self.cfg.feeds.betonline_cadence))
+        return max(self.cfg.feeds.betonline_min_interval_s, best)
+
     async def _betonline_task(self) -> None:
         if not self.cfg.feeds.betonline_enabled:
             return
         from roller.nba_rv_theory.betonline_feed import BetOnlineFeed
-        self.betonline = BetOnlineFeed()
+        if self.betonline is None:
+            self.betonline = BetOnlineFeed(league_keys=self.cfg.feeds.betonline_league_keys, stale_after_s=self.cfg.feeds.betonline_stale_after_s,
+                                           event_refresh_s=self.cfg.feeds.betonline_event_refresh_s)
         while not self._stop.is_set():
             try:
                 await asyncio.to_thread(self._betonline_once)
             except Exception as exc:  # noqa: BLE001
                 self.health["betonline"]["last_error"] = f"{type(exc).__name__}: {exc}"[:200]
                 log(f"BETONLINE_ERROR {type(exc).__name__}: {exc}")
-            await asyncio.sleep(self.cfg.feeds.betonline_live_interval_s if self._espn_live else self.cfg.feeds.betonline_pregame_interval_s)
+            interval = self._betonline_interval()
+            self.betonline.health.current_interval_s = interval
+            await asyncio.sleep(interval)
 
     def _betonline_once(self) -> None:
+        tipped = {g["betonline_id"] for g in self.registry.games.values()
+                  if g.get("betonline_id") and (a := self.engine.actors.get(g["game_key"])) is not None and a.state.status != "pre"}
         wanted = {g["betonline_id"] for g in self.registry.games.values() if g.get("betonline_id")}
-        res = self.betonline.poll(fetch_event_for=wanted or set())
-        self.health["betonline"] = {**self.betonline.health.as_dict(), "wanted": len(wanted)}
+        res = self.betonline.poll(tipped_ids=tipped, event_ids=wanted)
+        self.health["betonline"] = {**self.betonline.health.as_dict(), "wanted": len(wanted), "tipped": len(tipped)}
         now_ns = time.time_ns()
         if res.get("skipped"):
-            self.store.append("health", {"betonline_poll": res}, now_ns, None)
+            self.store.append("betonline_polls", {"skipped": True, **{k: v for k, v in res.items() if k != "skipped"}}, now_ns, None)
             return
-        raw = json.dumps(res["league"], separators=(",", ":"), sort_keys=True)
-        h = hashlib.sha256(raw.encode()).hexdigest()
-        self.store.append("betonline_polls", {"sha256": h, "games": len(res["games"]), "request_start_ns": res["request_start_ns"],
-                                              "response_end_ns": res["response_end_ns"], "changed": h != self._bo_last_hash}, now_ns, None)
-        if h != self._bo_last_hash:
-            self.store.append("raw_betonline_league", {"sha256": h, "payload": res["league"]}, now_ns, None)
-            self._bo_last_hash = h
+        self.store.append("betonline_polls", {"skipped": False, "games": len(res["games"]), "request_start_ns": res["request_start_ns"],
+                                              "league_end_ns": res["league_end_ns"], "response_end_ns": res["response_end_ns"],
+                                              "changed_leagues": sorted(res["changed_payloads"]), "interval_s": self.betonline.health.current_interval_s},
+                          now_ns, None)
+        for key, blob in res["changed_payloads"].items():
+            self.store.append("raw_betonline_league", {"league_key": key, **blob}, now_ns, None)
         for gid, ev_payload in res["events"].items():
             self.store.append("raw_betonline_event", {"provider_event_id": gid, "payload": ev_payload}, now_ns, None)
-        # map BetOnline games to our registry (explicit team-name table + date window)
         for gk, g in self.registry.games.items():
             ek = None
             for et in g["events"]:
@@ -302,18 +327,26 @@ class Service:
                 continue
             bo, reason = match_betonline(ek, res["games"], self.cfg.feeds.game_lookahead_hours)
             g["mapping"]["betonline"] = reason
+            a = self.engine.actors.get(gk)
+            post_tip = a is not None and a.state.status != "pre"
             if bo is None:
-                if g.get("betonline_id") is None:
-                    self._emit_threadsafe(EV_BETONLINE, {"provider_event_id": None, "status": "UNAVAILABLE", "reason": reason,
-                                                         "request_start_ns": res["request_start_ns"], "response_end_ns": res["response_end_ns"]}, gk, wall_ns=now_ns)
+                tr = self.betonline.track(g["betonline_id"]) if g.get("betonline_id") else None
+                state = "BETONLINE_POSTTIP_FROZEN" if (tr and post_tip) else ("BETONLINE_MISSING" if not tr else tr.state)
+                self._emit_threadsafe(EV_BETONLINE, {"provider_event_id": g.get("betonline_id"), "status": "UNAVAILABLE", "reason": reason, "state": state,
+                                                     "request_start_ns": res["request_start_ns"], "response_end_ns": res["response_end_ns"],
+                                                     "consecutive_failures": 0 if not tr else tr.consecutive_failures}, gk, wall_ns=now_ns)
                 continue
             gid = str(bo.get("GameId"))
             g["betonline_id"] = gid
             board = res["boards"].get(gid)
-            if board is None:
+            tr = self.betonline.track(gid)
+            if board is None or tr is None:
                 continue
-            payload = {**board.__dict__, "rows": res["rows"].get(gid, []), "request_start_ns": res["request_start_ns"],
-                       "response_end_ns": res["response_end_ns"], "event_fetched": gid in res["events"]}
+            payload = {**board.canonical(), "rows": res["rows"].get(gid, []), "request_start_ns": res["request_start_ns"],
+                       "response_end_ns": res["response_end_ns"], "event_fetched": gid in res["events"], "state": tr.state,
+                       "first_seen_wall_ns": tr.first_seen_wall_ns, "last_change_wall_ns": tr.last_change_wall_ns,
+                       "identical_since_wall_ns": tr.identical_since_wall_ns, "change_count": tr.change_count, "poll_count": tr.poll_count,
+                       "consecutive_failures": tr.consecutive_failures, "post_tip_changes": tr.post_tip_changes}
             self._emit_threadsafe(EV_BETONLINE, payload, gk, wall_ns=now_ns)
 
     # ---------------------------------------------------------------------------- Kalshi WS
@@ -421,9 +454,12 @@ class Service:
         if self.cfg.feeds.betonline_enabled:
             try:
                 from roller.nba_rv_theory.betonline_feed import BetOnlineFeed
-                self.betonline = BetOnlineFeed()
-                res = self.betonline.poll(fetch_event_for=set())
-                checks["betonline"] = {"skipped": res.get("skipped"), "reason": res.get("reason"), "games_listed": len(res.get("games") or [])}
+                self.betonline = BetOnlineFeed(league_keys=self.cfg.feeds.betonline_league_keys, stale_after_s=self.cfg.feeds.betonline_stale_after_s,
+                                               event_refresh_s=self.cfg.feeds.betonline_event_refresh_s)
+                res = self.betonline.poll()
+                checks["betonline"] = {"skipped": res.get("skipped"), "reason": res.get("reason"), "games_listed": len(res.get("games") or []),
+                                       "league_keys": list(self.cfg.feeds.betonline_league_keys),
+                                       "boards": {gid: (b.away_team, b.home_team, b.spread_home_line, b.total_line, b.ml_home_american) for gid, b in (res.get("boards") or {}).items()}}
             except Exception as exc:  # noqa: BLE001
                 checks["betonline"] = {"error": f"{type(exc).__name__}: {exc}"}
         else:

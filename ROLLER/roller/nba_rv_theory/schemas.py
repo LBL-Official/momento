@@ -90,6 +90,21 @@ class ExternalState:
     identical_since_wall_ns: int = 0             # how long the board has been unchanged
     poll_count: int = 0
     change_count: int = 0
+    # V2 freshness model (feed-side states, see betonline_feed.py)
+    state: str = "BETONLINE_MISSING"
+    first_seen_wall_ns: int = 0
+    last_change_wall_ns: int = 0
+    consecutive_failures: int = 0
+    request_start_ns: int = 0
+    response_end_ns: int = 0
+    league_key: Optional[str] = None
+    post_tip: bool = False
+    spread_home_american: Optional[int] = None
+    spread_away_american: Optional[int] = None
+    total_over_american: Optional[int] = None
+    total_under_american: Optional[int] = None
+    ml_home_american: Optional[int] = None
+    ml_away_american: Optional[int] = None
 
 
 @dataclass(slots=True)
@@ -107,6 +122,12 @@ class Prior:
     frozen: bool = False
     calibration: str = "UNCALIBRATED_PRIOR_DEFAULTS"
     external_version: Optional[int] = None
+    prior_id: Optional[str] = None             # PREGAME_PRIOR_VERSION: "<game>|<version>|<hash>", set when frozen
+    earliest_spread_home_line: Optional[float] = None
+    earliest_total_line: Optional[float] = None
+    latest_spread_home_line: Optional[float] = None
+    latest_total_line: Optional[float] = None
+    external_observations: int = 0
 
 
 def rec(obj: Any) -> dict:
