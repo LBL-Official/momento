@@ -221,15 +221,15 @@ class Service:
                     g["espn_id"] = espn.espn_id
                     g["start_utc"] = espn.start_utc
                     g["status"] = espn.status_state
-                if new_game and espn is not None and espn.status_state != "pre":
-                    restored = self._restore_frozen_prior(ek.game_key)
-                    if restored is not None:
-                        self._emit_threadsafe(EV_PRIOR_RESTORE, restored, ek.game_key)
                 self._emit_threadsafe(EV_MARKETS, {"event_ticker": ek.event_ticker, "family": ek.family, "espn_id": g.get("espn_id"),
                                                    "betonline_id": g.get("betonline_id"), "mapping_error": reason == "AMBIGUOUS",
                                                    "markets": [{k: m.get(k) for k in ("ticker", "status", "floor_strike", "strike_type", "title",
                                                                                       "expected_expiration_time", "yes_sub_title")} for m in markets]},
                                       ek.game_key)
+                if new_game and espn is not None and espn.status_state != "pre":
+                    restored = self._restore_frozen_prior(ek.game_key)
+                    if restored is not None:
+                        self._emit_threadsafe(EV_PRIOR_RESTORE, restored, ek.game_key)   # after the markets event: the actor exists
                 found += 1
         # retire games well after their final
         for gk, g in list(self.registry.games.items()):
@@ -247,15 +247,20 @@ class Service:
                                     "mappings": {gk: g["mapping"] for gk, g in self.registry.games.items()}}
 
     def _restore_frozen_prior(self, game_key: str) -> Optional[dict]:
-        """Last FROZEN_AT_TIP / RESTORED_FROZEN prior record this service wrote for the game (today or yesterday)."""
-        for d in sorted(self.store.days())[-2:][::-1]:
-            last = None
+        """The EARLIEST informative frozen prior this service wrote for the game (today or yesterday): the first
+        FROZEN_AT_TIP is the one taken at the real tip-off; later ones come from restarts and carry no information."""
+        best = None
+        for d in sorted(self.store.days())[-2:]:
             for r in self.store.iter_stream(d, game_key, "prior"):
-                if r.get("event") in ("FROZEN_AT_TIP", "RESTORED_FROZEN"):
-                    last = r
-            if last is not None:
-                return {k: v for k, v in last.items() if k not in ("rec_idx", "wall_ns", "event")}
-        return None
+                if r.get("event") not in ("FROZEN_AT_TIP", "RESTORED_FROZEN"):
+                    continue
+                if r.get("source_margin") in ("NONE", "MIDGAME_START_NO_PRIOR") and r.get("source_total") in ("NONE", "MIDGAME_START_NO_PRIOR"):
+                    continue
+                if best is None or r["wall_ns"] < best["wall_ns"]:
+                    best = r
+        if best is None:
+            return None
+        return {k: v for k, v in best.items() if k not in ("rec_idx", "wall_ns", "event")}
 
     # -------------------------------------------------------------------------------- ESPN
     async def _espn_task(self) -> None:
