@@ -414,6 +414,40 @@ def execution(games: list) -> dict:
 
 
 # -------------------------------------------------------------------------------- feed health
+def betonline_movements(store: EventStore, days: list, games: list) -> dict:
+    """Every detected BetOnline line movement with the polling context that bounds its observation latency."""
+    polls = sorted((r for d in days for r in store.iter_stream(d, None, "betonline_polls") if not r.get("skipped")), key=lambda r: r["wall_ns"])
+    moves = []
+    for gd in games:
+        prev = None
+        for e in gd.externals:
+            if e.get("status") != "open":
+                prev = e
+                continue
+            if prev is not None and prev.get("status") == "open" and (e.get("spread_home_line"), e.get("total_line"), e.get("ml_home_american"),
+                                                                       e.get("spread_home_american"), e.get("total_over_american")) != \
+                    (prev.get("spread_home_line"), prev.get("total_line"), prev.get("ml_home_american"), prev.get("spread_home_american"), prev.get("total_over_american")):
+                t = e["wall_ns"]
+                p_prev = max((p for p in polls if p["wall_ns"] < t), key=lambda p: p["wall_ns"], default=None)
+                interval_ms = None if p_prev is None else (t - p_prev["wall_ns"]) / 1e6
+                req_ms = None if not (e.get("request_start_ns") and e.get("response_end_ns")) else (e["response_end_ns"] - e["request_start_ns"]) / 1e6
+                kalshi_before = sum(1 for m in gd.tops if t - 2_000_000_000 <= m["wall_ns"] < t)
+                kalshi_after = sum(1 for m in gd.tops if t <= m["wall_ns"] < t + 2_000_000_000)
+                espn_near = any(abs(s_["wall_ns"] - t) <= 5_000_000_000 for s_ in gd.states)
+                moves.append({"game": gd.game, "wall_ns": t, "post_tip": e.get("post_tip"), "prev": {"spread": prev.get("spread_home_line"), "total": prev.get("total_line"), "ml": prev.get("ml_home_american")},
+                              "new": {"spread": e.get("spread_home_line"), "total": e.get("total_line"), "ml": e.get("ml_home_american")},
+                              "poll_interval_ms": interval_ms, "request_duration_ms": req_ms, "kalshi_top_changes_2s_before": kalshi_before,
+                              "kalshi_top_changes_2s_after": kalshi_after, "espn_state_change_within_5s": espn_near,
+                              "observation_latency_upper_bound_ms": None if interval_ms is None or req_ms is None else interval_ms + req_ms})
+            prev = e
+    ub = [m["observation_latency_upper_bound_ms"] for m in moves if m["observation_latency_upper_bound_ms"] is not None]
+    return {"n_movements": len(moves), "post_tip_movements": sum(1 for m in moves if m["post_tip"]),
+            "observation_latency_upper_bound_ms": {"median": _q(ub, 0.5), "p90": _q(ub, 0.9)},
+            "kalshi_moved_before_share": _rate(sum(1 for m in moves if m["kalshi_top_changes_2s_before"]), len(moves)),
+            "kalshi_moved_after_share": _rate(sum(1 for m in moves if m["kalshi_top_changes_2s_after"]), len(moves)),
+            "movements": moves[-200:], "note": "latency is bounded by poll interval + request duration; no sub-second claim from a 5-60 s poll"}
+
+
 def feed_health(store: EventStore, days: list, games: list) -> dict:
     polls = [r for d in days for r in store.iter_stream(d, None, "betonline_polls")]
     ok = [r for r in polls if not r.get("skipped")]
@@ -441,6 +475,7 @@ def build_report(root: str, days: Optional[list] = None, label: str = "daily") -
     rep = {
         "label": label, "days": days, "root": str(store.root),
         "feed_health": feed_health(store, days, games),
+        "BETONLINE_LATENCY": betonline_movements(store, days, games),
         "games": {"monitored": len(games), "with_signals": len(with_signals), "settled": sum(1 for g in games if g.settlement),
                   "by_season": dict(seasons), "mapping": {g.game: {"betonline": any(e.get("status") == "open" for e in g.externals)} for g in games}},
         "sample": {"ticks_norm_market": sum(len(g.tops) for g in games), "signals": sum(len(g.signals) for g in games),
@@ -480,6 +515,8 @@ def render_markdown(rep: dict) -> str:
     L += ["## Feed health", f"- BetOnline polls {fh['betonline_polls']} (ok {fh['successful_polls']}, failed/skipped {fh['failed_or_skipped']}), latency median {fh['poll_latency_ms']['median']} ms, changes {fh['changes_detected']}, post-tip observations {fh['post_tip_observations']}",
           f"- external states: {fh['external_states']}", f"- Kalshi gaps {fh['kalshi_gaps']}, reconnects {fh['kalshi_reconnects']}; ESPN anomalies {fh['espn_anomalies']}", ""]
     g = rep["games"]
+    bl = rep.get("BETONLINE_LATENCY", {})
+    L += ["## BetOnline movements", f"- movements {bl.get('n_movements')} (post-tip {bl.get('post_tip_movements')}), observation latency upper bound median {bl.get('observation_latency_upper_bound_ms', {}).get('median')} ms, Kalshi moved within 2 s before {bl.get('kalshi_moved_before_share')} / after {bl.get('kalshi_moved_after_share')}", ""]
     L += ["## Games", f"- monitored {g['monitored']}, with signals {g['with_signals']}, settled {g['settled']}, by season {g['by_season']}", ""]
     s = rep["sample"]
     L += ["## Sample (units)", f"- ticks (top-of-book changes) {s['ticks_norm_market']}; signals {s['signals']}; unique episodes {s['unique_episodes']}; entries {s['entries']}; games with episodes {s['unique_games_with_episodes']}; cross-venue rows {s['cross_venue_rows']}", ""]

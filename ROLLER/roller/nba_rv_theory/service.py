@@ -121,6 +121,9 @@ class Service:
             log("QUEUE_FULL dropping event kind=%s" % kind)
 
     def _emit_threadsafe(self, *args, **kwargs) -> None:
+        if self.loop is None:          # startup banner runs before the loop exists: queue directly
+            self._emit(*args, **kwargs)
+            return
         self.loop.call_soon_threadsafe(functools.partial(self._emit, *args, **kwargs))
 
     def _resync_request(self, ticker: str) -> None:

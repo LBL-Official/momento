@@ -448,8 +448,11 @@ class Engine:
     def _on_prior_restore(self, ev: Event) -> None:
         """A frozen pregame prior recorded by an earlier process of this service, re-adopted unchanged."""
         a = self.actors.get(ev.game_key or "")
-        if a is None or a.prior.frozen:
+        if a is None:
             return
+        uninformative = a.prior.source_margin in ("NONE", "MIDGAME_START_NO_PRIOR") and a.prior.source_total in ("NONE", "MIDGAME_START_NO_PRIOR")
+        if a.prior.frozen and not uninformative:
+            return   # never overwrite an informative frozen prior
         p = ev.payload
         self.store.append("raw_markets", ev.to_record(), ev.wall_ns, a.game_key)
         fields = {f_.name for f_ in Prior.__dataclass_fields__.values()}
