@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from roller.nba_rv_theory.config import SignalConfig
-from roller.nba_rv_theory.fees import TAKER, FeeModel, fee_cents_per_contract
+from roller.nba_rv_theory.fees import TAKER, FeeModel, fee_cents_per_contract, unverified_buffer_c
 from roller.nba_rv_theory.mathx import Phi, logit
 from roller.nba_rv_theory.model import FairValue
 
@@ -68,15 +68,16 @@ def residual_at(fv: FairValue, price_e4: float, spread_c: float) -> Residual:
 def edges(fv: FairValue, bid_e4: Optional[int], ask_e4: Optional[int], bid_qty_h: int, ask_qty_h: int,
           cfg: SignalConfig, fees: FeeModel) -> dict:
     out = {}
+    buf = unverified_buffer_c(fees)   # FEE_UNVERIFIED families carry an extra conservative buffer
     if ask_e4 is not None and 0 < ask_e4 < 10_000:
         ask_c = ask_e4 / 100.0
-        fee = fee_cents_per_contract(TAKER, max(1, min(99, int(round(ask_c)))), fees)
+        fee = fee_cents_per_contract(TAKER, max(1, min(99, int(round(ask_c)))), fees) + buf
         out[SIDE_YES] = Edge(SIDE_YES, ask_c, ask_qty_h, 100.0 * fv.p_fair - ask_c,
                              100.0 * fv.p_lcb - ask_c - fee - cfg.taker_slippage_cents - cfg.adverse_selection_cents,
                              fee, cfg.taker_slippage_cents, cfg.adverse_selection_cents, 100.0 * fv.p_lcb)
     if bid_e4 is not None and 0 < bid_e4 < 10_000:
         no_ask_c = 100.0 - bid_e4 / 100.0
-        fee = fee_cents_per_contract(TAKER, max(1, min(99, int(round(no_ask_c)))), fees)
+        fee = fee_cents_per_contract(TAKER, max(1, min(99, int(round(no_ask_c)))), fees) + buf
         out[SIDE_NO] = Edge(SIDE_NO, no_ask_c, bid_qty_h, 100.0 * (1.0 - fv.p_fair) - no_ask_c,
                             100.0 * (1.0 - fv.p_ucb) - no_ask_c - fee - cfg.taker_slippage_cents - cfg.adverse_selection_cents,
                             fee, cfg.taker_slippage_cents, cfg.adverse_selection_cents, 100.0 * (1.0 - fv.p_ucb))

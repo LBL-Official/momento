@@ -23,3 +23,7 @@ for d in $(ls "$STORE" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort); do
   echo "$d" >> "$MARK"
   echo "archived $d"
 done
+# daily research report over the whole store (deterministic, read-only on the store); summary feeds the desk observer
+PYTHONPATH=/opt/momento-nba-rv-theory/app NBA_RV_CONFIG=/etc/momento/nba-rv-theory.json /opt/momento-nba-rv-theory/venv/bin/python -m roller.nba_rv_theory report \
+  --root "$STORE" --out /var/lib/momento/nba-rv-theory/reports --label season --summary-to /var/lib/momento/nba-rv-theory/report_summary.json >/dev/null 2>&1 \
+  && echo "report written" || echo "report failed"

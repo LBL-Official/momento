@@ -93,6 +93,7 @@ class GameData:
         self.live_external = [r for r in store.iter_stream(day, game, "live_external")]
         self.settlement = next(iter(store.iter_stream(day, game, "settlement")), None)
         self.fair = [r for r in store.iter_stream(day, game, "fair")]
+        self.fair_ablation = [r for r in store.iter_stream(day, game, "fair_ablation")]
         self.tops = [r for r in store.iter_stream(day, game, "norm_market")]
         self.season = None
         for r in store.iter_stream(day, game, "raw_espn"):
@@ -325,13 +326,13 @@ def microstructure(games: list) -> dict:
 
 
 # ------------------------------------------------------------------------------- calibration
-def model_calibration(games: list, seed: int = 7) -> dict:
+def model_calibration(games: list, seed: int = 7, source: str = "fair") -> dict:
     rows = []
     for gd in games:
         if not gd.settlement:
             continue
         labels = gd.settlement.get("labels") or {}
-        for r in gd.fair:
+        for r in (gd.fair if source == "fair" else gd.fair_ablation):
             lab = labels.get(r["ticker"])
             if lab is None:
                 continue
@@ -448,6 +449,7 @@ def build_report(root: str, days: Optional[list] = None, label: str = "daily") -
         "by_season": {},
         "MICROSTRUCTURE": {k: v for k, v in micro.items() if k != "episodes_classified"},
         "MODEL_CALIBRATION": model_calibration(games),
+        "MODEL_CALIBRATION_ABLATION_PRIOR_ONLY": model_calibration(games, source="fair_ablation"),
         "EXECUTION": execution(games),
         "locks": {"opportunities": sum(len(g.locks) for g in games), "guaranteed_profit_c": round(sum(l.get("profit_c", 0) for g in games for l in g.locks), 2)},
         "warnings": [],

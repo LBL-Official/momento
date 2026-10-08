@@ -23,8 +23,33 @@ class FeeModel:
     verified: bool = True
 
 
-NBA_WINNER_FEES = FeeModel(verified=True)
-NBA_LADDER_FEES = FeeModel(verified=False)  # spread/total: series endpoint only
+NBA_WINNER_FEES = FeeModel(verified=True)   # by analogy to 29 KXWNBAGAME + 165 KXMLBGAME fills (FEES.md §5); no NBA fill yet
+NBA_LADDER_FEES = FeeModel(verified=False)  # spread/total: series endpoint metadata only (2026-10-07/08); FEE_UNVERIFIED
+UNVERIFIED_FEE_BUFFER_C = 1.0               # extra per-contract buffer charged to unverified families in SAFE_EDGE
+
+# Published series metadata the engine models (checked at startup against /series/{ticker}; a mismatch blocks that family).
+SERIES_FEE_EXPECTED = {"KXNBAGAME": ("quadratic_with_maker_fees", 1), "KXNBASPREAD": ("quadratic_with_maker_fees", 1),
+                       "KXNBATOTAL": ("quadratic_with_maker_fees", 1)}
+
+
+def fee_model_for_series(series: str) -> FeeModel:
+    return NBA_WINNER_FEES if series == "KXNBAGAME" else NBA_LADDER_FEES
+
+
+def unverified_buffer_c(model: FeeModel) -> float:
+    return 0.0 if model.verified else UNVERIFIED_FEE_BUFFER_C
+
+
+def check_series_metadata(series: str, fee_type: object, fee_multiplier: object) -> dict:
+    """Compare the published series fee metadata with what we model. ``ok`` False == FEE_MISMATCH."""
+    exp = SERIES_FEE_EXPECTED.get(series)
+    try:
+        mult = int(round(float(fee_multiplier)))
+    except (TypeError, ValueError):
+        mult = None
+    ok = exp is not None and fee_type == exp[0] and mult == exp[1]
+    return {"series": series, "published": {"fee_type": fee_type, "fee_multiplier": fee_multiplier}, "modelled": exp, "ok": ok,
+            "verified_by_fills": fee_model_for_series(series).verified}
 
 
 def _coefficient(fee_type: str, liquidity: str) -> tuple[int, int]:

@@ -34,7 +34,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Optional
 
-from roller.nba_rv_theory import MODEL_VERSION
+from roller.nba_rv_theory import MODEL_VERSION_V1, MODEL_VERSION_V2
 from roller.nba_rv_theory.config import ModelConfig
 from roller.nba_rv_theory.contracts import FAMILY_SPREAD, FAMILY_TOTAL, FAMILY_WINNER, MarketSpec
 from roller.nba_rv_theory.mathx import Phi, Phi_inv, clamp_p, expit, logit, phi
@@ -119,18 +119,40 @@ class Fit:
     sigma_mkt: Optional[float]
 
 
+def active_model_version(cfg: ModelConfig) -> str:
+    return MODEL_VERSION_V2 if cfg.calibration_file else MODEL_VERSION_V1
+
+
+def margin_bucket(d: float) -> str:
+    a = abs(d)
+    if a <= 3:
+        return "0-3"
+    if a <= 7:
+        return "4-7"
+    if a <= 12:
+        return "8-12"
+    if a <= 20:
+        return "13-20"
+    return "21+"
+
+
 def _state_prior(variable: str, state: GameState, prior: Prior, cfg: ModelConfig, f: float) -> tuple[float, float, float]:
-    """(mu_state, var_mu_state, sigma_state)."""
+    """(mu_state, var_mu_state, sigma_state). V1: sigma_full*sqrt(f). V2: sigma_full*f**exponent with
+    late-game |margin| multipliers (calibrated chronologically, see research/nba_rv_theory/calibration)."""
+    fe = max(f, 0.005)
     if variable == "M":
         d = state.home_score - state.away_score
         mu = d + f * prior.mu_margin
         var_mu = (f * prior.mu_margin_sd) ** 2 + 0.25
-        sigma = max(cfg.sigma_margin_floor, prior.sigma_margin * math.sqrt(f))
+        sigma = prior.sigma_margin * fe ** cfg.margin_time_exponent
+        if cfg.q4_late_margin_multipliers and 0.0 < f <= cfg.q4_late_f_max and state.status == "in":
+            sigma *= cfg.q4_late_margin_multipliers.get(margin_bucket(d), 1.0)
+        sigma = max(cfg.sigma_margin_floor, sigma)
     else:
         s = state.home_score + state.away_score
         mu = s + f * prior.mu_total
         var_mu = (f * prior.mu_total_sd) ** 2 + 0.5
-        sigma = max(cfg.sigma_total_floor, prior.sigma_total * math.sqrt(f))
+        sigma = max(cfg.sigma_total_floor, prior.sigma_total * fe ** cfg.total_time_exponent)
     return mu, var_mu, sigma
 
 
@@ -205,6 +227,9 @@ class FairValue:
     f_remaining: float
     ladder_sigma_used: bool
     prior_source: str
+    calibration_version: str = "UNCALIBRATED_PRIOR_DEFAULTS"
+    calibration_hash: str = ""
+    model_id: str = "STRUCTURAL_RV"      # STRUCTURAL_RV (baseline, leave-one-out ladder) | PRIOR_ONLY (ablation)
 
 
 def fair_from_fit(spec: MarketSpec, fit: Fit, cfg: ModelConfig) -> tuple[float, float]:
@@ -285,12 +310,14 @@ class GameFit:
     computed_wall_ns: int
     phase: str
     f_remaining: float
+    ablations: dict = field(default_factory=dict)   # model_id -> {ticker: FairValue}; research only, never traded
 
 
 def fit_game(specs: dict, tops: dict, state: GameState, prior: Prior, cfg: ModelConfig, wall_ns: int, fit_id: int,
              external_version: Optional[int]) -> GameFit:
     f = remaining_fraction(state, cfg)
     phase = state.status
+    mv = active_model_version(cfg)
     points = ladder_points(specs, tops, cfg)
     sums = {"M": Sums(), "T": Sums()}
     for pt in points:
@@ -322,10 +349,26 @@ def fit_game(specs: dict, tops: dict, state: GameState, prior: Prior, cfg: Model
             excluded=tuple(sorted(pt.ticker for pt in excl)), target_price_excluded=True,
             external_same_family_excluded=cfg.structural_excludes_external_same_family,
             prior_version=prior.version, external_version=external_version, game_state_version=state.version,
-            model_version=MODEL_VERSION, computed_wall_ns=wall_ns, fit_id=fit_id, phase=phase, f_remaining=f,
+            model_version=mv, computed_wall_ns=wall_ns, fit_id=fit_id, phase=phase, f_remaining=f,
             ladder_sigma_used=fit.ladder_sigma_used, prior_source=f"{prior.source_margin}/{prior.source_total}",
+            calibration_version=cfg.calibration_version, calibration_hash=cfg.calibration_hash, model_id="STRUCTURAL_RV",
         )
-    return GameFit(fit_id, fits_full, fairs, len(points), wall_ns, phase, f)
+    gf = GameFit(fit_id, fits_full, fairs, len(points), wall_ns, phase, f)
+    if cfg.log_ablations:
+        # PRIOR_ONLY ablation: state + pregame prior, no Kalshi ladder information at all (research only)
+        prior_only = {}
+        empty = Sums()
+        fits_po = {vv: fit_from_sums(empty, *priors[vv], cfg, floors[vv]) for vv in ("M", "T")}
+        for ticker, spec in specs.items():
+            p, sd = fair_from_fit(spec, fits_po[spec.variable], cfg)
+            lp = logit(p)
+            prior_only[ticker] = FairValue(ticker, spec.family, spec.variable, p, sd, expit(lp - cfg.confidence_z * sd), expit(lp + cfg.confidence_z * sd),
+                                           fits_po[spec.variable].mu, fits_po[spec.variable].sigma, fits_po[spec.variable].var_mu, 0, (), True,
+                                           cfg.structural_excludes_external_same_family, prior.version, external_version, state.version, mv, wall_ns,
+                                           fit_id, phase, f, False, f"{prior.source_margin}/{prior.source_total}", cfg.calibration_version,
+                                           cfg.calibration_hash, "PRIOR_ONLY")
+        gf.ablations["PRIOR_ONLY"] = prior_only
+    return gf
 
 
 # ----------------------------------------------------------------------------------------- prior

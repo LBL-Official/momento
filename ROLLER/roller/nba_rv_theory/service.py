@@ -20,7 +20,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from roller.nba_rv_theory import BOT_ID, ENGINE_VERSION, LIVE_EXECUTION, MODE, MODEL_VERSION, SERVICE_NAME, STRATEGY_FAMILY
+from roller.nba_rv_theory import BOT_ID, ENGINE_VERSION, LIVE_EXECUTION, MODE, SERVICE_NAME, STRATEGY_FAMILY
+from roller.nba_rv_theory.model import active_model_version
 from roller.nba_rv_theory.config import Config
 from roller.nba_rv_theory.contracts import parse_event_ticker
 from roller.nba_rv_theory.engine import Engine
@@ -164,9 +165,24 @@ class Service:
                 log(f"DISCOVERY_ERROR {type(exc).__name__}: {exc}")
             await asyncio.sleep(self.cfg.feeds.kalshi_discovery_interval_s)
 
+    def _fee_metadata_once(self) -> dict:
+        from roller.nba_rv_theory.fees import check_series_metadata
+        out = {}
+        for series in self.cfg.feeds.kalshi_series:
+            try:
+                meta = (self.rest._get(f"/series/{series}") or {}).get("series") or {}
+                out[series] = check_series_metadata(series, meta.get("fee_type"), meta.get("fee_multiplier"))
+            except Exception as exc:  # noqa: BLE001
+                out[series] = {"series": series, "error": f"{type(exc).__name__}", "ok": False, "verified_by_fills": False}
+        self.health["fees"] = out
+        self._emit_threadsafe("fee_metadata", {"series": out}, None) if self.loop else self._emit("fee_metadata", {"series": out}, None)
+        return out
+
     def _discover_once(self) -> None:
         t0 = time.time_ns()
         now = datetime.now(timezone.utc)
+        if self.rest.calls % 50 == 0 or not self.health.get("fees"):
+            self._fee_metadata_once()
         espn_games = []
         for d in self._dates():
             try:
@@ -384,7 +400,8 @@ class Service:
         ws = self.ws
         return {
             "service": SERVICE_NAME, "bot_id": BOT_ID, "strategy_family": STRATEGY_FAMILY, "mode": MODE, "live_execution": LIVE_EXECUTION,
-            "engine_version": ENGINE_VERSION, "model_version": MODEL_VERSION, "config_fingerprint": self.cfg.engine_fingerprint(),
+            "engine_version": ENGINE_VERSION, "model_version": active_model_version(self.cfg.model), "calibration_version": self.cfg.model.calibration_version,
+            "calibration_hash": self.cfg.model.calibration_hash, "code_commit": self.engine.code_commit, "config_fingerprint": self.cfg.engine_fingerprint(),
             "heartbeat_at": datetime.now(timezone.utc).isoformat(), "uptime_s": round((now_ns - self.started_wall_ns) / 1e9),
             "pid": os.getpid(), "submits": False, "armed": False, "live_submission_calls": self.engine.router.live_submission_calls,
             "feeds": {"kalshi_ws": {**self.health.get("kalshi_ws", {}), "frames": None if ws is None else ws.frames, "gaps": None if ws is None else ws.gaps,
@@ -392,7 +409,7 @@ class Service:
                                     "last_rx_age_ms": None if ws is None or not ws.last_rx_mono else round((time.monotonic() - ws.last_rx_mono) * 1000)},
                       "discovery": {k: v for k, v in self.health.get("discovery", {}).items() if k != "mappings"},
                       "mappings": self.health.get("discovery", {}).get("mappings", {}),
-                      "espn": self.health.get("espn", {}), "betonline": self.health.get("betonline", {})},
+                      "espn": self.health.get("espn", {}), "betonline": self.health.get("betonline", {}), "fees": self.health.get("fees", {})},
             "queue_depth": self.queue.qsize(), "store": {"root": str(self.store.root), "records": self.store.written, "bytes": self.store.bytes},
             "engine_latency_us": {"fast_path": _pct(self.engine_lat_us), "with_refit": _pct(self.refit_lat_us)},
             "engine": self.engine.summary(now_ns),
@@ -467,9 +484,15 @@ class Service:
         print(f"betonline: {checks['betonline']}", flush=True)
         checks["kalshi_rest"] = {"calls": self.rest.calls, "errors": self.rest.errors}
         print(f"kalshi rest: {checks['kalshi_rest']}", flush=True)
+        checks["fees"] = self.health.get("fees") or {}
+        for series, chk in checks["fees"].items():
+            print(f"fee metadata {series}: published={chk.get('published')} modelled={chk.get('modelled')} ok={chk.get('ok')} verified_by_fills={chk.get('verified_by_fills')}", flush=True)
         print("live order authorization path: NONE (ShadowExecutionRouter is the only sink; no order endpoint symbols in package)", flush=True)
+        print(f"model: {active_model_version(self.cfg.model)} calibration={self.cfg.model.calibration_version} hash={self.cfg.model.calibration_hash or '-'} code={self.engine.code_commit}", flush=True)
         self.store.append("health", {"startup": checks, "mode": MODE, "live_execution": LIVE_EXECUTION, "engine_version": ENGINE_VERSION,
-                                     "model_version": MODEL_VERSION, "config": self.cfg.to_dict()}, time.time_ns(), None)
+                                     "model_version": active_model_version(self.cfg.model), "calibration_version": self.cfg.model.calibration_version,
+                                     "calibration_hash": self.cfg.model.calibration_hash, "code_commit": self.engine.code_commit,
+                                     "config": self.cfg.to_dict()}, time.time_ns(), None)
         self.store.maybe_flush(force=True)
         return checks
 

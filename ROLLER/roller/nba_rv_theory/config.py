@@ -16,6 +16,16 @@ class ModelConfig:
     # sd around the closing spread is ~12-13.5 points; totals sd ~18-21 points.
     sigma_margin_full: float = 13.0
     sigma_total_full: float = 20.0
+    # V2 calibrated form: sigma = sigma_full * f ** time_exponent, late-game |margin| multipliers (f <= q4_late_f_max).
+    # Loaded from calibration_file (research/nba_rv_theory/calibration/CALIBRATION_V2.json) when set; V1 defaults otherwise.
+    calibration_file: str = ""
+    calibration_version: str = "UNCALIBRATED_PRIOR_DEFAULTS"
+    calibration_hash: str = ""
+    margin_time_exponent: float = 0.5
+    total_time_exponent: float = 0.5
+    q4_late_f_max: float = 0.0833
+    q4_late_margin_multipliers: dict = field(default_factory=dict)   # {"0-3": 1.47, "4-7": 1.07, ...}
+    log_ablations: bool = True
     sigma_margin_floor: float = 1.5          # late-game discreteness floor (points)
     sigma_total_floor: float = 2.0
     prior_mu_margin_sd: float = 1.5          # uncertainty of a sportsbook closing spread (points)
@@ -148,11 +158,31 @@ def _apply(obj, data: dict) -> None:
             setattr(obj, f.name, type(cur)(v) if cur is not None and not isinstance(cur, bool) else v)
 
 
+def apply_calibration(cfg: Config, path: str) -> dict:
+    """Load a CALIBRATION_V2.json produced by research/nba_rv_theory/calibration/calibrate_sigma.py."""
+    cal = json.loads(Path(path).read_text())
+    m = cfg.model
+    m.calibration_file = path
+    m.calibration_version = str(cal.get("calibration_version") or "UNKNOWN")
+    m.calibration_hash = str(cal.get("calibration_hash") or "")
+    m.sigma_margin_full = float(cal["sigma_margin_full"])
+    m.margin_time_exponent = float(cal["margin_time_exponent"])
+    m.sigma_total_full = float(cal["sigma_total_full"])
+    m.total_time_exponent = float(cal["total_time_exponent"])
+    m.q4_late_f_max = float(cal.get("q4_late_f_max", 0.0833))
+    m.q4_late_margin_multipliers = {str(k): float(v) for k, v in (cal.get("q4_late_margin_multipliers") or {}).items()}
+    return cal
+
+
 def load_config(path: Optional[str] = None) -> Config:
     cfg = Config()
     p = path or os.environ.get("NBA_RV_CONFIG")
     if p and Path(p).is_file():
         _apply(cfg, json.loads(Path(p).read_text()))
+    if cfg.model.calibration_file and Path(cfg.model.calibration_file).is_file():
+        apply_calibration(cfg, cfg.model.calibration_file)
+    elif cfg.model.calibration_file:
+        raise FileNotFoundError(f"calibration file missing: {cfg.model.calibration_file}")
     if os.environ.get("NBA_RV_STATE_DIR"):
         cfg.state_dir = os.environ["NBA_RV_STATE_DIR"]
         if not (p and "store_root" in (json.loads(Path(p).read_text()) if Path(p).is_file() else {})):

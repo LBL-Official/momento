@@ -21,6 +21,7 @@ QUOTE_TOO_WIDE = "QUOTE_TOO_WIDE"
 INSUFFICIENT_INFORMATION = "INSUFFICIENT_INFORMATION"
 GAME_FINAL = "GAME_FINAL"
 NO_DEPTH = "NO_DEPTH"
+FEE_MISMATCH = "FEE_MISMATCH"
 
 
 def game_gate_reasons(now_ns: int, actor, fcfg: FreshnessConfig, mcfg: ModelConfig, kalshi_alive_wall_ns: int = 0) -> list[str]:
@@ -57,10 +58,12 @@ def game_gate_reasons(now_ns: int, actor, fcfg: FreshnessConfig, mcfg: ModelConf
     return reasons
 
 
-def market_gate_reasons(fv, top: dict, scfg: SignalConfig, mcfg: ModelConfig, suspended: bool) -> list[str]:
+def market_gate_reasons(fv, top: dict, scfg: SignalConfig, mcfg: ModelConfig, suspended: bool, fee_mismatch: bool = False) -> list[str]:
     reasons: list[str] = []
     if suspended:
         reasons.append(MARKET_SUSPENDED)
+    if fee_mismatch:
+        reasons.append(FEE_MISMATCH)
     if not top.get("synced"):
         reasons.append(RESYNCING)
     bid, ask = top.get("bid_e4"), top.get("ask_e4")

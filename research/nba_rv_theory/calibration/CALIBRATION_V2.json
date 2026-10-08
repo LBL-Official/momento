@@ -1,0 +1,64 @@
+{
+ "calibration_version": "NBA_RV_SIGMA_V2_2024-25DEV_2025-26VAL",
+ "sigma_margin_full_noline": 16.0109,
+ "sigma_margin_full": 15.2408,
+ "margin_time_exponent": 0.4667,
+ "with_line_level_factor": 0.9519,
+ "sigma_total_full_seasonmean": 18.552,
+ "total_time_exponent_seasonmean": 0.3502,
+ "sigma_total_full_pace": 32.7715,
+ "total_time_exponent_pace": 0.6043,
+ "sigma_total_full": 18.552,
+ "total_time_exponent": 0.3502,
+ "total_sigma_note": "no historical sportsbook total exists; sigma_T is the season-mean-conditioned fit (validated on VAL/HOLDOUT, sd ratio ~1.0, 90% coverage ~0.91); the pace-projection fit is reported but rejected (power law does not fit it). With a real pregame total the early-game sd is somewhat smaller than modelled: flagged TOTAL_SIGMA_NO_HISTORICAL_LINE",
+ "q4_late_margin_multipliers": {
+  "0-3": 1.471,
+  "4-7": 1.07,
+  "8-12": 0.871,
+  "13-20": 0.889,
+  "21+": 0.927
+ },
+ "q4_late_f_max": 0.0833,
+ "margin_bucket_multipliers_all_time": {
+  "0-3": 1.011,
+  "4-7": 0.997,
+  "8-12": 1.003,
+  "13-20": 1.009,
+  "21+": 1.0
+ },
+ "rho_dev_max_abs": 0.246,
+ "rho_max_cell": [
+  "Q4_mid",
+  "home_leading",
+  -0.246
+ ],
+ "rho_recommendation": "keep rho=0 for valuation: the 'all' correlation is within +/-0.03 in every time bin; the largest cell is a thin late-game bucket (see rho_max_cell)",
+ "dev": {
+  "season": [
+   "2024-25"
+  ],
+  "rows": 275485,
+  "games": 1315
+ },
+ "val": {
+  "season": [
+   "2025-26"
+  ],
+  "rows": 74300,
+  "games": 766
+ },
+ "holdout": {
+  "season": [
+   "2025-26"
+  ],
+  "rows": 56842,
+  "games": 586
+ },
+ "notes": [
+  "DEV 2024-25 possession rows carry MODELED timestamps; f derives from game clock, not wall clock",
+  "2025-26 rows are thinned to one per 30 s of game clock per game to reduce serial correlation",
+  "no historical sportsbook spread/total exists on disk; the sd study conditions on state only",
+  "pregame_sd_dev reports the unconditional pregame sd (no line); with a line the sd is smaller"
+ ],
+ "calibration_hash": "498b5486aa9a7cfe"
+}

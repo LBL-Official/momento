@@ -22,7 +22,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from roller.nba_rv_theory import BOT_ID, ENGINE_VERSION, LIVE_EXECUTION, MODE, MODEL_VERSION
+from roller.nba_rv_theory import BOT_ID, ENGINE_VERSION, LIVE_EXECUTION, MODE
+from roller.nba_rv_theory.model import active_model_version
 from roller.nba_rv_theory.book import Book
 from roller.nba_rv_theory.config import Config
 from roller.nba_rv_theory.contracts import FAMILY_WINNER, EventKey, MarketSpec, market_from_api, parse_event_ticker
@@ -122,6 +123,8 @@ class Engine:
         self.last_wall_ns = 0
         self.kalshi_alive_wall_ns = 0
         self.last_event_refit = False
+        self.fee_mismatch_series: set = set()   # series whose published fee metadata differs from the model (blocks entries)
+        self.code_commit = _code_commit()
         self.global_stats = {"signals": 0, "episodes": 0, "entries": 0, "exits": 0, "convergence": 0, "invalidation": 0,
                              "timeout": 0, "locks": 0, "rejects": 0, "stale_rejects": 0, "dq_rejects": 0,
                              "realized_c_primary": 0.0, "fills_by_latency": {}, "nofill_by_latency": {}}
@@ -160,6 +163,14 @@ class Engine:
             self._on_conn(ev)
         elif kind == EV_SETTLEMENT:
             self._on_settlement(ev)
+        elif kind == "fee_metadata":
+            self.store.append("health", {"fee_metadata": ev.payload}, ev.wall_ns, None)
+            for series, chk in (ev.payload.get("series") or {}).items():
+                if chk.get("ok"):
+                    self.fee_mismatch_series.discard(series)
+                else:
+                    self.fee_mismatch_series.add(series)
+            return
         else:
             return
         actor = self.actors.get(ev.game_key) if ev.game_key else None
@@ -475,7 +486,9 @@ class Engine:
         fits = {v: {"mu": f.mu, "sigma": f.sigma, "var_mu": f.var_mu, "n": f.n_points, "ladder_sigma": f.ladder_sigma_used,
                     "mu_state": f.mu_state, "sigma_state": f.sigma_state, "mu_mkt": f.mu_mkt, "sigma_mkt": f.sigma_mkt}
                 for v, f in a.fit.fits_full.items()}
-        self.store.append("model", {"fit_id": a.fit_counter, "model_version": MODEL_VERSION, "phase": a.fit.phase,
+        self.store.append("model", {"fit_id": a.fit_counter, "model_version": active_model_version(self.cfg.model), "phase": a.fit.phase,
+                                    "calibration_version": self.cfg.model.calibration_version, "calibration_hash": self.cfg.model.calibration_hash,
+                                    "config_fingerprint": self.cfg.engine_fingerprint(), "code_commit": self.code_commit,
                                     "f_remaining": a.fit.f_remaining, "points": a.fit.points_used, "fits_full": fits,
                                     "prior_version": a.prior.version, "external_version": a.external.version,
                                     "game_state_version": a.state.version}, wall_ns, a.game_key)
@@ -483,6 +496,9 @@ class Engine:
             a.last_fair_log_wall_ns = wall_ns
             for fv in a.fit.fairs.values():
                 self.store.append("fair", rec(fv), wall_ns, a.game_key)
+            for model_id, fairs in a.fit.ablations.items():
+                for fv in fairs.values():
+                    self.store.append("fair_ablation", rec(fv), wall_ns, a.game_key)
         # fair values moved: re-evaluate every market (exits, convergence by fair move, new episodes)
         for spec in a.specs.values():
             self._evaluate(a, spec, wall_ns)
@@ -538,7 +554,9 @@ class Engine:
         return {
             "signal_id": sid, "episode_id": ep.episode_id, "game_key": a.game_key, "market_ticker": spec.ticker,
             "market_family": spec.family, "side": edge.side, "signal_type": signal_type, "timestamp_ns": wall_ns,
-            "surface_version": fv.fit_id, "model_version": fv.model_version, "engine_version": ENGINE_VERSION,
+            "surface_version": fv.fit_id, "model_version": fv.model_version, "model_id": fv.model_id, "engine_version": ENGINE_VERSION,
+            "calibration_version": fv.calibration_version, "calibration_hash": fv.calibration_hash,
+            "config_fingerprint": self.cfg.engine_fingerprint(), "code_commit": self.code_commit,
             "pregame_prior_version": fv.prior_version, "prior_id": a.prior.prior_id, "prior_source": fv.prior_source,
             "external_state": a.external.state,
             "betonline_version": fv.external_version, "kalshi_book_version": top.get("generation"),
@@ -563,7 +581,8 @@ class Engine:
     def _attempt_entry(self, a: GameActor, spec: MarketSpec, fv: FairValue, res: Residual, rz: Residual, edge: Edge, top: dict, ep: Episode,
                        wall_ns: int) -> None:
         reasons = gates.game_gate_reasons(wall_ns, a, self.cfg.freshness, self.cfg.model, self.kalshi_alive_wall_ns)
-        reasons += gates.market_gate_reasons(fv, top, self.cfg.signal, self.cfg.model, spec.ticker in a.suspended)
+        reasons += gates.market_gate_reasons(fv, top, self.cfg.signal, self.cfg.model, spec.ticker in a.suspended,
+                                             spec.ticker.split("-", 1)[0] in self.fee_mismatch_series)
         reasons += self._stale_external_filter(a, spec)
         qty = self.cfg.execution.order_qty
         all_open = [p for act in self.actors.values() for p in act.open_positions(self.cfg.execution.primary_latency_ms)]
@@ -916,7 +935,7 @@ class Engine:
                 "markets_mapped": len(a.specs), "books_synced": sum(1 for b in a.books.values() if b.synced),
                 "betonline": {"status": a.external.status, "age_ms": None if not a.external.observed_wall_ns else round((now_ns - a.external.observed_wall_ns) / 1e6),
                               "spread_home": a.external.spread_home_line, "total": a.external.total_line, "changes": a.external.change_count},
-                "model_version": MODEL_VERSION, "prior": {"mu_margin": round(a.prior.mu_margin, 2), "mu_total": round(a.prior.mu_total, 2),
+                "model_version": active_model_version(self.cfg.model), "prior": {"mu_margin": round(a.prior.mu_margin, 2), "mu_total": round(a.prior.mu_total, 2),
                                                            "source": f"{a.prior.source_margin}/{a.prior.source_total}", "frozen": a.prior.frozen},
                 "fits": fits, "fair_home_ml": fair_ml, "fit_id": a.fit_counter,
                 "fair_age_ms": None if a.fit is None else round((now_ns - a.fit.computed_wall_ns) / 1e6),
@@ -929,7 +948,8 @@ class Engine:
                 "stats": dict(a.stats), "settled": a.settled,
             }
         return {"bot_id": BOT_ID, "mode": MODE, "live_execution": LIVE_EXECUTION, "engine_version": ENGINE_VERSION,
-                "model_version": MODEL_VERSION, "games_monitored": len(self.actors), "events_seen": self.events_seen,
+                "model_version": active_model_version(self.cfg.model), "calibration_version": self.cfg.model.calibration_version,
+                "calibration_hash": self.cfg.model.calibration_hash, "code_commit": self.code_commit, "games_monitored": len(self.actors), "events_seen": self.events_seen,
                 "global": dict(self.global_stats), "pending_fills": len(self.router.pending), "resting_makers": len(self.router.makers),
                 "live_submission_calls": self.router.live_submission_calls, "games": games}
 
@@ -940,6 +960,21 @@ def _game_key_of(ticker: str) -> Optional[str]:
     ek = parse_event_ticker(ev)
     return None if ek is None else ek.game_key
 
+
+
+def _code_commit() -> str:
+    """GIT_SHA shipped in the bundle (host) or the repo HEAD (research host); never empty."""
+    import os
+    from pathlib import Path
+    for cand in (Path(__file__).resolve().parents[2] / "GIT_SHA", Path(__file__).resolve().parents[3] / "GIT_SHA"):
+        if cand.is_file():
+            return cand.read_text().strip()[:12]
+    try:
+        import subprocess
+        return subprocess.run(["git", "rev-parse", "--short=12", "HEAD"], capture_output=True, text=True, timeout=5,
+                              cwd=str(Path(__file__).resolve().parent)).stdout.strip() or "unknown"
+    except Exception:  # noqa: BLE001
+        return "unknown"
 
 
 def _prior_id(game_key: str, prior: Prior) -> str:

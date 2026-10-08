@@ -1,0 +1,1709 @@
+{
+ "splits": {
+  "DEV": {
+   "season": [
+    "2024-25"
+   ],
+   "rows": 275485,
+   "games": 1315
+  },
+  "VAL": {
+   "season": [
+    "2025-26"
+   ],
+   "rows": 74300,
+   "games": 766
+  },
+  "HOLDOUT": {
+   "season": [
+    "2025-26"
+   ],
+   "rows": 56842,
+   "games": 586
+  }
+ },
+ "v1": {
+  "DEV": {
+   "margin": [
+    {
+     "bin": "Q1",
+     "n": 69722,
+     "games": 1315,
+     "empirical_sd": 15.082,
+     "predicted_sd": 12.103,
+     "ratio_emp_over_pred": 1.246,
+     "coverage_90": 0.82,
+     "coverage_99": 0.956,
+     "kurtosis_excess": 0.28
+    },
+    {
+     "bin": "Q2",
+     "n": 70248,
+     "games": 1315,
+     "empirical_sd": 12.923,
+     "predicted_sd": 10.216,
+     "ratio_emp_over_pred": 1.265,
+     "coverage_90": 0.81,
+     "coverage_99": 0.956,
+     "kurtosis_excess": 0.14
+    },
+    {
+     "bin": "Q3",
+     "n": 68623,
+     "games": 1315,
+     "empirical_sd": 9.937,
+     "predicted_sd": 7.852,
+     "ratio_emp_over_pred": 1.266,
+     "coverage_90": 0.808,
+     "coverage_99": 0.957,
+     "kurtosis_excess": 0.27
+    },
+    {
+     "bin": "Q4_early",
+     "n": 20823,
+     "games": 1315,
+     "empirical_sd": 7.529,
+     "predicted_sd": 5.887,
+     "ratio_emp_over_pred": 1.279,
+     "coverage_90": 0.807,
+     "coverage_99": 0.953,
+     "kurtosis_excess": 0.22
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 22149,
+     "games": 1315,
+     "empirical_sd": 5.971,
+     "predicted_sd": 4.587,
+     "ratio_emp_over_pred": 1.302,
+     "coverage_90": 0.802,
+     "coverage_99": 0.947,
+     "kurtosis_excess": 0.43
+    },
+    {
+     "bin": "Q4_late",
+     "n": 23918,
+     "games": 1315,
+     "empirical_sd": 3.509,
+     "predicted_sd": 2.441,
+     "ratio_emp_over_pred": 1.437,
+     "coverage_90": 0.793,
+     "coverage_99": 0.934,
+     "kurtosis_excess": 1.49
+    }
+   ],
+   "total": [
+    {
+     "bin": "Q1",
+     "n": 69722,
+     "games": 1315,
+     "empirical_sd": 18.657,
+     "predicted_sd": 18.62,
+     "ratio_emp_over_pred": 1.002,
+     "coverage_90": 0.9,
+     "coverage_99": 0.99,
+     "kurtosis_excess": 0.02
+    },
+    {
+     "bin": "Q2",
+     "n": 70248,
+     "games": 1315,
+     "empirical_sd": 15.843,
+     "predicted_sd": 15.716,
+     "ratio_emp_over_pred": 1.008,
+     "coverage_90": 0.903,
+     "coverage_99": 0.986,
+     "kurtosis_excess": 0.29
+    },
+    {
+     "bin": "Q3",
+     "n": 68623,
+     "games": 1315,
+     "empirical_sd": 12.446,
+     "predicted_sd": 12.08,
+     "ratio_emp_over_pred": 1.03,
+     "coverage_90": 0.901,
+     "coverage_99": 0.983,
+     "kurtosis_excess": 1.12
+    },
+    {
+     "bin": "Q4_early",
+     "n": 20823,
+     "games": 1315,
+     "empirical_sd": 9.682,
+     "predicted_sd": 9.057,
+     "ratio_emp_over_pred": 1.069,
+     "coverage_90": 0.889,
+     "coverage_99": 0.975,
+     "kurtosis_excess": 1.94
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 22149,
+     "games": 1315,
+     "empirical_sd": 8.355,
+     "predicted_sd": 7.057,
+     "ratio_emp_over_pred": 1.184,
+     "coverage_90": 0.876,
+     "coverage_99": 0.962,
+     "kurtosis_excess": 3.14
+    },
+    {
+     "bin": "Q4_late",
+     "n": 23918,
+     "games": 1315,
+     "empirical_sd": 6.824,
+     "predicted_sd": 3.684,
+     "ratio_emp_over_pred": 1.852,
+     "coverage_90": 0.821,
+     "coverage_99": 0.909,
+     "kurtosis_excess": 7.32
+    }
+   ]
+  },
+  "VAL": {
+   "margin": [
+    {
+     "bin": "pregame",
+     "n": 766,
+     "games": 766,
+     "empirical_sd": 15.382,
+     "predicted_sd": 13.0,
+     "ratio_emp_over_pred": 1.183,
+     "coverage_90": 0.842,
+     "coverage_99": 0.971,
+     "kurtosis_excess": 0.4
+    },
+    {
+     "bin": "Q1",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 14.617,
+     "predicted_sd": 12.128,
+     "ratio_emp_over_pred": 1.205,
+     "coverage_90": 0.826,
+     "coverage_99": 0.969,
+     "kurtosis_excess": 0.14
+    },
+    {
+     "bin": "Q2",
+     "n": 18383,
+     "games": 766,
+     "empirical_sd": 12.463,
+     "predicted_sd": 10.235,
+     "ratio_emp_over_pred": 1.218,
+     "coverage_90": 0.823,
+     "coverage_99": 0.969,
+     "kurtosis_excess": 0.07
+    },
+    {
+     "bin": "Q3",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 10.027,
+     "predicted_sd": 7.891,
+     "ratio_emp_over_pred": 1.271,
+     "coverage_90": 0.807,
+     "coverage_99": 0.959,
+     "kurtosis_excess": 0.31
+    },
+    {
+     "bin": "Q4_early",
+     "n": 6044,
+     "games": 766,
+     "empirical_sd": 7.722,
+     "predicted_sd": 5.891,
+     "ratio_emp_over_pred": 1.311,
+     "coverage_90": 0.79,
+     "coverage_99": 0.953,
+     "kurtosis_excess": -0.01
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 6212,
+     "games": 766,
+     "empirical_sd": 6.092,
+     "predicted_sd": 4.533,
+     "ratio_emp_over_pred": 1.344,
+     "coverage_90": 0.778,
+     "coverage_99": 0.948,
+     "kurtosis_excess": 0.01
+    },
+    {
+     "bin": "Q4_late",
+     "n": 6127,
+     "games": 766,
+     "empirical_sd": 3.571,
+     "predicted_sd": 2.504,
+     "ratio_emp_over_pred": 1.426,
+     "coverage_90": 0.798,
+     "coverage_99": 0.94,
+     "kurtosis_excess": 1.72
+    }
+   ],
+   "total": [
+    {
+     "bin": "pregame",
+     "n": 766,
+     "games": 766,
+     "empirical_sd": 19.675,
+     "predicted_sd": 20.0,
+     "ratio_emp_over_pred": 0.984,
+     "coverage_90": 0.889,
+     "coverage_99": 0.988,
+     "kurtosis_excess": -0.04
+    },
+    {
+     "bin": "Q1",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 18.602,
+     "predicted_sd": 18.659,
+     "ratio_emp_over_pred": 0.997,
+     "coverage_90": 0.897,
+     "coverage_99": 0.987,
+     "kurtosis_excess": 0.05
+    },
+    {
+     "bin": "Q2",
+     "n": 18383,
+     "games": 766,
+     "empirical_sd": 15.798,
+     "predicted_sd": 15.746,
+     "ratio_emp_over_pred": 1.003,
+     "coverage_90": 0.895,
+     "coverage_99": 0.986,
+     "kurtosis_excess": 0.44
+    },
+    {
+     "bin": "Q3",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 12.698,
+     "predicted_sd": 12.139,
+     "ratio_emp_over_pred": 1.046,
+     "coverage_90": 0.902,
+     "coverage_99": 0.982,
+     "kurtosis_excess": 1.4
+    },
+    {
+     "bin": "Q4_early",
+     "n": 6044,
+     "games": 766,
+     "empirical_sd": 10.223,
+     "predicted_sd": 9.063,
+     "ratio_emp_over_pred": 1.128,
+     "coverage_90": 0.896,
+     "coverage_99": 0.977,
+     "kurtosis_excess": 4.28
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 6212,
+     "games": 766,
+     "empirical_sd": 9.022,
+     "predicted_sd": 6.973,
+     "ratio_emp_over_pred": 1.294,
+     "coverage_90": 0.877,
+     "coverage_99": 0.956,
+     "kurtosis_excess": 6.9
+    },
+    {
+     "bin": "Q4_late",
+     "n": 6127,
+     "games": 766,
+     "empirical_sd": 7.63,
+     "predicted_sd": 3.801,
+     "ratio_emp_over_pred": 2.007,
+     "coverage_90": 0.849,
+     "coverage_99": 0.929,
+     "kurtosis_excess": 14.02
+    }
+   ]
+  }
+ },
+ "v2": {
+  "margin_power": {
+   "A": 16.0109,
+   "B": 0.4667
+  },
+  "total_power_seasonmean": {
+   "A": 18.552,
+   "B": 0.3502
+  },
+  "total_power_pace": {
+   "A": 32.7715,
+   "B": 0.6043
+  },
+  "season_mean_total_dev": 226.0,
+  "margin_bucket_sd_ratio_dev": {
+   "0-3": {
+    "n": 78401,
+    "sd_ratio": 1.011
+   },
+   "4-7": {
+    "n": 67150,
+    "sd_ratio": 0.997
+   },
+   "8-12": {
+    "n": 57130,
+    "sd_ratio": 1.003
+   },
+   "13-20": {
+    "n": 47231,
+    "sd_ratio": 1.009
+   },
+   "21+": {
+    "n": 25571,
+    "sd_ratio": 1.0
+   }
+  },
+  "heteroskedasticity_dev": {
+   "Q1": {
+    "0-3": {
+     "n": 33625,
+     "sd_ratio": 0.985,
+     "mean_z": 0.124
+    },
+    "4-7": {
+     "n": 21137,
+     "sd_ratio": 1.006,
+     "mean_z": 0.094
+    },
+    "8-12": {
+     "n": 10975,
+     "sd_ratio": 1.049,
+     "mean_z": 0.068
+    },
+    "13-20": {
+     "n": 3730,
+     "sd_ratio": 1.05,
+     "mean_z": 0.041
+    },
+    "21+": {
+     "n": 255,
+     "sd_ratio": 1.145,
+     "mean_z": 0.391
+    }
+   },
+   "Q2": {
+    "0-3": {
+     "n": 18067,
+     "sd_ratio": 0.972,
+     "mean_z": 0.103
+    },
+    "4-7": {
+     "n": 18365,
+     "sd_ratio": 0.99,
+     "mean_z": 0.075
+    },
+    "8-12": {
+     "n": 17497,
+     "sd_ratio": 1.039,
+     "mean_z": 0.111
+    },
+    "13-20": {
+     "n": 12888,
+     "sd_ratio": 1.04,
+     "mean_z": 0.06
+    },
+    "21+": {
+     "n": 3431,
+     "sd_ratio": 1.034,
+     "mean_z": 0.008
+    }
+   },
+   "Q3": {
+    "0-3": {
+     "n": 14029,
+     "sd_ratio": 0.945,
+     "mean_z": 0.077
+    },
+    "4-7": {
+     "n": 14862,
+     "sd_ratio": 0.969,
+     "mean_z": 0.069
+    },
+    "8-12": {
+     "n": 15540,
+     "sd_ratio": 0.982,
+     "mean_z": 0.114
+    },
+    "13-20": {
+     "n": 15359,
+     "sd_ratio": 1.013,
+     "mean_z": 0.06
+    },
+    "21+": {
+     "n": 8833,
+     "sd_ratio": 1.041,
+     "mean_z": -0.036
+    }
+   },
+   "Q4_early": {
+    "0-3": {
+     "n": 3851,
+     "sd_ratio": 0.938,
+     "mean_z": 0.025
+    },
+    "4-7": {
+     "n": 3988,
+     "sd_ratio": 1.004,
+     "mean_z": 0.06
+    },
+    "8-12": {
+     "n": 4387,
+     "sd_ratio": 0.958,
+     "mean_z": 0.061
+    },
+    "13-20": {
+     "n": 4739,
+     "sd_ratio": 1.019,
+     "mean_z": -0.017
+    },
+    "21+": {
+     "n": 3858,
+     "sd_ratio": 0.987,
+     "mean_z": -0.089
+    }
+   },
+   "Q4_mid": {
+    "0-3": {
+     "n": 3930,
+     "sd_ratio": 0.985,
+     "mean_z": 0.029
+    },
+    "4-7": {
+     "n": 4192,
+     "sd_ratio": 0.998,
+     "mean_z": 0.128
+    },
+    "8-12": {
+     "n": 4308,
+     "sd_ratio": 0.974,
+     "mean_z": 0.129
+    },
+    "13-20": {
+     "n": 5318,
+     "sd_ratio": 0.981,
+     "mean_z": -0.062
+    },
+    "21+": {
+     "n": 4401,
+     "sd_ratio": 0.96,
+     "mean_z": -0.061
+    }
+   },
+   "Q4_late": {
+    "0-3": {
+     "n": 4899,
+     "sd_ratio": 1.471,
+     "mean_z": 0.04
+    },
+    "4-7": {
+     "n": 4606,
+     "sd_ratio": 1.07,
+     "mean_z": 0.107
+    },
+    "8-12": {
+     "n": 4423,
+     "sd_ratio": 0.871,
+     "mean_z": 0.04
+    },
+    "13-20": {
+     "n": 5197,
+     "sd_ratio": 0.889,
+     "mean_z": -0.051
+    },
+    "21+": {
+     "n": 4793,
+     "sd_ratio": 0.927,
+     "mean_z": -0.006
+    }
+   }
+  },
+  "total_pace_dev": {
+   "pace_q1": {
+    "n": 61930,
+    "sd_ratio": 0.993,
+    "mean_z": -0.015,
+    "pace_mean": 187.5
+   },
+   "pace_q2": {
+    "n": 61931,
+    "sd_ratio": 0.992,
+    "mean_z": 0.053,
+    "pace_mean": 217.2
+   },
+   "pace_q3": {
+    "n": 61931,
+    "sd_ratio": 0.965,
+    "mean_z": 0.127,
+    "pace_mean": 234.4
+   },
+   "pace_q4": {
+    "n": 61925,
+    "sd_ratio": 1.0,
+    "mean_z": 0.178,
+    "pace_mean": 263.0
+   }
+  },
+  "rho_dev": {
+   "Q1": {
+    "all": -0.018,
+    "n": 69722,
+    "0-3": -0.032,
+    "4-7": -0.022,
+    "8-12": 0.011,
+    "13-20": 0.044,
+    "home_leading": 0.003,
+    "home_trailing": -0.041
+   },
+   "Q2": {
+    "all": -0.019,
+    "n": 70248,
+    "0-3": 0.001,
+    "4-7": -0.001,
+    "8-12": -0.035,
+    "13-20": -0.074,
+    "21+": 0.099,
+    "home_leading": -0.054,
+    "home_trailing": 0.014
+   },
+   "Q3": {
+    "all": -0.038,
+    "n": 68623,
+    "0-3": 0.002,
+    "4-7": -0.01,
+    "8-12": 0.008,
+    "13-20": -0.081,
+    "21+": -0.153,
+    "home_leading": -0.087,
+    "home_trailing": 0.013
+   },
+   "Q4_early": {
+    "all": -0.047,
+    "n": 20823,
+    "0-3": 0.025,
+    "4-7": -0.08,
+    "8-12": -0.035,
+    "13-20": -0.089,
+    "21+": -0.065,
+    "home_leading": -0.166,
+    "home_trailing": 0.096
+   },
+   "Q4_mid": {
+    "all": -0.076,
+    "n": 22149,
+    "0-3": 0.014,
+    "4-7": -0.07,
+    "8-12": -0.083,
+    "13-20": -0.166,
+    "21+": -0.143,
+    "home_leading": -0.246,
+    "home_trailing": 0.14
+   },
+   "Q4_late": {
+    "all": -0.015,
+    "n": 23918,
+    "0-3": 0.017,
+    "4-7": 0.0,
+    "8-12": -0.128,
+    "13-20": -0.056,
+    "21+": -0.095,
+    "home_leading": -0.215,
+    "home_trailing": 0.19
+   }
+  },
+  "fit_check_DEV": {
+   "margin": [
+    {
+     "bin": "Q1",
+     "n": 69722,
+     "games": 1315,
+     "empirical_sd": 15.082,
+     "predicted_sd": 14.977,
+     "ratio_emp_over_pred": 1.007,
+     "coverage_90": 0.896,
+     "coverage_99": 0.986,
+     "kurtosis_excess": 0.28
+    },
+    {
+     "bin": "Q2",
+     "n": 70248,
+     "games": 1315,
+     "empirical_sd": 12.923,
+     "predicted_sd": 12.784,
+     "ratio_emp_over_pred": 1.011,
+     "coverage_90": 0.894,
+     "coverage_99": 0.988,
+     "kurtosis_excess": 0.14
+    },
+    {
+     "bin": "Q3",
+     "n": 68623,
+     "games": 1315,
+     "empirical_sd": 9.937,
+     "predicted_sd": 9.998,
+     "ratio_emp_over_pred": 0.994,
+     "coverage_90": 0.901,
+     "coverage_99": 0.989,
+     "kurtosis_excess": 0.27
+    },
+    {
+     "bin": "Q4_early",
+     "n": 20823,
+     "games": 1315,
+     "empirical_sd": 7.529,
+     "predicted_sd": 7.643,
+     "ratio_emp_over_pred": 0.985,
+     "coverage_90": 0.906,
+     "coverage_99": 0.989,
+     "kurtosis_excess": 0.22
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 22149,
+     "games": 1315,
+     "empirical_sd": 5.971,
+     "predicted_sd": 6.054,
+     "ratio_emp_over_pred": 0.986,
+     "coverage_90": 0.905,
+     "coverage_99": 0.99,
+     "kurtosis_excess": 0.43
+    },
+    {
+     "bin": "Q4_late",
+     "n": 23918,
+     "games": 1315,
+     "empirical_sd": 3.509,
+     "predicted_sd": 3.221,
+     "ratio_emp_over_pred": 1.089,
+     "coverage_90": 0.896,
+     "coverage_99": 0.976,
+     "kurtosis_excess": 1.49
+    }
+   ],
+   "total": [
+    {
+     "bin": "Q1",
+     "n": 69722,
+     "games": 1315,
+     "empirical_sd": 18.657,
+     "predicted_sd": 17.643,
+     "ratio_emp_over_pred": 1.058,
+     "coverage_90": 0.882,
+     "coverage_99": 0.987,
+     "kurtosis_excess": 0.02
+    },
+    {
+     "bin": "Q2",
+     "n": 70248,
+     "games": 1315,
+     "empirical_sd": 15.843,
+     "predicted_sd": 15.664,
+     "ratio_emp_over_pred": 1.011,
+     "coverage_90": 0.902,
+     "coverage_99": 0.986,
+     "kurtosis_excess": 0.29
+    },
+    {
+     "bin": "Q3",
+     "n": 68623,
+     "games": 1315,
+     "empirical_sd": 12.446,
+     "predicted_sd": 13.019,
+     "ratio_emp_over_pred": 0.956,
+     "coverage_90": 0.922,
+     "coverage_99": 0.988,
+     "kurtosis_excess": 1.12
+    },
+    {
+     "bin": "Q4_early",
+     "n": 20823,
+     "games": 1315,
+     "empirical_sd": 9.682,
+     "predicted_sd": 10.648,
+     "ratio_emp_over_pred": 0.909,
+     "coverage_90": 0.933,
+     "coverage_99": 0.986,
+     "kurtosis_excess": 1.94
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 22149,
+     "games": 1315,
+     "empirical_sd": 8.355,
+     "predicted_sd": 8.934,
+     "ratio_emp_over_pred": 0.935,
+     "coverage_90": 0.936,
+     "coverage_99": 0.977,
+     "kurtosis_excess": 3.14
+    },
+    {
+     "bin": "Q4_late",
+     "n": 23918,
+     "games": 1315,
+     "empirical_sd": 6.824,
+     "predicted_sd": 5.458,
+     "ratio_emp_over_pred": 1.25,
+     "coverage_90": 0.905,
+     "coverage_99": 0.947,
+     "kurtosis_excess": 7.32
+    }
+   ],
+   "total_pace": [
+    {
+     "bin": "Q1",
+     "n": 69722,
+     "games": 1315,
+     "empirical_sd": 40.367,
+     "predicted_sd": 30.066,
+     "ratio_emp_over_pred": 1.343,
+     "coverage_90": 0.804,
+     "coverage_99": 0.937,
+     "kurtosis_excess": 1.27
+    },
+    {
+     "bin": "Q2",
+     "n": 70248,
+     "games": 1315,
+     "empirical_sd": 22.98,
+     "predicted_sd": 24.501,
+     "ratio_emp_over_pred": 0.938,
+     "coverage_90": 0.922,
+     "coverage_99": 0.993,
+     "kurtosis_excess": 0.32
+    },
+    {
+     "bin": "Q3",
+     "n": 68623,
+     "games": 1315,
+     "empirical_sd": 14.527,
+     "predicted_sd": 17.842,
+     "ratio_emp_over_pred": 0.814,
+     "coverage_90": 0.962,
+     "coverage_99": 0.996,
+     "kurtosis_excess": 0.74
+    },
+    {
+     "bin": "Q4_early",
+     "n": 20823,
+     "games": 1315,
+     "empirical_sd": 10.259,
+     "predicted_sd": 12.587,
+     "ratio_emp_over_pred": 0.815,
+     "coverage_90": 0.956,
+     "coverage_99": 0.992,
+     "kurtosis_excess": 1.66
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 22149,
+     "games": 1315,
+     "empirical_sd": 8.613,
+     "predicted_sd": 9.317,
+     "ratio_emp_over_pred": 0.924,
+     "coverage_90": 0.938,
+     "coverage_99": 0.979,
+     "kurtosis_excess": 2.84
+    },
+    {
+     "bin": "Q4_late",
+     "n": 23918,
+     "games": 1315,
+     "empirical_sd": 6.89,
+     "predicted_sd": 4.303,
+     "ratio_emp_over_pred": 1.601,
+     "coverage_90": 0.853,
+     "coverage_99": 0.918,
+     "kurtosis_excess": 7.0
+    }
+   ]
+  },
+  "fit_check_VAL": {
+   "margin": [
+    {
+     "bin": "pregame",
+     "n": 766,
+     "games": 766,
+     "empirical_sd": 15.382,
+     "predicted_sd": 16.011,
+     "ratio_emp_over_pred": 0.961,
+     "coverage_90": 0.907,
+     "coverage_99": 0.991,
+     "kurtosis_excess": 0.4
+    },
+    {
+     "bin": "Q1",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 14.617,
+     "predicted_sd": 15.006,
+     "ratio_emp_over_pred": 0.974,
+     "coverage_90": 0.91,
+     "coverage_99": 0.991,
+     "kurtosis_excess": 0.14
+    },
+    {
+     "bin": "Q2",
+     "n": 18383,
+     "games": 766,
+     "empirical_sd": 12.463,
+     "predicted_sd": 12.807,
+     "ratio_emp_over_pred": 0.973,
+     "coverage_90": 0.911,
+     "coverage_99": 0.989,
+     "kurtosis_excess": 0.07
+    },
+    {
+     "bin": "Q3",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 10.027,
+     "predicted_sd": 10.044,
+     "ratio_emp_over_pred": 0.998,
+     "coverage_90": 0.905,
+     "coverage_99": 0.987,
+     "kurtosis_excess": 0.31
+    },
+    {
+     "bin": "Q4_early",
+     "n": 6044,
+     "games": 766,
+     "empirical_sd": 7.722,
+     "predicted_sd": 7.648,
+     "ratio_emp_over_pred": 1.01,
+     "coverage_90": 0.905,
+     "coverage_99": 0.988,
+     "kurtosis_excess": -0.01
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 6212,
+     "games": 766,
+     "empirical_sd": 6.092,
+     "predicted_sd": 5.987,
+     "ratio_emp_over_pred": 1.018,
+     "coverage_90": 0.9,
+     "coverage_99": 0.991,
+     "kurtosis_excess": 0.01
+    },
+    {
+     "bin": "Q4_late",
+     "n": 6127,
+     "games": 766,
+     "empirical_sd": 3.571,
+     "predicted_sd": 3.342,
+     "ratio_emp_over_pred": 1.069,
+     "coverage_90": 0.909,
+     "coverage_99": 0.98,
+     "kurtosis_excess": 1.72
+    }
+   ],
+   "total": [
+    {
+     "bin": "pregame",
+     "n": 766,
+     "games": 766,
+     "empirical_sd": 19.675,
+     "predicted_sd": 18.552,
+     "ratio_emp_over_pred": 1.061,
+     "coverage_90": 0.867,
+     "coverage_99": 0.98,
+     "kurtosis_excess": -0.04
+    },
+    {
+     "bin": "Q1",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 18.602,
+     "predicted_sd": 17.669,
+     "ratio_emp_over_pred": 1.053,
+     "coverage_90": 0.878,
+     "coverage_99": 0.983,
+     "kurtosis_excess": 0.05
+    },
+    {
+     "bin": "Q2",
+     "n": 18383,
+     "games": 766,
+     "empirical_sd": 15.798,
+     "predicted_sd": 15.685,
+     "ratio_emp_over_pred": 1.007,
+     "coverage_90": 0.894,
+     "coverage_99": 0.986,
+     "kurtosis_excess": 0.44
+    },
+    {
+     "bin": "Q3",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 12.698,
+     "predicted_sd": 13.064,
+     "ratio_emp_over_pred": 0.972,
+     "coverage_90": 0.925,
+     "coverage_99": 0.986,
+     "kurtosis_excess": 1.4
+    },
+    {
+     "bin": "Q4_early",
+     "n": 6044,
+     "games": 766,
+     "empirical_sd": 10.223,
+     "predicted_sd": 10.653,
+     "ratio_emp_over_pred": 0.96,
+     "coverage_90": 0.941,
+     "coverage_99": 0.982,
+     "kurtosis_excess": 4.28
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 6212,
+     "games": 766,
+     "empirical_sd": 9.022,
+     "predicted_sd": 8.86,
+     "ratio_emp_over_pred": 1.018,
+     "coverage_90": 0.932,
+     "coverage_99": 0.972,
+     "kurtosis_excess": 6.9
+    },
+    {
+     "bin": "Q4_late",
+     "n": 6127,
+     "games": 766,
+     "empirical_sd": 7.63,
+     "predicted_sd": 5.633,
+     "ratio_emp_over_pred": 1.354,
+     "coverage_90": 0.927,
+     "coverage_99": 0.952,
+     "kurtosis_excess": 14.02
+    }
+   ],
+   "total_pace": [
+    {
+     "bin": "pregame",
+     "n": 766,
+     "games": 766,
+     "empirical_sd": 19.675,
+     "predicted_sd": 32.771,
+     "ratio_emp_over_pred": 0.6,
+     "coverage_90": 0.991,
+     "coverage_99": 1.0,
+     "kurtosis_excess": -0.04
+    },
+    {
+     "bin": "Q1",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 40.129,
+     "predicted_sd": 30.142,
+     "ratio_emp_over_pred": 1.331,
+     "coverage_90": 0.81,
+     "coverage_99": 0.939,
+     "kurtosis_excess": 1.58
+    },
+    {
+     "bin": "Q2",
+     "n": 18383,
+     "games": 766,
+     "empirical_sd": 22.856,
+     "predicted_sd": 24.557,
+     "ratio_emp_over_pred": 0.931,
+     "coverage_90": 0.928,
+     "coverage_99": 0.993,
+     "kurtosis_excess": 0.48
+    },
+    {
+     "bin": "Q3",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 14.834,
+     "predicted_sd": 17.947,
+     "ratio_emp_over_pred": 0.827,
+     "coverage_90": 0.96,
+     "coverage_99": 0.995,
+     "kurtosis_excess": 0.95
+    },
+    {
+     "bin": "Q4_early",
+     "n": 6044,
+     "games": 766,
+     "empirical_sd": 10.884,
+     "predicted_sd": 12.597,
+     "ratio_emp_over_pred": 0.864,
+     "coverage_90": 0.957,
+     "coverage_99": 0.988,
+     "kurtosis_excess": 3.83
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 6212,
+     "games": 766,
+     "empirical_sd": 9.278,
+     "predicted_sd": 9.184,
+     "ratio_emp_over_pred": 1.01,
+     "coverage_90": 0.925,
+     "coverage_99": 0.976,
+     "kurtosis_excess": 6.62
+    },
+    {
+     "bin": "Q4_late",
+     "n": 6127,
+     "games": 766,
+     "empirical_sd": 7.675,
+     "predicted_sd": 4.461,
+     "ratio_emp_over_pred": 1.72,
+     "coverage_90": 0.887,
+     "coverage_99": 0.94,
+     "kurtosis_excess": 13.9
+    }
+   ]
+  },
+  "fit_check_HOLDOUT": {
+   "margin": [
+    {
+     "bin": "pregame",
+     "n": 586,
+     "games": 586,
+     "empirical_sd": 17.779,
+     "predicted_sd": 16.011,
+     "ratio_emp_over_pred": 1.11,
+     "coverage_90": 0.855,
+     "coverage_99": 0.985,
+     "kurtosis_excess": -0.11
+    },
+    {
+     "bin": "Q1",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 16.138,
+     "predicted_sd": 15.007,
+     "ratio_emp_over_pred": 1.075,
+     "coverage_90": 0.88,
+     "coverage_99": 0.985,
+     "kurtosis_excess": 0.05
+    },
+    {
+     "bin": "Q2",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 13.155,
+     "predicted_sd": 12.807,
+     "ratio_emp_over_pred": 1.027,
+     "coverage_90": 0.897,
+     "coverage_99": 0.987,
+     "kurtosis_excess": 0.1
+    },
+    {
+     "bin": "Q3",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 10.154,
+     "predicted_sd": 10.045,
+     "ratio_emp_over_pred": 1.011,
+     "coverage_90": 0.894,
+     "coverage_99": 0.99,
+     "kurtosis_excess": 0.12
+    },
+    {
+     "bin": "Q4_early",
+     "n": 4641,
+     "games": 586,
+     "empirical_sd": 7.417,
+     "predicted_sd": 7.645,
+     "ratio_emp_over_pred": 0.97,
+     "coverage_90": 0.915,
+     "coverage_99": 0.992,
+     "kurtosis_excess": 0.21
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 4735,
+     "games": 586,
+     "empirical_sd": 5.801,
+     "predicted_sd": 5.984,
+     "ratio_emp_over_pred": 0.97,
+     "coverage_90": 0.914,
+     "coverage_99": 0.993,
+     "kurtosis_excess": 0.48
+    },
+    {
+     "bin": "Q4_late",
+     "n": 4688,
+     "games": 586,
+     "empirical_sd": 3.451,
+     "predicted_sd": 3.342,
+     "ratio_emp_over_pred": 1.033,
+     "coverage_90": 0.911,
+     "coverage_99": 0.989,
+     "kurtosis_excess": 1.45
+    }
+   ],
+   "total": [
+    {
+     "bin": "pregame",
+     "n": 586,
+     "games": 586,
+     "empirical_sd": 20.402,
+     "predicted_sd": 18.552,
+     "ratio_emp_over_pred": 1.1,
+     "coverage_90": 0.863,
+     "coverage_99": 0.973,
+     "kurtosis_excess": 0.19
+    },
+    {
+     "bin": "Q1",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 18.968,
+     "predicted_sd": 17.669,
+     "ratio_emp_over_pred": 1.074,
+     "coverage_90": 0.875,
+     "coverage_99": 0.974,
+     "kurtosis_excess": 0.38
+    },
+    {
+     "bin": "Q2",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 15.946,
+     "predicted_sd": 15.686,
+     "ratio_emp_over_pred": 1.017,
+     "coverage_90": 0.901,
+     "coverage_99": 0.984,
+     "kurtosis_excess": 0.67
+    },
+    {
+     "bin": "Q3",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 12.496,
+     "predicted_sd": 13.064,
+     "ratio_emp_over_pred": 0.957,
+     "coverage_90": 0.914,
+     "coverage_99": 0.993,
+     "kurtosis_excess": 0.43
+    },
+    {
+     "bin": "Q4_early",
+     "n": 4641,
+     "games": 586,
+     "empirical_sd": 9.353,
+     "predicted_sd": 10.65,
+     "ratio_emp_over_pred": 0.878,
+     "coverage_90": 0.939,
+     "coverage_99": 0.992,
+     "kurtosis_excess": 0.69
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 4735,
+     "games": 586,
+     "empirical_sd": 7.824,
+     "predicted_sd": 8.856,
+     "ratio_emp_over_pred": 0.883,
+     "coverage_90": 0.942,
+     "coverage_99": 0.983,
+     "kurtosis_excess": 2.91
+    },
+    {
+     "bin": "Q4_late",
+     "n": 4688,
+     "games": 586,
+     "empirical_sd": 6.136,
+     "predicted_sd": 5.633,
+     "ratio_emp_over_pred": 1.089,
+     "coverage_90": 0.943,
+     "coverage_99": 0.966,
+     "kurtosis_excess": 10.78
+    }
+   ],
+   "total_pace": [
+    {
+     "bin": "pregame",
+     "n": 586,
+     "games": 586,
+     "empirical_sd": 20.402,
+     "predicted_sd": 32.771,
+     "ratio_emp_over_pred": 0.623,
+     "coverage_90": 0.988,
+     "coverage_99": 1.0,
+     "kurtosis_excess": 0.19
+    },
+    {
+     "bin": "Q1",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 40.202,
+     "predicted_sd": 30.144,
+     "ratio_emp_over_pred": 1.334,
+     "coverage_90": 0.808,
+     "coverage_99": 0.939,
+     "kurtosis_excess": 1.44
+    },
+    {
+     "bin": "Q2",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 23.021,
+     "predicted_sd": 24.558,
+     "ratio_emp_over_pred": 0.937,
+     "coverage_90": 0.924,
+     "coverage_99": 0.994,
+     "kurtosis_excess": 0.09
+    },
+    {
+     "bin": "Q3",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 14.646,
+     "predicted_sd": 17.948,
+     "ratio_emp_over_pred": 0.816,
+     "coverage_90": 0.952,
+     "coverage_99": 1.0,
+     "kurtosis_excess": 0.38
+    },
+    {
+     "bin": "Q4_early",
+     "n": 4641,
+     "games": 586,
+     "empirical_sd": 9.832,
+     "predicted_sd": 12.592,
+     "ratio_emp_over_pred": 0.781,
+     "coverage_90": 0.962,
+     "coverage_99": 0.995,
+     "kurtosis_excess": 0.68
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 4735,
+     "games": 586,
+     "empirical_sd": 8.051,
+     "predicted_sd": 9.178,
+     "ratio_emp_over_pred": 0.877,
+     "coverage_90": 0.941,
+     "coverage_99": 0.984,
+     "kurtosis_excess": 3.14
+    },
+    {
+     "bin": "Q4_late",
+     "n": 4688,
+     "games": 586,
+     "empirical_sd": 6.225,
+     "predicted_sd": 4.461,
+     "ratio_emp_over_pred": 1.395,
+     "coverage_90": 0.907,
+     "coverage_99": 0.956,
+     "kurtosis_excess": 10.88
+    }
+   ]
+  },
+  "with_line_VAL": {
+   "games": 766,
+   "rows": 74300,
+   "margin_vs_V2": [
+    {
+     "bin": "pregame",
+     "n": 766,
+     "games": 766,
+     "empirical_sd": 13.77,
+     "predicted_sd": 16.011,
+     "ratio_emp_over_pred": 0.86,
+     "coverage_90": 0.94,
+     "coverage_99": 0.996,
+     "kurtosis_excess": 0.21
+    },
+    {
+     "bin": "Q1",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 13.492,
+     "predicted_sd": 15.006,
+     "ratio_emp_over_pred": 0.899,
+     "coverage_90": 0.935,
+     "coverage_99": 0.996,
+     "kurtosis_excess": -0.06
+    },
+    {
+     "bin": "Q2",
+     "n": 18383,
+     "games": 766,
+     "empirical_sd": 11.843,
+     "predicted_sd": 12.807,
+     "ratio_emp_over_pred": 0.925,
+     "coverage_90": 0.925,
+     "coverage_99": 0.994,
+     "kurtosis_excess": -0.06
+    },
+    {
+     "bin": "Q3",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 9.775,
+     "predicted_sd": 10.044,
+     "ratio_emp_over_pred": 0.973,
+     "coverage_90": 0.912,
+     "coverage_99": 0.99,
+     "kurtosis_excess": 0.19
+    },
+    {
+     "bin": "Q4_early",
+     "n": 6044,
+     "games": 766,
+     "empirical_sd": 7.69,
+     "predicted_sd": 7.648,
+     "ratio_emp_over_pred": 1.006,
+     "coverage_90": 0.902,
+     "coverage_99": 0.989,
+     "kurtosis_excess": -0.06
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 6212,
+     "games": 766,
+     "empirical_sd": 6.117,
+     "predicted_sd": 5.987,
+     "ratio_emp_over_pred": 1.022,
+     "coverage_90": 0.902,
+     "coverage_99": 0.988,
+     "kurtosis_excess": 0.0
+    },
+    {
+     "bin": "Q4_late",
+     "n": 6127,
+     "games": 766,
+     "empirical_sd": 3.577,
+     "predicted_sd": 3.342,
+     "ratio_emp_over_pred": 1.07,
+     "coverage_90": 0.911,
+     "coverage_99": 0.98,
+     "kurtosis_excess": 1.77
+    }
+   ],
+   "margin_vs_V1": [
+    {
+     "bin": "pregame",
+     "n": 766,
+     "games": 766,
+     "empirical_sd": 13.77,
+     "predicted_sd": 13.0,
+     "ratio_emp_over_pred": 1.059,
+     "coverage_90": 0.881,
+     "coverage_99": 0.984,
+     "kurtosis_excess": 0.21
+    },
+    {
+     "bin": "Q1",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 13.492,
+     "predicted_sd": 12.128,
+     "ratio_emp_over_pred": 1.112,
+     "coverage_90": 0.855,
+     "coverage_99": 0.979,
+     "kurtosis_excess": -0.06
+    },
+    {
+     "bin": "Q2",
+     "n": 18383,
+     "games": 766,
+     "empirical_sd": 11.843,
+     "predicted_sd": 10.235,
+     "ratio_emp_over_pred": 1.157,
+     "coverage_90": 0.843,
+     "coverage_99": 0.978,
+     "kurtosis_excess": -0.06
+    },
+    {
+     "bin": "Q3",
+     "n": 18384,
+     "games": 766,
+     "empirical_sd": 9.775,
+     "predicted_sd": 7.891,
+     "ratio_emp_over_pred": 1.239,
+     "coverage_90": 0.815,
+     "coverage_99": 0.961,
+     "kurtosis_excess": 0.19
+    },
+    {
+     "bin": "Q4_early",
+     "n": 6044,
+     "games": 766,
+     "empirical_sd": 7.69,
+     "predicted_sd": 5.891,
+     "ratio_emp_over_pred": 1.305,
+     "coverage_90": 0.797,
+     "coverage_99": 0.953,
+     "kurtosis_excess": -0.06
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 6212,
+     "games": 766,
+     "empirical_sd": 6.117,
+     "predicted_sd": 4.533,
+     "ratio_emp_over_pred": 1.35,
+     "coverage_90": 0.781,
+     "coverage_99": 0.949,
+     "kurtosis_excess": 0.0
+    },
+    {
+     "bin": "Q4_late",
+     "n": 6127,
+     "games": 766,
+     "empirical_sd": 3.577,
+     "predicted_sd": 2.504,
+     "ratio_emp_over_pred": 1.428,
+     "coverage_90": 0.799,
+     "coverage_99": 0.939,
+     "kurtosis_excess": 1.77
+    }
+   ]
+  },
+  "with_line_HOLDOUT": {
+   "games": 586,
+   "rows": 56842,
+   "margin_vs_V2": [
+    {
+     "bin": "pregame",
+     "n": 586,
+     "games": 586,
+     "empirical_sd": 14.305,
+     "predicted_sd": 16.011,
+     "ratio_emp_over_pred": 0.893,
+     "coverage_90": 0.94,
+     "coverage_99": 0.991,
+     "kurtosis_excess": 0.63
+    },
+    {
+     "bin": "Q1",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 13.62,
+     "predicted_sd": 15.007,
+     "ratio_emp_over_pred": 0.908,
+     "coverage_90": 0.931,
+     "coverage_99": 0.99,
+     "kurtosis_excess": 0.61
+    },
+    {
+     "bin": "Q2",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 11.808,
+     "predicted_sd": 12.807,
+     "ratio_emp_over_pred": 0.922,
+     "coverage_90": 0.925,
+     "coverage_99": 0.993,
+     "kurtosis_excess": 0.22
+    },
+    {
+     "bin": "Q3",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 9.792,
+     "predicted_sd": 10.045,
+     "ratio_emp_over_pred": 0.975,
+     "coverage_90": 0.903,
+     "coverage_99": 0.992,
+     "kurtosis_excess": 0.15
+    },
+    {
+     "bin": "Q4_early",
+     "n": 4641,
+     "games": 586,
+     "empirical_sd": 7.485,
+     "predicted_sd": 7.645,
+     "ratio_emp_over_pred": 0.979,
+     "coverage_90": 0.909,
+     "coverage_99": 0.992,
+     "kurtosis_excess": 0.16
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 4735,
+     "games": 586,
+     "empirical_sd": 5.911,
+     "predicted_sd": 5.984,
+     "ratio_emp_over_pred": 0.988,
+     "coverage_90": 0.904,
+     "coverage_99": 0.994,
+     "kurtosis_excess": 0.29
+    },
+    {
+     "bin": "Q4_late",
+     "n": 4688,
+     "games": 586,
+     "empirical_sd": 3.5,
+     "predicted_sd": 3.342,
+     "ratio_emp_over_pred": 1.047,
+     "coverage_90": 0.909,
+     "coverage_99": 0.989,
+     "kurtosis_excess": 1.35
+    }
+   ],
+   "margin_vs_V1": [
+    {
+     "bin": "pregame",
+     "n": 586,
+     "games": 586,
+     "empirical_sd": 14.305,
+     "predicted_sd": 13.0,
+     "ratio_emp_over_pred": 1.1,
+     "coverage_90": 0.87,
+     "coverage_99": 0.973,
+     "kurtosis_excess": 0.63
+    },
+    {
+     "bin": "Q1",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 13.62,
+     "predicted_sd": 12.129,
+     "ratio_emp_over_pred": 1.123,
+     "coverage_90": 0.867,
+     "coverage_99": 0.974,
+     "kurtosis_excess": 0.61
+    },
+    {
+     "bin": "Q2",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 11.808,
+     "predicted_sd": 10.235,
+     "ratio_emp_over_pred": 1.154,
+     "coverage_90": 0.847,
+     "coverage_99": 0.973,
+     "kurtosis_excess": 0.22
+    },
+    {
+     "bin": "Q3",
+     "n": 14064,
+     "games": 586,
+     "empirical_sd": 9.792,
+     "predicted_sd": 7.891,
+     "ratio_emp_over_pred": 1.241,
+     "coverage_90": 0.812,
+     "coverage_99": 0.957,
+     "kurtosis_excess": 0.15
+    },
+    {
+     "bin": "Q4_early",
+     "n": 4641,
+     "games": 586,
+     "empirical_sd": 7.485,
+     "predicted_sd": 5.889,
+     "ratio_emp_over_pred": 1.271,
+     "coverage_90": 0.811,
+     "coverage_99": 0.952,
+     "kurtosis_excess": 0.16
+    },
+    {
+     "bin": "Q4_mid",
+     "n": 4735,
+     "games": 586,
+     "empirical_sd": 5.911,
+     "predicted_sd": 4.53,
+     "ratio_emp_over_pred": 1.305,
+     "coverage_90": 0.797,
+     "coverage_99": 0.956,
+     "kurtosis_excess": 0.29
+    },
+    {
+     "bin": "Q4_late",
+     "n": 4688,
+     "games": 586,
+     "empirical_sd": 3.5,
+     "predicted_sd": 2.504,
+     "ratio_emp_over_pred": 1.398,
+     "coverage_90": 0.802,
+     "coverage_99": 0.943,
+     "kurtosis_excess": 1.35
+    }
+   ]
+  },
+  "with_line_level_factor_VAL": 0.9519,
+  "with_line_check_HOLDOUT": {
+   "sd_ratio": 0.9923,
+   "coverage_90": 0.902,
+   "coverage_99": 0.988,
+   "games": 586
+  }
+ },
+ "headline": {
+  "VAL": {
+   "V1_margin": {
+    "n": 73534,
+    "games": 766,
+    "sd_ratio": 1.257,
+    "coverage_90": 0.811,
+    "coverage_99": 0.961,
+    "mean_z": 0.089
+   },
+   "V2_margin": {
+    "n": 73534,
+    "games": 766,
+    "sd_ratio": 0.988,
+    "coverage_90": 0.908,
+    "coverage_99": 0.989,
+    "mean_z": 0.07
+   },
+   "V1_total": {
+    "n": 73534,
+    "games": 766,
+    "sd_ratio": 1.213,
+    "coverage_90": 0.892,
+    "coverage_99": 0.977,
+    "mean_z": 0.194
+   },
+   "V2_total": {
+    "n": 73534,
+    "games": 766,
+    "sd_ratio": 1.057,
+    "coverage_90": 0.907,
+    "coverage_99": 0.981,
+    "mean_z": 0.176
+   }
+  },
+  "HOLDOUT": {
+   "V1_margin": {
+    "n": 56256,
+    "games": 586,
+    "sd_ratio": 1.292,
+    "coverage_90": 0.799,
+    "coverage_99": 0.953,
+    "mean_z": 0.076
+   },
+   "V2_margin": {
+    "n": 56256,
+    "games": 586,
+    "sd_ratio": 1.018,
+    "coverage_90": 0.896,
+    "coverage_99": 0.988,
+    "mean_z": 0.061
+   },
+   "V1_total": {
+    "n": 56256,
+    "games": 586,
+    "sd_ratio": 1.114,
+    "coverage_90": 0.892,
+    "coverage_99": 0.979,
+    "mean_z": 0.075
+   },
+   "V2_total": {
+    "n": 56256,
+    "games": 586,
+    "sd_ratio": 1.008,
+    "coverage_90": 0.908,
+    "coverage_99": 0.983,
+    "mean_z": 0.071
+   }
+  }
+ },
+ "pregame_sd_dev": {
+  "margin": 4.243,
+  "total": 0.111,
+  "n_games": 2
+ }
+}

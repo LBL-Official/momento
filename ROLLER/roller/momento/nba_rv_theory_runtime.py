@@ -56,10 +56,12 @@ journal = [l[:300] for l in run(["journalctl", "-u", "momento-nba-rv-theory.serv
 journal_z = base64.b64encode(zlib.compress("\n".join(journal).encode(), 9)).decode()
 git_sha = Path("/opt/momento-nba-rv-theory/app/GIT_SHA").read_text().strip() if Path("/opt/momento-nba-rv-theory/app/GIT_SHA").is_file() else None
 build_id = Path("/opt/momento-nba-rv-theory/app/BUILD_ID").read_text().strip() if Path("/opt/momento-nba-rv-theory/app/BUILD_ID").is_file() else None
+rs = Path("/var/lib/momento/nba-rv-theory/report_summary.json")
+report_z = base64.b64encode(zlib.compress(rs.read_bytes(), 9)).decode() if rs.is_file() else None
 store = Path("/var/lib/momento/nba-rv-theory/store")
 days = sorted(p.name for p in store.iterdir() if p.is_dir()) if store.is_dir() else []
 du = run(["du", "-sk", str(store)]).split("\t")[0] if store.is_dir() else None
-print(json.dumps({"ok": True, "unit": props, "status_z": status_z, "journal_z": journal_z, "git_sha": git_sha, "build_id": build_id,
+print(json.dumps({"ok": True, "unit": props, "status_z": status_z, "journal_z": journal_z, "git_sha": git_sha, "build_id": build_id, "report_z": report_z,
                   "store_days": days[-5:], "store_kb": du,
                   "host_mem_available_kb": next((int(l.split()[1]) for l in Path("/proc/meminfo").read_text().splitlines() if l.startswith("MemAvailable")), None)}))
 NBARV_INSPECT_PY
@@ -166,7 +168,7 @@ def observe(force: bool = False) -> dict[str, Any]:
                      "running": running, "healthy": healthy, "executing": False, "heartbeat_age_s": hb_age,
                      "unit": unit, "git_sha": raw.get("git_sha"), "build_id": raw.get("build_id"), "store_days": raw.get("store_days"),
                      "store_kb": raw.get("store_kb"), "host_mem_available_kb": raw.get("host_mem_available_kb"),
-                     "status_json": status, "journal": journal}
+                     "status_json": status, "journal": journal, "report_summary": _inflate(raw.get("report_z"))}
         _cache["at"] = time.monotonic()
         _cache["value"] = value
         return value

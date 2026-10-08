@@ -5,5 +5,6 @@
   "state_dir": "/var/lib/momento/nba-rv-theory",
   "store_root": "/var/lib/momento/nba-rv-theory/store",
   "status_interval_s": 5.0,
-  "tick_interval_ms": 250
+  "tick_interval_ms": 250,
+  "model": {"calibration_file": "/opt/momento-nba-rv-theory/app/calibration/CALIBRATION_V2.json"}
 }

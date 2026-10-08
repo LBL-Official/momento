@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from roller.nba_rv_theory import BOT_ID, ENGINE_VERSION, LIVE_EXECUTION, MODE, MODEL_VERSION
+from roller.nba_rv_theory import BOT_ID, ENGINE_VERSION, LIVE_EXECUTION, MODE
 from roller.nba_rv_theory.config import load_config
 
 
@@ -42,7 +42,9 @@ def main(argv=None) -> int:
     cfg = load_config(args.config)
     if args.cmd == "selftest":
         from roller.nba_rv_theory.safety import self_test
-        print(json.dumps({"bot_id": BOT_ID, "mode": MODE, "live_execution": LIVE_EXECUTION, "engine": ENGINE_VERSION, "model": MODEL_VERSION,
+        from roller.nba_rv_theory.model import active_model_version
+        print(json.dumps({"bot_id": BOT_ID, "mode": MODE, "live_execution": LIVE_EXECUTION, "engine": ENGINE_VERSION, "model": active_model_version(cfg.model),
+                          "calibration": {"version": cfg.model.calibration_version, "hash": cfg.model.calibration_hash, "file": cfg.model.calibration_file},
                           "safety": self_test(), "config_fingerprint": cfg.engine_fingerprint()}, indent=1))
         return 0
     if args.cmd == "status":
