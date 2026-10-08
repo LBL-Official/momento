@@ -32,7 +32,7 @@ from roller.nba_rv_theory.kalshi_ws import KalshiWs, parse_frame
 from roller.nba_rv_theory.mapping import match_betonline, match_espn
 from roller.nba_rv_theory.safety import self_test
 from roller.nba_rv_theory.schemas import (EV_BETONLINE, EV_GAME_STATE, EV_KALSHI_CONN, EV_KALSHI_DELTA, EV_KALSHI_LIFECYCLE,
-                                          EV_KALSHI_SNAPSHOT, EV_KALSHI_TICKER, EV_KALSHI_TRADE, EV_MARKETS, EV_TICK, Event)
+                                          EV_KALSHI_SNAPSHOT, EV_KALSHI_TICKER, EV_KALSHI_TRADE, EV_MARKETS, EV_PRIOR_RESTORE, EV_TICK, Event)
 from roller.nba_rv_theory.store import EventStore
 
 FRAME_KIND = {"orderbook_snapshot": EV_KALSHI_SNAPSHOT, "orderbook_delta": EV_KALSHI_DELTA, "trade": EV_KALSHI_TRADE,
@@ -211,6 +211,7 @@ class Service:
                         exp_dt = None
                 if exp_dt is not None and exp_dt - now > timedelta(hours=self.cfg.feeds.game_lookahead_hours + 3):
                     continue
+                new_game = ek.game_key not in self.registry.games
                 g = self.registry.upsert(ek.game_key, home=ek.home, away=ek.away)
                 g["events"][ek.event_ticker] = ek.family
                 g["tickers"] |= {str(m.get("ticker")) for m in markets if m.get("ticker")}
@@ -220,6 +221,10 @@ class Service:
                     g["espn_id"] = espn.espn_id
                     g["start_utc"] = espn.start_utc
                     g["status"] = espn.status_state
+                if new_game and espn is not None and espn.status_state != "pre":
+                    restored = self._restore_frozen_prior(ek.game_key)
+                    if restored is not None:
+                        self._emit_threadsafe(EV_PRIOR_RESTORE, restored, ek.game_key)
                 self._emit_threadsafe(EV_MARKETS, {"event_ticker": ek.event_ticker, "family": ek.family, "espn_id": g.get("espn_id"),
                                                    "betonline_id": g.get("betonline_id"), "mapping_error": reason == "AMBIGUOUS",
                                                    "markets": [{k: m.get(k) for k in ("ticker", "status", "floor_strike", "strike_type", "title",
@@ -240,6 +245,17 @@ class Service:
                                     "tickers": len(self.registry.all_tickers()), "espn_games": len(espn_games),
                                     "latency_ms": (time.time_ns() - t0) / 1e6, "rest_calls": self.rest.calls, "rest_errors": self.rest.errors,
                                     "mappings": {gk: g["mapping"] for gk, g in self.registry.games.items()}}
+
+    def _restore_frozen_prior(self, game_key: str) -> Optional[dict]:
+        """Last FROZEN_AT_TIP / RESTORED_FROZEN prior record this service wrote for the game (today or yesterday)."""
+        for d in sorted(self.store.days())[-2:][::-1]:
+            last = None
+            for r in self.store.iter_stream(d, game_key, "prior"):
+                if r.get("event") in ("FROZEN_AT_TIP", "RESTORED_FROZEN"):
+                    last = r
+            if last is not None:
+                return {k: v for k, v in last.items() if k not in ("rec_idx", "wall_ns", "event")}
+        return None
 
     # -------------------------------------------------------------------------------- ESPN
     async def _espn_task(self) -> None:

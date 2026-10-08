@@ -33,8 +33,8 @@ from roller.nba_rv_theory import gates, risk
 from roller.nba_rv_theory.model import FairValue, GameFit, build_prior, fit_game
 from roller.nba_rv_theory.rv import SIDE_NO, SIDE_YES, Edge, Residual, edges, residual, residual_at
 from roller.nba_rv_theory.schemas import (EV_BETONLINE, EV_GAME_STATE, EV_KALSHI_CONN, EV_KALSHI_DELTA, EV_KALSHI_LIFECYCLE,
-                                          EV_KALSHI_SNAPSHOT, EV_KALSHI_TICKER, EV_KALSHI_TRADE, EV_MARKETS, EV_SETTLEMENT,
-                                          EV_TICK, Event, ExternalState, GameState, Prior, rec)
+                                          EV_KALSHI_SNAPSHOT, EV_KALSHI_TICKER, EV_KALSHI_TRADE, EV_MARKETS, EV_PRIOR_RESTORE,
+                                          EV_SETTLEMENT, EV_TICK, Event, ExternalState, GameState, Prior, rec)
 from roller.nba_rv_theory.shadow_exec import Position, ShadowExecutionRouter, ShadowFill, ShadowOrder
 from roller.nba_rv_theory.superhedge import basket_lock, winner_complement_lock
 
@@ -163,6 +163,8 @@ class Engine:
             self._on_conn(ev)
         elif kind == EV_SETTLEMENT:
             self._on_settlement(ev)
+        elif kind == EV_PRIOR_RESTORE:
+            self._on_prior_restore(ev)
         elif kind == "fee_metadata":
             self.store.append("health", {"fee_metadata": ev.payload}, ev.wall_ns, None)
             for series, chk in (ev.payload.get("series") or {}).items():
@@ -370,10 +372,18 @@ class Engine:
         changed = (new.status, new.period, new.clock_s, new.home_score, new.away_score) != (old.status, old.period, old.clock_s, old.home_score, old.away_score)
         a.state = new
         if old.status == "pre" and new.status == "in" and not a.prior.frozen:
-            a.prior.frozen = True
+            if a.prior.version == 0 or (a.prior.source_margin == "NONE" and a.prior.source_total == "NONE"):
+                # first observation of this game is already in play (service started mid-game) and nothing was restored:
+                # there is no pregame information; use an explicit wide no-prior so the ladder dominates the fair value
+                a.prior = _midgame_no_prior(self.cfg.model, a.prior.version + 1)
+                a.prior.frozen = True
+                a.prior.prior_id = _prior_id(a.game_key, a.prior)
+                self.store.append("prior", {**rec(a.prior), "event": "MIDGAME_START_NO_PRIOR"}, ev.wall_ns, a.game_key)
+            else:
+                a.prior.frozen = True
+                a.prior.prior_id = _prior_id(a.game_key, a.prior)
+                self.store.append("prior", {**rec(a.prior), "event": "FROZEN_AT_TIP"}, ev.wall_ns, a.game_key)
             a.tip_wall_ns = ev.wall_ns
-            a.prior.prior_id = _prior_id(a.game_key, a.prior)
-            self.store.append("prior", {**rec(a.prior), "event": "FROZEN_AT_TIP"}, ev.wall_ns, a.game_key)
         self.store.append("norm_state", rec(new), ev.wall_ns, a.game_key)
         if changed:
             if not a.fit_dirty:
@@ -435,6 +445,22 @@ class Engine:
             a.fit_force = True
         self._cross_venue_diagnostic(a, ev.wall_ns)
 
+    def _on_prior_restore(self, ev: Event) -> None:
+        """A frozen pregame prior recorded by an earlier process of this service, re-adopted unchanged."""
+        a = self.actors.get(ev.game_key or "")
+        if a is None or a.prior.frozen:
+            return
+        p = ev.payload
+        self.store.append("raw_markets", ev.to_record(), ev.wall_ns, a.game_key)
+        fields = {f_.name for f_ in Prior.__dataclass_fields__.values()}
+        a.prior = Prior(**{k: v for k, v in p.items() if k in fields})
+        a.prior.frozen = True
+        if not a.prior.prior_id:
+            a.prior.prior_id = _prior_id(a.game_key, a.prior)
+        a.fit_dirty = True
+        a.fit_force = True
+        self.store.append("prior", {**rec(a.prior), "event": "RESTORED_FROZEN"}, ev.wall_ns, a.game_key)
+
     def _on_settlement(self, ev: Event) -> None:
         a = self.actors.get(ev.game_key or "")
         if a is None or a.settled:
@@ -475,8 +501,12 @@ class Engine:
                 a.prior = new
                 self.store.append("prior", {**rec(a.prior), "event": "BUILT" if a.prior.version == 1 else "PREGAME_UPDATE"}, wall_ns, a.game_key)
         elif a.prior.version == 0:
-            a.prior = build_prior(a.external if a.external.status == "open" else None, a.specs, a.tops, self.cfg.model, 1)
-            self.store.append("prior", {**rec(a.prior), "event": "BUILT_IN_GAME"}, wall_ns, a.game_key)
+            # in play with no prior (restore pending or absent): explicit wide no-prior, never an in-game ladder fit
+            a.prior = _midgame_no_prior(self.cfg.model, 1)
+            a.prior.frozen = a.state.status != "pre"
+            if a.prior.frozen:
+                a.prior.prior_id = _prior_id(a.game_key, a.prior)
+            self.store.append("prior", {**rec(a.prior), "event": "MIDGAME_START_NO_PRIOR"}, wall_ns, a.game_key)
         a.fit_counter += 1
         a.fit = fit_game(a.specs, a.tops, a.state, a.prior, self.cfg.model, wall_ns, a.fit_counter, a.external.version or None)
         a.fit_dirty = False
@@ -975,6 +1005,13 @@ def _code_commit() -> str:
                               cwd=str(Path(__file__).resolve().parent)).stdout.strip() or "unknown"
     except Exception:  # noqa: BLE001
         return "unknown"
+
+
+def _midgame_no_prior(cfg, version: int) -> Prior:
+    """No pregame information available: zero drift with a wide mean uncertainty (the ladder dominates)."""
+    return Prior(mu_margin=0.0, mu_total=cfg.default_total, sigma_margin=cfg.sigma_margin_full, sigma_total=cfg.sigma_total_full,
+                 mu_margin_sd=10.0, mu_total_sd=15.0, source_margin="MIDGAME_START_NO_PRIOR", source_total="MIDGAME_START_NO_PRIOR",
+                 version=version, calibration=cfg.calibration_version)
 
 
 def _prior_id(game_key: str, prior: Prior) -> str:

@@ -22,6 +22,7 @@ EV_BETONLINE = "betonline"
 EV_GAME_STATE = "game_state"
 EV_SETTLEMENT = "settlement"            # final result observed (ESPN final / Kalshi determined)
 EV_TICK = "tick"                        # periodic timer; recorded so replay is identical
+EV_PRIOR_RESTORE = "prior_restore"      # service start mid-game: the stored FROZEN_AT_TIP prior re-emitted as an event
 
 
 @dataclass(slots=True)

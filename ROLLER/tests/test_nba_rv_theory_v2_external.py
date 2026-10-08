@@ -183,3 +183,30 @@ def test_archive_integrity_compress_decompress_replay():
     assert compare(rep_plain["recorded"], rep_plain["replayed"]) == {}
     assert compare(rep_comp["recorded"], rep_comp["replayed"]) == {}
     assert rep_comp["replayed"] == rep_plain["replayed"]
+
+
+def test_midgame_start_uses_no_prior_and_restore_readopts_frozen_prior():
+    from roller.nba_rv_theory.schemas import EV_PRIOR_RESTORE
+    cfg = Config()
+    eng, store, _ = fresh_engine(cfg)
+    sc = Scenario(eng)
+    sc.markets()
+    sc.state("in", 3, 400.0, 70, 60)        # first observation already in play, nothing restored
+    sc.snapshots(); sc.tick()
+    a = eng.actors[GAME]
+    assert a.prior.frozen and a.prior.source_margin == "MIDGAME_START_NO_PRIOR" and a.prior.mu_margin == 0.0 and a.prior.mu_margin_sd >= 10
+    # a second engine that gets the stored frozen prior re-emitted adopts it unchanged
+    eng2, store2, _ = fresh_engine(Config())
+    sc2 = Scenario(eng2)
+    sc2.markets()
+    frozen = {"mu_margin": 4.5, "mu_total": 224.5, "sigma_margin": 13.0, "sigma_total": 20.0, "mu_margin_sd": 1.5, "mu_total_sd": 2.5,
+              "source_margin": "BETONLINE_SPREAD", "source_total": "BETONLINE_TOTAL", "version": 3, "frozen": True,
+              "calibration": "x", "external_version": 2, "prior_id": f"{GAME}|v3|abc", "earliest_spread_home_line": -3.5,
+              "earliest_total_line": 220.5, "latest_spread_home_line": -4.5, "latest_total_line": 224.5, "external_observations": 2}
+    sc2.emit(EV_PRIOR_RESTORE, frozen)
+    sc2.state("in", 3, 400.0, 70, 60)
+    sc2.snapshots(); sc2.tick()
+    b = eng2.actors[GAME]
+    assert b.prior.frozen and b.prior.prior_id == f"{GAME}|v3|abc" and b.prior.mu_margin == 4.5 and b.prior.source_margin == "BETONLINE_SPREAD"
+    sc2.betonline(spread_home=-9.0, total=230.0)   # post-tip external cannot touch it
+    assert b.prior.mu_margin == 4.5
