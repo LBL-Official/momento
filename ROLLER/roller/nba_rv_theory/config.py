@@ -47,7 +47,8 @@ class ModelConfig:
     max_fair_sd_logit: float = 1.2           # entries blocked when the fair logit sd exceeds this
     exclude_same_abs_strike: bool = True     # spread targets: also drop the other team's same |K| strike
     min_nontarget_points: int = 3            # an RV claim needs cross-contract information, not just the prior
-    warm_snapshot_fraction: float = 0.9      # evaluate only once >= this fraction of a game's books have a snapshot
+    warm_snapshot_fraction: float = 0.9      # warm when >= this fraction of a game's books have a snapshot ...
+    warm_seconds: float = 10.0               # ... OR the subscription has been live this long (empty books never get a snapshot)
     fair_log_interval_ms: int = 1000         # fair snapshots are logged at most this often per game
     structural_excludes_external_same_family: bool = True
 

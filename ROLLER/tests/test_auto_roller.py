@@ -38,7 +38,7 @@ def test_verify_fast_and_missed_schedule():
 
 
 def test_ingest_skip_indexes_records_history():
-    rec = run_ingest(rebuild_indexes=False, missed_schedule=True)
+    rec = run_ingest(rebuild_indexes=False, missed_schedule=True, ingest_nba_data=False)
     assert rec["job_type"] == "ingest"
     assert rec["display"] == "AUTO ROLLER INGEST"
     assert rec["status"] != "FAILED"

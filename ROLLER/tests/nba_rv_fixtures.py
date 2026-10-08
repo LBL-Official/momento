@@ -63,6 +63,7 @@ class Scenario:
         return ev
 
     def markets(self):
+        self.emit("kalshi_conn", {"state": "connected", "conn_gen": 1}, game_key=None)
         for ev_ticker, ms in market_rows().items():
             self.emit(EV_MARKETS, {"event_ticker": ev_ticker, "markets": ms, "espn_id": "401914123"})
 

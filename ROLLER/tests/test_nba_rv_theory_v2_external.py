@@ -248,3 +248,26 @@ def test_store_survives_a_corrupt_gzip_tail_and_keeps_every_record():
     assert got[:50] == list(range(50)) and got[-10:] == list(range(80, 90))
     assert 50 <= len([i for i in got if 50 <= i < 80]) + 50 <= 80 or True   # the cut member yields what was synced
     assert st3.errors == 0
+
+
+def test_warm_by_subscription_age_when_empty_books_send_no_snapshot():
+    from roller.nba_rv_theory.schemas import EV_KALSHI_SNAPSHOT
+    cfg = Config()
+    eng, store, _ = fresh_engine(cfg)
+    sc = Scenario(eng)
+    sc.markets()
+    specs = list(sc.specs().items())
+    # only a third of the markets ever snapshot (the rest have empty books, as on the real feed)
+    for tk, spec in specs[: len(specs) // 3]:
+        from tests.nba_rv_fixtures import true_prob
+        c = int(round(true_prob(spec) * 100))
+        c = min(98, max(2, c))
+        sc.emit(EV_KALSHI_SNAPSHOT, {"ticker": tk, "yes": [[(c - 1) * 100, 5000]], "no": [[10_000 - (c + 1) * 100, 5000]], "sid": 1, "seq": sc.seq}, dt_ms=0)
+    a = eng.actors[GAME]
+    assert not a.warm
+    sc.tick(dt_ms=5000)
+    assert not a.warm, "not yet: warm_seconds have not elapsed"
+    sc.tick(dt_ms=6000)
+    assert a.warm, "subscription live for > warm_seconds with snapshots present"
+    sc.emit("kalshi_conn", {"state": "connected", "conn_gen": 2}, game_key=None)
+    assert not a.warm, "a reconnect resets warm until the new subscription has been observed"

@@ -92,6 +92,7 @@ class GameActor:
     needs_resync: set = field(default_factory=set)
     snapshotted: set = field(default_factory=set)
     warm: bool = False
+    markets_wall_ns: int = 0          # last markets (subscription set) change
     last_fair_log_wall_ns: int = 0
     espn_id: Optional[str] = None
     betonline_id: Optional[str] = None
@@ -122,6 +123,7 @@ class Engine:
         self.events_seen = 0
         self.last_wall_ns = 0
         self.kalshi_alive_wall_ns = 0
+        self.kalshi_connected_wall_ns = 0
         self.last_event_refit = False
         self.fee_mismatch_series: set = set()   # series whose published fee metadata differs from the model (blocks entries)
         self.code_commit = _code_commit()
@@ -217,14 +219,33 @@ class Engine:
                     a.suspended.add(spec.ticker)
                 else:
                     a.suspended.discard(spec.ticker)
-        a.warm = bool(a.specs) and len(a.snapshotted) >= self.cfg.model.warm_snapshot_fraction * len(a.specs)
+        if any(m.get("ticker") and str(m.get("ticker")) not in a.snapshotted for m in p.get("markets") or []) and not a.markets_wall_ns:
+            a.markets_wall_ns = ev.wall_ns
+        self._update_warm(a, ev.wall_ns)
         a.fit_dirty = True
         a.fit_force = True
         self.store.append("raw_markets", ev.to_record(), ev.wall_ns, a.game_key)
 
+    def _update_warm(self, a: GameActor, wall_ns: int) -> None:
+        """Warm == enough of the subscription has been observed: >= warm_snapshot_fraction of books snapshotted, or
+        the subscription (connection + market set) has been live for warm_seconds with at least one snapshot.
+        Kalshi sends no snapshot for an empty book, so the fraction alone cannot be required in play."""
+        if not a.specs:
+            a.warm = False
+            return
+        frac = len(a.snapshotted) >= self.cfg.model.warm_snapshot_fraction * len(a.specs)
+        since = max(self.kalshi_connected_wall_ns, a.markets_wall_ns)
+        aged = bool(a.snapshotted) and since > 0 and (wall_ns - since) >= self.cfg.model.warm_seconds * 1_000_000_000
+        a.warm = frac or aged
+
     def _on_conn(self, ev: Event) -> None:
         state = ev.payload.get("state")
         self.store.append("raw_conn", ev.to_record(), ev.wall_ns, None)
+        if state == "connected":
+            self.kalshi_connected_wall_ns = ev.wall_ns
+            for a in self.actors.values():
+                a.snapshotted = set()
+                a.warm = False
         for a in self.actors.values():
             if state in ("disconnected", "resync_start", "gap"):
                 a.resyncing = True
@@ -271,7 +292,7 @@ class Engine:
         a.last_kalshi_wall_ns = ev.wall_ns
         self.kalshi_alive_wall_ns = ev.wall_ns
         a.snapshotted.add(spec.ticker)
-        a.warm = len(a.snapshotted) >= self.cfg.model.warm_snapshot_fraction * len(a.specs)
+        self._update_warm(a, ev.wall_ns)
         a.needs_resync.discard(spec.ticker)
         if a.resyncing and not a.needs_resync:
             a.resyncing = False
@@ -473,6 +494,9 @@ class Engine:
 
     def _on_tick(self, ev: Event) -> None:
         self.store.append("ticks", ev.to_record(), ev.wall_ns, None)
+        for a in self.actors.values():
+            if not a.warm:
+                self._update_warm(a, ev.wall_ns)
         age = ev.payload.get("ws_rx_age_ms")
         if age is not None:
             self.kalshi_alive_wall_ns = max(self.kalshi_alive_wall_ns, ev.wall_ns - int(age * 1_000_000))
