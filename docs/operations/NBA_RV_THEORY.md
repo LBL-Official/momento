@@ -218,6 +218,16 @@ Preseason/regular/postseason are tagged from ESPN `season_type` and never pooled
 Thresholds (`z_entry/z_exit/z_reset`, buffers, timeout) are unchanged from V1 and must not be tuned
 on the prospective stream.
 
+**Store robustness (2026-10-08 incident).** A restart mid-write left a corrupt gzip tail; the
+uncaught error made every append raise and the WebSocket consumer reconnect in a loop (no frames
+for 1.7 h). Since b2a3f51 a gzip stream whose tail is unreadable is never appended to (writing
+continues in `stream.segNNNN.jsonl.gz`; readers merge plain, gzip and segments in order), appends
+never raise into the engine (`store.errors` in status.json), and the WebSocket loop isolates
+consumer errors (`consumer_errors`). After every deploy check both counters are zero and frames
+are increasing. A mid-game service start restores the earliest informative frozen prior from the
+store (`prior_restore` event) or uses an explicit wide `MIDGAME_START_NO_PRIOR`; it never builds a
+prior from in-game ladders.
+
 ## Known weaknesses (honest list)
 
 * **BetOnline latency / coverage**: pregame only through this scraper; no preseason board; no
