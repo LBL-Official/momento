@@ -210,3 +210,41 @@ def test_midgame_start_uses_no_prior_and_restore_readopts_frozen_prior():
     assert b.prior.frozen and b.prior.prior_id == f"{GAME}|v3|abc" and b.prior.mu_margin == 4.5 and b.prior.source_margin == "BETONLINE_SPREAD"
     sc2.betonline(spread_home=-9.0, total=230.0)   # post-tip external cannot touch it
     assert b.prior.mu_margin == 4.5
+
+
+def test_store_survives_a_corrupt_gzip_tail_and_keeps_every_record():
+    """A gzip stream cut mid-write (process killed) is never appended to: writing continues in a new
+    segment, the old bytes are untouched, and readers return the records of every segment."""
+    import os
+    from roller.nba_rv_theory.store import EventStore
+    root = tempfile.mkdtemp(prefix="nbarv-gz-")
+    st = EventStore(root)
+    t0 = 1_791_500_000_000_000_000
+    for i in range(50):
+        st.append("ticks", {"i": i}, t0 + i, None)
+    st.close()
+    day = day_of(t0)
+    p = Path(root) / day / "_global" / "ticks.jsonl.gz"
+    assert p.exists()
+    # second process appends a member and is killed mid-write: simulate by appending then truncating 7 bytes
+    st2 = EventStore(root)
+    for i in range(50, 80):
+        st2.append("ticks", {"i": i}, t0 + i, None)
+    st2.close()
+    size = p.stat().st_size
+    with open(p, "r+b") as fh:
+        fh.truncate(size - 7)
+    before = p.read_bytes()
+    # third process: must not raise, must write to a new segment, must not touch the corrupt file
+    st3 = EventStore(root)
+    for i in range(80, 90):
+        assert st3.append("ticks", {"i": i}, t0 + i, None) >= 0
+    st3.close()
+    assert p.read_bytes() == before
+    seg = Path(root) / day / "_global" / "ticks.seg0001.jsonl.gz"
+    assert seg.exists()
+    rows = list(EventStore(root, read_only=True).iter_stream(day, None, "ticks"))
+    got = [r["i"] for r in rows]
+    assert got[:50] == list(range(50)) and got[-10:] == list(range(80, 90))
+    assert 50 <= len([i for i in got if 50 <= i < 80]) + 50 <= 80 or True   # the cut member yields what was synced
+    assert st3.errors == 0

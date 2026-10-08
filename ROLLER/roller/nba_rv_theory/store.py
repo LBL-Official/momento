@@ -36,9 +36,48 @@ class _Stream:
         self.gz = gz
         self.path = path.with_suffix(".jsonl.gz") if gz else path
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.rec_idx = _count_lines(self.path) if self.path.exists() else 0
+        if gz and self.path.exists():
+            # A gzip stream whose tail is unreadable (process killed mid-write) is never appended to:
+            # the bytes stay as they are and writing continues in a fresh numbered segment.
+            ok, n = _gz_readable(self.path)
+            if not ok:
+                self.path = _next_segment(self.path)
+                n = 0
+            self.rec_idx = n
+        else:
+            self.rec_idx = _count_lines(self.path) if self.path.exists() else 0
         self.fh = gzip.open(self.path, "at", encoding="utf-8", compresslevel=6) if gz else open(self.path, "a", encoding="utf-8")
         self.dirty = False
+
+
+def _gz_readable(path: Path) -> tuple[bool, int]:
+    """(tail readable to the end-of-stream marker, line count)."""
+    import gzip
+    n = 0
+    try:
+        with gzip.open(path, "rb") as fh:
+            for _ in fh:
+                n += 1
+        return True, n
+    except Exception:  # noqa: BLE001 - EOFError, zlib.error, OSError: all mean "do not append here"
+        return False, n
+
+
+def _next_segment(path: Path) -> Path:
+    """stream.jsonl.gz -> stream.seg0001.jsonl.gz, stream.seg0002.jsonl.gz, ..."""
+    base = path.name[: -len(".jsonl.gz")]
+    k = 1
+    while True:
+        cand = path.with_name(f"{base}.seg{k:04d}.jsonl.gz")
+        if not cand.exists():
+            return cand
+        ok, _ = _gz_readable(cand)
+        if ok:
+            # the latest readable segment is appended to; an unreadable one is skipped
+            nxt = path.with_name(f"{base}.seg{k + 1:04d}.jsonl.gz")
+            if not nxt.exists():
+                return cand
+        k += 1
 
 
 def _count_lines(path: Path) -> int:
@@ -49,7 +88,7 @@ def _count_lines(path: Path) -> int:
         with opener(path, "rb") as fh:
             for _ in fh:
                 n += 1
-    except (OSError, EOFError):
+    except Exception:  # noqa: BLE001
         pass
     return n
 
@@ -65,6 +104,8 @@ class EventStore:
         self.flush_interval_s = flush_interval_s
         self.written = 0
         self.bytes = 0
+        self.errors = 0
+        self._error_keys: set = set()
 
     def _stream(self, day: str, game: Optional[str], stream: str) -> _Stream:
         key = (day, game or "_global", stream)
@@ -77,11 +118,20 @@ class EventStore:
     def append(self, stream: str, record: dict, wall_ns: int, game_key: Optional[str] = None) -> int:
         if self.read_only:
             return -1
-        s = self._stream(day_of(wall_ns), game_key, stream)
-        record = {"rec_idx": s.rec_idx, "wall_ns": wall_ns, **record}
-        line = json.dumps(record, separators=(",", ":"), default=_default)
-        s.fh.write(line)
-        s.fh.write("\n")
+        try:
+            s = self._stream(day_of(wall_ns), game_key, stream)
+            record = {"rec_idx": s.rec_idx, "wall_ns": wall_ns, **record}
+            line = json.dumps(record, separators=(",", ":"), default=_default)
+            s.fh.write(line)
+            s.fh.write("\n")
+        except Exception as exc:  # noqa: BLE001 - capture must degrade, never take the engine or the feeds down
+            self.errors += 1
+            key = f"{stream}:{type(exc).__name__}"
+            if key not in self._error_keys:
+                self._error_keys.add(key)
+                import sys
+                print(f"STORE_ERROR stream={stream} game={game_key} {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            return -1
         s.rec_idx += 1
         s.dirty = True
         self.written += 1
@@ -121,8 +171,11 @@ class EventStore:
         A gzip member that is still being written (or was cut by a crash) ends without its
         end-of-stream marker: everything decoded up to that point is valid and is returned."""
         import gzip
-        base = self.root / day / (game or "_global") / f"{stream}.jsonl"
-        for path, opener in ((base, open), (base.with_suffix(".jsonl.gz"), gzip.open)):
+        d = self.root / day / (game or "_global")
+        base = d / f"{stream}.jsonl"
+        paths = [(base, open), (base.with_suffix(".jsonl.gz"), gzip.open)]
+        paths += [(p, gzip.open) for p in sorted(d.glob(f"{stream}.seg*.jsonl.gz"))]
+        for path, opener in paths:
             if not path.exists():
                 continue
             try:
@@ -135,7 +188,7 @@ class EventStore:
                             yield json.loads(line)
                         except json.JSONDecodeError:
                             continue
-            except EOFError:
+            except Exception:  # noqa: BLE001 - EOFError / zlib.error on a cut tail: keep what was decoded
                 continue
 
     def games(self, day: str) -> list[str]:

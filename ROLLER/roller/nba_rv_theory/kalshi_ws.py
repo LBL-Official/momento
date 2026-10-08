@@ -150,6 +150,7 @@ class KalshiWs:
         self.frames = 0
         self.gaps = 0
         self.reconnects = 0
+        self.consumer_errors = 0
         self._stop = False
         self._desired_dirty = asyncio.Event()
         self._subscribed: set[str] = set()
@@ -163,7 +164,10 @@ class KalshiWs:
         text = json.dumps(obj, separators=(",", ":"))
         check_allowed(text)
         await self._ws.send(text)
-        await self.on_raw(">" + text, time.time_ns(), time.monotonic_ns())
+        try:
+            await self.on_raw(">" + text, time.time_ns(), time.monotonic_ns())
+        except Exception:  # noqa: BLE001
+            self.consumer_errors += 1
 
     async def _subscribe_all(self, tickers: list[str]) -> None:
         for ch in ("orderbook_delta", "trade", "ticker"):
@@ -276,7 +280,12 @@ class KalshiWs:
             self.frames += 1
             if isinstance(text, bytes):
                 text = text.decode("utf-8", errors="replace")
-            await self.on_raw(text, now_wall, now_mono)
+            try:
+                await self.on_raw(text, now_wall, now_mono)
+            except Exception as exc:  # noqa: BLE001 - a consumer failure must never drop the market-data connection
+                self.consumer_errors += 1
+                if self.consumer_errors <= 3 or self.consumer_errors % 1000 == 0:
+                    self.log(f"KALSHI_WS on_raw error #{self.consumer_errors}: {type(exc).__name__}: {str(exc)[:200]}")
             # minimal protocol bookkeeping (sids, seq gaps) — the engine does the rest
             try:
                 obj = json.loads(text)
