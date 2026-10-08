@@ -43,6 +43,13 @@ MIXED_CONV = "MIXED_CONVERGENCE"
 NO_CONV = "NOT_CONVERGED"
 
 
+def _lock_kind(l: dict) -> str:
+    """Kind by ticker identity (records written before the relabel carry BASKET for a same-contract offset)."""
+    if l.get("hedge_ticker") == l.get("position_ticker"):
+        return "SAME_CONTRACT_OFFSET"
+    return str(l.get("kind"))
+
+
 def zbucket(z: float) -> str:
     az = abs(z)
     for lo, hi in Z_BUCKETS:
@@ -231,7 +238,7 @@ def microstructure(games: list) -> dict:
             classified.append(c)
             b["conv"][c["convergence"]] += 1
             b["mech"][c["mechanism"]] += 1
-            if any(l.get("episode_id") == ep_id and l.get("kind") != "SAME_CONTRACT_OFFSET" for l in gd.locks):
+            if any(l.get("episode_id") == ep_id and _lock_kind(l) != "SAME_CONTRACT_OFFSET" for l in gd.locks):
                 b["locks"] += 1
         for sig in gd.signals:
             zb = ep_z.get(sig["episode_id"], zbucket(sig["z_score"]))
@@ -486,11 +493,11 @@ def build_report(root: str, days: Optional[list] = None, label: str = "daily") -
         "MODEL_CALIBRATION": model_calibration(games),
         "MODEL_CALIBRATION_ABLATION_PRIOR_ONLY": model_calibration(games, source="fair_ablation"),
         "EXECUTION": execution(games),
-        "locks": {"cross_contract_opportunities": sum(1 for g in games for l in g.locks if l.get("kind") != "SAME_CONTRACT_OFFSET"),
-                  "by_kind": dict(Counter(l.get("kind") for g in games for l in g.locks)),
-                  "same_contract_offsets": sum(1 for g in games for l in g.locks if l.get("kind") == "SAME_CONTRACT_OFFSET"),
-                  "guaranteed_profit_c_cross_contract": round(sum(l.get("profit_c", 0) for g in games for l in g.locks if l.get("kind") != "SAME_CONTRACT_OFFSET"), 2),
-                  "guaranteed_profit_c_offsets": round(sum(l.get("profit_c", 0) for g in games for l in g.locks if l.get("kind") == "SAME_CONTRACT_OFFSET"), 2)},
+        "locks": {"cross_contract_opportunities": sum(1 for g in games for l in g.locks if _lock_kind(l) != "SAME_CONTRACT_OFFSET"),
+                  "by_kind": dict(Counter(_lock_kind(l) for g in games for l in g.locks)),
+                  "same_contract_offsets": sum(1 for g in games for l in g.locks if _lock_kind(l) == "SAME_CONTRACT_OFFSET"),
+                  "guaranteed_profit_c_cross_contract": round(sum(l.get("profit_c", 0) for g in games for l in g.locks if _lock_kind(l) != "SAME_CONTRACT_OFFSET"), 2),
+                  "guaranteed_profit_c_offsets": round(sum(l.get("profit_c", 0) for g in games for l in g.locks if _lock_kind(l) == "SAME_CONTRACT_OFFSET"), 2)},
         "warnings": [],
         "note": "Counts and rates only. Episodes/games are the units; no significance is claimed from a small N.",
     }
@@ -508,7 +515,7 @@ def build_report(root: str, days: Optional[list] = None, label: str = "daily") -
     rep["warnings"].append("FEE_UNVERIFIED for KXNBASPREAD/KXNBATOTAL (metadata only)")
     if rep["sample"]["unique_episodes"] < 30:
         rep["warnings"].append(f"small N: {rep['sample']['unique_episodes']} episodes")
-    if rep["MODEL_CALIBRATION"].get("n_rows", 0) == 0:
+    if (rep["MODEL_CALIBRATION"].get("all") or {}).get("n_rows", rep["MODEL_CALIBRATION"].get("n_rows", 0)) == 0:
         rep["warnings"].append("model calibration: no settled games with fair snapshots")
     return rep
 
