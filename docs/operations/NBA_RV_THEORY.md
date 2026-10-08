@@ -177,10 +177,11 @@ Findings and the chosen form:
 * `rho(R_M, R_T | state)`: within ±0.03 overall in every time bin; conditional on who leads it is
   −0.25 (home leading, Q4 mid) / +0.19 (home trailing, Q4 late). V2 keeps ρ = 0 for valuation; a
   leader-conditional dependence model is the next ablation, not a deployment.
-* Ablation stream `fair_ablation` logs `PRIOR_ONLY` (state + pregame prior, no ladder) beside the
-  baseline so the calibration report can compare Brier/log loss per family prospectively. Under
-  ρ = 0 total information cannot change winner/spread fair values by construction, so the
-  "spread+total" winner variant is identical to the baseline and is not logged separately.
+* Ablation stream `fair_ablation` logs `PRIOR_ONLY` (state + pregame prior, no ladder) and
+  `NO_SAME_FAMILY` (spread target ← winner points only; total target ← prior only; winner target ≡
+  baseline) beside the baseline so the calibration report compares Brier/log loss per model id
+  prospectively. Under ρ = 0 total information cannot change winner/spread fair values by
+  construction, so the "spread+total" winner variant is identical to the baseline and is not logged.
 
 Every fair value, signal and model record now carries `model_version`, `model_id`,
 `calibration_version`, `calibration_hash`, `config_fingerprint` and `code_commit`. V1 records
@@ -215,7 +216,12 @@ ASYNC_KALSHI_REPRICING / PERSISTENT_STRUCTURAL_RV / FAIR_VALUE_MOVED / GAME_STAT
 EXTERNAL_PRIOR_DRIVEN / STALE_EXTERNAL_ARTIFACT / UNKNOWN with confidence+reason, family lead/lag at
 10 ms…2 s, 100 ms accessibility = safe edge > 0 AND depth ≥ order size at simulated arrival) and
 EXECUTION (fill rate by latency, decision-vs-arrival gap, fees, realised P&L by scenario/reason).
-Preseason/regular/postseason are tagged from ESPN `season_type` and never pooled by default.
+The season aggregate (`--label season` over every day, deterministic) adds breakdowns of signals,
+entries, 100 ms accessibility, target-price convergence and realised 100 ms P&L by family, game
+period, liquidity tercile (depth at decision), mechanism and season, plus per-period lead/lag.
+Preseason/regular/postseason are tagged from ESPN `season_type` and never pooled by default. On the
+host only the per-day report runs (memory-capped, after the daily archive); the season aggregate
+runs on the research host from the S3 archive (`nba-rv-theory/archive/`).
 Thresholds (`z_entry/z_exit/z_reset`, buffers, timeout) are unchanged from V1 and must not be tuned
 on the prospective stream.
 
