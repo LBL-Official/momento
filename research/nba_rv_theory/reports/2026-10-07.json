@@ -1,0 +1,1154 @@
+{
+ "label": "daily",
+ "days": [
+  "2026-10-07"
+ ],
+ "root": "/private/tmp/claude-501/-Users-user-Desktop-Momento/f0840b8b-c834-4e14-888e-02a2623ba8be/scratchpad/hoststore/store",
+ "feed_health": {
+  "betonline_polls": 156,
+  "successful_polls": 156,
+  "failed_or_skipped": 0,
+  "poll_latency_ms": {
+   "median": null,
+   "p90": null
+  },
+  "changes_detected": 0,
+  "post_tip_observations": 0,
+  "external_states": {
+   "null": 1716
+  },
+  "kalshi_gaps": 0,
+  "kalshi_reconnects": 0,
+  "espn_anomalies": 0
+ },
+ "BETONLINE_LATENCY": {
+  "n_movements": 0,
+  "post_tip_movements": 0,
+  "observation_latency_upper_bound_ms": {
+   "median": null,
+   "p90": null
+  },
+  "kalshi_moved_before_share": null,
+  "kalshi_moved_after_share": null,
+  "movements": [],
+  "note": "latency is bounded by poll interval + request duration; no sub-second claim from a 5-60 s poll"
+ },
+ "games": {
+  "monitored": 11,
+  "with_signals": 1,
+  "settled": 0,
+  "by_season": {
+   "preseason": 11
+  },
+  "mapping": {
+   "26OCT07-GSW@POR": {
+    "betonline": false
+   },
+   "26OCT07-MIL@OKC": {
+    "betonline": false
+   },
+   "26OCT07-MIN@IND": {
+    "betonline": false
+   },
+   "26OCT07-ORL@MEM": {
+    "betonline": false
+   },
+   "26OCT07-PHX@CHI": {
+    "betonline": false
+   },
+   "26OCT08-ATL@SAS": {
+    "betonline": false
+   },
+   "26OCT08-BOS@CLE": {
+    "betonline": false
+   },
+   "26OCT08-NOP@MIA": {
+    "betonline": false
+   },
+   "26OCT08-PHI@BKN": {
+    "betonline": false
+   },
+   "26OCT08-SAC@LAL": {
+    "betonline": false
+   },
+   "26OCT08-WAS@NYK": {
+    "betonline": false
+   }
+  }
+ },
+ "sample": {
+  "ticks_norm_market": 118965,
+  "signals": 10,
+  "cross_venue_rows": 0,
+  "unique_episodes": 9,
+  "entries": 6,
+  "unique_games_with_episodes": 1
+ },
+ "by_season": {
+  "preseason": {
+   "games": 11,
+   "episodes": 9,
+   "by_z_bucket": {
+    "2.0-2.5": {
+     "episodes": 1,
+     "entries": 0,
+     "lifetime_ms": {
+      "n": 1,
+      "median": 113588.043343,
+      "p25": 113588.043343,
+      "p75": 113588.043343
+     },
+     "survival": {
+      "50": 1.0,
+      "100": 1.0,
+      "150": null,
+      "250": 1.0,
+      "500": 1.0,
+      "1000": 1.0
+     },
+     "convergence_pct": 1.0,
+     "invalidation_pct": 0.0,
+     "target_price_converged_pct": 1.0,
+     "fair_value_moved_pct": 0.0,
+     "mixed_pct": 0.0,
+     "lock_pct": 0.0,
+     "mechanisms": {
+      "TARGET_PRICE_CONVERGED": 1
+     },
+     "accessible_100ms": 0.0,
+     "fill_probability": {},
+     "gross_edge_at_fill_c": {},
+     "net_edge_at_fill_c": {},
+     "realized_100ms_given_accessible_c": {
+      "n": 0,
+      "mean": null
+     },
+     "mark60s_c": {
+      "n": 1,
+      "median": 3.25
+     }
+    },
+    "3.0-4.0": {
+     "episodes": 6,
+     "entries": 4,
+     "lifetime_ms": {
+      "n": 6,
+      "median": 14514.822388,
+      "p25": 9331.03935,
+      "p75": 28147.264322
+     },
+     "survival": {
+      "50": 0.714,
+      "100": 0.714,
+      "150": null,
+      "250": 0.714,
+      "500": 0.429,
+      "1000": 0.429
+     },
+     "convergence_pct": 0.667,
+     "invalidation_pct": 0.333,
+     "target_price_converged_pct": 0.333,
+     "fair_value_moved_pct": 0.0,
+     "mixed_pct": 0.667,
+     "lock_pct": 0.0,
+     "mechanisms": {
+      "ASYNC_KALSHI_REPRICING": 1,
+      "GAME_STATE_FEED_ORDERING": 4,
+      "TARGET_PRICE_CONVERGED": 1
+     },
+     "accessible_100ms": 0.0,
+     "fill_probability": {
+      "0": 1.0,
+      "50": 0.75,
+      "100": 0.75,
+      "150": 0.75,
+      "250": 0.75,
+      "500": 0.5,
+      "1000": 0.75
+     },
+     "gross_edge_at_fill_c": {
+      "0": 11.35,
+      "50": 10.27,
+      "100": 10.58,
+      "150": 10.58,
+      "250": 10.58,
+      "500": 10.68,
+      "1000": 9.9
+     },
+     "net_edge_at_fill_c": {
+      "0": 10.36,
+      "50": 9.04,
+      "100": 9.36,
+      "150": 9.36,
+      "250": 9.36,
+      "500": 9.6,
+      "1000": 8.67
+     },
+     "realized_100ms_given_accessible_c": {
+      "n": 0,
+      "mean": null
+     },
+     "mark60s_c": {
+      "n": 7,
+      "median": 1.53
+     }
+    },
+    "4.0-inf": {
+     "episodes": 2,
+     "entries": 2,
+     "lifetime_ms": {
+      "n": 2,
+      "median": 27068.176774,
+      "p25": 227.259543,
+      "p75": 27068.176774
+     },
+     "survival": {
+      "50": 1.0,
+      "100": 1.0,
+      "150": null,
+      "250": 0.5,
+      "500": 0.0,
+      "1000": 0.0
+     },
+     "convergence_pct": 1.0,
+     "invalidation_pct": 0.0,
+     "target_price_converged_pct": 0.5,
+     "fair_value_moved_pct": 0.0,
+     "mixed_pct": 0.5,
+     "lock_pct": 0.0,
+     "mechanisms": {
+      "ASYNC_KALSHI_REPRICING": 1,
+      "GAME_STATE_FEED_ORDERING": 1
+     },
+     "accessible_100ms": 0.0,
+     "fill_probability": {
+      "0": 0.5,
+      "50": 0.5,
+      "100": 0.5,
+      "150": 0.5,
+      "250": 0.0,
+      "500": 0.0,
+      "1000": 0.0
+     },
+     "gross_edge_at_fill_c": {
+      "0": 10.26,
+      "50": 10.26,
+      "100": 10.26,
+      "150": 10.26
+     },
+     "net_edge_at_fill_c": {
+      "0": 9.99,
+      "50": 9.99,
+      "100": 9.99,
+      "150": 9.99
+     },
+     "realized_100ms_given_accessible_c": {
+      "n": 0,
+      "mean": null
+     },
+     "mark60s_c": {
+      "n": 2,
+      "median": 0.30000000000000004
+     }
+    }
+   },
+   "mechanisms": {
+    "TARGET_PRICE_CONVERGED": 2,
+    "ASYNC_KALSHI_REPRICING": 2,
+    "GAME_STATE_FEED_ORDERING": 5
+   },
+   "convergence_decomposition": {
+    "TARGET_PRICE_CONVERGED": 4,
+    "MIXED_CONVERGENCE": 5
+   }
+  }
+ },
+ "MICROSTRUCTURE": {
+  "by_z_bucket": {
+   "2.0-2.5": {
+    "episodes": 1,
+    "entries": 0,
+    "lifetime_ms": {
+     "n": 1,
+     "median": 113588.043343,
+     "p25": 113588.043343,
+     "p75": 113588.043343
+    },
+    "survival": {
+     "50": 1.0,
+     "100": 1.0,
+     "150": null,
+     "250": 1.0,
+     "500": 1.0,
+     "1000": 1.0
+    },
+    "convergence_pct": 1.0,
+    "invalidation_pct": 0.0,
+    "target_price_converged_pct": 1.0,
+    "fair_value_moved_pct": 0.0,
+    "mixed_pct": 0.0,
+    "lock_pct": 0.0,
+    "mechanisms": {
+     "TARGET_PRICE_CONVERGED": 1
+    },
+    "accessible_100ms": 0.0,
+    "fill_probability": {},
+    "gross_edge_at_fill_c": {},
+    "net_edge_at_fill_c": {},
+    "realized_100ms_given_accessible_c": {
+     "n": 0,
+     "mean": null
+    },
+    "mark60s_c": {
+     "n": 1,
+     "median": 3.25
+    }
+   },
+   "3.0-4.0": {
+    "episodes": 6,
+    "entries": 4,
+    "lifetime_ms": {
+     "n": 6,
+     "median": 14514.822388,
+     "p25": 9331.03935,
+     "p75": 28147.264322
+    },
+    "survival": {
+     "50": 0.714,
+     "100": 0.714,
+     "150": null,
+     "250": 0.714,
+     "500": 0.429,
+     "1000": 0.429
+    },
+    "convergence_pct": 0.667,
+    "invalidation_pct": 0.333,
+    "target_price_converged_pct": 0.333,
+    "fair_value_moved_pct": 0.0,
+    "mixed_pct": 0.667,
+    "lock_pct": 0.0,
+    "mechanisms": {
+     "ASYNC_KALSHI_REPRICING": 1,
+     "GAME_STATE_FEED_ORDERING": 4,
+     "TARGET_PRICE_CONVERGED": 1
+    },
+    "accessible_100ms": 0.0,
+    "fill_probability": {
+     "0": 1.0,
+     "50": 0.75,
+     "100": 0.75,
+     "150": 0.75,
+     "250": 0.75,
+     "500": 0.5,
+     "1000": 0.75
+    },
+    "gross_edge_at_fill_c": {
+     "0": 11.35,
+     "50": 10.27,
+     "100": 10.58,
+     "150": 10.58,
+     "250": 10.58,
+     "500": 10.68,
+     "1000": 9.9
+    },
+    "net_edge_at_fill_c": {
+     "0": 10.36,
+     "50": 9.04,
+     "100": 9.36,
+     "150": 9.36,
+     "250": 9.36,
+     "500": 9.6,
+     "1000": 8.67
+    },
+    "realized_100ms_given_accessible_c": {
+     "n": 0,
+     "mean": null
+    },
+    "mark60s_c": {
+     "n": 7,
+     "median": 1.53
+    }
+   },
+   "4.0-inf": {
+    "episodes": 2,
+    "entries": 2,
+    "lifetime_ms": {
+     "n": 2,
+     "median": 27068.176774,
+     "p25": 227.259543,
+     "p75": 27068.176774
+    },
+    "survival": {
+     "50": 1.0,
+     "100": 1.0,
+     "150": null,
+     "250": 0.5,
+     "500": 0.0,
+     "1000": 0.0
+    },
+    "convergence_pct": 1.0,
+    "invalidation_pct": 0.0,
+    "target_price_converged_pct": 0.5,
+    "fair_value_moved_pct": 0.0,
+    "mixed_pct": 0.5,
+    "lock_pct": 0.0,
+    "mechanisms": {
+     "ASYNC_KALSHI_REPRICING": 1,
+     "GAME_STATE_FEED_ORDERING": 1
+    },
+    "accessible_100ms": 0.0,
+    "fill_probability": {
+     "0": 0.5,
+     "50": 0.5,
+     "100": 0.5,
+     "150": 0.5,
+     "250": 0.0,
+     "500": 0.0,
+     "1000": 0.0
+    },
+    "gross_edge_at_fill_c": {
+     "0": 10.26,
+     "50": 10.26,
+     "100": 10.26,
+     "150": 10.26
+    },
+    "net_edge_at_fill_c": {
+     "0": 9.99,
+     "50": 9.99,
+     "100": 9.99,
+     "150": 9.99
+    },
+    "realized_100ms_given_accessible_c": {
+     "n": 0,
+     "mean": null
+    },
+    "mark60s_c": {
+     "n": 2,
+     "median": 0.30000000000000004
+    }
+   }
+  },
+  "mechanisms": {
+   "TARGET_PRICE_CONVERGED": 2,
+   "ASYNC_KALSHI_REPRICING": 2,
+   "GAME_STATE_FEED_ORDERING": 5
+  },
+  "convergence_decomposition": {
+   "TARGET_PRICE_CONVERGED": 4,
+   "MIXED_CONVERGENCE": 5
+  },
+  "leadlag": {
+   "winner->spread": {
+    "n": 0,
+    "10": null,
+    "25": null,
+    "50": null,
+    "100": null,
+    "150": null,
+    "250": null,
+    "500": null,
+    "1000": null,
+    "2000": null,
+    "_games": [
+     [
+      "26OCT07-GSW@POR",
+      0
+     ],
+     [
+      "26OCT07-MIL@OKC",
+      0
+     ],
+     [
+      "26OCT07-MIN@IND",
+      0
+     ],
+     [
+      "26OCT07-ORL@MEM",
+      0
+     ],
+     [
+      "26OCT07-PHX@CHI",
+      0
+     ],
+     [
+      "26OCT08-ATL@SAS",
+      0
+     ],
+     [
+      "26OCT08-BOS@CLE",
+      0
+     ],
+     [
+      "26OCT08-NOP@MIA",
+      0
+     ],
+     [
+      "26OCT08-PHI@BKN",
+      0
+     ],
+     [
+      "26OCT08-SAC@LAL",
+      0
+     ],
+     [
+      "26OCT08-WAS@NYK",
+      0
+     ]
+    ]
+   },
+   "winner->total": {
+    "n": 0,
+    "10": null,
+    "25": null,
+    "50": null,
+    "100": null,
+    "150": null,
+    "250": null,
+    "500": null,
+    "1000": null,
+    "2000": null,
+    "_games": [
+     [
+      "26OCT07-GSW@POR",
+      0
+     ],
+     [
+      "26OCT07-MIL@OKC",
+      0
+     ],
+     [
+      "26OCT07-MIN@IND",
+      0
+     ],
+     [
+      "26OCT07-ORL@MEM",
+      0
+     ],
+     [
+      "26OCT07-PHX@CHI",
+      0
+     ],
+     [
+      "26OCT08-ATL@SAS",
+      0
+     ],
+     [
+      "26OCT08-BOS@CLE",
+      0
+     ],
+     [
+      "26OCT08-NOP@MIA",
+      0
+     ],
+     [
+      "26OCT08-PHI@BKN",
+      0
+     ],
+     [
+      "26OCT08-SAC@LAL",
+      0
+     ],
+     [
+      "26OCT08-WAS@NYK",
+      0
+     ]
+    ]
+   },
+   "spread->winner": {
+    "n": 12858,
+    "10": 0.0,
+    "25": 0.0,
+    "50": 0.0,
+    "100": 0.0,
+    "150": 0.0,
+    "250": 0.0,
+    "500": 0.0,
+    "1000": 0.0,
+    "2000": 0.0,
+    "_games": [
+     [
+      "26OCT07-GSW@POR",
+      88
+     ],
+     [
+      "26OCT07-MIL@OKC",
+      117
+     ],
+     [
+      "26OCT07-MIN@IND",
+      12607
+     ],
+     [
+      "26OCT07-ORL@MEM",
+      15
+     ],
+     [
+      "26OCT07-PHX@CHI",
+      31
+     ],
+     [
+      "26OCT08-ATL@SAS",
+      0
+     ],
+     [
+      "26OCT08-BOS@CLE",
+      0
+     ],
+     [
+      "26OCT08-NOP@MIA",
+      0
+     ],
+     [
+      "26OCT08-PHI@BKN",
+      0
+     ],
+     [
+      "26OCT08-SAC@LAL",
+      0
+     ],
+     [
+      "26OCT08-WAS@NYK",
+      0
+     ]
+    ]
+   },
+   "spread->total": {
+    "n": 12858,
+    "10": 0.081,
+    "25": 0.157,
+    "50": 0.266,
+    "100": 0.422,
+    "150": 0.513,
+    "250": 0.631,
+    "500": 0.771,
+    "1000": 0.874,
+    "2000": 0.925,
+    "_games": [
+     [
+      "26OCT07-GSW@POR",
+      88
+     ],
+     [
+      "26OCT07-MIL@OKC",
+      117
+     ],
+     [
+      "26OCT07-MIN@IND",
+      12607
+     ],
+     [
+      "26OCT07-ORL@MEM",
+      15
+     ],
+     [
+      "26OCT07-PHX@CHI",
+      31
+     ],
+     [
+      "26OCT08-ATL@SAS",
+      0
+     ],
+     [
+      "26OCT08-BOS@CLE",
+      0
+     ],
+     [
+      "26OCT08-NOP@MIA",
+      0
+     ],
+     [
+      "26OCT08-PHI@BKN",
+      0
+     ],
+     [
+      "26OCT08-SAC@LAL",
+      0
+     ],
+     [
+      "26OCT08-WAS@NYK",
+      0
+     ]
+    ]
+   },
+   "total->winner": {
+    "n": 15169,
+    "10": 0.0,
+    "25": 0.0,
+    "50": 0.0,
+    "100": 0.0,
+    "150": 0.0,
+    "250": 0.0,
+    "500": 0.0,
+    "1000": 0.0,
+    "2000": 0.0,
+    "_games": [
+     [
+      "26OCT07-GSW@POR",
+      6
+     ],
+     [
+      "26OCT07-MIL@OKC",
+      22
+     ],
+     [
+      "26OCT07-MIN@IND",
+      15088
+     ],
+     [
+      "26OCT07-ORL@MEM",
+      14
+     ],
+     [
+      "26OCT07-PHX@CHI",
+      39
+     ],
+     [
+      "26OCT08-ATL@SAS",
+      0
+     ],
+     [
+      "26OCT08-BOS@CLE",
+      0
+     ],
+     [
+      "26OCT08-NOP@MIA",
+      0
+     ],
+     [
+      "26OCT08-PHI@BKN",
+      0
+     ],
+     [
+      "26OCT08-SAC@LAL",
+      0
+     ],
+     [
+      "26OCT08-WAS@NYK",
+      0
+     ]
+    ]
+   },
+   "total->spread": {
+    "n": 15169,
+    "10": 0.062,
+    "25": 0.125,
+    "50": 0.211,
+    "100": 0.343,
+    "150": 0.436,
+    "250": 0.552,
+    "500": 0.683,
+    "1000": 0.782,
+    "2000": 0.86,
+    "_games": [
+     [
+      "26OCT07-GSW@POR",
+      6
+     ],
+     [
+      "26OCT07-MIL@OKC",
+      22
+     ],
+     [
+      "26OCT07-MIN@IND",
+      15088
+     ],
+     [
+      "26OCT07-ORL@MEM",
+      14
+     ],
+     [
+      "26OCT07-PHX@CHI",
+      39
+     ],
+     [
+      "26OCT08-ATL@SAS",
+      0
+     ],
+     [
+      "26OCT08-BOS@CLE",
+      0
+     ],
+     [
+      "26OCT08-NOP@MIA",
+      0
+     ],
+     [
+      "26OCT08-PHI@BKN",
+      0
+     ],
+     [
+      "26OCT08-SAC@LAL",
+      0
+     ],
+     [
+      "26OCT08-WAS@NYK",
+      0
+     ]
+    ]
+   },
+   "_moves": 28027
+  }
+ },
+ "MODEL_CALIBRATION": {
+  "n_rows": 0,
+  "n_games": 0,
+  "note": "no settled games with fair snapshots yet"
+ },
+ "MODEL_CALIBRATION_ABLATION_PRIOR_ONLY": {
+  "n_rows": 0,
+  "n_games": 0,
+  "note": "no settled games with fair snapshots yet"
+ },
+ "EXECUTION": {
+  "fills_by_latency_ms": {
+   "0": {
+    "fill_rate": 0.833,
+    "filled": 5,
+    "partial": 0,
+    "nofill": 1,
+    "median_slip_c": 0.0,
+    "mean_gap_decision_vs_arrival_c": -0.422,
+    "fees_c": 42.28
+   },
+   "50": {
+    "fill_rate": 0.667,
+    "filled": 4,
+    "partial": 0,
+    "nofill": 2,
+    "median_slip_c": 0.0,
+    "mean_gap_decision_vs_arrival_c": 0.472,
+    "fees_c": 39.59
+   },
+   "100": {
+    "fill_rate": 0.667,
+    "filled": 3,
+    "partial": 1,
+    "nofill": 2,
+    "median_slip_c": 0.0,
+    "mean_gap_decision_vs_arrival_c": 0.236,
+    "fees_c": 25.85
+   },
+   "150": {
+    "fill_rate": 0.667,
+    "filled": 3,
+    "partial": 1,
+    "nofill": 2,
+    "median_slip_c": 0.0,
+    "mean_gap_decision_vs_arrival_c": 0.236,
+    "fees_c": 25.85
+   },
+   "250": {
+    "fill_rate": 0.5,
+    "filled": 2,
+    "partial": 1,
+    "nofill": 3,
+    "median_slip_c": 0.0,
+    "mean_gap_decision_vs_arrival_c": 0.314,
+    "fees_c": 23.16
+   },
+   "500": {
+    "fill_rate": 0.333,
+    "filled": 2,
+    "partial": 0,
+    "nofill": 4,
+    "median_slip_c": 0.0,
+    "mean_gap_decision_vs_arrival_c": 0.0,
+    "fees_c": 21.66
+   },
+   "1000": {
+    "fill_rate": 0.5,
+    "filled": 3,
+    "partial": 0,
+    "nofill": 3,
+    "median_slip_c": 1.0,
+    "mean_gap_decision_vs_arrival_c": 0.996,
+    "fees_c": 37.06
+   }
+  },
+  "realized_c_by_scenario": {
+   "0": {
+    "n": 5,
+    "sum": -265.72,
+    "mean": -53.14
+   },
+   "100": {
+    "n": 4,
+    "sum": -190.54,
+    "mean": -47.64
+   }
+  },
+  "realized_c_by_exit_reason": {
+   "RESIDUAL_CONVERGED": {
+    "n": 5,
+    "sum": -177.27
+   },
+   "THESIS_INVALIDATED": {
+    "n": 4,
+    "sum": -278.99
+   }
+  },
+  "depth_at_decision_contracts": {
+   "n": 6,
+   "median": 10.0
+  },
+  "maker_fills": 0
+ },
+ "locks": {
+  "cross_contract_opportunities": 0,
+  "by_kind": {},
+  "same_contract_offsets": 0,
+  "guaranteed_profit_c_cross_contract": 0,
+  "guaranteed_profit_c_offsets": 0
+ },
+ "warnings": [
+  "FEE_UNVERIFIED for KXNBASPREAD/KXNBATOTAL (metadata only)",
+  "small N: 9 episodes",
+  "model calibration: no settled games with fair snapshots"
+ ],
+ "note": "Counts and rates only. Episodes/games are the units; no significance is claimed from a small N.",
+ "episodes_classified": [
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-226|YES|STRUCTURAL_RV|1",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-226|YES|STRUCTURAL_RV|1#1",
+   "ticker": "KXNBATOTAL-26OCT07MININD-226",
+   "family": "total",
+   "side": "YES",
+   "z": -2.2532433965242866,
+   "zbucket": "2.0-2.5",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 7,
+   "delta_market": 0.185,
+   "delta_fair": 0.021674770891359385,
+   "gone_at_ms": 30000,
+   "still_at_5s": true,
+   "still_at_30s": false,
+   "convergence": "TARGET_PRICE_CONVERGED",
+   "nontarget_moves_pre2s": 101,
+   "state_change_within_3s": true,
+   "mechanism": "TARGET_PRICE_CONVERGED",
+   "confidence": "medium",
+   "reason": "target converged without evidence of preceding non-target repricing",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  },
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-216|NO|STRUCTURAL_RV|1",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-216|NO|STRUCTURAL_RV|1#2",
+   "ticker": "KXNBATOTAL-26OCT07MININD-216",
+   "family": "total",
+   "side": "NO",
+   "z": 3.782632274277273,
+   "zbucket": "3.0-4.0",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 9,
+   "delta_market": -0.14,
+   "delta_fair": 0.0,
+   "gone_at_ms": 50,
+   "still_at_5s": false,
+   "still_at_30s": false,
+   "convergence": "TARGET_PRICE_CONVERGED",
+   "nontarget_moves_pre2s": 77,
+   "state_change_within_3s": true,
+   "mechanism": "ASYNC_KALSHI_REPRICING",
+   "confidence": "high",
+   "reason": "77 non-target top changes in the 2 s before; target converged within 50 ms with fair stable",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  },
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-216|NO|STRUCTURAL_RV|2",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-216|NO|STRUCTURAL_RV|2#3",
+   "ticker": "KXNBATOTAL-26OCT07MININD-216",
+   "family": "total",
+   "side": "NO",
+   "z": 4.0422805643235495,
+   "zbucket": "4.0-inf",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 7,
+   "delta_market": -0.08499999999999996,
+   "delta_fair": 0.0008840240925920284,
+   "gone_at_ms": 250,
+   "still_at_5s": false,
+   "still_at_30s": false,
+   "convergence": "TARGET_PRICE_CONVERGED",
+   "nontarget_moves_pre2s": 134,
+   "state_change_within_3s": true,
+   "mechanism": "ASYNC_KALSHI_REPRICING",
+   "confidence": "high",
+   "reason": "134 non-target top changes in the 2 s before; target converged within 250 ms with fair stable",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  },
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-234|YES|STRUCTURAL_RV|1",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-234|YES|STRUCTURAL_RV|1#2",
+   "ticker": "KXNBATOTAL-26OCT07MININD-234",
+   "family": "total",
+   "side": "YES",
+   "z": -3.8089411141590914,
+   "zbucket": "3.0-4.0",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 11,
+   "delta_market": 0.04999999999999999,
+   "delta_fair": -0.08905432891199189,
+   "gone_at_ms": 60000,
+   "still_at_5s": false,
+   "still_at_30s": false,
+   "convergence": "MIXED_CONVERGENCE",
+   "nontarget_moves_pre2s": 160,
+   "state_change_within_3s": true,
+   "mechanism": "GAME_STATE_FEED_ORDERING",
+   "confidence": "medium",
+   "reason": "score/clock changed within 3 s and the fair did the converging",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  },
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-232|YES|STRUCTURAL_RV|1",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-232|YES|STRUCTURAL_RV|1#3",
+   "ticker": "KXNBATOTAL-26OCT07MININD-232",
+   "family": "total",
+   "side": "YES",
+   "z": -4.177021893274922,
+   "zbucket": "4.0-inf",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 15,
+   "delta_market": 0.06999999999999995,
+   "delta_fair": -0.08358960381663688,
+   "gone_at_ms": 30000,
+   "still_at_5s": false,
+   "still_at_30s": false,
+   "convergence": "MIXED_CONVERGENCE",
+   "nontarget_moves_pre2s": 176,
+   "state_change_within_3s": true,
+   "mechanism": "GAME_STATE_FEED_ORDERING",
+   "confidence": "medium",
+   "reason": "score/clock changed within 3 s and the fair did the converging",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  },
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-236|YES|STRUCTURAL_RV|1",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-236|YES|STRUCTURAL_RV|1#4",
+   "ticker": "KXNBATOTAL-26OCT07MININD-236",
+   "family": "total",
+   "side": "YES",
+   "z": -3.4242611606753917,
+   "zbucket": "3.0-4.0",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 15,
+   "delta_market": 0.08000000000000002,
+   "delta_fair": -0.060012328617985444,
+   "gone_at_ms": 30000,
+   "still_at_5s": false,
+   "still_at_30s": false,
+   "convergence": "MIXED_CONVERGENCE",
+   "nontarget_moves_pre2s": 166,
+   "state_change_within_3s": true,
+   "mechanism": "GAME_STATE_FEED_ORDERING",
+   "confidence": "medium",
+   "reason": "score/clock changed within 3 s and the fair did the converging",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  },
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-228|YES|STRUCTURAL_RV|1",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-228|YES|STRUCTURAL_RV|1#5",
+   "ticker": "KXNBATOTAL-26OCT07MININD-228",
+   "family": "total",
+   "side": "YES",
+   "z": -3.5048131876761426,
+   "zbucket": "3.0-4.0",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 16,
+   "delta_market": 0.07999999999999996,
+   "delta_fair": -0.07840399213754856,
+   "gone_at_ms": 30000,
+   "still_at_5s": false,
+   "still_at_30s": false,
+   "convergence": "MIXED_CONVERGENCE",
+   "nontarget_moves_pre2s": 126,
+   "state_change_within_3s": true,
+   "mechanism": "GAME_STATE_FEED_ORDERING",
+   "confidence": "medium",
+   "reason": "score/clock changed within 3 s and the fair did the converging",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  },
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-234|YES|STRUCTURAL_RV|2",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-234|YES|STRUCTURAL_RV|2#6",
+   "ticker": "KXNBATOTAL-26OCT07MININD-234",
+   "family": "total",
+   "side": "YES",
+   "z": -3.3149375625807296,
+   "zbucket": "3.0-4.0",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 15,
+   "delta_market": 0.125,
+   "delta_fair": 0.042637826035438475,
+   "gone_at_ms": 10000,
+   "still_at_5s": false,
+   "still_at_30s": false,
+   "convergence": "TARGET_PRICE_CONVERGED",
+   "nontarget_moves_pre2s": 117,
+   "state_change_within_3s": true,
+   "mechanism": "TARGET_PRICE_CONVERGED",
+   "confidence": "medium",
+   "reason": "target converged without evidence of preceding non-target repricing",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  },
+  {
+   "episode_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-230|YES|STRUCTURAL_RV|1",
+   "signal_id": "26OCT07-MIN@IND|KXNBATOTAL-26OCT07MININD-230|YES|STRUCTURAL_RV|1#7",
+   "ticker": "KXNBATOTAL-26OCT07MININD-230",
+   "family": "total",
+   "side": "YES",
+   "z": -3.076109226223849,
+   "zbucket": "3.0-4.0",
+   "phase": "in",
+   "period": 2,
+   "prior_source": "KALSHI_NONTARGET_LADDER/KALSHI_NONTARGET_LADDER",
+   "external_state": null,
+   "n_nontarget": 16,
+   "delta_market": 0.06,
+   "delta_fair": -0.07407016771436958,
+   "gone_at_ms": 30000,
+   "still_at_5s": false,
+   "still_at_30s": false,
+   "convergence": "MIXED_CONVERGENCE",
+   "nontarget_moves_pre2s": 174,
+   "state_change_within_3s": true,
+   "mechanism": "GAME_STATE_FEED_ORDERING",
+   "confidence": "medium",
+   "reason": "score/clock changed within 3 s and the fair did the converging",
+   "game": "26OCT07-MIN@IND",
+   "season": "preseason"
+  }
+ ]
+}
