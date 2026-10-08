@@ -89,7 +89,8 @@ def winner_complement_lock(pos_spec: MarketSpec, pos_side: str, entry_price_c: f
         fee = fee_cents_per_contract(TAKER, max(1, min(99, int(round(price_c)))), fees)
         lock_cost = entry_price_c + entry_fee_c_per + price_c + fee
         profit = 100.0 - lock_cost
-        opp = LockOpportunity("WINNER_COMPLEMENT", pos_spec.ticker, ticker, side, price_c, 1, fee, lock_cost, 100.0, profit)
+        kind = "SAME_CONTRACT_OFFSET" if ticker == pos_spec.ticker else "WINNER_COMPLEMENT"
+        opp = LockOpportunity(kind, pos_spec.ticker, ticker, side, price_c, 1, fee, lock_cost, 100.0, profit)
         if best is None or opp.profit_c > best.profit_c:
             best = opp
     return best
@@ -118,5 +119,7 @@ def basket_lock(pos_spec: MarketSpec, pos_side: str, entry_price_c: float, entry
             cost = basket_cost([base, hedge])
             profit = g - cost
             if profit > 0 and (best is None or profit > best.profit_c):
-                best = LockOpportunity("BASKET", pos_spec.ticker, ticker, side, price_c, 1, fee, cost, g, profit)
+                # YES+NO of the same contract always pays 100: a profitable buy-back, not a cross-contract lock
+                kind = "SAME_CONTRACT_OFFSET" if ticker == pos_spec.ticker else "BASKET"
+                best = LockOpportunity(kind, pos_spec.ticker, ticker, side, price_c, 1, fee, cost, g, profit)
     return best

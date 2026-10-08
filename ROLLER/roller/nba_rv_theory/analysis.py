@@ -231,7 +231,7 @@ def microstructure(games: list) -> dict:
             classified.append(c)
             b["conv"][c["convergence"]] += 1
             b["mech"][c["mechanism"]] += 1
-            if any(l.get("episode_id") == ep_id for l in gd.locks):
+            if any(l.get("episode_id") == ep_id and l.get("kind") != "SAME_CONTRACT_OFFSET" for l in gd.locks):
                 b["locks"] += 1
         for sig in gd.signals:
             zb = ep_z.get(sig["episode_id"], zbucket(sig["z_score"]))
@@ -486,7 +486,11 @@ def build_report(root: str, days: Optional[list] = None, label: str = "daily") -
         "MODEL_CALIBRATION": model_calibration(games),
         "MODEL_CALIBRATION_ABLATION_PRIOR_ONLY": model_calibration(games, source="fair_ablation"),
         "EXECUTION": execution(games),
-        "locks": {"opportunities": sum(len(g.locks) for g in games), "guaranteed_profit_c": round(sum(l.get("profit_c", 0) for g in games for l in g.locks), 2)},
+        "locks": {"cross_contract_opportunities": sum(1 for g in games for l in g.locks if l.get("kind") != "SAME_CONTRACT_OFFSET"),
+                  "by_kind": dict(Counter(l.get("kind") for g in games for l in g.locks)),
+                  "same_contract_offsets": sum(1 for g in games for l in g.locks if l.get("kind") == "SAME_CONTRACT_OFFSET"),
+                  "guaranteed_profit_c_cross_contract": round(sum(l.get("profit_c", 0) for g in games for l in g.locks if l.get("kind") != "SAME_CONTRACT_OFFSET"), 2),
+                  "guaranteed_profit_c_offsets": round(sum(l.get("profit_c", 0) for g in games for l in g.locks if l.get("kind") == "SAME_CONTRACT_OFFSET"), 2)},
         "warnings": [],
         "note": "Counts and rates only. Episodes/games are the units; no significance is claimed from a small N.",
     }

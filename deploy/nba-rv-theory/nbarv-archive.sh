@@ -24,6 +24,9 @@ for d in $(ls "$STORE" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort); do
   echo "archived $d"
 done
 # daily research report over the whole store (deterministic, read-only on the store); summary feeds the desk observer
-PYTHONPATH=/opt/momento-nba-rv-theory/app NBA_RV_CONFIG=/etc/momento/nba-rv-theory.json /opt/momento-nba-rv-theory/venv/bin/python -m roller.nba_rv_theory report \
-  --root "$STORE" --out /var/lib/momento/nba-rv-theory/reports --label season --summary-to /var/lib/momento/nba-rv-theory/report_summary.json >/dev/null 2>&1 \
-  && echo "report written" || echo "report failed"
+# hard memory cap + low priority: the 2 GB host must never starve the live service (2026-10-08 OOM incident)
+systemd-run --wait --quiet --unit "nbarv-report-$(date -u +%s)" --nice=19 --property=MemoryMax=600M \
+  --setenv=PYTHONPATH=/opt/momento-nba-rv-theory/app --setenv=NBA_RV_CONFIG=/etc/momento/nba-rv-theory.json \
+  /opt/momento-nba-rv-theory/venv/bin/python -m roller.nba_rv_theory report \
+  --root "$STORE" --out /var/lib/momento/nba-rv-theory/reports --label season --summary-to /var/lib/momento/nba-rv-theory/report_summary.json \
+  && echo "report written" || echo "report failed (memory cap or error); raw data untouched"
