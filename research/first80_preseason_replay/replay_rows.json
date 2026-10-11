@@ -1,0 +1,1046 @@
+[
+ {
+  "game": "26OCT03MIATOR",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT03MIATOR-MIA",
+    "sig_ask": 84,
+    "bid": 81,
+    "n": 154,
+    "filled": 154.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791071100
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT03MIATOR-MIA",
+    "sig_ask": 84,
+    "bid": 81,
+    "n": 154,
+    "filled": 154.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791071100
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT04GSWLAC",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT04GSWLAC-LAC",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791160140
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT04GSWLAC-LAC",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791160140
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT04UTADEN",
+  "touch": [
+   {
+    "signal": false
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": false
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT05LALSAC",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05LALSAC-LAL",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791254700
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05LALSAC-LAL",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791254700
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT05MEMATL",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05MEMATL-MEM",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 15.8,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791245340
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05MEMATL-MEM",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 15.8,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791245340
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT05MINMIL",
+  "touch": [
+   null,
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05MINMIL-MIL",
+    "tip": 33,
+    "bid": 27,
+    "n": 122,
+    "filled": 122.0,
+    "result": "no"
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05MINMIL-MIN",
+    "sig_ask": 83,
+    "bid": 81,
+    "n": 154,
+    "filled": 154.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791247380
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05MINMIL-MIL",
+    "tip": 33,
+    "bid": 27,
+    "n": 122,
+    "filled": 0.0,
+    "result": "no"
+   }
+  ]
+ },
+ {
+  "game": "26OCT05NYKPHI",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05NYKPHI-PHI",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791247800
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05NYKPHI-PHI",
+    "tip": 37,
+    "bid": 32,
+    "n": 103,
+    "filled": 0.0,
+    "result": "yes"
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05NYKPHI-PHI",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791247800
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05NYKPHI-PHI",
+    "tip": 37,
+    "bid": 32,
+    "n": 103,
+    "filled": 0.0,
+    "result": "yes"
+   }
+  ]
+ },
+ {
+  "game": "26OCT05PHXDET",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05PHXDET-PHX",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 58.92,
+    "result": "no",
+    "dead": true,
+    "minute": 1791245160
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT05PHXDET-PHX",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 58.92,
+    "result": "no",
+    "dead": true,
+    "minute": 1791245160
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT06BKNCHA",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT06BKNCHA-BKN",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791333240
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT06BKNCHA-BKN",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791333240
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT06DENUTA",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT06DENUTA-DEN",
+    "sig_ask": 96,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT06DENUTA-DEN",
+    "sig_ask": 96,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT06LALGSW",
+  "touch": [
+   null,
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT06LALGSW-LAL",
+    "tip": 34,
+    "bid": 26,
+    "n": 126,
+    "filled": 126.0,
+    "result": "no"
+   }
+  ],
+  "through": [
+   null,
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT06LALGSW-LAL",
+    "tip": 34,
+    "bid": 26,
+    "n": 126,
+    "filled": 126.0,
+    "result": "no"
+   }
+  ]
+ },
+ {
+  "game": "26OCT06NOPOKC",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT06NOPOKC-OKC",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "no",
+    "dead": true,
+    "minute": 1791334320
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT06NOPOKC-OKC",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 115.1,
+    "result": "no",
+    "dead": true,
+    "minute": 1791334320
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT07GSWPOR",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT07GSWPOR-POR",
+    "sig_ask": 86,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT07GSWPOR-POR",
+    "sig_ask": 86,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT07MILOKC",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT07MILOKC-OKC",
+    "sig_ask": 89,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT07MILOKC-OKC",
+    "sig_ask": 89,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT07MININD",
+  "touch": [
+   {
+    "signal": false
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": false
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT07ORLMEM",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT07ORLMEM-ORL",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791424020
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT07ORLMEM-ORL",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791424020
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT07PHXCHI",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT07PHXCHI-PHX",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "no",
+    "dead": true,
+    "minute": 1791420900
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT07PHXCHI-PHX",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 20.4,
+    "result": "no",
+    "dead": true,
+    "minute": 1791420900
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT08ATLSAS",
+  "touch": [
+   null,
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08ATLSAS-ATL",
+    "tip": 29,
+    "bid": 24,
+    "n": 137,
+    "filled": 5.0,
+    "result": "yes"
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08ATLSAS-SAS",
+    "sig_ask": 92,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08ATLSAS-ATL",
+    "tip": 29,
+    "bid": 24,
+    "n": 137,
+    "filled": 0.0,
+    "result": "yes"
+   }
+  ]
+ },
+ {
+  "game": "26OCT08BOSCLE",
+  "touch": [
+   {
+    "signal": false
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08BOSCLE-BOS",
+    "tip": 39,
+    "bid": 34,
+    "n": 97,
+    "filled": 0.0,
+    "result": "yes"
+   }
+  ],
+  "through": [
+   {
+    "signal": false
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08BOSCLE-BOS",
+    "tip": 39,
+    "bid": 34,
+    "n": 97,
+    "filled": 0.0,
+    "result": "yes"
+   }
+  ]
+ },
+ {
+  "game": "26OCT08NOPMIA",
+  "touch": [
+   null,
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08NOPMIA-NOP",
+    "tip": 29,
+    "bid": 23,
+    "n": 143,
+    "filled": 143.0,
+    "result": "no"
+   }
+  ],
+  "through": [
+   null,
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08NOPMIA-NOP",
+    "tip": 29,
+    "bid": 23,
+    "n": 143,
+    "filled": 143.0,
+    "result": "no"
+   }
+  ]
+ },
+ {
+  "game": "26OCT08PHIBKN",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08PHIBKN-BKN",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791509520
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08PHIBKN-BKN",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791509520
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT08SACLAL",
+  "touch": [
+   {
+    "signal": false
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": false
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT08WASNYK",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08WASNYK-NYK",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "no",
+    "dead": true,
+    "minute": 1791507540
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08WASNYK-WAS",
+    "tip": 34,
+    "bid": 27,
+    "n": 122,
+    "filled": 0.0,
+    "result": "yes"
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08WASNYK-NYK",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "no",
+    "dead": true,
+    "minute": 1791507540
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT08WASNYK-WAS",
+    "tip": 34,
+    "bid": 27,
+    "n": 122,
+    "filled": 0.0,
+    "result": "yes"
+   }
+  ]
+ },
+ {
+  "game": "26OCT09HOUDAL",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT09HOUDAL-HOU",
+    "sig_ask": 80,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT09HOUDAL-HOU",
+    "sig_ask": 80,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT09MEMCHI",
+  "touch": [
+   {
+    "signal": false
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": false
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT10ATLIND",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10ATLIND-ATL",
+    "sig_ask": 80,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10ATLIND-ATL",
+    "sig_ask": 80,
+    "filled": 0,
+    "why": "ASK>=86 in the signal minute"
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT10DETWAS",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10DETWAS-WAS",
+    "sig_ask": 84,
+    "bid": 81,
+    "n": 154,
+    "filled": 154.0,
+    "result": "yes",
+    "dead": false,
+    "minute": 1791675720
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10DETWAS-WAS",
+    "sig_ask": 84,
+    "bid": 81,
+    "n": 154,
+    "filled": 154.0,
+    "result": "yes",
+    "dead": false,
+    "minute": 1791675720
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT10LACTOR",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10LACTOR-TOR",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791675060
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10LACTOR-TOR",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791675060
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT10MINMIA",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10MINMIA-MIN",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791679680
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10MINMIA-MIN",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791679680
+   },
+   {
+    "signal": false
+   }
+  ]
+ },
+ {
+  "game": "26OCT10PHIBOS",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10PHIBOS-BOS",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791679740
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10PHIBOS-PHI",
+    "tip": 32,
+    "bid": 27,
+    "n": 122,
+    "filled": 0.0,
+    "result": "no"
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10PHIBOS-BOS",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791679740
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10PHIBOS-PHI",
+    "tip": 32,
+    "bid": 27,
+    "n": 122,
+    "filled": 0.0,
+    "result": "no"
+   }
+  ]
+ },
+ {
+  "game": "26OCT10SACGSW",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10SACGSW-GSW",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791682020
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10SACGSW-SAC",
+    "tip": 32,
+    "bid": 27,
+    "n": 122,
+    "filled": 0.0,
+    "result": "no"
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10SACGSW-GSW",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791682020
+   },
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10SACGSW-SAC",
+    "tip": 32,
+    "bid": 27,
+    "n": 122,
+    "filled": 0.0,
+    "result": "no"
+   }
+  ]
+ },
+ {
+  "game": "26OCT10SASPHX",
+  "touch": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10SASPHX-PHX",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791692160
+   },
+   {
+    "signal": false
+   }
+  ],
+  "through": [
+   {
+    "signal": true,
+    "ticker": "KXNBAGAME-26OCT10SASPHX-PHX",
+    "sig_ask": 80,
+    "bid": 79,
+    "n": 157,
+    "filled": 157.0,
+    "result": "yes",
+    "dead": true,
+    "minute": 1791692160
+   },
+   {
+    "signal": false
+   }
+  ]
+ }
+]

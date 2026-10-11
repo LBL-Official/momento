@@ -128,3 +128,4 @@ logs/
 *.mkt.corrupt
 /research/kalshi_archive/collector/target/
 !/research/kalshi_archive/schemas/fixtures/**/*.mkt
+research/first80_preseason_replay/data/
