@@ -1,0 +1,49 @@
+#!/bin/bash
+# Install / update the NBA rotations agents (research only; reads public NBA / Kalshi data, places nothing).
+#
+# launchd cannot read ~/Desktop (macOS privacy), so the package is copied to ~/MomentoArchive/rotations/runtime
+# and runs from there. Re-run after any change to research/nba_rotations/nba_rotations.
+#
+#   com.momento.rotations.live   every 30 s: exits at once unless a game on tonight's slate tips within 2 h or
+#                                is in progress; then polls every 30 s (one instance, file lock) until all are final.
+#   com.momento.rotations.daily  06:30 12:00 15:30 23:50 PT: schedule, finished games, stats.nba.com probe, pregame MCS.
+set -euo pipefail
+SRC="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$HOME/MomentoArchive/rotations"
+PY="${PY:-/opt/homebrew/bin/python3}"
+mkdir -p "$ROOT/runtime" "$ROOT/data" "$ROOT/logs"
+rsync -a --delete --exclude __pycache__ "$SRC/nba_rotations/" "$ROOT/runtime/nba_rotations/"
+git -C "$SRC" rev-parse HEAD > "$ROOT/runtime/SOURCE_COMMIT" 2>/dev/null || true
+
+plist() {  # label, args, schedule xml
+  local label=$1 args=$2 sched=$3 p="$HOME/Library/LaunchAgents/$1.plist"
+  cat > "$p" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$label</string>
+  <key>ProgramArguments</key>
+  <array><string>$PY</string><string>-m</string><string>nba_rotations.run</string>$args</array>
+  <key>WorkingDirectory</key><string>$ROOT/runtime</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>NBA_ROTATIONS_DATA</key><string>$ROOT/data</string><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string></dict>
+$sched
+  <key>StandardOutPath</key><string>$ROOT/logs/${label##*.}.log</string>
+  <key>StandardErrorPath</key><string>$ROOT/logs/${label##*.}.log</string>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>
+PL
+  plutil -lint "$p" >/dev/null
+  launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$p"
+  echo "installed $label"
+}
+cal() { printf '    <dict><key>Hour</key><integer>%d</integer><key>Minute</key><integer>%d</integer></dict>\n' "$1" "$2"; }
+plist com.momento.rotations.live "<string>live</string>" "  <key>StartInterval</key><integer>30</integer>"
+plist com.momento.rotations.daily "<string>daily</string>" "  <key>StartCalendarInterval</key>
+  <array>
+$(cal 6 30; cal 12 0; cal 15 30; cal 23 50)
+  </array>"
+echo "code from $SRC -> $ROOT/runtime; logs $ROOT/logs; run now: launchctl kickstart gui/$(id -u)/com.momento.rotations.daily"
