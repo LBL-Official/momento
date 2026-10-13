@@ -1,0 +1,33 @@
+/* PROPS page (props.js). Same terminal look as app.css. */
+.pp-g { margin-bottom: 10px; padding: 0; }
+.pp-gh { display: flex; gap: 12px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: pointer; flex-wrap: wrap; }
+.pp-gh:hover { background: var(--box2); }
+.pp-tag { color: var(--yellow); border: 1px solid var(--yellow-soft); padding: 0 6px; font-size: 11px; }
+.pp-flag { color: #000; background: var(--yellow); padding: 0 6px; font-size: 11px; font-weight: 700; }
+.pp-day { margin: 12px 0 6px; color: var(--text); }
+.pp-foot { font-size: 11.5px; margin: 10px 2px; max-width: 1100px; }
+.pp-flt { margin-bottom: 8px; }
+#pp select, #pp input[type=text], #ppq { background: var(--box2); border: 1px solid var(--line2); padding: 1px 4px; margin-right: 10px; }
+#ppq { width: 160px; }
+.pp-scroll { overflow-x: auto; }
+.pp-tab td, .pp-tab th { padding: 1px 7px; white-space: nowrap; }
+.pp-tab small { margin-left: 4px; font-size: 10.5px; }
+.pp-r { cursor: pointer; }
+.pp-r:hover, .pp-r.on { background: var(--box2); }
+.pp-pl { min-width: 170px; }
+.pp-c { text-align: right; }
+.pp-mv { font-size: 10px; margin-left: 3px; }
+.pp-soft-o { background: var(--green-soft); }
+.pp-soft-u { background: var(--red-soft); }
+.pp-pulled b { text-decoration: line-through; font-weight: 400; }
+.pp-det > td { padding: 6px 10px 10px !important; background: var(--box); border-bottom: 1px solid var(--line2); white-space: normal; }
+.pp-hist td, .pp-hist th, .pp-picks td, .pp-picks th { padding: 1px 6px; }
+.pp-picks { margin-top: 6px; }
+.pp-sp { width: 200px; height: 20px; display: block; }
+.pp-alts { margin: 6px 0 0; display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; }
+.pp-chip { border: 1px solid var(--line2); padding: 0 6px; }
+.pp-ci { width: 130px; height: 10px; display: block; }
+.pp-bench td, .pp-bench th, .pp-edges td, .pp-edges th { padding: 2px 6px; }
+.pp-doc { max-width: 520px; white-space: normal; }
+#pp table.t td.l, #pp table.t th.l { text-align: left; }
+.pp-tab { width: auto; min-width: 100%; }
