@@ -71,7 +71,8 @@ function resMark(r) { return r === "W" ? `<b class="pos">W</b>` : r === "L" ? `<
 
 function draw() {
   const d = PP.data; if (!d) return;
-  $("#ppgen").textContent = `last poll ${d.last_run ? ptTime(d.last_run) : "--"} PT · ${d.n_lines_live} live lines · ${d.n_picks} picks · ${d.n_graded} graded`;
+  $("#ppgen").innerHTML = (d.net && d.net.online === false ? `<span class="pp-flag">OFFLINE since ${esc(ptTime(d.net.since))} · polls paused, re-checking every 15 s</span> ` : "")
+    + esc(`last poll ${d.last_run ? ptTime(d.last_run) : "--"} PT · ${d.n_lines_live} live lines · ${d.n_picks} picks · ${d.n_graded} graded`);
   ({ board: drawBoard, edges: drawEdges, results: drawResults, authors: drawAuthors, boards: drawBoards, sources: drawSources })[PP.tab]();
 }
 
@@ -87,21 +88,29 @@ function cell(b, flag) {
 }
 
 function spark(hist, lo, hi) {
-  const pts = hist.filter(h => h[1] !== null);
-  if (pts.length < 2) return "";
-  const t0 = new Date(pts[0][0]).getTime(), t1 = Math.max(t0 + 1, Date.now());
-  const y = v => hi === lo ? 10 : 18 - (v - lo) / (hi - lo) * 16;
-  let d = "", prev = null;
-  for (const h of pts) { const x = (new Date(h[0]).getTime() - t0) / (t1 - t0) * 200; d += prev === null ? `M${x.toFixed(1)},${y(h[1]).toFixed(1)}` : `H${x.toFixed(1)}V${y(h[1]).toFixed(1)}`; prev = h; }
-  d += `H200`;
-  return `<svg class="pp-sp" viewBox="0 0 200 20" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="var(--cyan)" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
+  /* step chart of the line; a null point (pulled, or a gap while the poller was asleep / offline) lifts the pen,
+     so a hole shows as a hole (dashed faint baseline) instead of being drawn through */
+  if (hist.filter(h => h[1] !== null).length < 2 && !hist.some(h => h[1] === null)) return "";
+  if (!hist.length) return "";
+  const t0 = new Date(hist[0][0]).getTime(), t1 = Math.max(t0 + 1, Date.now());
+  const X = t => ((new Date(t).getTime() - t0) / (t1 - t0) * 200).toFixed(1);
+  const y = v => (hi === lo ? 10 : 18 - (v - lo) / (hi - lo) * 16).toFixed(1);
+  let d = "", holes = "", cur = null, holeAt = null;
+  for (const h of hist) {
+    if (h[1] === null) { if (cur !== null) d += `H${X(h[0])}`; cur = null; holeAt = h[0]; continue; }
+    if (holeAt !== null) { holes += `<line x1="${X(holeAt)}" x2="${X(h[0])}" y1="19" y2="19" stroke="var(--yellow)" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>`; holeAt = null; }
+    d += cur === null ? `M${X(h[0])},${y(h[1])}` : `H${X(h[0])}V${y(h[1])}`;
+    cur = h[1];
+  }
+  if (cur !== null) d += "H200";
+  return `<svg class="pp-sp" viewBox="0 0 200 20" preserveAspectRatio="none">${holes}<path d="${d}" fill="none" stroke="var(--cyan)" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 function rowDetail(gid, r) {
   const sites = Object.keys(r.boards).sort((a, b) => siteOrder(a).localeCompare(siteOrder(b)));
   const all = sites.flatMap(s => (r.history[s] || []).map(h => h[1]).filter(v => v !== null));
   const lo = Math.min(...all), hi = Math.max(...all);
-  const hist = `<table class="t pp-hist"><thead><tr><th class="l">Board</th><th>Open</th><th>Now</th><th>Moves</th><th>Over / Under</th><th>P(over)</th><th class="l">Movement (first seen → now)</th><th class="l">First seen</th><th class="l">Last change</th></tr></thead><tbody>
+  const hist = `<table class="t pp-hist"><thead><tr><th class="l">Board</th><th>Open</th><th>Now</th><th>Moves</th><th>Over / Under</th><th>P(over)</th><th class="l">Movement (first seen → now; <span class="y">- -</span> = not polled)</th><th class="l">First seen</th><th class="l">Last change</th></tr></thead><tbody>
     ${sites.map(s => { const b = r.boards[s]; return `<tr><td class="l"><b>${esc(siteAbbr(s))}</b> <span class="faint">${esc(s)}</span></td><td>${ln(b.open)}</td><td><b>${ln(b.line)}</b>${b.pulled ? ` <span class="faint">pulled</span>` : ""}</td><td>${b.moves || ""}</td>
       <td class="faint">${b.over !== null && b.over !== undefined ? `${esc(price(b.over))} / ${esc(price(b.under))}` : ""}</td><td>${b.p_over !== null && b.p_over !== undefined ? `${pp1(b.open_p_over)} → <b>${pp1(b.p_over)}</b>` : ""}</td>
       <td class="l">${spark(r.history[s] || [], lo, hi)}</td><td class="l faint">${ptTime(b.first_seen)}</td><td class="l faint">${ago(b.last_change)} ago</td></tr>`; }).join("")}</tbody></table>`;
@@ -264,6 +273,9 @@ function drawSources() {
       <td>${s.lines ?? ""}</td><td>${s.picks ?? ""}</td><td>${s.players ?? ""}</td><td>${s.games ?? ""}</td><td class="${s.unmatched ? "y" : "faint"}">${s.unmatched ?? ""}</td>
       <td class="faint">${s.requests ?? ""}</td><td class="faint">${s.ms ?? ""}</td><td class="l faint">${s.at ? ptTime(s.at) : ""}</td>
       <td class="l faint pp-doc">${esc(s.error || s.doc || "")}</td></tr>`).join("")}</tbody></table></div>
+    ${(d.gaps || []).length ? `<h2 class="pp-day">Recent gaps <span class="faint">(the poller was asleep / off / offline: boards keep no history, so these stretches are holes)</span></h2>
+    <div class="box"><table class="t"><tbody>${d.gaps.slice().reverse().map(g => `<tr><td class="l"><b>${esc(g.source)}</b></td><td class="l">${ptTime(g.from)} → ${ptTime(g.to)}</td>
+      <td class="faint">${g.lines} lines</td><td class="l faint">${g.backfilled ? `backfilled ${g.backfilled} points` : g.backfill_error ? esc(g.backfill_error) : "no history to backfill"}</td></tr>`).join("")}</tbody></table></div>` : ""}
     <h2 class="pp-day">Not available</h2><div class="box"><table class="t"><tbody>${(d.unavailable || []).map(u => `<tr><td class="l"><b>${esc(u.site)}</b></td><td class="l faint">${esc(u.why)}</td></tr>`).join("")}</tbody></table></div>
     <h2 class="pp-day">Unmatched players <span class="faint">(no NBA personId yet: tracked under their name)</span></h2>
     <div class="box"><table class="t"><tbody>${(d.unmatched || []).map(u => `<tr><td class="l">${esc(u.name)}</td><td class="l faint">${esc(u.site)}</td><td class="faint">${esc(u.team || "")}</td><td class="faint">${u.n}×</td></tr>`).join("")

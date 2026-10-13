@@ -25,6 +25,28 @@ Action Network expert feed polls every 5 min and the articles every 30 min. The 
 3 s of any change, and the desk page reloads within a second of a rebuild. A board's move therefore shows on
 the desk within about 30 s. While the daemon runs it holds the data lock, so the one-off commands above skip.
 
+## Sleep, power-off and network drops
+
+- **Offline:** when a poll fails with a network error (DNS, no route, timeout or reset) and a direct connection
+  test to two hosts also fails, polling pauses. The network is re-checked every 15 s, and every source is due
+  the moment it is back. Startup without a network also waits instead of crash-looping.
+- **Sleep or stop:** a loop pause over 60 s (the Mac slept, or the process was suspended) makes every source due
+  at once. The last good poll per source is kept in `state/last_ok.json`, so this also covers a power-off and
+  restart.
+- **Gap markers:** a source unpolled for 4 polls (at least 2 min) gets a gap marker at its next good poll.
+  Every line that source had live gets a `gap` row (t = last good poll, `until` = now), and an unchanged line
+  gets a `resume` row. Boards and books keep no line history, so the hole is recorded and the page's movement
+  chart breaks there (dashed yellow) instead of drawing through.
+- **Backfill:** Kalshi keeps 1-minute candles, so its gaps are backfilled (`backfill` rows). Recent gaps are
+  listed on the Sources tab.
+- **Rate limits:** an HTTP 429 or 503 backs off that source only, doubling up to 15 min and honouring
+  Retry-After.
+- **Freshness:** `heartbeat.json` is written every 5 s, and `latest.json` is rebuilt at least every 60 s even
+  when offline (it then carries `net.online = false`, and the page shows an OFFLINE banner).
+  `~/MomentoArchive/ops/momento_job.py status` checks its age.
+- **Open files:** the daemon asks for 4096 open files (the plist sets soft 4096 / hard 8192; launchd's default
+  is 256).
+
 Data lives in `$NBA_PROPS_DATA`, default `~/MomentoArchive/props/data`. It is kept outside `~/Desktop`
 because launchd cannot read the Desktop. The installer copies this package, plus `research/nba_predictions`
 (reused for team aliases and grading), to `~/MomentoArchive/props/runtime`.

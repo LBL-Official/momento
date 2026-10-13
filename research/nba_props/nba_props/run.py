@@ -24,11 +24,15 @@ import argparse
 import datetime as dt
 import fcntl
 import json
+import os
+import resource
 import shutil
+import socket
 import sys
 import threading
 import time
 import traceback
+import urllib.error
 import uuid
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -41,7 +45,9 @@ DAYS_AHEAD = 9         # boards post opening-week lines early; keep every game t
 RAW_KEEP_DAYS = 21
 BOX_AFTER_H = 2.5      # look for a final box score this long after tip
 MIN_REBUILD = 3        # seconds between two page rebuilds while lines are moving
-REBUILD_MAX = 60       # rebuild at least this often (last-seen times, the sources tab)
+REBUILD_MAX = 60       # rebuild at least this often (last-seen times, the sources tab); also while offline
+GAP_MIN_S = 120        # a source unpolled this long (sleep / power-off / offline) gets an explicit gap marker
+OFFLINE_RECHECK = 15   # seconds between network probes while offline
 
 
 def _today() -> dt.date:
@@ -100,6 +106,8 @@ class Poller:
         self.f0 = core.Fetcher("nba", run_id)
         self.reg = players.Registry(self.f0)
         self.st = store.Store()
+        self.last_ok_p = core.DATA / "state" / "last_ok.json"
+        self.last_ok: dict[str, float] = json.loads(self.last_ok_p.read_text()) if self.last_ok_p.exists() else {}
         self.slate_at = 0.0
         self.refresh_slate()
 
@@ -114,13 +122,32 @@ class Poller:
         s = {"source": m.SOURCE, "name": getattr(m, "NAME", m.SOURCE), "kind": getattr(m, "KIND", "")}
         f = core.Fetcher(m.SOURCE, self.run_id)
         try:
-            res = m.fetch(core.Ctx(self.games, self.reg, self.run_id, f))
+            ctx = core.Ctx(self.games, self.reg, self.run_id, f)
+            res = m.fetch(ctx)
             lines = [r for r in res.get("lines", []) if r["game_id"] in self.gids]
             picks = [p for p in res.get("picks", []) if p["game_id"] in self.gids]
+            now = time.time()
+            prev = self.last_ok.get(m.SOURCE)
+            gap_from = None
+            if prev and getattr(m, "KIND", "") != "picks" and now - prev > gap_after(m):
+                gap_from = core.iso(dt.datetime.fromtimestamp(prev, dt.timezone.utc))
             with self.lock:
-                n = self.st.apply(m.SOURCE, lines, core.iso(core.now_utc()), self.gids)
+                t = core.iso(core.now_utc())
+                n = self.st.apply(m.SOURCE, lines, t, self.gids, gap_from=gap_from)
+                gap_rows = [dict(self.st.cur[k]) for k in self.st.gap_keys] if gap_from else []
                 fresh = new_picks(picks)
                 _append(core.DATA / "picks.jsonl", [{**p, "run_id": self.run_id} for p in fresh])
+                self.last_ok[m.SOURCE] = now
+            if gap_from:
+                s["gap"] = {"from": gap_from, "to": t, "lines": len(gap_rows)}
+                if hasattr(m, "backfill") and gap_rows:   # a source that keeps history fills the hole
+                    try:
+                        bf = m.backfill(ctx, gap_rows, prev, now)
+                        with self.lock:
+                            store.Store.add_rows(bf)
+                        s["gap"]["backfilled"] = sum(len(v) for v in bf.values())
+                    except Exception as e:  # noqa: BLE001
+                        s["gap"]["backfill_error"] = f"{type(e).__name__}: {e}"[:200]
             s.update(ok=True, lines=len(lines), picks=len(picks), players=len({r["pkey"] for r in lines}),
                      games=len({r["game_id"] for r in lines} | {p["game_id"] for p in picks}),
                      sites=sorted({r["site"] for r in lines}), changes=n, new_picks=len(fresh),
@@ -129,7 +156,10 @@ class Poller:
                 s["note"] = res["note"]
         except Exception as e:  # noqa: BLE001 - one broken site must not stop the others
             s.update(ok=False, lines=0, picks=0, changes={}, new_picks=0, error=f"{type(e).__name__}: {e}"[:300],
-                     trace=traceback.format_exc(limit=3)[-800:])
+                     trace=traceback.format_exc(limit=3)[-800:], network=is_network_error(e))
+            if isinstance(e, urllib.error.HTTPError) and e.code in (429, 503):   # the site asks us to slow down
+                ra = (e.headers or {}).get("Retry-After") if e.headers else None
+                s["throttled"] = int(ra) if ra and str(ra).isdigit() else 0
         s["requests"] = len(f.log)
         s["ms"] = int((time.monotonic() - t0) * 1000)
         s["at"] = core.iso(core.now_utc())
@@ -150,6 +180,50 @@ class Poller:
         with self.lock:
             self.st.save()
             self.reg.save()
+            _write(self.last_ok_p, self.last_ok)
+
+
+def gap_after(m) -> float:
+    """Seconds without a good poll after which the hole is recorded: four missed polls, at least 2 minutes."""
+    return max(GAP_MIN_S, 4 * getattr(m, "EVERY", 30))
+
+
+def is_network_error(e: BaseException) -> bool:
+    """No route / DNS / timeout / reset, as opposed to a site answering with an error."""
+    if isinstance(e, urllib.error.HTTPError):
+        return False
+    return isinstance(e, (urllib.error.URLError, TimeoutError, ConnectionError, socket.timeout, socket.gaierror))
+
+
+def net_up(timeout: float = 4.0) -> bool:
+    """Can we resolve and reach the outside at all (two independent hosts)?"""
+    for host in ("partner-api.prizepicks.com", "api.sleeper.app"):
+        try:
+            socket.create_connection((host, 443), timeout=timeout).close()
+            return True
+        except OSError:
+            continue
+    return False
+
+
+NET = {"online": True, "since": None, "checked": None}
+
+
+def heartbeat(running, due):
+    _write(core.DATA / "heartbeat.json", {"at": core.iso(core.now_utc()), "pid": os.getpid(), **NET,
+                                          "running": sorted(running), "next_due_s": {
+                                              k: round(v - time.time()) for k, v in sorted(due.items())}})
+
+
+def raise_nofile(target: int = 4096):
+    """launchd jobs start with 256 open files; that killed the BetOnline collector. Ask for more."""
+    try:
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        want = target if hard == resource.RLIM_INFINITY else min(target, hard)
+        if soft < want:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (want, hard))
+    except (ValueError, OSError):
+        pass
 
 
 def poll(only: set[str] | None, run_id: str, force: bool) -> dict:
@@ -180,16 +254,54 @@ def loop(run_id: str):
     """The daemon (launchd KeepAlive): every source on its own cadence (EVERY, 30 s for the boards), all in
     parallel so a slow site never delays a fast one; the page files are rebuilt as soon as a poll changes
     something (and at least every REBUILD_MAX s), so a board's move reaches the desk within ~30 s."""
-    P = Poller(run_id)
+    raise_nofile()
+    while True:      # the slate / player index need the network: wait for it instead of crash-looping
+        try:
+            P = Poller(run_id)
+            break
+        except Exception as e:  # noqa: BLE001
+            print(f"start: {type(e).__name__}: {e}; retrying in {OFFLINE_RECHECK}s", file=sys.stderr, flush=True)
+            NET.update(online=False, since=NET["since"] or core.iso(core.now_utc()), checked=core.iso(core.now_utc()))
+            heartbeat([], {})
+            time.sleep(OFFLINE_RECHECK)
+    NET.update(online=True, since=None)
     mods = load()
     pool = ThreadPoolExecutor(max_workers=len(mods))
     running: dict[str, object] = {}
     due = {m.SOURCE: 0.0 for m in mods}
     pending: list[dict] = []
     dirty, last_build, last_box, last_prune, last_report = True, 0.0, 0.0, 0.0, time.time()
+    last_hb, last_probe, last_tick = 0.0, 0.0, time.time()
+    backoff: dict[str, float] = {}
     print(f"loop {run_id} -> {core.DATA}: {len(mods)} sources", flush=True)
     while True:
         now = time.time()
+        if now - last_tick > 60:     # the Mac slept (or the process was stopped): everything is due now
+            print(f"resumed after {now - last_tick:.0f}s pause", flush=True)
+            due = {k: now for k in due}
+            P.slate_at = 0
+        last_tick = now
+        if not NET["online"]:
+            if now - last_probe >= OFFLINE_RECHECK:
+                last_probe = now
+                NET["checked"] = core.iso(core.now_utc())
+                if net_up():
+                    print(f"network back (offline since {NET['since']})", flush=True)
+                    NET.update(online=True, since=None)
+                    due = {k: now for k in due}
+                    P.slate_at = 0
+            if not NET["online"]:
+                if now - last_hb >= 5:
+                    heartbeat(running, due)
+                    last_hb = now
+                if now - last_build >= REBUILD_MAX:   # keep latest.json fresh (it says offline)
+                    try:
+                        rebuild(st=P.st, reg=P.reg, lock=P.lock)
+                    except Exception:  # noqa: BLE001
+                        traceback.print_exc()
+                    last_build = now
+                time.sleep(1)
+                continue
         if now - P.slate_at > 600:
             try:
                 P.refresh_slate()
@@ -206,8 +318,21 @@ def loop(run_id: str):
                 pending.append(s)
                 if not s["ok"] or s.get("new_picks") or any((s.get("changes") or {}).values()):
                     dirty = True
+                if s["ok"]:
+                    backoff.pop(sid, None)
+                elif "throttled" in s:    # 429 / 503: back off this source only, doubling up to 15 min
+                    backoff[sid] = min(900, max(2 * backoff.get(sid, 30), s["throttled"]))
+                    due[sid] = time.time() + backoff[sid]
+                    s["backoff_s"] = backoff[sid]
                 if not s["ok"]:
-                    print(f"  {sid}: {s['error']}", flush=True)
+                    print(f"  {sid}: {s['error']}{f' (backing off {backoff[sid]}s)' if sid in backoff else ''}", flush=True)
+                    if s.get("network") and NET["online"] and not net_up():
+                        NET.update(online=False, since=core.iso(core.now_utc()), checked=core.iso(core.now_utc()))
+                        last_probe = time.time()
+                        print("network down: pausing polls, re-checking every "
+                              f"{OFFLINE_RECHECK}s", flush=True)
+                if s.get("gap"):
+                    print(f"  {sid}: gap {s['gap']}", flush=True)
         if now - last_box > 300:
             last_box = now
             try:
@@ -230,6 +355,9 @@ def loop(run_id: str):
         if now - last_prune > 3600:
             last_prune = now
             prune_raw()
+        if now - last_hb >= 5:
+            heartbeat(running, due)
+            last_hb = now
         time.sleep(1)
 
 
@@ -239,10 +367,12 @@ def _game_view(g: dict, st: store.Store, reg: players.Registry, picks: list[dict
     cur = [c for c in st.for_game(g["game_id"])]
     series = store.read_series(g["game_id"])
     hist: dict[tuple, list] = defaultdict(list)
-    for r in series:
+    for r in sorted(series, key=lambda r: r["t"]):   # backfill rows land in the file after the gap they fill
         if r["variant"] == "main":
-            hist[(r["pkey"], r["stat"], r["site"])].append([r["t"], None if r["ev"] == "pulled" else r["line"],
-                                                            r.get("p_over")])
+            # pulled and gap rows are holes: the chart breaks there instead of drawing through
+            hole = r["ev"] in ("pulled", "gap")
+            hist[(r["pkey"], r["stat"], r["site"])].append([r["t"], None if hole else r["line"],
+                                                            None if hole else r.get("p_over")])
     by: dict[tuple, dict] = defaultdict(lambda: {"boards": {}, "alts": []})
     names: dict[str, dict] = {}
     for c in cur:
@@ -378,7 +508,9 @@ def rebuild(today: dt.date | None = None, st: store.Store | None = None, reg: pl
               "authors": authors, "boards": boards, "sources": sources, "unavailable": UNAVAILABLE,
               "unmatched": unmatched, "n_lines_live": sum(not c.get("pulled_at") for c in st.cur.values()),
               "n_picks": len(all_picks), "n_graded": sum(r["result"] in ("W", "L", "P") for r in rows),
-              "last_run": runs[-1]["finished"] if runs else None, "prior": 20.0,
+              "last_run": runs[-1]["finished"] if runs else None, "prior": 20.0, "net": dict(NET),
+              "gaps": [{"source": r_s["source"], **r_s["gap"]} for r_ in runs[-200:] for r_s in r_.get("sources", [])
+                       if r_s.get("gap")][-20:],
               "stats": {k: v[0] for k, v in core.STATS.items()}}
     _write(core.DATA / "latest.json", latest)
     return latest

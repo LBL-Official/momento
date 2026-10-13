@@ -31,6 +31,8 @@ cat > "$PLIST" <<PL
   <key>KeepAlive</key><true/>
   <key>RunAtLoad</key><true/>
   <key>ThrottleInterval</key><integer>30</integer>
+  <key>SoftResourceLimits</key><dict><key>NumberOfFiles</key><integer>4096</integer></dict>
+  <key>HardResourceLimits</key><dict><key>NumberOfFiles</key><integer>8192</integer></dict>
   <key>StandardOutPath</key><string>$ROOT/logs/run.log</string>
   <key>StandardErrorPath</key><string>$ROOT/logs/run.log</string>
   <key>ProcessType</key><string>Background</string>
@@ -40,6 +42,10 @@ cat > "$PLIST" <<PL
 PL
 plutil -lint "$PLIST" >/dev/null
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+for _ in $(seq 1 40); do   # bootout is asynchronous: the old daemon must be gone before bootstrap
+  launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break
+  sleep 0.5
+done
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo "installed $LABEL -> $ROOT (code from $SRC)"
 echo "restart:  launchctl kickstart -k gui/$(id -u)/$LABEL      log: $ROOT/logs/run.log"

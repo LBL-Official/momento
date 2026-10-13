@@ -1,8 +1,10 @@
 """Append-only line time series, the current board, cross-board consensus and discrepancies.
 
     series/<game_id>.jsonl   one row per CHANGE of a (player, stat, site, variant) line: ev = open | move |
-                             price | pulled | back. A poll that sees the same line and prices writes nothing,
-                             so open -> now movement is the file itself.
+                             price | pulled | back | gap | resume | backfill. A poll that sees the same line
+                             and prices writes nothing, so open -> now movement is the file itself. A `gap`
+                             row (t = last good poll, until = the next one) marks time the poller was asleep /
+                             off / offline: charts break there instead of interpolating.
     state/current.json       the latest value per series key, with first_seen / last_seen / open line
 """
 from __future__ import annotations
@@ -25,13 +27,27 @@ class Store:
         self.path = core.DATA / "state" / "current.json"
         self.cur: dict[str, dict] = json.loads(self.path.read_text()) if self.path.exists() else {}
 
-    def apply(self, source: str, lines: list[dict], t: str, game_ids: set[str]) -> dict:
+    def apply(self, source: str, lines: list[dict], t: str, game_ids: set[str], gap_from: str | None = None) -> dict:
         """Merge one successful poll of `source` (one source may carry several sites, e.g. every book on Action
         Network). Keys from this source (for games in the window) that the poll no longer shows are marked
-        pulled. Returns counts."""
+        pulled. Returns counts.
+
+        gap_from: the source's previous successful poll, when it was too long ago (sleep, power-off, network
+        drop). Every line this source had live then gets a `gap` row at gap_from (until = t) and, if the poll
+        shows it unchanged, a `resume` row at t: the board has no history, so the hole is recorded, never
+        interpolated."""
         seen = set()
         rows_by_game: dict[str, list] = defaultdict(list)
-        n = {"open": 0, "move": 0, "price": 0, "pulled": 0, "back": 0}
+        n = {"open": 0, "move": 0, "price": 0, "pulled": 0, "back": 0, "gap": 0}
+        gap_keys = []
+        if gap_from:
+            for k, c in self.cur.items():
+                if c.get("src") == source and not c.get("pulled_at") and c["game_id"] in game_ids:
+                    gap_keys.append(k)
+                    rows_by_game[c["game_id"]].append({"t": gap_from, "ev": "gap", "until": t, **{f: c.get(f) for f in (
+                        "site", "kind", "pkey", "stat", "variant", "line", "p_over")}})
+                    n["gap"] += 1
+        changed = set()
         for r in lines:
             k = _skey(r)
             if k in seen:
@@ -53,6 +69,7 @@ class Store:
             elif any(r[f] != c.get(f) for f in PRICE_FIELDS):
                 ev = "price"
             if ev:
+                changed.add(k)
                 for f in ("line", "name", "team", "site_pid", "note", *PRICE_FIELDS):
                     c[f] = r[f]
                 c["last_change"] = t
@@ -67,13 +84,23 @@ class Store:
                                                    "pkey": c["pkey"], "stat": c["stat"], "variant": c["variant"],
                                                    "line": c["line"]})
                 n["pulled"] += 1
+        for k in gap_keys:
+            c = self.cur[k]
+            if k in seen and k not in changed:
+                rows_by_game[c["game_id"]].append({"t": t, "ev": "resume", **{f: c.get(f) for f in (
+                    "site", "kind", "pkey", "stat", "variant", "line", "over", "under", "p_over")}})
+        self.gap_keys = gap_keys
+        self.add_rows(rows_by_game)
+        return n
+
+    @staticmethod
+    def add_rows(rows_by_game: dict[str, list]):
         for gid, rows in rows_by_game.items():
             p = core.DATA / "series" / f"{gid}.jsonl"
             p.parent.mkdir(parents=True, exist_ok=True)
             with p.open("a") as fh:
                 for r in rows:
                     fh.write(json.dumps(r, separators=(",", ":")) + "\n")
-        return n
 
     def save(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -101,7 +128,7 @@ def line_at(series: list[dict], tip: str) -> dict[tuple, dict]:
         k = (r["pkey"], r["stat"], r["site"], r["variant"])
         if r["ev"] == "pulled":
             out.pop(k, None)
-        else:
+        elif r["ev"] != "gap":          # a gap is a hole in our record, not a change of line
             out[k] = r
     return out
 

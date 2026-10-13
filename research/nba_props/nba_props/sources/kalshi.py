@@ -75,3 +75,43 @@ def fetch(ctx: core.Ctx) -> dict:
     for s in SERIES:
         out += parse(s, ctx.f.json(URL.format(s=s)).get("markets", []), ctx)
     return {"lines": out, "picks": []}
+
+
+CANDLES = ("https://api.elections.kalshi.com/trade-api/v2/series/{s}/markets/{t}/candlesticks"
+           "?start_ts={a}&end_ts={b}&period_interval=1")
+
+
+def _close(side: dict | None) -> float | None:
+    if not side:
+        return None
+    v = side.get("close_dollars", side.get("close"))
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return None
+    return v * 100 if side.get("close_dollars") is not None else v
+
+
+def backfill(ctx: core.Ctx, rows: list[dict], t_from: float, t_to: float) -> dict[str, list]:
+    """Kalshi keeps 1-minute candles: fill a gap in each rung's YES mid (the rung's line never moves), one
+    `backfill` row per minute the mid changed. The boards and books keep no history; their gaps stay holes."""
+    out: dict[str, list] = {}
+    for r in rows:
+        tk = r.get("note") or ""
+        if not tk.startswith("KX"):
+            continue
+        d = ctx.f.json(CANDLES.format(s=tk.split("-")[0], t=tk, a=int(t_from), b=int(t_to)))
+        last = None
+        for c in d.get("candlesticks", []):
+            bid, ask = _close(c.get("yes_bid")), _close(c.get("yes_ask"))
+            if bid is None or ask is None or ask <= 0 or ask < bid:
+                continue
+            mid = round((bid + ask) / 200, 4)
+            if mid == last:
+                continue
+            last = mid
+            out.setdefault(r["game_id"], []).append({
+                "t": core.iso(core.dt.datetime.fromtimestamp(c["end_period_ts"], core.dt.timezone.utc)), "ev": "backfill",
+                **{f: r.get(f) for f in ("site", "kind", "pkey", "stat", "variant", "line")},
+                "over": f"c{bid:.0f}/{ask:.0f}", "under": None, "p_over": mid})
+    return out

@@ -176,3 +176,34 @@ def test_odds_helpers(env):
     assert core.american("+105") == 105 and core.american("-120") == -120 and core.american("1.91") == -110
     assert abs(core.devig2(core.prob_of(-110), core.prob_of(-110)) - 0.5) < 1e-9
     json.dumps(core.line_rec("x", "book", "g", "p", "pts", 1, p_over=0.5))
+
+
+def test_gap_marker_and_resume(env):
+    from nba_props import core, store
+    st = store.Store()
+    gids = {GAME["game_id"]}
+    L = lambda line: core.line_rec("underdog", "dfs", GAME["game_id"], "nba:1628369", "pts", line)  # noqa: E731
+    M = lambda line: core.line_rec("underdog", "dfs", GAME["game_id"], "nba:1630595", "pts", line)  # noqa: E731
+    st.apply("underdog", [L(26.5), M(24.5)], "2026-10-19T10:00:00+00:00", gids)
+    # the Mac slept 3 h: Tatum unchanged, Cunningham moved
+    n = st.apply("underdog", [L(26.5), M(25.5)], "2026-10-19T13:00:00+00:00", gids, gap_from="2026-10-19T10:00:30+00:00")
+    assert n["gap"] == 2 and n["move"] == 1
+    rows = store.read_series(GAME["game_id"])
+    evs = [(r["ev"], r["pkey"][-4:], r["t"][11:16]) for r in rows]
+    assert ("gap", "8369", "10:00") in evs and ("gap", "0595", "10:00") in evs
+    assert ("resume", "8369", "13:00") in evs and ("move", "0595", "13:00") in evs
+    assert not any(e == ("resume", "0595", "13:00") for e in evs)      # the move row already marks the resume
+    gap = next(r for r in rows if r["ev"] == "gap")
+    assert gap["until"] == "2026-10-19T13:00:00+00:00"
+    close = store.line_at(rows, GAME["tip"])
+    assert close[("nba:1628369", "pts", "underdog", "main")]["line"] == 26.5   # a gap never drops the line
+
+
+def test_network_error_classification(env):
+    import socket
+    import urllib.error
+    from nba_props import run
+    assert run.is_network_error(urllib.error.URLError(socket.gaierror(8, "nodename nor servname")))
+    assert run.is_network_error(TimeoutError())
+    assert not run.is_network_error(urllib.error.HTTPError("u", 403, "Forbidden", {}, None))
+    assert not run.is_network_error(KeyError("x"))
