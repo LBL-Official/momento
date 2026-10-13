@@ -44,3 +44,6 @@
 .rt-wtag { color: var(--cyan); border: 1px solid var(--cyan-soft); padding: 0 6px; font-size: 11px; }
 .rt-depth { margin: 2px 0 4px; font-size: 12px; }
 .rt-depth small { color: var(--faint); }
+/* top-bar refresh button (refresh.js) */
+.rf-btn { white-space: nowrap; }
+.rf-btn.rf-stale { color: #000; background: var(--yellow); border-color: var(--yellow); }
