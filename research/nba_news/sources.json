@@ -1,9 +1,9 @@
 {
- "_doc": "Editable source + reporter list for research/nba_news. cadence_s per source; Bluesky accounts poll on tier_cadence_s by their tier (1 national insider/official, 2 team beat, 3 aggregator). Edit, then re-run tools/install_launchd.sh (or edit ~/MomentoArchive/news/sources.json directly: the runner hot-reloads it).",
+ "_doc": "Editable source + reporter list for research/nba_news. cadence_s per source; Bluesky accounts poll on tier_cadence_s by their tier (1 national insider/official, 2 team beat, 3 aggregator). Target: an item shows on the desk within 30 s of the source publishing it (every fast source polls <= 25 s). Edit, then re-run tools/install_launchd.sh (or edit ~/MomentoArchive/news/sources.json directly: the runner hot-reloads it).",
  "workers": 6,
  "max_items": 600,
  "host_min_gap_s": {
-  "public.api.bsky.app": 0.25,
+  "public.api.bsky.app": 0.1,
   "site.api.espn.com": 0.5,
   "www.rotowire.com": 2.0,
   "ak-static.cms.nba.com": 1.0
@@ -11,7 +11,7 @@
  "sources": {
   "nba_injury_report": {
    "type": "nba_injury_report",
-   "cadence_s": 60,
+   "cadence_s": 15,
    "tier": 1,
    "author": "NBA official injury report",
    "lookback_slots": 3,
@@ -19,26 +19,26 @@
   },
   "nba_lineups": {
    "type": "nba_lineups",
-   "cadence_s": 60,
+   "cadence_s": 15,
    "tier": 1,
    "author": "NBA.com lineups"
   },
   "espn_injuries": {
    "type": "espn_injuries",
-   "cadence_s": 90,
+   "cadence_s": 15,
    "tier": 2,
    "author": "ESPN injuries",
    "fresh_min": 180
   },
   "espn_news": {
    "type": "espn_news",
-   "cadence_s": 60,
+   "cadence_s": 15,
    "tier": 2,
    "author": "ESPN"
   },
   "rotowire_lineups": {
    "type": "rotowire_lineups",
-   "cadence_s": 120,
+   "cadence_s": 25,
    "tier": 3,
    "author": "RotoWire lineups"
   },
@@ -48,12 +48,13 @@
    "cadence_s": 60,
    "tier": 3,
    "author": "RotoWire",
-   "player_titles": true
+   "player_titles": true,
+   "_note": "RotoWire serves this feed with a 300 s CDN cache; rotowirenba.bsky.social carries the same blurbs uncached"
   },
   "realgm_wiretap": {
    "type": "rss",
    "url": "https://basketball.realgm.com/rss/wiretap/0/0.xml",
-   "cadence_s": 300,
+   "cadence_s": 30,
    "tier": 3,
    "author": "RealGM",
    "skip_title_regex": "^Get Your Latest"
@@ -61,24 +62,24 @@
   "cbs_nba": {
    "type": "rss",
    "url": "https://www.cbssports.com/rss/headlines/nba/",
-   "cadence_s": 300,
+   "cadence_s": 30,
    "tier": 3,
    "author": "CBS Sports"
   },
   "bluesky": {
    "type": "bluesky",
-   "cadence_s": 15,
+   "cadence_s": 5,
    "tier_cadence_s": {
-    "1": 45,
-    "2": 90,
-    "3": 180
+    "1": 15,
+    "2": 20,
+    "3": 25
    },
-   "workers": 4,
+   "workers": 6,
    "fresh_min": 120
   },
   "x": {
    "type": "x",
-   "cadence_s": 60,
+   "cadence_s": 15,
    "token_file": "~/.momento/x_bearer_token",
    "_note": "disabled without a token; X API v2 user timelines of the platform=x reporters"
   },

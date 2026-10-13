@@ -30,7 +30,7 @@ from .sources import REGISTRY, Ctx
 from .sources.social import keep_social
 
 ESPN_SB = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={d:%Y%m%d}"
-WRITE_EVERY_S = 20
+WRITE_EVERY_S = 10
 
 
 def log(*a) -> None:
