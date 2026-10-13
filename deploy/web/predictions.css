@@ -1,0 +1,41 @@
+/* PREDICTIONS page (predictions.js). Same terminal look as app.css. */
+.pr-g { margin-bottom: 10px; padding: 0; }
+.pr-gh { display: flex; gap: 12px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.pr-gh:hover { background: var(--box2); }
+.pr-tag { color: var(--yellow); border: 1px solid var(--yellow-soft); padding: 0 6px; font-size: 11px; }
+.pr-ms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pr-m { padding: 6px 10px; border-right: 1px solid var(--line); min-width: 0; }
+.pr-m:last-child { border-right: 0; }
+.pr-mh { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.pr-kv td { padding: 1px 0; }
+.pr-kv td:last-child { text-align: right; }
+.pr-picks { border-top: 1px solid var(--line); margin: 0; }
+.pr-picks td, .pr-picks th { padding: 2px 8px; }
+.pr-sum { padding: 4px 10px; color: var(--dim); border-bottom: 1px solid var(--line); }
+.pr-day { margin: 12px 0 6px; color: var(--text); }
+.pr-foot { font-size: 11.5px; margin: 10px 2px; max-width: 1100px; }
+.pr-ci { width: 130px; height: 10px; display: block; }
+.pr-bench td, .pr-bench th { padding: 2px 6px; }
+#pr select { background: var(--box2); border: 1px solid var(--line2); padding: 1px 4px; margin-right: 10px; }
+@media (max-width: 900px) { .pr-ms { grid-template-columns: 1fr; } .pr-m { border-right: 0; border-bottom: 1px solid var(--line); } }
+/* line movement strip (latest.json.lines) and articles */
+.pr-ln { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.pr-lc { padding: 5px 10px; border-right: 1px solid var(--line); min-width: 0; }
+.pr-lc:last-child { border-right: 0; }
+.pr-lh { color: var(--dim); font-size: 11px; margin-bottom: 2px; }
+.pr-sp { width: 100%; max-width: 220px; height: 26px; display: block; }
+.pr-nos { display: block; height: 26px; line-height: 26px; }
+.pr-steam { color: #000; background: var(--yellow); padding: 0 6px; font-size: 11px; font-weight: 700; }
+.pr-ld { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; padding: 6px 10px; border-top: 1px solid var(--line); }
+.pr-books td, .pr-books th { padding: 1px 6px; }
+.pr-arts { border-top: 1px solid var(--line); }
+.pr-art { padding: 5px 10px; border-bottom: 1px solid var(--line); }
+.pr-art:last-child { border-bottom: 0; }
+.pr-arth { display: flex; gap: 8px; align-items: baseline; }
+.pr-arth a { color: var(--text); text-decoration: none; }
+.pr-arth a:hover { text-decoration: underline; }
+.pr-artm { display: flex; gap: 10px; flex-wrap: wrap; align-items: baseline; margin-top: 2px; }
+.pr-site { color: var(--cyan); min-width: 84px; font-size: 11px; }
+.pr-chip { border: 1px solid var(--line2); padding: 0 6px; }
+.pr-exc { font-size: 11.5px; margin-top: 2px; max-width: 1100px; }
+@media (max-width: 900px) { .pr-ln { grid-template-columns: 1fr 1fr; } .pr-ld { grid-template-columns: 1fr; } }

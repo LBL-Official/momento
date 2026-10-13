@@ -1,0 +1,176 @@
+# NBA site / author predictions
+
+Daily scrape of every public NBA prediction source: experts, site models, public betting splits and exchange
+prices. Each author's pick is graded against the final, and each author keeps a running record with a 95%
+interval. The output feeds the Momento Desk **Predictions** page (`deploy/web/predictions.js`, after
+Portfolio), which you use as a consensus and context variable for manual trading.
+
+This is research context. It submits nothing, places nothing and links no order code. It does not touch
+`momento-nba-001`, `momento-live` or the bots.
+
+## Run
+
+```bash
+cd research/nba_predictions
+python3 -m nba_predictions.run                    # today + tomorrow (ET), refresh and grade the last 7 days
+python3 -m nba_predictions.run --date 2026-10-12  # one slate; a past date is a retroactive (post-tip) capture
+python3 -m nba_predictions.run --only kalshi,covers
+python3 -m nba_predictions.run --rebuild          # regrade and rewrite latest.json without scraping
+python3 -m nba_predictions.lines                  # one 5-minute line poll (what the lines agent runs)
+python3 -m nba_predictions.lines --summarise      # rebuild the line summaries from stored polls, no fetching
+NBA_ARTICLE_SITES=covers,si python3 -m nba_predictions.run --only articles   # articles from some sites only
+tools/install_launchd.sh                          # install / update both agents (copies code out of ~/Desktop)
+```
+
+Two launchd agents, both running from `~/MomentoArchive/predictions/runtime` (logs in `../logs/`):
+
+| Label | When | What |
+|---|---|---|
+| `com.momento.predictions.daily` | 07:00 11:00 14:30 15:45 18:00 23:55 PT | every pick source + the articles, grade, rebuild `latest.json` (`run.log`) |
+| `com.momento.predictions.lines` | every 300 s | line / volume poll, merges `lines` into `latest.json` (`lines.log`) |
+
+Data lives in `$NBA_PREDICTIONS_DATA`, default `~/MomentoArchive/predictions/data`. It is kept outside
+`~/Desktop` because launchd cannot read the Desktop.
+
+| File | Contents |
+|---|---|
+| `picks.jsonl` | Every capture, append-only. This is the history the benchmarks come from. |
+| `games/<date>.json` | The ESPN slate, finals, and the DraftKings close used to grade picks that state no line. |
+| `runs.jsonl` | Per-run, per-source status: ok / empty / error, counts, timings. |
+| `raw/<date>/<run>/` | Every fetched page, gzipped, so a parser can be re-run offline. |
+| `latest.json` | What the desk page reads. |
+| `benchmarks.json` | The author table. |
+| `lines/<date>.jsonl` | The 5-minute line polls, one row per game per poll, append-only. |
+| `lines/polls.jsonl` | Per-poll status: per-source ok / error, requests, bytes, coverage. |
+| `lines/raw/<date>/<HHMMSS>/` | Every poll response, gzipped. |
+| `lines/summary/<date>.json`, `lines_latest.json` | Per-game movement summaries (also `latest.json["lines"]`). |
+| `articles.jsonl` | Every captured article (metadata, excerpt, parsed picks), append-only. |
+| `article_runs.jsonl` | Per-run, per-site article status. |
+
+`latest.json` has two writers (the daily rebuild and the line poller), serialised by `flock` on
+`.latest.lock` and replaced atomically; the poller only swaps the `lines` section.
+
+## Record shape
+
+One pick is one author's prediction on one market of one game: `source`, `author`, `kind`
+(expert | model | public | market), `market` (moneyline | spread | total), `side` (home | away | over |
+under). It also carries:
+
+- `line`: from the picked side's view. -4.5 means the picked team lays 4.5.
+- `prob`: only when the site states one.
+- `proj_home` / `proj_away`: projected score, when given.
+- `weight`: the betting share, for public splits.
+- `captured_at` and `capture`: `pre_tip` or `post_tip`.
+
+Exchange prices taken from history are stamped with the price's own time. A Kalshi or Polymarket mid at tip
+is therefore a genuine pre-tip prediction even when it is fetched later.
+
+## Grading and benchmarks
+
+- **Graded pick:** the **latest pre-tip** capture per (game, source, author, market). An author seen only
+  after tip, as in a retroactive run, is graded as *retro*. Retro picks are shown but never enter the
+  record or its interval.
+- **Moneyline:** graded on the winner.
+- **Spread:** margin + line > 0 wins, = 0 pushes.
+- **Total:** compared with the line.
+- **Fallback line:** when a pick states no line, the DraftKings close from the ESPN game page is used.
+- **Author record:** per (source, author, market) and per season type. Each record has:
+  - W-L-P and hit rate, with a **Wilson 95% interval**.
+  - The last 30 picks.
+  - **Brier** and log loss, where a probability is stated.
+  - A **shrunk** hit rate, `(W + 20) / (N + 40)`. That is a Beta(20, 20) prior centred on 50%, so an
+    author needs roughly a season of picks to earn weight.
+- **Consensus per game and market:**
+  - The vote count.
+  - A **record-weighted lean**: the sum of the log-odds of each author's shrunk hit rate. An author with no
+    record contributes 0.
+  - The mean model probability, set against the Kalshi, Polymarket and book prices.
+  - Public splits.
+
+## Sources (2026-10-12 test run)
+
+| id | What | Preseason |
+|---|---|---|
+| `espn` | DraftKings line on the ESPN game page (close); ESPN BPI when published | line yes, BPI no |
+| `actionnet` | Action Network public ticket % / money %, median moneyline of 6-7 books | yes |
+| `kalshi` | KXNBAGAME YES mid at tip (public candles), live mid before tip | yes |
+| `polymarket` | Polymarket moneyline at tip (CLOB price history) | yes |
+| `scoresandodds` | SAO public consensus (bets % / money %) | yes, closer to the day |
+| `covers` | Covers analysts (named), Covers contest consensus | analysts yes; consensus regular season only |
+| `teamrankings` | TeamRankings model: win prob, ATS and O/U picks with probability | regular season only |
+| `cbs` | CBS Sports expert-picks grid (spread and O/U) | regular season only |
+| `pickswise` | Pickswise writers' picks (named, stars) | from 10/20 |
+| `dimers` | Dimers model win / cover / over probabilities and projected score | regular season only |
+| `dratings` | DRatings model win prob and projected score (completed pages keep the pregame line) | see `runs.jsonl` |
+| `oddsshark` | OddsShark computer pick (projected score vs line) | see `runs.jsonl` |
+| `docsports` | Doc's Sports free handicapper picks | see `runs.jsonl` |
+| `oddstrader` | OddsTrader picks | see `runs.jsonl` |
+
+Paywalled pages (SportsLine, SAO premium) are not bypassed. A site that has nothing for a slate shows as
+*empty* on the Sources tab. A site that breaks shows as *error*, and the other sources still run.
+
+## Line polling (`lines.py`, every 5 minutes)
+
+Today's and tomorrow's games (Pacific day), until each game is final. One request per source per poll where the
+API returns the whole slate, 7-8 GETs a poll (~1 MB uncompressed, ~80 KB gzipped raw):
+
+| Source | Request | Stored per game |
+|---|---|---|
+| ESPN scoreboard | 1 per date | DraftKings line ESPN shows: spread / total / moneyline, current and open; game status |
+| Action Network scoreboard | 1 per date | every book's moneyline, spread, total with prices (DraftKings, FanDuel, BetMGM, Caesars, bet365, BetRivers, Fanatics, HardRock, theScore, Unibet, Bally, Parx, BetVictor, TonyBet as they appear), Action's consensus and **Open** line, public ticket % / money % (ML home, ATS home, over), number of bets |
+| Kalshi `KXNBAGAME` / `KXNBASPREAD` / `KXNBATOTAL` | 1 per series | home YES bid / ask / mid / last, volume, open interest, 24 h volume; the spread and total ladders (each quoted rung) and the **fair line** where the two-sided ladder mids cross 50% |
+| Polymarket gamma, series 10345 | 1 | moneyline best bid / ask / last for the home team (gamma's CLOB top of book), volume, liquidity; the spread and total line priced nearest 50/50 |
+
+Summary per game (`lines_latest.json`, the page's strip):
+
+- **Open → now**: books consensus = median of the real books (Action's consensus, Open and the exchanges excluded);
+  open = Action Network's Open line, else the first poll. Exchanges: first poll → now.
+- **Steam**: pre-tip only, a move of ≥ 1 pt consensus spread, ≥ 2 pt consensus total, ≥ 3¢ Kalshi or Polymarket mid,
+  ≥ 1.5 / 3 pt Kalshi fair spread / total (ladders with ≥ 4 two-sided rungs), against any poll in the previous 15 minutes. Not repeated in the same
+  direction within 15 minutes.
+- **Public drift**: latest minus first poll, ticket % and money %.
+- **Volume**: Kalshi volume now, +15 min, +1 h, since first poll, open interest; ladder volumes; Polymarket volume and liquidity.
+- **Series** (≤ 240 points): Kalshi mid, consensus spread / total, Polymarket mid, Kalshi volume, Kalshi fair lines.
+
+## Articles (`articles/`, in the daily run)
+
+The `articles` source runs every site module in `nba_predictions/articles/` (one per site, `find(f, date, games)`).
+Each site lists its NBA preview / prediction articles (sitemap, RSS, listing page or the JSON its pages use),
+keeps those about a game on the slate date (both teams named in the slug / title), and fetches each article once.
+Per article it stores title, byline, URL, published / modified time, the game, the page's **own meta description**
+cut to 280 characters (never the body), the sentences the picks were read from, and the picks.
+
+Picks are parsed from the article's stated pick (`Pick:`, `Best bet:`, `Prediction:`, `Our pick:` ...; a structured
+pick box where the site has one) into the normal pick record: `source = "<site>.art"`, `kind = expert`,
+`author` = the byline, one pick per market. Props, halves / quarters, parlays and projected scores are not picks.
+An article without a byline is shown but its picks keep no record. Paywalled, login or bot-walled pages
+(401 / 403 / 429 or a challenge page) are skipped, never bypassed. Doc's Sports article picks are already captured
+by the `docsports` source, so its article records carry metadata only.
+
+| Site | Listing (1 request) | Yield (2026-10-12/13 test runs) |
+|---|---|---|
+| `covers` | editorial sitemap (~7 days) | single-game previews ("best bet:") + daily roundups split per game; 10/11 preseason roundup: 4 articles, 4 ML picks; nothing yet for 10/12-13 |
+| `actionnet` | monthly post sitemap | per-game previews, daily roundups split per game; 10/12: 2 articles, 2 picks; PRO content never fetched |
+| `bettingpros` | articles sitemap (latest 100, so retro > ~3 days finds nothing) | daily roundups + single-game pages; 10/11: 3 games / 5 picks, 10/12: 3 games / 4 picks |
+| `si` | news sitemap | 10/12: 4 previews; betting articles declare themselves subscriber content, so metadata only, no picks |
+| `yahoo` | NBA RSS feed (~18 h) | 10/12: 1 preview; copies syndicated from sites with their own module are skipped |
+| `cbs` | news + betting news sitemaps (~48 h) | no preseason articles; "Pick:" lines (expert) and SportsLine model's free total lean / best-bets headings (kind=model); SportsLine-gated picks not fetched |
+| `fanduel` | monthly article sitemap | no NBA preseason articles; built on 2025-26 formats (Data Skrive previews with numberFire win %, expert roundups) |
+| `dimers` | news sitemap (~2 days) | no preseason articles; built on 2025-26 per-game pick box (spread / ML / total with probabilities) and daily best bets |
+| `pickswise` | NBA news sitemap | newest NBA article is from June; last season's per-game articles were SGP / props (stored, no picks) |
+| `docsports` | free-picks listing | no preseason articles; metadata only (picks come from the `docsports` source) |
+| `oddsshark` | sitemap (410 Gone) | folded into Covers; returns nothing |
+
+## Desk page
+
+`deploy/web/predictions.js` + `predictions.css`, served from `/api/predictions` (no new desk endpoints, no desk
+restart needed: the line poller merges into `latest.json`, whose stamp drives the page refresh):
+
+- **slate**: each game card has a line strip (Kalshi mid, consensus spread and total sparklines with the tip marked,
+  open → now, Kalshi fair and Polymarket lines, volume, public % with drift) and STEAM badges; expanding a card
+  shows every book's line, the steam list and the game's articles.
+- **articles**: articles per game (upcoming or past, filter by site) with their parsed picks, each pick's result
+  and the author's record, plus the per-site status table.
+- **sources**: also the last line poll's per-source status and coverage.
+
+Tests: `python -m pytest research/nba_predictions/tests`.
