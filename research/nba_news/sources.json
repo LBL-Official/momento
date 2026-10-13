@@ -1,0 +1,740 @@
+{
+ "_doc": "Editable source + reporter list for research/nba_news. cadence_s per source; Bluesky accounts poll on tier_cadence_s by their tier (1 national insider/official, 2 team beat, 3 aggregator). Edit, then re-run tools/install_launchd.sh (or edit ~/MomentoArchive/news/sources.json directly: the runner hot-reloads it).",
+ "workers": 6,
+ "max_items": 600,
+ "host_min_gap_s": {
+  "public.api.bsky.app": 0.25,
+  "site.api.espn.com": 0.5,
+  "www.rotowire.com": 2.0,
+  "ak-static.cms.nba.com": 1.0
+ },
+ "sources": {
+  "nba_injury_report": {
+   "type": "nba_injury_report",
+   "cadence_s": 60,
+   "tier": 1,
+   "author": "NBA official injury report",
+   "lookback_slots": 3,
+   "initial_min_imp": 0.35
+  },
+  "nba_lineups": {
+   "type": "nba_lineups",
+   "cadence_s": 60,
+   "tier": 1,
+   "author": "NBA.com lineups"
+  },
+  "espn_injuries": {
+   "type": "espn_injuries",
+   "cadence_s": 90,
+   "tier": 2,
+   "author": "ESPN injuries",
+   "fresh_min": 180
+  },
+  "espn_news": {
+   "type": "espn_news",
+   "cadence_s": 60,
+   "tier": 2,
+   "author": "ESPN"
+  },
+  "rotowire_lineups": {
+   "type": "rotowire_lineups",
+   "cadence_s": 120,
+   "tier": 3,
+   "author": "RotoWire lineups"
+  },
+  "rotowire_news": {
+   "type": "rss",
+   "url": "https://www.rotowire.com/rss/news.php?sport=NBA",
+   "cadence_s": 60,
+   "tier": 3,
+   "author": "RotoWire",
+   "player_titles": true
+  },
+  "realgm_wiretap": {
+   "type": "rss",
+   "url": "https://basketball.realgm.com/rss/wiretap/0/0.xml",
+   "cadence_s": 300,
+   "tier": 3,
+   "author": "RealGM",
+   "skip_title_regex": "^Get Your Latest"
+  },
+  "cbs_nba": {
+   "type": "rss",
+   "url": "https://www.cbssports.com/rss/headlines/nba/",
+   "cadence_s": 300,
+   "tier": 3,
+   "author": "CBS Sports"
+  },
+  "bluesky": {
+   "type": "bluesky",
+   "cadence_s": 15,
+   "tier_cadence_s": {
+    "1": 45,
+    "2": 90,
+    "3": 180
+   },
+   "workers": 4,
+   "fresh_min": 120
+  },
+  "x": {
+   "type": "x",
+   "cadence_s": 60,
+   "token_file": "~/.momento/x_bearer_token",
+   "_note": "disabled without a token; X API v2 user timelines of the platform=x reporters"
+  },
+  "hoopshype_rumors": {
+   "type": "rss",
+   "url": "https://hoopshype.com/rumors/feed/",
+   "enabled": false,
+   "_note": "402 to non-browser clients (2026-10-12)"
+  },
+  "nba_com_news": {
+   "type": "rss",
+   "url": "https://www.nba.com/news/rss.xml",
+   "enabled": false,
+   "_note": "403 (2026-10-12)"
+  },
+  "espn_rss": {
+   "type": "rss",
+   "url": "https://www.espn.com/espn/rss/nba/news",
+   "enabled": false,
+   "_note": "202 with empty body (2026-10-12); espn_news covers it"
+  }
+ },
+ "reporters": [
+  {
+   "name": "Shams Charania (X mirror)",
+   "handle": "shamsbot.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "mirror",
+   "outlet": "ESPN",
+   "enabled": true,
+   "note": "unofficial bot reposting his X posts; createdAt = mirror time"
+  },
+  {
+   "name": "Marc Stein",
+   "handle": "thesteinline.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "The Stein Line",
+   "enabled": true
+  },
+  {
+   "name": "Jake Fischer",
+   "handle": "jakelfischer.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "The Stein Line / Yahoo",
+   "enabled": true,
+   "note": "posts rarely on Bluesky"
+  },
+  {
+   "name": "Chris Haynes",
+   "handle": "chrisbhaynes.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "independent",
+   "enabled": true,
+   "note": "inactive since 2025-05"
+  },
+  {
+   "name": "Michael Scotto",
+   "handle": "mikeascotto.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "HoopsHype",
+   "enabled": true
+  },
+  {
+   "name": "Keith Smith",
+   "handle": "keithsmithnba.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "Spotrac",
+   "enabled": true,
+   "note": "transactions / cap"
+  },
+  {
+   "name": "Howard Beck",
+   "handle": "howardbeck.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "The Ringer",
+   "enabled": true
+  },
+  {
+   "name": "Vince Goodwill",
+   "handle": "vincegoodwill.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "ESPN",
+   "enabled": true
+  },
+  {
+   "name": "Tim MacMahon",
+   "handle": "bannedmacmahon.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [
+    "DAL"
+   ],
+   "kind": "reporter",
+   "outlet": "ESPN",
+   "enabled": true
+  },
+  {
+   "name": "Sam Amick",
+   "handle": "samamick.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "The Athletic",
+   "enabled": true
+  },
+  {
+   "name": "Kelly Iko",
+   "handle": "kellyiko.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "Yahoo Sports",
+   "enabled": true
+  },
+  {
+   "name": "Chris Mannix",
+   "handle": "sichrismannix.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "Sports Illustrated",
+   "enabled": true
+  },
+  {
+   "name": "Fred Katz",
+   "handle": "fredkatz.bsky.social",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [
+    "NY"
+   ],
+   "kind": "reporter",
+   "outlet": "The Athletic",
+   "enabled": true
+  },
+  {
+   "name": "NBA",
+   "handle": "nba.com",
+   "platform": "bluesky",
+   "tier": 1,
+   "teams": [],
+   "kind": "official",
+   "outlet": "NBA",
+   "enabled": true
+  },
+  {
+   "name": "Eric Pincus",
+   "handle": "ericpincus.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "Sports Business Classroom",
+   "enabled": true
+  },
+  {
+   "name": "Jeff Zillgitt",
+   "handle": "jeffzillgitt.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "USA Today",
+   "enabled": true
+  },
+  {
+   "name": "Anthony Slater",
+   "handle": "anthonyvslater.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "GS"
+   ],
+   "kind": "reporter",
+   "outlet": "ESPN",
+   "enabled": true
+  },
+  {
+   "name": "Jack Simone",
+   "handle": "jacksimone.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "BOS"
+   ],
+   "kind": "reporter",
+   "outlet": "Boston Sports Journal",
+   "enabled": true
+  },
+  {
+   "name": "Brian Robb",
+   "handle": "brianrobb.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "BOS"
+   ],
+   "kind": "reporter",
+   "outlet": "MassLive",
+   "enabled": true
+  },
+  {
+   "name": "Bobby Krivitsky",
+   "handle": "bobbykrivitsky.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "BOS"
+   ],
+   "kind": "reporter",
+   "outlet": "Forbes",
+   "enabled": true
+  },
+  {
+   "name": "Jared Weiss",
+   "handle": "jaredweissnba.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "BOS"
+   ],
+   "kind": "reporter",
+   "outlet": "The Athletic",
+   "enabled": true
+  },
+  {
+   "name": "Vinny Benedetto",
+   "handle": "vbenedetto.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "DEN"
+   ],
+   "kind": "reporter",
+   "outlet": "Denver Gazette",
+   "enabled": true
+  },
+  {
+   "name": "Omari Sankofa II",
+   "handle": "omarisankofa.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "DET"
+   ],
+   "kind": "reporter",
+   "outlet": "Detroit Free Press",
+   "enabled": true
+  },
+  {
+   "name": "Kerith Burke",
+   "handle": "kerithburke.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "GS"
+   ],
+   "kind": "reporter",
+   "outlet": "NBC Sports Bay Area",
+   "enabled": true
+  },
+  {
+   "name": "Dalton Johnson",
+   "handle": "daltonjohnson.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "GS"
+   ],
+   "kind": "reporter",
+   "outlet": "NBC Sports Bay Area",
+   "enabled": true
+  },
+  {
+   "name": "Monte Poole",
+   "handle": "montepoole.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "GS"
+   ],
+   "kind": "reporter",
+   "outlet": "NBC Sports Bay Area",
+   "enabled": true
+  },
+  {
+   "name": "Scott Agness",
+   "handle": "scottagness.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "IND"
+   ],
+   "kind": "reporter",
+   "outlet": "Fieldhouse Files",
+   "enabled": true
+  },
+  {
+   "name": "Dustin Dopirak",
+   "handle": "dustindopirak.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "IND"
+   ],
+   "kind": "reporter",
+   "outlet": "Indianapolis Star",
+   "enabled": true
+  },
+  {
+   "name": "Law Murray",
+   "handle": "lawmurraythenu.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "LAC"
+   ],
+   "kind": "reporter",
+   "outlet": "The Athletic",
+   "enabled": true
+  },
+  {
+   "name": "Dan Woike",
+   "handle": "danwoikesports.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "LAL"
+   ],
+   "kind": "reporter",
+   "outlet": "The Athletic",
+   "enabled": true
+  },
+  {
+   "name": "Khobi Price",
+   "handle": "khobiprice.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "LAL"
+   ],
+   "kind": "reporter",
+   "outlet": "California Post",
+   "enabled": true
+  },
+  {
+   "name": "Drew Hill",
+   "handle": "drewhilldailym.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "MEM"
+   ],
+   "kind": "reporter",
+   "outlet": "Daily Memphian",
+   "enabled": true
+  },
+  {
+   "name": "Jim Owczarski",
+   "handle": "jimowczarski.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "MIL"
+   ],
+   "kind": "reporter",
+   "outlet": "Milwaukee Journal Sentinel",
+   "enabled": true
+  },
+  {
+   "name": "Jon Krawczynski",
+   "handle": "jonkrawczynski.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "MIN"
+   ],
+   "kind": "reporter",
+   "outlet": "The Athletic",
+   "enabled": true
+  },
+  {
+   "name": "Sarah Todd",
+   "handle": "nbasarah.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "MIN"
+   ],
+   "kind": "reporter",
+   "outlet": "Minnesota Star Tribune",
+   "enabled": true
+  },
+  {
+   "name": "Shamit Dua",
+   "handle": "fearthebrown.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "NO"
+   ],
+   "kind": "reporter",
+   "outlet": "intheno.net",
+   "enabled": true
+  },
+  {
+   "name": "Stefan Bondy",
+   "handle": "sbondynba.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "NY"
+   ],
+   "kind": "reporter",
+   "outlet": "New York Post",
+   "enabled": true
+  },
+  {
+   "name": "Kristian Winfield",
+   "handle": "krisplashed.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "NY"
+   ],
+   "kind": "reporter",
+   "outlet": "NY Daily News",
+   "enabled": true
+  },
+  {
+   "name": "Derek Bodner",
+   "handle": "derekbodner.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "PHI"
+   ],
+   "kind": "reporter",
+   "outlet": "PHLY",
+   "enabled": true
+  },
+  {
+   "name": "James Ham",
+   "handle": "jameshamnba.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "SAC"
+   ],
+   "kind": "reporter",
+   "outlet": "ESPN 1320 / The Kings Beat",
+   "enabled": true
+  },
+  {
+   "name": "Jeff McDonald",
+   "handle": "jmcdonaldsa.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "SA"
+   ],
+   "kind": "reporter",
+   "outlet": "San Antonio Express-News",
+   "enabled": true
+  },
+  {
+   "name": "Andy Larsen",
+   "handle": "andyblarsen.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "UTAH"
+   ],
+   "kind": "reporter",
+   "outlet": "Salt Lake Tribune",
+   "enabled": true
+  },
+  {
+   "name": "Josh Robbins",
+   "handle": "joshrobbins.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "WSH"
+   ],
+   "kind": "reporter",
+   "outlet": "The Athletic",
+   "enabled": true
+  },
+  {
+   "name": "Grant Afseth",
+   "handle": "grantafseth.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "DAL"
+   ],
+   "kind": "reporter",
+   "outlet": "Dallas Hoops Journal",
+   "enabled": true
+  },
+  {
+   "name": "Trail Blazers",
+   "handle": "trailblazers.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "POR"
+   ],
+   "kind": "team",
+   "outlet": "",
+   "enabled": true
+  },
+  {
+   "name": "Warriors",
+   "handle": "warriorsofficial.bsky.social",
+   "platform": "bluesky",
+   "tier": 2,
+   "teams": [
+    "GS"
+   ],
+   "kind": "team",
+   "outlet": "",
+   "enabled": true
+  },
+  {
+   "name": "RotoWire NBA",
+   "handle": "rotowirenba.bsky.social",
+   "platform": "bluesky",
+   "tier": 3,
+   "teams": [],
+   "kind": "aggregator",
+   "outlet": "RotoWire",
+   "enabled": true,
+   "note": "same blurbs as the RotoWire RSS"
+  },
+  {
+   "name": "Underdog NBA",
+   "handle": "underdognba.bsky.social",
+   "platform": "bluesky",
+   "tier": 3,
+   "teams": [],
+   "kind": "aggregator",
+   "outlet": "Underdog",
+   "enabled": true,
+   "note": "lineup alerts; quiet since 2026-03 on Bluesky"
+  },
+  {
+   "name": "HoopsHype",
+   "handle": "hoopshypeofficial.bsky.social",
+   "platform": "bluesky",
+   "tier": 3,
+   "teams": [],
+   "kind": "aggregator",
+   "outlet": "HoopsHype",
+   "enabled": true
+  },
+  {
+   "name": "Kurt Helin",
+   "handle": "basketballtalk.bsky.social",
+   "platform": "bluesky",
+   "tier": 3,
+   "teams": [],
+   "kind": "aggregator",
+   "outlet": "NBC Sports",
+   "enabled": true
+  },
+  {
+   "name": "John Hollinger",
+   "handle": "johnhollinger.bsky.social",
+   "platform": "bluesky",
+   "tier": 3,
+   "teams": [],
+   "kind": "reporter",
+   "outlet": "The Athletic",
+   "enabled": true
+  },
+  {
+   "name": "Shams Charania",
+   "handle": "ShamsCharania",
+   "platform": "x",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "enabled": true
+  },
+  {
+   "name": "Chris Haynes",
+   "handle": "ChrisBHaynes",
+   "platform": "x",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "enabled": true
+  },
+  {
+   "name": "Jake Fischer",
+   "handle": "JakeLFischer",
+   "platform": "x",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "enabled": true
+  },
+  {
+   "name": "Marc Stein",
+   "handle": "TheSteinLine",
+   "platform": "x",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "enabled": true
+  },
+  {
+   "name": "Underdog NBA",
+   "handle": "Underdog__NBA",
+   "platform": "x",
+   "tier": 3,
+   "teams": [],
+   "kind": "aggregator",
+   "enabled": true
+  },
+  {
+   "name": "NBA Official Injury Report",
+   "handle": "NBAInjuryRpt",
+   "platform": "x",
+   "tier": 1,
+   "teams": [],
+   "kind": "reporter",
+   "enabled": true
+  }
+ ]
+}
