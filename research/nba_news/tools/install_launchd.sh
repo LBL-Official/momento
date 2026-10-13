@@ -46,6 +46,7 @@ cat > "$PLIST" <<PL
 PL
 plutil -lint "$PLIST" >/dev/null
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+for _ in $(seq 20); do launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || break; sleep 0.5; done   # bootout is async
+launchctl bootstrap "gui/$(id -u)" "$PLIST" || { sleep 3; launchctl bootstrap "gui/$(id -u)" "$PLIST"; }
 echo "installed $LABEL -> $ROOT (code from $SRC)"
 echo "status:  PYTHONPATH=$ROOT/runtime NBA_NEWS_DATA=$ROOT/data $PY -m nba_news.run --status      log: $ROOT/logs/run.log"

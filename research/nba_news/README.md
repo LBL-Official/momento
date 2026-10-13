@@ -50,6 +50,28 @@ Import the module in `sources/__init__.py` and add an entry to `sources.json`. T
    TOV); the current season replaces it once a player has 5 or more games. The feed shows "hot" items first
    (urgency ≥ 60, first seen in the last 3 h), newest first, then everything else newest first.
 
+## Sleep, power-off, Wi-Fi drops
+
+The daemon picks up where it left off:
+
+- **Offline:** when a source hits a network error, the loop probes connectivity (TCP to ESPN, Bluesky,
+  1.1.1.1). If the probe fails, polling pauses, `network down` is logged once, and the probe repeats every 15 s.
+- **Sleep:** a jump of more than 20 s in the loop clock means the Mac slept or the process was stopped.
+- **Resume:** after an outage or a sleep, every source is polled immediately in catch-up mode:
+  - Bluesky pages back with its cursor (up to 8 × 25 posts per account) to the account's last successful poll.
+  - The injury report walks every missed 15-minute slot oldest first (at most 96) and diffs each report in order,
+    so each change keeps its own report time.
+  - ESPN news reads 100 deep.
+  - RSS feeds, the ESPN injury table and the lineups diff against their saved state.
+- **Catch-up items:** they carry `extra.catchup`. `first_seen` is when the feed actually saw the item and
+  `published_at` is the source's own time. The latency stats count them separately (`n_catchup`) and keep them
+  out of the live median.
+- **Restart:** launchd KeepAlive restarts a dead process. Per-source state is on disk, so a restart behaves like a
+  resume.
+- **Heartbeat:** `data/state/heartbeat.json` is rewritten every loop cycle (about 1 s). It holds pid, cycle,
+  online / offline_since, last_resume {reason, gap_s}, last_item_at, catchup_pending and polling. A fresh
+  heartbeat with no new items means "alive but quiet".
+
 ## Run / data
 
 ```bash

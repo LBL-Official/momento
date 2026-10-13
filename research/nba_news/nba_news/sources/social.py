@@ -17,7 +17,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from .. import core
+from .. import core, net
 from .base import Source
 
 BSKY = "https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed"
@@ -35,7 +35,7 @@ class Bluesky(Source):
         last = self.state.setdefault("last_poll", {})
         now = time.time()
         due = [r for r in self.accounts() if now - last.get(r["handle"], 0) >= cad.get(int(r.get("tier", 3)), 180)]
-        out, errors = [], {}
+        out, errors, fails = [], {}, []
         with cf.ThreadPoolExecutor(int(self.cfg.get("workers", 4))) as ex:
             futs = {ex.submit(self._one, r): r for r in due}
             for f in cf.as_completed(futs):
@@ -45,21 +45,23 @@ class Bluesky(Source):
                     last[r["handle"]] = now
                 except Exception as e:  # noqa: BLE001 - one account failing must not stop the rest
                     errors[r["handle"]] = f"{type(e).__name__}: {e}"[:200]
+                    if net.is_network_error(e):
+                        fails.append(e)
                     last[r["handle"]] = now
         self.state["errors"] = errors
         self.state["accounts"] = len(self.accounts())
+        if due and len(fails) == len(due):    # every account failed on the network: let the runner's watchdog see it
+            raise fails[-1]
         return out
 
     def _one(self, r: dict) -> list[dict]:
         h = r["handle"]
-        q = urllib.parse.urlencode({"actor": h, "limit": 25, "filter": "posts_no_replies"})
-        d = self.ctx.http.json(f"{BSKY}?{q}", timeout=15)
         first = h not in self.state.setdefault("seen", {})
         self.state["seen"].setdefault(h, [])
         fresh = dt.timedelta(minutes=float(self.cfg.get("fresh_min", 120)))
         now = self.ctx.now()
         out = []
-        for f in d.get("feed", []):
+        for f in self._feed(h, first):
             if f.get("reason"):           # a repost: the original author's own feed carries it
                 continue
             p = f["post"]
@@ -90,7 +92,28 @@ class Bluesky(Source):
                                  extra={"handle": h, "kind": r.get("kind", "reporter"), "indexed_at": core.iso(indexed),
                                         **({"backfill": True} if first else {}),
                                         "link": ext.get("uri")}))
+        self.state.setdefault("last_ok", {})[h] = core.iso(now)
         return out
+
+    def _feed(self, h: str, first: bool) -> list[dict]:
+        """Newest posts, paged back with the cursor until a page reaches a post we already have or a post older
+        than this account's last successful poll (minus 10 min of slack). After a sleep / outage that recovers
+        everything posted meanwhile; a normal poll stops after one page. A first-ever poll never pages."""
+        last_ok = core.parse_time(self.state.get("last_ok", {}).get(h))
+        seen = set(self.state["seen"].get(h, []))
+        feed, cursor = [], None
+        for _ in range(1 if first else int(self.cfg.get("max_pages", 8))):
+            q = {"actor": h, "limit": 25, "filter": "posts_no_replies", **({"cursor": cursor} if cursor else {})}
+            d = self.ctx.http.json(f"{BSKY}?{urllib.parse.urlencode(q)}", timeout=15)
+            page = d.get("feed", [])
+            feed += page
+            cursor = d.get("cursor")
+            times = [core.parse_time(f["post"].get("record", {}).get("createdAt")) for f in page]
+            times = [t for t in times if t]
+            if (not page or not cursor or any(f["post"]["uri"] in seen for f in page)
+                    or last_ok is None or (times and min(times) < last_ok - dt.timedelta(minutes=10))):
+                break
+        return feed
 
 
 class XTwitter(Source):

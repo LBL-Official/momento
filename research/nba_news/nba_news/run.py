@@ -10,6 +10,14 @@ Data (NBA_NEWS_DATA, default ~/MomentoArchive/news/data):
     state/<source>.json      each source's memory (seen ids, last snapshot)
     ref/players.json         player index cache
     latest.json              what the desk NEWS page reads (written atomically)
+    state/heartbeat.json     rewritten every loop cycle: alive / online / last resume / catch-up pending
+
+Offline, sleep and power-off: a net.Connectivity watchdog stops polling while the network is down (logged once,
+re-probed every 15 s) and notices a loop clock jump (sleep). On the way back every source is polled at once in
+catch-up mode: Bluesky pages back with its cursor to the last successful poll, the injury report walks every
+missed 15-min slot in order, ESPN news reads 100 deep, RSS / injury tables / lineups diff against their saved
+state. Items found that way get extra.catchup = True; first_seen is when we saw them and published_at is the
+source's own time, so the latency stats list them separately instead of mixing them into the live median.
 """
 from __future__ import annotations
 
@@ -18,6 +26,7 @@ import datetime as dt
 import fcntl
 import gzip
 import json
+import os
 import re
 import statistics
 import sys
@@ -25,7 +34,7 @@ import threading
 import time
 import traceback
 
-from . import classify, core, players, rank
+from . import classify, core, net, players, rank
 from .sources import REGISTRY, Ctx
 from .sources.social import keep_social
 
@@ -153,6 +162,11 @@ class Runner:
             self.clusters.add(it)
         self.dirty = True
         self.lock = threading.Lock()
+        self.conn = net.Connectivity()
+        self.slate_running = False
+        self.cycle = 0
+        self.last_item_at: str | None = None
+        self.last_resume: dict | None = None
 
     def http_gaps(self) -> None:
         gaps = self.cfg.get("host_min_gap_s", {})
@@ -185,6 +199,7 @@ class Runner:
             s = cls(sid, sc, self.ctx, st)
             s.next_at = old[sid].next_at if sid in old else 0.0
             s.running = False
+            s.catchup = old[sid].catchup if sid in old else False
             self.sources[sid] = s
             h = self.health.setdefault(sid, {"polls": 0, "errors": 0, "items": 0})
             h.update(type=s.TYPE, cadence_s=s.cadence_s, tier=s.tier, disabled=s.disabled_reason)
@@ -283,6 +298,9 @@ class Runner:
             for it in got:
                 if backfill:
                     it.setdefault("extra", {})["backfill"] = True
+                elif s.catchup:
+                    it.setdefault("extra", {})["catchup"] = True
+            s.catchup = False
             starters = self.starters()
             items = [e for e in (self.enrich(it, starters, now) for it in got) if e]
             self.store.append(items)
@@ -300,10 +318,15 @@ class Runner:
             if s.TYPE == "nba_injury_report":
                 h["last_report"] = s.state.get("last_url")
             if items:
+                self.last_item_at = core.iso(now)
                 log(f"{s.id}: {len(items)} new", "|", items[0]["headline"][:90])
         except Exception as e:  # noqa: BLE001 - a failing source is reported, never fatal
             h.update(errors=h.get("errors", 0) + 1, last_error=f"{type(e).__name__}: {e}"[:300],
                      last_error_at=core.iso(core.now_utc()))
+            if net.is_network_error(e):
+                self.conn.suspect()             # the loop probes the network before polling anything else
+                if not self.conn.online:
+                    return                      # offline: already logged once by the loop
             log(f"{s.id} error:", h["last_error"])
             if not isinstance(e, (OSError, ValueError, core.Blocked)):
                 traceback.print_exc()
@@ -315,11 +338,15 @@ class Runner:
         lat: dict[str, list[float]] = {}
         lag: dict[str, list[float]] = {}
         first: dict[str, list[int]] = {}
+        catch: dict[str, list[int]] = {}
         for c in self.clusters.items.values():
             ms = c["members"]
             t0 = core.parse_time(ms[0]["first_seen"])
             for i, m in enumerate(ms):
-                if m.get("published_at") and not (m.get("extra") or {}).get("backfill"):
+                ex = m.get("extra") or {}
+                if ex.get("catchup"):
+                    catch.setdefault(m["source"], []).append(1)
+                if m.get("published_at") and not ex.get("backfill") and not ex.get("catchup"):
                     lat.setdefault(m["source"], []).append(
                         (core.parse_time(m["first_seen"]) - core.parse_time(m["published_at"])).total_seconds())
                 if len(ms) > 1:
@@ -327,9 +354,9 @@ class Runner:
                     if i:
                         lag.setdefault(m["source"], []).append((core.parse_time(m["first_seen"]) - t0).total_seconds())
         out = {}
-        for s in set(lat) | set(lag) | set(first):
+        for s in set(lat) | set(lag) | set(first) | set(catch):
             v = lat.get(s, [])
-            out[s] = {"n": len(v), "median_latency_s": round(statistics.median(v)) if v else None,
+            out[s] = {"n": len(v), "n_catchup": len(catch.get(s, [])), "median_latency_s": round(statistics.median(v)) if v else None,
                       "p90_latency_s": round(sorted(v)[int(0.9 * (len(v) - 1))]) if v else None,
                       "shared_clusters": len(first.get(s, [])), "first_share": round(sum(first[s]) / len(first[s]), 2) if first.get(s) else None,
                       "median_lag_when_late_s": round(statistics.median(lag[s])) if lag.get(s) else None}
@@ -350,37 +377,83 @@ class Runner:
                "players_indexed": len(self.index.players)}
         core.write_atomic(core.DATA / "latest.json", core.json_dumps(out))
 
+    def heartbeat(self, state: str) -> None:
+        c = self.conn
+        core.write_atomic(core.DATA / "state" / "heartbeat.json", core.json_dumps({
+            "pid": os.getpid(), "at": core.iso(core.now_utc()), "cycle": self.cycle, "state": state,
+            "online": c.online, "offline_since": core.iso(dt.datetime.fromtimestamp(c.offline_since, dt.timezone.utc)) if c.offline_since else None,
+            "last_outage_s": round(c.last_outage_s) if c.last_outage_s is not None else None,
+            "last_resume": self.last_resume, "last_item_at": self.last_item_at,
+            "catchup_pending": sorted(sid for sid, s in self.sources.items() if s.catchup),
+            "polling": sorted(sid for sid, s in self.sources.items() if s.running)}))
+
+    def start_catchup(self, reason: str, gap_s: float | None) -> None:
+        """Back from sleep / an outage: poll every source now, in catch-up mode, and refresh the slate."""
+        self.last_resume = {"at": core.iso(core.now_utc()), "reason": reason, "gap_s": round(gap_s) if gap_s else None}
+        log(f"{reason}" + (f" after {gap_s:.0f}s" if gap_s else "") + ": catching up every source")
+        for s in self.sources.values():
+            if s.disabled_reason:
+                continue
+            s.catchup = True
+            s.next_at = 0.0
+        self.slate.t = 0.0
+
+    def refresh_slate(self) -> None:
+        try:
+            self.slate.refresh()
+        except Exception as e:  # noqa: BLE001
+            if net.is_network_error(e):
+                self.conn.suspect()
+            log("slate error:", e)
+            self.slate.t = time.time() - 240
+        finally:
+            self.slate_running = False
+
+    def tick(self, ex, futs: list, now: float) -> str:
+        ev = self.conn.tick(now)
+        if ev == "went_offline":
+            log("network down: polling paused, re-checking every", f"{self.conn.recheck_s:.0f}s")
+        if ev in ("went_offline", "offline"):
+            return "offline"
+        if ev == "back_online":
+            self.start_catchup("network back", self.conn.last_outage_s)
+        elif ev == "resumed":
+            self.start_catchup("resumed from sleep", self.conn.last_gap_s)
+        if now - self.slate.t > 300 and not self.slate_running:
+            self.slate_running = True
+            self.slate.t = now           # a failure retries in 60 s (refresh_slate rewinds it)
+            futs.append(ex.submit(self.refresh_slate))
+        self.reload_config()
+        for s in self.sources.values():
+            if s.disabled_reason or s.running or now < s.next_at:
+                continue
+            s.running = True
+            s.next_at = now + s.cadence_s
+            futs.append(ex.submit(self.poll_one, s))
+        return "online"
+
     def loop(self, once: bool = False) -> None:
         ex = cf.ThreadPoolExecutor(int(self.cfg.get("workers", 6)))
         last_write = 0.0
         last_players = time.time()
-        futs = []
+        futs: list = []
         while True:
             now = time.time()
-            if now - self.slate.t > 300:
-                try:
-                    self.slate.refresh()
-                except Exception as e:  # noqa: BLE001
-                    log("slate error:", e)
-                    self.slate.t = now - 240
-            if now - last_players > 6 * 3600:
+            self.cycle += 1
+            state = self.tick(ex, futs, now)
+            if state == "online" and now - last_players > 6 * 3600:
                 last_players = now
                 ex.submit(self.refresh_players)
-            self.reload_config()
-            for s in self.sources.values():
-                if s.disabled_reason or s.running or now < s.next_at:
-                    continue
-                s.running = True
-                s.next_at = now + s.cadence_s
-                futs.append(ex.submit(self.poll_one, s))
             if once:
                 cf.wait(futs)
                 self.write_latest()
+                self.heartbeat("once")
                 return
             if self.dirty or now - last_write > WRITE_EVERY_S:
                 self.write_latest()
                 last_write = now
-            futs = [f for f in futs if not f.done()]
+            self.heartbeat(state)
+            futs[:] = [f for f in futs if not f.done()]
             time.sleep(1.0)
 
     def refresh_players(self) -> None:
@@ -412,6 +485,7 @@ def main(argv: list[str]) -> int:
         log("another nba_news runner holds", core.DATA / "run.lock")
         return 1
     r = Runner()
+    r.refresh_slate()
     log(f"nba_news: {len(r.sources)} sources, {len(r.index.players)} players indexed, data {core.DATA}")
     r.loop(once="--once" in argv)
     return 0

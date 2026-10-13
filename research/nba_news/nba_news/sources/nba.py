@@ -83,20 +83,35 @@ class NbaInjuryReport(Source):
     TYPE = "nba_injury_report"
     DEFAULT_CADENCE = 60.0
 
-    def _slots(self, now: dt.datetime) -> list[dt.datetime]:
+    def _slots(self, now: dt.datetime) -> tuple[list[dt.datetime], bool]:
+        """(slots to try, catch_up). Normally the newest lookback_slots due slots, newest first; the first that
+        exists is the current report. When more than lookback_slots slots passed since the last poll (sleep,
+        power-off, no network), every missed slot oldest first (at most max_catchup_slots), so each report in
+        between is diffed in order and keeps its own publish time."""
         t = now.astimezone(core.ET).replace(second=0, microsecond=0)
         t = t.replace(minute=t.minute - t.minute % 15)
         last = core.parse_time(self.state.get("last_slot"))
+        checked = core.parse_time(self.state.get("checked_until"))
+        look = int(self.cfg.get("lookback_slots", 3))
+        if checked and last:
+            start = max(checked - dt.timedelta(minutes=15), last + dt.timedelta(minutes=15))
+            n = int((t.astimezone(dt.timezone.utc) - start).total_seconds() // 900) + 1
+            if n > look:
+                n = min(n, int(self.cfg.get("max_catchup_slots", 96)))
+                return [t - dt.timedelta(minutes=15 * i) for i in range(n - 1, -1, -1)], True
         out = []
-        for i in range(int(self.cfg.get("lookback_slots", 3))):
+        for i in range(look):
             s = t - dt.timedelta(minutes=15 * i)
             if last and s.astimezone(dt.timezone.utc) <= last:
                 break
             out.append(s)
-        return out
+        return out, False
 
     def poll(self) -> list[dict]:
-        for slot in self._slots(self.ctx.now()):
+        now = self.ctx.now()
+        slots, catch_up = self._slots(now)
+        items = []
+        for slot in slots:
             url = slot_url(slot)
             try:
                 _, body, _ = self.ctx.http.get(url, timeout=30, conditional=False)
@@ -106,12 +121,15 @@ class NbaInjuryReport(Source):
                 raise
             self.ctx.raw(self.id, url.rsplit("/", 1)[1], body)
             rows = parse_report(body)
-            items = self._diff(rows, slot, url)
+            items += self._diff(rows, slot, url)
             self.state["last_slot"] = core.iso(slot)
             self.state["last_url"] = url
             self.state["last_rows"] = len(rows)
-            return items
-        return []
+            if not catch_up:
+                break
+        if slots:
+            self.state["checked_until"] = core.iso(max(slots))
+        return items
 
     def _diff(self, rows: list[dict], slot: dt.datetime, url: str) -> list[dict]:
         prev: dict | None = self.state.get("rows")

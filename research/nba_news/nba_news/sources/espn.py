@@ -84,7 +84,7 @@ class EspnNews(Source):
     DEFAULT_CADENCE = 60.0
 
     def poll(self) -> list[dict]:
-        st, body, _ = self.ctx.http.get(f"{API}/news?limit=50", timeout=20)
+        st, body, _ = self.ctx.http.get(f"{API}/news?limit={100 if getattr(self, 'catchup', False) else 50}", timeout=20)
         d = json.loads(body)
         out = []
         first = "seen" not in self.state
