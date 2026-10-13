@@ -16,7 +16,10 @@ import traceback
 
 SITES = [
     "covers", "oddsshark", "pickswise", "docsports", "actionnet", "cbs", "si", "yahoo", "fanduel", "dimers",
-    "bettingpros",
+    "bettingpros", "sportingnews", "picksandparlays", "pickdawgz", "thelines", "nbcsports",
+    "wagertalk", "sportschatplace", "winnerswhiners", "vsin", "sbr",
+    # sportsbookwire.py exists but is not registered: the site answers automated clients with a 402
+    # "Access Restricted" page (it only works with a browser UA), which counts as a bot wall here
 ]
 
 

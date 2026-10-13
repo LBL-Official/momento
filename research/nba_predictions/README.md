@@ -95,6 +95,7 @@ is therefore a genuine pre-tip prediction even when it is fetched later.
 |---|---|---|
 | `espn` | DraftKings line on the ESPN game page (close); ESPN BPI when published | line yes, BPI no |
 | `actionnet` | Action Network public ticket % / money %, median moneyline of 6-7 books | yes |
+| `actionnet.experts` | Action Network named experts' picks from the free `/nba/picks` page (its own `__NEXT_DATA__`; the api.* endpoints are robots-disallowed and not used), full-game ML / spread / total, stamped with each pick's own post time; 100+ experts in season (archived 1/19/26 page: 13 picks, 9 experts on 9 games). Also in the 30-minute job | 1 expert in preseason |
 | `kalshi` | KXNBAGAME YES mid at tip (public candles), live mid before tip | yes |
 | `polymarket` | Polymarket moneyline at tip (CLOB price history) | yes |
 | `scoresandodds` | SAO public consensus (bets % / money %) | yes, closer to the day |
@@ -189,6 +190,20 @@ by the `docsports` source, so its article records carry metadata only.
 | `pickswise` | NBA news sitemap | newest NBA article is from June; last season's per-game articles were SGP / props (stored, no picks) |
 | `docsports` | free-picks listing | no preseason articles; metadata only (picks come from the `docsports` source) |
 | `oddsshark` | sitemap (410 Gone) | folded into Covers; returns nothing |
+| `sportingnews` | news sitemap (~48 h) | "Pick:" / "Best Bet:" lines; writer Alex Payton; proven on 1/29 and 3/9/26 pages |
+| `picksandparlays` | news sitemap | labelled and prose picks, final-score predictions; Eddie Kline, Kim Smith, Jeremy O'Quinn, Ricky Mackenzie, Kyle Kargel; 4/3/26: 4 picks |
+| `pickdawgz` | news sitemap | city-only picks ("Dallas +8.5") expanded; Randy Chambers, Peter Tran; 3/4/26: 3 picks |
+| `thelines` | news sitemap | "Our Prediction:", "the best bet ... is", projected scores; Chris Kubala, John Carlo Villaruel |
+| `nbcsports` | news-articles sitemap | game previews whose full-game picks are the Rotoworld Bet **model** (kind=model); a writer's own full-game bet is kind=expert |
+| `wagertalk` | free-picks page (1 request holds every free pick) | named handicappers (Jimmy Adams ...); live 10/21: 1 pick |
+| `sportschatplace` | news sitemap | Randy Chambers, Peter Tran; 4/5-4/6/26: 1 pick each |
+| `winnerswhiners` | free-picks listing (newest 15) | 10 writers (Kyle Kargel, Cameron Ross, Eddie Kline ...); 2-3 picks per article |
+| `vsin` | news sitemap | Zachary Cohen's daily best bets; trend/system plays skipped |
+| `sbr` | NBA picks hub (~570 KB; its sitemaps stopped in Aug 2026) | Corey Scott, LJ Blut; live 10/20: 3 picks |
+| `sportsbookwire` | *not registered* | module exists, but the site answers automated clients with 402 "Access Restricted" (works only with a browser UA) |
+
+Not added: Forbes (403 captcha), ESPN (AWS bot challenge), Bleacher Report (no per-game NBA picks), Oddstrader writers
+(a handful of playoff pieces; its model is the `oddstrader` source).
 
 ## Desk page
 

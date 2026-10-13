@@ -7,7 +7,7 @@ from __future__ import annotations
 import importlib
 
 MODULES = [
-    "espn", "actionnet",                       # market + public splits
+    "espn", "actionnet", "actionnet_experts",  # market + public splits; Action Network named experts
     "covers", "scoresandodds", "teamrankings",  # consensus / model
     "cbs", "pickswise", "dimers",               # experts / model
     "dratings", "oddsshark", "docsports", "oddstrader",

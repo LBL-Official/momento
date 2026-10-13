@@ -2,7 +2,7 @@
 # Install / update the NBA predictions launchd agents:
 #   com.momento.predictions.daily  the daily scrape (sources + articles), grade, rebuild latest.json
 #   com.momento.predictions.lines  the 30-second line / volume poller (python -m nba_predictions.lines)
-#   com.momento.predictions.articles  every 30 min: new prediction articles, picks parsed + graded (run --only articles)
+#   com.momento.predictions.articles  every 30 min: new prediction articles + Action Network expert picks, parsed + graded
 #
 # launchd cannot read ~/Desktop (macOS privacy: the Auto Roller / BetOnline agents exit 126 for that reason),
 # so the package is copied to ~/MomentoArchive/predictions/runtime and runs from there. Re-run this after any
@@ -63,7 +63,7 @@ cat > "$APLIST" <<PL
 <dict>
   <key>Label</key><string>$ALABEL</string>
   <key>ProgramArguments</key>
-  <array><string>$PY</string><string>-m</string><string>nba_predictions.run</string><string>--only</string><string>articles</string></array>
+  <array><string>$PY</string><string>-m</string><string>nba_predictions.run</string><string>--only</string><string>articles,actionnet.experts</string></array>
   <key>WorkingDirectory</key><string>$ROOT/runtime</string>
   <key>EnvironmentVariables</key>
   <dict><key>NBA_PREDICTIONS_DATA</key><string>$ROOT/data</string><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string></dict>

@@ -163,7 +163,7 @@ def teams_in(s: str, games: list[Game], cased: bool = False) -> list[str]:
                 words |= {name.split()[-1].lower()}
             for w in words:
                 for m in re.finditer(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", low):
-                    if cased and not s[m.start()].isupper():
+                    if cased and not (s[m.start()].isupper() or s[m.start()].isdigit()):   # "76ers" counts as capitalised
                         continue
                     hits.append((m.start(), ab))
     hits.sort()
@@ -264,7 +264,7 @@ def _mentions(s: str, g: Game) -> list[tuple[int, int, str]]:
             words |= {name.split()[-1]}
         for w in words:
             for m in re.finditer(r"(?<![A-Za-z])" + re.escape(w) + r"(?![a-z])", s, re.I):
-                if s[m.start()].isupper():
+                if s[m.start()].isupper() or s[m.start()].isdigit():   # "76ers 130, Heat 124"
                     out.append((m.start(), m.end(), ab))
     out.sort()
     keep = []                          # drop a mention inside a longer one ("Knicks" in "New York Knicks")
