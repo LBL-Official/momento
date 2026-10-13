@@ -88,7 +88,7 @@ function gameCard(g) {
   const open = PR.open.has(g.event_id);
   const nonPub = (g.picks || []).filter(p => p.kind !== "public");
   const head = `<div class="pr-gh" data-g="${esc(g.event_id)}"><b>${esc(g.away)} @ ${esc(g.home)}</b>
-    <span class="faint">${esc(g.away_name)} at ${esc(g.home_name)}</span><span class="spacer"></span>
+    <span class="faint">${(window.rvTeamLink || ((c, h) => h))(g.away, esc(g.away_name))} at ${(window.rvTeamLink || ((c, h) => h))(g.home, esc(g.home_name))}</span><span class="spacer"></span>
     ${g.season_type !== "regular" ? `<span class="pr-tag">${esc(g.season_type)}</span>` : ""}
     ${fin ? `<b>${g.away_score}–${g.home_score} F</b>` : `<span>${ptTime(g.tip)} PT</span>`}
     ${steamBadges(g)}<span class="faint">${nonPub.length} picks · ${new Set(nonPub.map(p => p.source)).size} sites${nArt(g) ? ` · ${nArt(g)} articles` : ""}</span><span class="faint">${open ? "▾" : "▸"}</span></div>`;

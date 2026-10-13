@@ -56,7 +56,8 @@ function draw() {
 }
 
 function statusText(g) {
-  if (g.status === 2 && g.state) return `<b class="pos">LIVE</b> Q${g.state.period} ${clk(g.state.clock)} · ${g.away} ${g.state.away_pts} – ${g.home} ${g.state.home_pts}`;
+  if (g.status === 2 && g.state) return `<b class="pos">LIVE</b> Q${g.state.period} ${clk(g.state.clock)} · ${g.away} ${g.state.away_pts} – ${g.home} ${g.state.home_pts}` +
+    (g.state.reconstructed_after_gap_s ? ` <span class="y" title="polls were missed (sleep / offline); stints, minutes and on-court history were rebuilt from the full play-by-play">rebuilt after ${Math.round(g.state.reconstructed_after_gap_s / 60)} min gap</span>` : "");
   if (g.final) return `<span class="dim">FINAL</span> ${g.away} ${g.final.away} – ${g.home} ${g.final.home}`;
   return `<span class="dim">tip ${ptT(g.tip)} PT</span>`;
 }

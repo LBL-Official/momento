@@ -438,4 +438,14 @@ async function teamMcs(tri) {
 }
 
 window.rotEntityPage = entityPage;
+/* global link helpers for the other desk pages (predictions / props / news): ids that are not an NBA personId or a
+   known team code come back as plain text, so a page never links to an empty profile */
+const ESPN_TRI = { GS: "GSW", NY: "NYK", SA: "SAS", NO: "NOP", UTAH: "UTA", WSH: "WAS", PHO: "PHX", BKLYN: "BKN" };
+const NBA_TRI = new Set("ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS".split(" "));
+const pidOf = k => { const m = /^(?:nba:)?(\d{3,10})$/.exec(String(k ?? "")); return m ? m[1] : null; };
+const triOf = c => { const t = ESPN_TRI[String(c || "").toUpperCase()] || String(c || "").toUpperCase(); return NBA_TRI.has(t) ? t : null; };
+window.rvPlayerLink = (key, html) => { const id = pidOf(key); return id ? `<a class="rv-l" href="#/rotations/player/${id}" title="player profile">${html}</a>` : html; };
+window.rvTeamLink = (code, html) => { const t = triOf(code); return t ? `<a class="rv-l" href="#/rotations/team/${t}" title="team profile">${html ?? esc(code)}</a>` : (html ?? esc(code)); };
+window.openPlayer = key => { const id = pidOf(key); if (id) location.hash = "#/rotations/player/" + id; };
+window.openTeam = code => { const t = triOf(code); if (t) location.hash = "#/rotations/team/" + t; };
 })();

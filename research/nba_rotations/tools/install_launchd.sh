@@ -6,7 +6,10 @@
 #
 #   com.momento.rotations.live   every 30 s: exits at once unless a game on tonight's slate tips within 2 h or
 #                                is in progress; then polls every 30 s (one instance, file lock) until all are final.
-#   com.momento.rotations.daily  06:30 12:00 15:30 23:50 PT: schedule, finished games, stats.nba.com probe, pregame MCS.
+#   com.momento.rotations.daily  run by the shared supervisor (ops/launchd/momento_job.py job "rotations-daily":
+#                                06:30 12:00 15:30 23:50 PT, catch-up after sleep / power-off, network wait, retries).
+# The live poller needs no catch-up of its own: every poll rebuilds each live game from its full play-by-play, so a
+# poll after a gap restores everything missed (the snapshot is marked reconstructed_after_gap_s).
 set -euo pipefail
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$HOME/MomentoArchive/rotations"
@@ -32,6 +35,8 @@ $sched
   <key>StandardOutPath</key><string>$ROOT/logs/${label##*.}.log</string>
   <key>StandardErrorPath</key><string>$ROOT/logs/${label##*.}.log</string>
   <key>ProcessType</key><string>Background</string>
+  <key>SoftResourceLimits</key><dict><key>NumberOfFiles</key><integer>8192</integer></dict>
+  <key>HardResourceLimits</key><dict><key>NumberOfFiles</key><integer>8192</integer></dict>
 </dict>
 </plist>
 PL
@@ -42,8 +47,5 @@ PL
 }
 cal() { printf '    <dict><key>Hour</key><integer>%d</integer><key>Minute</key><integer>%d</integer></dict>\n' "$1" "$2"; }
 plist com.momento.rotations.live "<string>live</string>" "  <key>StartInterval</key><integer>30</integer>"
-plist com.momento.rotations.daily "<string>daily</string>" "  <key>StartCalendarInterval</key>
-  <array>
-$(cal 6 30; cal 12 0; cal 15 30; cal 23 50)
-  </array>"
+"$SRC/../../ops/launchd/install.sh" rotations-daily     # the daily job goes through the shared supervisor
 echo "code from $SRC -> $ROOT/runtime; logs $ROOT/logs; run now: launchctl kickstart gui/$(id -u)/com.momento.rotations.daily"

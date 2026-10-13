@@ -168,7 +168,8 @@ def pregame_views(day: dt.date, data: Path = core.DATA, n_sims: int = 4000) -> l
     return views
 
 
-def cmd_daily(data: Path = core.DATA) -> None:
+def cmd_daily(data: Path = core.DATA) -> int:
+    """Exit 1 when the NBA data could not be reached, so the ops supervisor (ops/launchd/momento_job.py) retries."""
     day = slate_date()
     src = {}
     try:
@@ -176,6 +177,8 @@ def cmd_daily(data: Path = core.DATA) -> None:
         src["nba_liveData"] = {"ok": True, "via": "S3 mirror", "at": core.now_utc().isoformat(timespec="seconds")}
     except core.HttpError as e:
         src["nba_liveData"] = {"ok": False, "error": str(e)[:300]}
+        log("liveData unreachable:", str(e)[:200])
+        return 1
     n = store_finished(data)
     log("stored", n, "finished games")
     try:
@@ -187,6 +190,7 @@ def cmd_daily(data: Path = core.DATA) -> None:
     views = pregame_views(day, data)
     write_latest(views, day, data, {"sources": src, "mode": "pregame"})
     log("latest.json", len(views), "games")
+    return 0
 
 
 # ---------------------------------------------------------------- live
@@ -200,14 +204,26 @@ def live_record(gid: str, box: dict, actions: list) -> dict:
     return rec
 
 
+def gap_since(p: Path, now: dt.datetime, limit: float = 90.0) -> float | None:
+    """Seconds since the last live snapshot of this game when more than `limit` (a missed stretch), else None."""
+    try:
+        with p.open("rb") as f:
+            f.seek(max(0, p.stat().st_size - 4096))
+            last = f.read().decode("utf-8", "replace").strip().splitlines()[-1]
+        t = dt.datetime.fromisoformat(json.loads(last)["at"])
+    except (OSError, ValueError, KeyError, IndexError):
+        return None
+    s = (now - t).total_seconds()
+    return round(s) if s > limit else None
+
+
 def live_tick(day: dt.date, data: Path = core.DATA, n_sims: int = 3000) -> tuple[bool, bool]:
     """One poll. Returns (any_live, any_soon)."""
     sl = [g for d in page_days(day, data) for g in slate(d, data)]
     try:
         sb = {g["gameId"]: g for g in core.scoreboard().get("games", [])}
-    except core.HttpError as e:
-        log("scoreboard", e)
-        sb = {}
+    except core.HttpError:
+        raise                     # offline: cmd_live logs it once and exits; launchd retries in 30 s
     ctx = context(day, data)
     preds = core.read_json(core.PRED_LATEST)
     news = build.news_outs(day.isoformat())
@@ -252,11 +268,15 @@ def live_tick(day: dt.date, data: Path = core.DATA, n_sims: int = 3000) -> tuple
                 v["final"] = {"home": fr["team"][g["home"]]["pts"], "away": fr["team"][g["away"]]["pts"]}
         views.append(v)
         if status == 2 and v.get("mcs"):
+            p = data / "live" / g["date"] / f"{g['gid']}.jsonl"
+            gap = gap_since(p, now)
+            if gap:   # polls were missed (sleep / offline): the state above was rebuilt from the full play-by-play
+                v["state"]["reconstructed_after_gap_s"] = gap
             snap = {"at": now.isoformat(timespec="seconds"), "state": v["state"], "p_home": v["mcs"]["p_home"],
+                    "gap_s": gap,
                     "margin_q": v["mcs"]["margin_q"], "total_q": v["mcs"]["total_q"], "kalshi": kal,
                     "alerts": {t: v["teams"][t].get("live", {}).get("alerts") for t in v["teams"]},
                     "oncourt": {t: v["teams"][t].get("live", {}).get("oncourt") for t in v["teams"]}}
-            p = data / "live" / g["date"] / f"{g['gid']}.jsonl"
             p.parent.mkdir(parents=True, exist_ok=True)
             with p.open("a") as f:
                 f.write(json.dumps(snap) + "\n")
@@ -264,6 +284,27 @@ def live_tick(day: dt.date, data: Path = core.DATA, n_sims: int = 3000) -> tuple
                                     "sources": {"nba_liveData": {"ok": bool(sb), "via": "S3 mirror",
                                                                  "at": now.isoformat(timespec="seconds")}}})
     return any_live, any_soon
+
+
+OFFLINE = ".offline"
+
+
+def online_now(data: Path = core.DATA) -> bool:
+    """One cheap probe of the liveData mirror. Offline: log only the first poll of an outage, then stay quiet
+    (launchd starts this every 30 s); the next poll that gets through logs how long the outage lasted."""
+    flag = data / OFFLINE
+    try:
+        core.http_get(f"{core.S3}/liveData/scoreboard/todaysScoreboard_00.json", timeout=6)
+    except core.HttpError as e:
+        if not flag.exists():
+            flag.write_text(core.now_utc().isoformat(timespec="seconds"))
+            log("offline: liveData unreachable; polls stay quiet until it is back", str(e)[:120])
+        return False
+    if flag.exists():
+        since = flag.read_text().strip()
+        flag.unlink(missing_ok=True)
+        log(f"back online (offline since {since}); every game is rebuilt from its full play-by-play")
+    return True
 
 
 def cmd_live(data: Path = core.DATA, once: bool = False) -> None:
@@ -283,11 +324,16 @@ def cmd_live(data: Path = core.DATA, once: bool = False) -> None:
             store.game_path(g["gid"], data).exists()
     if not any(window(g) for g in sl) and not once:
         return
+    if not online_now(data):
+        return
     log("live poller start", day, len(sl), "games")
     while True:
         t0 = time.monotonic()
         try:
             any_live, any_soon = live_tick(day, data)
+        except core.HttpError:
+            online_now(data)          # logs the outage once; launchd restarts the poller in 30 s
+            return
         except Exception as e:
             log("tick", repr(e))
             traceback.print_exc()
@@ -364,7 +410,7 @@ def main(argv=None):
     bf.add_argument("--pbp-dir")
     a = ap.parse_args(argv)
     if a.cmd == "daily":
-        cmd_daily()
+        return cmd_daily()
     elif a.cmd == "live":
         cmd_live(once=a.once)
     elif a.cmd == "build":

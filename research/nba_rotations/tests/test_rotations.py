@@ -145,3 +145,22 @@ def test_box_only_rows_are_null_not_zero(tmp_path):
     c = db.connect(tmp_path)
     r = c.execute("SELECT pts, fga, on_sec, src FROM player_game WHERE pid='7'").fetchone()
     assert r == (20, None, None, "box-lite")
+
+
+def test_offline_logs_once_and_gap_marker(tmp_path, monkeypatch, capsys):
+    import datetime as dt
+    import json as _j
+    from nba_rotations import core, run
+
+    def down(*a, **k):
+        raise core.HttpError("URLError offline")
+    monkeypatch.setattr(core, "http_get", down)
+    assert run.online_now(tmp_path) is False and run.online_now(tmp_path) is False
+    assert len(capsys.readouterr().out.strip().splitlines()) == 1   # only the first poll of an outage logs
+    monkeypatch.setattr(core, "http_get", lambda *a, **k: b"{}")
+    assert run.online_now(tmp_path) is True and "back online" in capsys.readouterr().out
+    p = tmp_path / "g.jsonl"
+    t0 = dt.datetime(2026, 10, 20, 2, 0, tzinfo=dt.timezone.utc)
+    p.write_text(_j.dumps({"at": t0.isoformat()}) + "\n")
+    assert run.gap_since(p, t0 + dt.timedelta(seconds=40)) is None
+    assert run.gap_since(p, t0 + dt.timedelta(minutes=12)) == 720

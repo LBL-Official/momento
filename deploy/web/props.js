@@ -142,7 +142,7 @@ function gameTable(g, v) {
       const ov = npk.filter(x => x.side === "over").length, un = npk.length - ov;
       const pub = r.picks.find(x => x.kind === "public");
       body += `<tr class="pp-r${PP.row === key ? " on" : ""}" data-row="${esc(key)}">
-        <td class="l pp-pl">${i === 0 ? `<b>${esc(p.name)}</b> <span class="faint">${esc(p.team || "")}</span>${p.matched ? "" : ` <span class="y" title="not matched to an NBA personId">?</span>`}` : ""}</td>
+        <td class="l pp-pl">${i === 0 ? `<b>${(window.rvPlayerLink || ((k, h) => h))(p.pkey, esc(p.name))}</b> <span class="faint">${(window.rvTeamLink || ((c, h) => h))(p.team, esc(p.team || ""))}</span>${p.matched ? "" : ` <span class="y" title="not matched to an NBA personId">?</span>`}` : ""}</td>
         <td class="l">${esc(statName(r.stat))}</td>
         <td><b>${ln(r.consensus)}</b>${r.lo !== r.hi ? `<small class="faint">${ln(r.lo)}–${ln(r.hi)}</small>` : ""}</td>
         <td>${r.book_median === null ? `<span class="faint">--</span>` : `${ln(r.book_median)}${r.book_p_over !== null ? `<small class="faint">o ${p0(r.book_p_over)}</small>` : ""}`}</td>
@@ -212,7 +212,7 @@ function drawEdges() {
   const f = PP.data.flags || [];
   $("#pp").innerHTML = `<div class="box"><table class="t pp-edges"><thead><tr><th class="l">Tip (PT)</th><th class="l">Game</th><th class="l">Player</th><th class="l">Stat</th>
       <th class="l">Board</th><th>Line</th><th>Ref</th><th>Diff</th><th>Soft side</th><th>Books P(over)</th><th>Cons</th></tr></thead><tbody>
-    ${f.map(x => `<tr><td class="l faint">${ptTime(x.tip)}</td><td class="l">${esc(x.away)} @ ${esc(x.home)}</td><td class="l"><b>${esc(x.name)}</b> <span class="faint">${esc(x.team || "")}</span></td>
+    ${f.map(x => `<tr><td class="l faint">${ptTime(x.tip)}</td><td class="l">${esc(x.away)} @ ${esc(x.home)}</td><td class="l"><b>${(window.rvPlayerLink || ((k, h) => h))(x.pkey, esc(x.name))}</b> <span class="faint">${(window.rvTeamLink || ((c, h) => h))(x.team, esc(x.team || ""))}</span></td>
       <td class="l">${esc(statName(x.stat))}</td><td class="l"><b>${esc(siteAbbr(x.site))}</b></td><td><b>${ln(x.line)}</b></td><td>${ln(x.ref)} <span class="faint">${esc(x.basis)}</span></td>
       <td class="${x.diff < 0 ? "pos" : "neg"}">${sg(x.diff)}</td><td class="${x.soft_side === "over" ? "pos" : "neg"}">${x.soft_side}</td>
       <td>${x.book_p_over === null ? "" : pp1(x.book_p_over)}</td><td>${ln(x.consensus)}</td></tr>`).join("") || `<tr><td class="l faint" colspan="11">no board sits off the market right now</td></tr>`}

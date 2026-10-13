@@ -114,7 +114,7 @@ function drawBar() {
 }
 
 function playersHtml(v) {
-  return (v.players || []).map(p => `<span class="nw-p">${esc(p.name)}${p.team ? ` <span class="faint">${esc(p.team)}</span>` : ""}${
+  return (v.players || []).map(p => `<span class="nw-p">${(window.rvPlayerLink || ((k, h) => h))(p.nba_id, esc(p.name))}${p.team ? ` <span class="faint">${(window.rvTeamLink || ((c, h) => h))(p.team, esc(p.team))}</span>` : ""}${
     p.mpg ? ` <span class="faint">${p.mpg}m</span>` : ""}${p.starter ? ` <span class="nw-st">S</span>` : ""}</span>`).join(" ");
 }
 
