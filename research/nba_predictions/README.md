@@ -27,6 +27,7 @@ Two launchd agents, both running from `~/MomentoArchive/predictions/runtime` (lo
 | Label | When | What |
 |---|---|---|
 | `com.momento.predictions.daily` | 07:00 11:00 14:30 15:45 18:00 23:55 PT | every pick source + the articles, grade, rebuild `latest.json` (`run.log`) |
+| `com.momento.predictions.articles` | every 30 min | `run --only articles`: new prediction articles, picks parsed, graded, `latest.json` rebuilt (`articles.log`); offline -> exits quietly |
 | `com.momento.predictions.lines` | every 30 s | line / volume poll, merges `lines` into `latest.json` when anything moved (`lines.log`: one line per 5 min + failures) |
 
 Data lives in `$NBA_PREDICTIONS_DATA`, default `~/MomentoArchive/predictions/data`. It is kept outside
@@ -159,7 +160,9 @@ Summary per game (`lines_latest.json`, the page's strip):
 
 ## Articles (`articles/`, in the daily run)
 
-The `articles` source runs every site module in `nba_predictions/articles/` (one per site, `find(f, date, games)`).
+The `articles` source runs in the daily run and, on its own, every 30 minutes (`com.momento.predictions.articles`;
+listings are fetched fresh, article pages are cached for 2 h in `article_cache/`, so a run costs about one request per
+site plus the new articles). It runs every site module in `nba_predictions/articles/` (one per site, `find(f, date, games)`).
 Each site lists its NBA preview / prediction articles (sitemap, RSS, listing page or the JSON its pages use),
 keeps those about a game on the slate date (both teams named in the slug / title), and fetches each article once.
 Per article it stores title, byline, URL, published / modified time, the game, the page's **own meta description**
@@ -167,7 +170,8 @@ cut to 280 characters (never the body), the sentences the picks were read from, 
 
 Picks are parsed from the article's stated pick (`Pick:`, `Best bet:`, `Prediction:`, `Our pick:` ...; a structured
 pick box where the site has one) into the normal pick record: `source = "<site>.art"`, `kind = expert`,
-`author` = the byline, one pick per market. Props, halves / quarters, parlays and projected scores are not picks.
+`author` = the byline, one pick per market. A final-score prediction ("Prediction: Knicks 112, Raptors 105",
+"Projected score: Knicks 118-109") is a moneyline pick on the projected winner carrying `proj_home` / `proj_away`. Props, halves / quarters, parlays and projected scores are not picks.
 An article without a byline is shown but its picks keep no record. Paywalled, login or bot-walled pages
 (401 / 403 / 429 or a challenge page) are skipped, never bypassed. Doc's Sports article picks are already captured
 by the `docsports` source, so its article records carry metadata only.
@@ -191,6 +195,10 @@ by the `docsports` source, so its article records carry metadata only.
 `deploy/web/predictions.js` + `predictions.css`, served from `/api/predictions` (no new desk endpoints, no desk
 restart needed: the line poller merges into `latest.json`, whose stamp drives the page refresh):
 
+- **date bar** (slate and articles): ‹ / › (or the ← → keys) and a date picker over the last 14 days and tomorrow.
+  It follows the *live slate*: the Pacific day until all its games are final, then the next day with games. The
+  30-second poller keeps `games/<date>.json` current from the ESPN scoreboard and rebuilds `latest.json` when a game
+  ends or a new slate appears, so finals are graded and the page moves on within ~30 s.
 - **slate**: each game card has a line strip (Kalshi mid, consensus spread and total sparklines with the tip marked,
   open → now, Kalshi fair and Polymarket lines, volume, public % with drift) and STEAM badges; expanding a card
   shows every book's line, the steam list and the game's articles.

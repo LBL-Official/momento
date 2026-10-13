@@ -188,6 +188,7 @@ def game_for(s: str, games: list[Game]) -> Game | None:
 PICK_LABEL = re.compile(
     r"(?:\b(?:best\s+bets?|our\s+pick|the\s+pick|my\s+pick|pick|prediction|bet|play|lean|wager|selection|"
     r"recommended\s+bet|best\s+bet|free\s+pick|expert\s+pick|top\s+pick|spread\s+pick|total\s+pick|"
+    r"final\s+score|projected\s+score|score\s+prediction|predicted\s+score|"
     r"over/under\s+pick|moneyline\s+pick|ats\s+pick)s?(?:\s*:|\s+-\s|\s*[–—]|\s+is\b))",
     re.I)
 _NUM = r"([+-]\s?\d{1,2}(?:\.5|\.0)?)"   # a spread is always signed ("+3", "-4.5"); "3-point", "7-1" are not
@@ -231,8 +232,9 @@ def parse_pick(sentence: str, g: Game) -> dict | None:
     if t and not named:
         side = "over" if t.group(1).lower() in ("over", "o") else "under"
         return {"market": "total", "side": side, "line": float(t.group(2))}
-    if len(named) != 1:
-        return None
+    sc = parse_score(head, g)       # "Knicks 112, Raptors 105" / "Knicks 112-105": a final-score prediction
+    if sc or len(named) != 1:
+        return sc
     side = g.side_of(named[0])
     after = head[_after_team(head, g, named[0]):]
     if t and t.start() < 30 and _TOTAL_RE.search(after[:20]):
@@ -248,6 +250,58 @@ def parse_pick(sentence: str, g: Game) -> dict | None:
     if _ML.search(after[:25]) or re.match(r"\s*\(?\s*[+-]\d{3,4}\b", after):
         return {"market": "moneyline", "side": side, "line": None}
     return None
+
+
+def _mentions(s: str, g: Game) -> list[tuple[int, int, str]]:
+    """(start, end, abbr) of each capitalised mention of g's two teams in s, in order."""
+    out = []
+    for ab, name in ((g.away, g.away_name), (g.home, g.home_name)):
+        words = {name, teams.nickname(ab)}
+        if ab in teams.TEAMS:
+            city, nick, al = teams.TEAMS[ab]
+            words |= {f"{city} {nick}", *(x for x in al if len(x) > 3)}
+        else:
+            words |= {name.split()[-1]}
+        for w in words:
+            for m in re.finditer(r"(?<![A-Za-z])" + re.escape(w) + r"(?![a-z])", s, re.I):
+                if s[m.start()].isupper():
+                    out.append((m.start(), m.end(), ab))
+    out.sort()
+    keep = []                          # drop a mention inside a longer one ("Knicks" in "New York Knicks")
+    for m in out:
+        if keep and m[0] < keep[-1][1]:
+            if m[1] > keep[-1][1]:
+                keep[-1] = m
+            continue
+        keep.append(m)
+    return keep
+
+
+_SCORE = r"\s*\(?\s*(\d{2,3})(?!\.\d|\d|\s*-?\s*(?:st|nd|rd|th|pt|point|ats))"
+
+
+def parse_score(head: str, g: Game) -> dict | None:
+    """A final-score prediction -> a moneyline pick on the projected winner, with the projected score.
+
+    "Knicks 112, Raptors 105" · "Raptors 105 - Knicks 112" · "Knicks 112-105" (the first number is that team's).
+    Scores must look like basketball scores (70-170); a tie or anything else -> None."""
+    ms = _mentions(head, g)
+    sc = {}
+    for i, (a, b, ab) in enumerate(ms):
+        m = re.match(_SCORE + r"(?:\s*[-–]\s*(\d{2,3})\b)?", head[b:])
+        if not m:
+            continue
+        x = int(m.group(1))
+        if not 70 <= x <= 170:
+            continue
+        sc.setdefault(ab, x)
+        if m.group(2) and 70 <= int(m.group(2)) <= 170 and len(sc) == 1:
+            other = g.home if ab == g.away else g.away
+            sc.setdefault(other, int(m.group(2)))
+    if len(sc) != 2 or sc[g.home] == sc[g.away]:
+        return None
+    side = "home" if sc[g.home] > sc[g.away] else "away"
+    return {"market": "moneyline", "side": side, "line": None, "proj_home": sc[g.home], "proj_away": sc[g.away]}
 
 
 def _after_team(s: str, g: Game, ab: str) -> int:
@@ -282,7 +336,9 @@ def picks_from(body: str, g: Game, site: str, author: str | None, url: str,
             continue
         seen[p["market"]] = seen.get(p["market"], 0) + 1
         out.append(pick(g, f"{site}.art", author, "expert", p["market"], p["side"], line=p["line"],
-                        note=note or "article", url=url, captured=captured))
+                        proj_home=p.get("proj_home"), proj_away=p.get("proj_away"),
+                        note=(note or "article") + (f"; projected {g.away} {p['proj_away']}-{p['proj_home']} {g.home}"
+                                                    if p.get("proj_home") else ""), url=url, captured=captured))
         used.append(sent)
     return out, used
 

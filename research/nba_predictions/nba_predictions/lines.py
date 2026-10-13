@@ -352,11 +352,14 @@ def poll(now: dt.datetime | None = None) -> dict:
                             "error": f"{type(e).__name__}: {e}"[:300], "trace": traceback.format_exc(limit=2)[-600:]}
             return None
 
+    slate_changed = False
     for d in dates:
         sb = step(f"espn:{d}", lambda d=d: f.json(ESPN_SB(d)))
         if sb:
-            games += core.slate_from(sb, d)
+            gs = core.slate_from(sb, d)
+            games += gs
             espn.update(parse_espn(sb))
+            slate_changed |= _save_slate(d, gs)
     live = [g for g in games if g.status != "STATUS_FINAL"]
     an = {}
     for d in dates:
@@ -393,7 +396,7 @@ def poll(now: dt.datetime | None = None) -> dict:
         filled = step("backfill", lambda: backfill(f, live, kal, pm, last_ok, now)) or {}
     written = _write_changed(rows, now, heartbeat, ok=bool(games))
     rep = {"poll": pid, "t": t, "dates": [d.isoformat() for d in dates], "games": len(games), "live": len(live),
-           "written": written, "heartbeat": heartbeat,
+           "written": written, "heartbeat": heartbeat, "slate_changed": slate_changed,
            "gap": ({"from": dt.datetime.fromtimestamp(last_ok, dt.timezone.utc).isoformat(timespec="seconds"),
                     "minutes": round((now.timestamp() - last_ok) / 60, 1), **filled} if gap and games else None),
            "requests": len(f.log), "bytes": sum(x.get("bytes", 0) for x in f.log), "sources": status,
@@ -403,6 +406,23 @@ def poll(now: dt.datetime | None = None) -> dict:
                         "espn_odds": sum(1 for g in live if (espn.get(g.event_id) or {}).get("book"))}}
     _append(core.DATA / "lines" / "polls.jsonl", [rep])
     return rep
+
+
+def _save_slate(d: dt.date, games: list[core.Game]) -> bool:
+    """Keep games/<date>.json current from the scoreboard this poll already fetched (status, scores, new games),
+    so finals are graded and the page moves on to the next slate without waiting for the daily run.
+    Returns True when anything the page shows changed. The DraftKings close already stored is kept."""
+    from . import run
+    p = core.DATA / "games" / f"{d.isoformat()}.json"
+    try:
+        old = {g["event_id"]: (g["status"], g["away_score"], g["home_score"], g["tip"]) for g in json.loads(p.read_text())}
+    except (OSError, ValueError):
+        old = {}
+    new = {g.event_id: (g.status, g.away_score, g.home_score, g.tip) for g in games}
+    if new == old:
+        return False
+    run._save_games(d, games)
+    return True
 
 
 HEARTBEAT = 300   # seconds: a full row (with the Kalshi ladders) and the raw responses at least this often
@@ -820,10 +840,15 @@ def main(argv=None):
             print(f"lines poll {rep['poll']}: {rep['live']}/{rep['games']} games, {rep['requests']} requests, "
                   f"{rep['bytes'] // 1024} KB, {rep['written']} rows, coverage {rep['coverage']}"
                   + (f", FAILED {bad}" if bad else "") + (f", GAP {rep['gap']}" if rep["gap"] else ""), flush=True)
-        if not (rep["written"] or rep["heartbeat"]):
+        if not (rep["written"] or rep["heartbeat"] or rep["slate_changed"]):
             return                       # nothing moved: latest.json (and so the page) is left as is
-    summ = summarise(now.astimezone(core.PT).date(), force=a.summarise)
-    core.merge_latest({"lines": summ})
+    today = now.astimezone(core.PT).date()
+    summ = summarise(today, force=a.summarise)
+    if rep and (rep["slate_changed"] or rep["heartbeat"]):
+        from . import run
+        run.rebuild(today)               # a game ended / a new slate appeared: regrade, roll the page's day (~0.1 s)
+    else:
+        core.merge_latest({"lines": summ})
 
 
 if __name__ == "__main__":

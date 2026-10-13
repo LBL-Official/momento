@@ -6,7 +6,7 @@
    latest.json["lines"] = the 30-second line poller's per-game movement (nba_predictions/lines.py), merged in when
    a line moves (and every 5 min), so the page updates within ~30 s; latest.json["articles"] = prediction articles + parsed picks. */
 (() => {
-const PR = { tab: null, data: null, stamp: null, open: new Set(), bmk: "all", bkind: "all", bmin: 0, asite: "all", adays: "upcoming" };
+const PR = { tab: null, data: null, stamp: null, open: new Set(), bmk: "all", bkind: "all", bmin: 0, asite: "all", date: null };
 
 function predictionsPage() {
   G = null;
@@ -107,14 +107,53 @@ function bindCards() {
   $$("#pr [data-g]").forEach(h => h.onclick = () => { const id = h.dataset.g; PR.open.has(id) ? PR.open.delete(id) : PR.open.add(id); drawPred(); });
 }
 
+/* ---------------- date navigation (slate + articles): PR.date = the chosen slate, null = follow the live one */
+const isFinal = g => g.status === "STATUS_FINAL" && g.home_score !== null && g.home_score !== undefined;
+const ptToday = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+function slateDates() { return [...new Set(PR.data.games.map(g => g.game_date))].sort(); }
+/* the live slate: the owner's (Pacific) day until all of its games are final, then the next day with games */
+function liveDate() {
+  const ds = slateDates(), t = ptToday();
+  const open = ds.find(x => x >= t && PR.data.games.some(g => g.game_date === x && !isFinal(g)));
+  return open || ds.filter(x => x >= t)[0] || ds[ds.length - 1];
+}
+function curDate() { const ds = slateDates(); return PR.date && ds.includes(PR.date) ? PR.date : liveDate(); }
+function dayLabel(x) { return new Date(x + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "numeric", day: "numeric" }); }
+function dateNav() {
+  const ds = slateDates(), cur = curDate(), i = ds.indexOf(cur), live = liveDate();
+  const info = x => { const gs = PR.data.games.filter(g => g.game_date === x), f = gs.filter(isFinal).length;
+    return `${dayLabel(x)} · ${gs.length} game${gs.length === 1 ? "" : "s"}${f === gs.length ? " · final" : f ? ` · ${f} final` : ""}${x === live ? " · live slate" : ""}`; };
+  return `<div class="row pr-dnav"><button class="btn s ${i > 0 ? "" : "ghost"}" id="dprev" ${i > 0 ? "" : "disabled"}>‹ ${i > 0 ? esc(dayLabel(ds[i - 1])) : ""}</button>
+    <select id="dsel">${ds.map(x => `<option value="${esc(x)}" ${x === cur ? "selected" : ""}>${esc(info(x))}</option>`).join("")}</select>
+    <button class="btn s ${i < ds.length - 1 ? "" : "ghost"}" id="dnext" ${i < ds.length - 1 ? "" : "disabled"}>${i < ds.length - 1 ? esc(dayLabel(ds[i + 1])) : ""} ›</button>
+    ${cur !== live ? `<button class="btn s" id="dlive">→ live slate (${esc(dayLabel(live))})</button>` : `<span class="faint">live slate${cur > ptToday() ? ": today's games are final" : ""}</span>`}
+    <span class="faint">← → keys</span></div>`;
+}
+function bindDateNav(redraw) {
+  const ds = slateDates(), go = x => { PR.date = x === liveDate() ? null : x; redraw(); };
+  const i = ds.indexOf(curDate());
+  if ($("#dprev")) $("#dprev").onclick = () => i > 0 && go(ds[i - 1]);
+  if ($("#dnext")) $("#dnext").onclick = () => i < ds.length - 1 && go(ds[i + 1]);
+  if ($("#dsel")) $("#dsel").onchange = e => go(e.target.value);
+  if ($("#dlive")) $("#dlive").onclick = () => { PR.date = null; redraw(); };
+}
+document.addEventListener("keydown", e => {
+  if (!location.hash.startsWith("#/predictions") || !["slate", "articles"].includes(PR.tab) || !PR.data) return;
+  if (e.target.closest && e.target.closest("input, select, textarea")) return;
+  if (e.key === "ArrowLeft" && $("#dprev")) $("#dprev").click();
+  if (e.key === "ArrowRight" && $("#dnext")) $("#dnext").click();
+});
+
 function drawSlate() {
-  const d = PR.data, games = d.games.filter(g => g.game_date >= d.today);
-  const byDate = {};
-  for (const g of games) (byDate[g.game_date] = byDate[g.game_date] || []).push(g);
-  $("#pr").innerHTML = games.length ? Object.entries(byDate).map(([dt, gs]) => `<h2 class="pr-day">${esc(dt)} · ${gs.length} games</h2>${gs.map(gameCard).join("")}`).join("")
+  const d = PR.data, day = curDate(), games = d.games.filter(g => g.game_date === day);
+  const done = games.filter(g => isFinal(g));
+  const graded = games.flatMap(g => (g.picks || []).filter(p => p.result && p.kind !== "public"));
+  const w = graded.filter(p => p.result === "W").length, l = graded.filter(p => p.result === "L").length;
+  $("#pr").innerHTML = dateNav() + (games.length ? `<h2 class="pr-day">${esc(dayLabel(day))} · ${games.length} games${done.length ? ` · ${done.length} final` : ""}${graded.length ? ` · picks graded <b>${w}-${l}</b>` : ""}</h2>${games.map(gameCard).join("")}`
     + `<div class="faint pr-foot">Models avg = mean stated win probability of the model sources for ${"the home team"}; the coloured number is models minus the Kalshi mid at the last capture.
        Record-weighted = sum over authors of log-odds of their shrunk hit rate (Beta(${d.prior},${d.prior}) prior), so authors without a record count 0. Research context, not an order signal.</div>`
-    : `<div class="empty">no NBA games today or tomorrow</div>`;
+    : `<div class="empty">no NBA games on this date</div>`);
+  bindDateNav(drawSlate);
   bindCards();
 }
 
@@ -284,9 +323,7 @@ function gameArticles(g) {
 function drawArticles() {
   const d = PR.data, arts = d.articles || [];
   const sites = [...new Set(arts.map(a => a.site))].sort();
-  const up = PR.adays === "upcoming";
-  const games = d.games.filter(g => up ? g.game_date >= d.today : g.game_date < d.today);
-  if (!up) games.reverse();
+  const day = curDate(), games = d.games.filter(g => g.game_date === day);
   const sel = (id, v, opts) => `<select id="${id}">${opts.map(o => `<option ${o === v ? "selected" : ""}>${o}</option>`).join("")}</select>`;
   const blocks = games.map(g => {
     const as = artsOf(g).filter(a => PR.asite === "all" || a.site === PR.asite);
@@ -296,15 +333,15 @@ function drawArticles() {
       <span class="spacer"></span>${steamBadges(g)}<span class="faint">${as.length} articles · ${np} picks</span></div><div class="pr-arts">${as.map(a => artRow(g, a)).join("")}</div></div>`;
   }).join("");
   const st = d.article_sites || [];
-  $("#pr").innerHTML = `<div class="row" style="margin-bottom:8px">games ${sel("adays", PR.adays, ["upcoming", "past"])} site ${sel("asite", PR.asite, ["all", ...sites])}
+  $("#pr").innerHTML = dateNav() + `<div class="row" style="margin-bottom:8px">site ${sel("asite", PR.asite, ["all", ...sites])}
       <span class="spacer"></span><span class="faint">${arts.length} articles on the page's games · title, byline, time and the page's own summary only</span></div>
-    ${blocks || `<div class="empty">no prediction articles captured for these games yet</div>`}
+    ${blocks || `<div class="empty">no prediction articles captured for this date yet</div>`}
     <div class="box" style="margin-top:10px"><table class="t"><thead><tr><th class="l">Site</th><th>Status</th><th>Articles</th><th>Picks</th><th>Authors</th><th class="l">Slate</th><th class="l">Last run</th><th class="l">Error</th></tr></thead><tbody>
       ${st.map(s => `<tr><td class="l"><b>${esc(s.site)}</b> <span class="faint">${esc(s.name)}</span></td><td>${s.ok ? (s.articles ? `<b class="pos">ok</b>` : `<span class="y">empty</span>`) : `<b class="neg">error</b>`}</td>
         <td>${s.articles}</td><td>${s.picks}</td><td>${s.authors ?? ""}</td><td class="l faint">${esc(s.date)}</td><td class="l faint">${s.at ? ptTime(s.at) : ""}</td><td class="l faint">${esc(s.error || "")}</td></tr>`).join("") || `<tr><td class="l faint" colspan="8">article capture has not run yet (it runs with the daily scrape)</td></tr>`}
     </tbody></table></div>
     <div class="faint pr-foot">Picks are parsed from each article's stated pick ("Pick:", "Best bet:", "Prediction:" ...) and graded like any author: source = &lt;site&gt;.art, author = the byline. Articles without a byline keep no record. Paywalled / login pages are skipped, never bypassed.</div>`;
-  $("#adays").onchange = e => { PR.adays = e.target.value; drawArticles(); };
+  bindDateNav(drawArticles);
   $("#asite").onchange = e => { PR.asite = e.target.value; drawArticles(); };
 }
 

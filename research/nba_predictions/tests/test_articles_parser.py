@@ -51,3 +51,40 @@ def test_lowercase_common_word_is_not_a_team():
 def test_published_times_normalised_to_utc():
     a = C.article(BOS, "x", "https://x", {"published": "2026-10-12T13:00:00-06:00"}, [], [])
     assert a["published"] == "2026-10-12T19:00:00+00:00"
+
+
+TOR = Game("5", "2026-10-21", "2026-10-21T23:30:00Z", "NY", "TOR", "New York Knicks", "Toronto Raptors", "regular", "S")
+
+
+def test_final_score_prediction_is_a_moneyline_pick_with_projection():
+    assert C.parse_pick("Prediction: Knicks 112, Raptors 105", TOR) == \
+        {"market": "moneyline", "side": "away", "line": None, "proj_home": 105, "proj_away": 112}
+    assert C.parse_pick("Final score prediction: Raptors 110 - Knicks 108", TOR)["side"] == "home"
+    assert C.parse_pick("Projected score: New York Knicks 118-109", TOR)["proj_away"] == 118
+    for s in ("Prediction: Raptors 110, Knicks 110", "Final score: Knicks 3rd straight", "Pick: Knicks (7-1 ATS)"):
+        assert C.parse_pick(s, TOR) is None, s
+    ps, _ = C.picks_from("Prediction: Knicks 112, Raptors 105.", TOR, "x", "Jane Doe", "https://x")
+    assert ps[0]["proj_home"] == 105 and ps[0]["proj_away"] == 112 and "projected" in ps[0]["note"]
+
+
+def test_article_cache_reuses_pages_but_never_listings(tmp_path, monkeypatch):
+    from nba_predictions import core
+    from nba_predictions.sources import articles as S
+    monkeypatch.setattr(core, "DATA", tmp_path)
+
+    class F:
+        calls = []
+
+        def get(self, url, headers=None, timeout=None):
+            self.calls.append(url)
+            return "<html>" + url + "</html>"
+    f = F()
+    c = S.CachedFetcher(f)
+    for _ in range(2):
+        c.get("https://www.covers.com/editorial-sitemap.xml")
+        c.get("https://www.covers.com/nba/knicks-vs-raptors-prediction")
+    assert f.calls.count("https://www.covers.com/editorial-sitemap.xml") == 2       # listing: always fresh
+    assert f.calls.count("https://www.covers.com/nba/knicks-vs-raptors-prediction") == 1
+    late = S.CachedFetcher(f, now=c.now + S.CACHE_TTL + 1)                           # expired -> fetched again
+    late.get("https://www.covers.com/nba/knicks-vs-raptors-prediction")
+    assert f.calls.count("https://www.covers.com/nba/knicks-vs-raptors-prediction") == 2

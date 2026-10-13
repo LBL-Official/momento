@@ -27,7 +27,7 @@ from . import core, grade, lines
 from .articles.common import parse_time
 from .sources import load
 
-RECENT_DAYS = 7        # graded games shown on the page
+RECENT_DAYS = 14       # past slates the page can page back through
 REFRESH_DAYS = 7       # past slates re-fetched each run so late finals are picked up
 
 
@@ -132,9 +132,7 @@ def rebuild(today: dt.date) -> dict:
     for g in sorted(games.values(), key=lambda g: g["tip"]):
         if not (lo <= g["game_date"] <= hi):
             continue
-        ps = by_game.get(g["event_id"], [])
-        if not ps and g["game_date"] < today.isoformat():
-            continue
+        ps = by_game.get(g["event_id"], [])   # every game in the window, picks or not: the page pages through dates
         for p in ps:
             b = skill.get((p["source"], p["author"], p["market"]))
             p["skill"] = b
@@ -194,9 +192,13 @@ def main(argv=None):
         dates = ([dt.date.fromisoformat(a.date)] if a.date else
                  [today + dt.timedelta(days=i) for i in range(a.days_ahead + 1)])
         print(f"run {run_id}: scraping {', '.join(map(str, dates))} -> {core.DATA}", flush=True)
+        if a.only and not lines.online():
+            print(f"run {run_id}: offline, nothing scraped", flush=True)   # the next run (30 min / on wake) catches up
+            return
         scrape(dates, set(a.only.split(",")) if a.only else None, run_id)
-        refresh_finals([today - dt.timedelta(days=i) for i in range(1, REFRESH_DAYS + 1)
-                        if (today - dt.timedelta(days=i)) not in dates], run_id)
+        if not a.only:     # a partial run (the 30-minute article job) leaves the 7-day finals refresh to the daily run
+            refresh_finals([today - dt.timedelta(days=i) for i in range(1, REFRESH_DAYS + 1)
+                            if (today - dt.timedelta(days=i)) not in dates], run_id)
     latest = rebuild(today)
     print(f"latest.json: {len(latest['games'])} games, {latest['n_picks']} captures, {latest['n_graded']} graded, "
           f"{len(latest['benchmarks'])} author-markets")

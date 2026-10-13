@@ -2,6 +2,7 @@
 # Install / update the NBA predictions launchd agents:
 #   com.momento.predictions.daily  the daily scrape (sources + articles), grade, rebuild latest.json
 #   com.momento.predictions.lines  the 30-second line / volume poller (python -m nba_predictions.lines)
+#   com.momento.predictions.articles  every 30 min: new prediction articles, picks parsed + graded (run --only articles)
 #
 # launchd cannot read ~/Desktop (macOS privacy: the Auto Roller / BetOnline agents exit 126 for that reason),
 # so the package is copied to ~/MomentoArchive/predictions/runtime and runs from there. Re-run this after any
@@ -51,3 +52,30 @@ plutil -lint "$LPLIST" >/dev/null
 launchctl bootout "gui/$(id -u)/$LLABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$LPLIST"
 echo "installed $LLABEL (every 30 s)   log: $ROOT/logs/lines.log"
+
+# ---- prediction articles every 30 minutes (listings fresh, article pages cached 2 h; offline -> exits quietly)
+ALABEL="com.momento.predictions.articles"
+APLIST="$HOME/Library/LaunchAgents/$ALABEL.plist"
+cat > "$APLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$ALABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>$PY</string><string>-m</string><string>nba_predictions.run</string><string>--only</string><string>articles</string></array>
+  <key>WorkingDirectory</key><string>$ROOT/runtime</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>NBA_PREDICTIONS_DATA</key><string>$ROOT/data</string><key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string></dict>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>$ROOT/logs/articles.log</string>
+  <key>StandardErrorPath</key><string>$ROOT/logs/articles.log</string>
+  <key>ProcessType</key><string>Background</string>
+</dict>
+</plist>
+PL
+plutil -lint "$APLIST" >/dev/null
+launchctl bootout "gui/$(id -u)/$ALABEL" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$APLIST"
+echo "installed $ALABEL (every 30 min)   log: $ROOT/logs/articles.log"
