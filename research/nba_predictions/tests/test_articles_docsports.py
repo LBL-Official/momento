@@ -43,7 +43,7 @@ def test_article_metadata_no_double_counted_picks():
     a = D.parse((FX / "docsports_article.html").read_text(), URL, G)
     assert a["author"] == "Guy Bruhn"
     assert a["title"] == "New York Knicks vs San Antonio Spurs Prediction, 6/13/2026 Preview and Pick"
-    assert a["published"] == "2026-06-11T08:35:00-06:00"
+    assert a["published"] == "2026-06-11T14:35:00+00:00"
     assert a["event_id"] == "7" and a["excerpt"].startswith("The New York Knicks")
     assert a["picks"] == []                       # sources/docsports.py owns these picks
     assert a["pick_lines"] == ["Guy Bruhn's Pick: Take San Antonio (-5.5)"]

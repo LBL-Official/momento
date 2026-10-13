@@ -42,7 +42,7 @@ def test_game_date_from_linked_game_slug_is_utc():
 
 def test_first_basket_article_metadata_no_picks():
     a = P.parse((FX / "pickswise_news_article.html").read_text(), "x", G, D, dt.date(2026, 6, 12))
-    assert a["url"] == FB and a["author"] == "Filip Tomic" and a["published"] == "2026-06-12T07:22:44Z"
+    assert a["url"] == FB and a["author"] == "Filip Tomic" and a["published"] == "2026-06-12T07:22:44+00:00"
     assert a["title"].startswith("Knicks vs Spurs First Basket Prediction")
     assert a["picks"] == [] and a["event_id"] == "7"
     assert P.parse((FX / "pickswise_news_article.html").read_text(), "x", G, dt.date(2026, 6, 11), None) is None

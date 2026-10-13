@@ -50,7 +50,7 @@ def test_candidates():
 
 def test_single_and_provider_note():
     a = yahoo.single(None, PREVIEW, OCT12[0], "SB Nation", page=fx("yahoo_preview.html"))
-    assert a["author"] == "Grant Nielson" and a["published"] == "2026-10-12T18:00:00Z"
+    assert a["author"] == "Grant Nielson" and a["published"] == "2026-10-12T18:00:00+00:00"
     assert [(p["market"], p["side"], p["line"], p["note"]) for p in a["picks"]] == [
         ("spread", "home", 4.5, "article via SB Nation")]
     assert yahoo.single(None, "u", OCT12[0], "", page=fx("yahoo_covers.html")) is None   # provider COVERS in JSON-LD

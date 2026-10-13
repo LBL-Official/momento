@@ -59,7 +59,7 @@ def test_find_end_to_end():
     by = {(a["url"].rsplit("/", 1)[-1], a["event_id"]): a for a in arts}
 
     pv = by[("76ers-vs-knicks-prediction-nba-odds-spread-best-bets-for-2-11-2026", "1")]
-    assert pv["author"] == "Data Skrive" and pv["published"] == "2026-02-11T11:45:17Z"
+    assert pv["author"] == "Data Skrive" and pv["published"] == "2026-02-11T11:45:17+00:00"
     assert pv["title"].startswith("76ers vs. Knicks Prediction")
     assert pv["excerpt"].startswith("Find 76ers vs. Knicks predictions")
     (p,) = pv["picks"]

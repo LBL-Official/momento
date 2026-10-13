@@ -1,4 +1,4 @@
-"""5-minute line / volume poller for today's and tomorrow's NBA games (Pacific day; slates are ET dates).
+"""30-second line / volume poller for today's and tomorrow's NBA games (Pacific day; slates are ET dates).
 
     python3 -m nba_predictions.lines              # one poll: fetch, append, summarise, merge into latest.json
     python3 -m nba_predictions.lines --summarise  # no fetching: rebuild the summaries from the stored polls
@@ -13,9 +13,11 @@ One request per source per poll where the API returns the whole slate (8 GETs a 
                                  volume, liquidity; the spread / total line priced nearest 50/50
 
 Storage (DATA = $NBA_PREDICTIONS_DATA):
-    lines/<game_date>.jsonl         one row per game per poll, append-only (the time series)
+    lines/<game_date>.jsonl         one row per game when anything changed, plus a full row every 5 minutes
+                                    (heartbeat, with the Kalshi ladders); append-only (the time series)
+    lines/state.json                last written signature per game + the heartbeat slot
     lines/polls.jsonl               one row per poll: per-source status, request count, timings
-    lines/raw/<date>/<HHMMSS>/      every response, gzipped (core.Fetcher)
+    lines/raw/<date>/<HHMMSS>/      every response of the heartbeat polls, gzipped (core.Fetcher)
     lines/summary/<game_date>.json  per-game movement summary (cached for past dates)
     lines_latest.json               the summaries for the page; also merged into latest.json["lines"]
 
@@ -128,9 +130,12 @@ def parse_actionnet(d: dict, games: list[core.Game]) -> dict[str, dict]:
                 pub = {}
                 for typ, side, key in (("moneyline", "home", "ml_home"), ("spread", "home", "spread_home"),
                                        ("total", "over", "over")):
-                    bi = rows[typ].get(side, {}).get("bet_info") or {}
-                    t, mo = (bi.get("tickets") or {}).get("percent"), (bi.get("money") or {}).get("percent")
-                    if t or mo:
+                    other = {"home": "away", "away": "home", "over": "under"}[side]
+                    pc = lambda sd, k: ((rows[typ].get(sd, {}).get("bet_info") or {}).get(k) or {}).get("percent")  # noqa: E731
+                    t, mo = pc(side, "tickets"), pc(side, "money")
+                    # splits exist once the two sides' shares add up to something (all-zero = not published yet);
+                    # then 0% is a real value, and a share Action leaves out stays None
+                    if (t or 0) + (pc(other, "tickets") or 0) + (mo or 0) + (pc(other, "money") or 0) > 0:
                         pub[key + "_tickets"], pub[key + "_money"] = t, mo
                 if pub:
                     public = pub
@@ -323,6 +328,8 @@ def poll(now: dt.datetime | None = None) -> dict:
     pid = now.astimezone(core.ET).strftime("%Y%m%dT%H%M%S")
     f = core.Fetcher(dates[0], "lines")
     f.dir = core.DATA / "lines" / "raw" / dates[0].isoformat() / now.astimezone(core.ET).strftime("%H%M%S")
+    heartbeat = _heartbeat(now)
+    f.keep = heartbeat       # raw responses only on the 5-minute heartbeat polls (every poll would be ~250 MB / day)
     status, games, espn = {}, [], {}
 
     def step(name, fn):
@@ -372,9 +379,9 @@ def poll(now: dt.datetime | None = None) -> dict:
         if g.event_id in pm:
             r["pm"] = pm[g.event_id]
         rows.setdefault(g.game_date, []).append(r)
-    for d, rs in rows.items():
-        _append(core.DATA / "lines" / f"{d}.jsonl", rs)
+    written = _write_changed(rows, now, heartbeat)
     rep = {"poll": pid, "t": t, "dates": [d.isoformat() for d in dates], "games": len(games), "live": len(live),
+           "written": written, "heartbeat": heartbeat,
            "requests": len(f.log), "bytes": sum(x.get("bytes", 0) for x in f.log), "sources": status,
            "coverage": {"actionnet": len(an), "kalshi": sum("kalshi" in v for v in kal.values()),
                         "kalshi_spread": sum("kalshi_spread" in v for v in kal.values()),
@@ -382,6 +389,64 @@ def poll(now: dt.datetime | None = None) -> dict:
                         "espn_odds": sum(1 for g in live if (espn.get(g.event_id) or {}).get("book"))}}
     _append(core.DATA / "lines" / "polls.jsonl", [rep])
     return rep
+
+
+HEARTBEAT = 300   # seconds: a full row (with the Kalshi ladders) and the raw responses at least this often
+STATE = "state.json"
+
+
+def _heartbeat(now: dt.datetime) -> bool:
+    """True on the first poll of each 5-minute slot (tracked in lines/state.json so the cadence survives restarts)."""
+    p = core.DATA / "lines" / STATE
+    try:
+        st = json.loads(p.read_text())
+    except (OSError, ValueError):
+        st = {}
+    slot = int(now.timestamp()) // HEARTBEAT
+    return st.get("_slot") != slot
+
+
+def _sig(r: dict) -> str:
+    """What counts as a change: everything but the poll time, the game clock and the (noisy) ladder rungs."""
+    x = {k: v for k, v in r.items() if k not in ("t", "poll")}
+    if x.get("espn"):
+        x["espn"] = {k: v for k, v in x["espn"].items() if k != "clock"}
+    for k in ("kalshi_spread", "kalshi_total"):
+        if x.get(k):
+            x[k] = {kk: vv for kk, vv in x[k].items() if kk != "ladder"}
+    return json.dumps(x, sort_keys=True, separators=(",", ":"))
+
+
+def _write_changed(rows: dict[str, list], now: dt.datetime, heartbeat: bool) -> int:
+    """Append a game's row only when it changed since its last written row, or on a heartbeat. Ladders are kept on
+    heartbeat rows only. Returns the number of rows written."""
+    p = core.DATA / "lines" / STATE
+    try:
+        st = json.loads(p.read_text())
+    except (OSError, ValueError):
+        st = {}
+    n = 0
+    for d, rs in rows.items():
+        out = []
+        for r in rs:
+            sig = _sig(r)
+            if heartbeat or st.get(r["event_id"]) != sig:
+                if not heartbeat:
+                    for k in ("kalshi_spread", "kalshi_total"):
+                        if r.get(k):
+                            r[k] = {kk: vv for kk, vv in r[k].items() if kk != "ladder"}
+                out.append(r)
+                st[r["event_id"]] = sig
+        _append(core.DATA / "lines" / f"{d}.jsonl", out)
+        n += len(out)
+    st["_slot"] = int(now.timestamp()) // HEARTBEAT
+    live = {r["event_id"] for rs in rows.values() for r in rs}
+    st = {k: v for k, v in st.items() if k == "_slot" or k in live}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st))
+    tmp.replace(p)
+    return n
 
 
 # ---------------------------------------------------------------- summary
@@ -392,24 +457,28 @@ def _ts(s: str) -> float:
 
 def steam(points: list[tuple[float, float]], thr: float, window_min: int = STEAM_WINDOW) -> list[dict]:
     """points = [(epoch seconds, value)] in time order. A steam move is flagged at the poll where the value is
-    >= thr away from some value seen in the previous window_min minutes; a flag in the same direction is not
-    repeated until the window has passed since the last one."""
+    >= thr away from some value in effect during the previous window_min minutes; a flag in the same direction is
+    not repeated until the window has passed since the last one.
+
+    Rows are written only when something changes (plus a heartbeat), so a value holds until the next point: the
+    last point before the window start counts as in effect at the window start. Linear in the points (a moving
+    window start), so 30-second polling over a whole day stays cheap."""
+    pts = [(t, v) for t, v in points if v is not None]
     out, last = [], {}
     w = window_min * 60
-    for i, (t, v) in enumerate(points):
-        if v is None:
-            continue
+    lo = 0
+    for i, (t, v) in enumerate(pts):
+        while lo < i and pts[lo + 1][0] <= t - w:   # pts[lo] = the value in effect at the window start
+            lo += 1
         best = None
-        for t0, v0 in points[:i]:
-            if v0 is None or t - t0 > w:
-                continue
+        for t0, v0 in pts[lo:i]:
             if abs(v - v0) >= thr - 1e-9 and (best is None or abs(v - v0) > abs(v - best[1])):
-                best = (t0, v0)
+                best = (max(t0, t - w), v0)
         if best:
             d = 1 if v > best[1] else -1
             if t - last.get(d, -1e18) > w:
                 out.append({"t": t, "from": best[1], "to": v, "delta": round(v - best[1], 4),
-                            "minutes": round((t - best[0]) / 60)})
+                            "minutes": max(1, round((t - best[0]) / 60))})
                 last[d] = t
     return out
 
@@ -451,6 +520,25 @@ def _delta_vol(rows, fn, secs, t_now):
     return round(v_now - past[-1], 2)
 
 
+BOOK_COL = {"spread": 2, "total": 5}    # index in BOOK_FIELDS
+
+
+def _books_moved(pre: list[dict], flag: dict, col: int, thr: float) -> bool:
+    """A consensus steam flag stands only if real books moved their own line: at least half of the books quoted
+    at both ends of the move (and at least 2, or the only one) moved >= thr in the flag's direction."""
+    t1, t0 = flag["t"], flag["t"] - flag["minutes"] * 60
+    at = lambda t: next((r for r in reversed(pre) if _ts(r["t"]) <= t + 1), None)  # noqa: E731
+    r1, r0 = at(t1), at(t0)
+    if not r1 or not r0:
+        return False
+    b1 = {k: v[col] for k, v in (r1.get("books") or {}).items() if k not in NOT_BOOKS and v[col] is not None}
+    b0 = {k: v[col] for k, v in (r0.get("books") or {}).items() if k not in NOT_BOOKS and v[col] is not None}
+    common = b1.keys() & b0.keys()
+    sign = 1 if flag["delta"] > 0 else -1
+    moved = sum(1 for k in common if (b1[k] - b0[k]) * sign >= thr - 1e-9)
+    return bool(common) and moved >= max(min(2, len(common)), len(common) / 2)
+
+
 def summarise_game(rows: list[dict]) -> dict:
     """Movement summary of one game's polls (rows in time order)."""
     rows = sorted(rows, key=lambda r: r["t"])
@@ -474,6 +562,8 @@ def summarise_game(rows: list[dict]) -> dict:
     for k in ("spread", "total", "kalshi", "pm", "k_spread", "k_total"):
         pts = [(_ts(r["t"]), METRICS[k](r)) for r in pre]
         for s in steam(pts, STEAM[k]):
+            if k in BOOK_COL and not _books_moved(pre, s, BOOK_COL[k], STEAM[k]):
+                continue      # the median moved because a book came or went, not because books moved
             flags.append({"metric": k, **s, "t": dt.datetime.fromtimestamp(s["t"], dt.timezone.utc).isoformat(timespec="seconds")})
     pub0, pub1 = _first(rows, lambda r: r.get("public")), last.get("public") or _first(reversed(rows), lambda r: r.get("public"))
     public = None
@@ -561,14 +651,18 @@ def main(argv=None):
     a = ap.parse_args(argv)
     core.DATA.mkdir(parents=True, exist_ok=True)
     now = core.now_utc()
+    rep = None
     if not a.summarise:
         rep = poll(now)
         bad = [k for k, v in rep["sources"].items() if not v["ok"]]
-        print(f"lines poll {rep['poll']}: {rep['live']}/{rep['games']} games, {rep['requests']} requests, "
-              f"{rep['bytes'] // 1024} KB, coverage {rep['coverage']}" + (f", FAILED {bad}" if bad else ""), flush=True)
+        if rep["heartbeat"] or bad:      # the log gets one line per 5 minutes, plus any failure
+            print(f"lines poll {rep['poll']}: {rep['live']}/{rep['games']} games, {rep['requests']} requests, "
+                  f"{rep['bytes'] // 1024} KB, {rep['written']} rows, coverage {rep['coverage']}"
+                  + (f", FAILED {bad}" if bad else ""), flush=True)
+        if not (rep["written"] or rep["heartbeat"]):
+            return                       # nothing moved: latest.json (and so the page) is left as is
     summ = summarise(now.astimezone(core.PT).date(), force=a.summarise)
     core.merge_latest({"lines": summ})
-    print(f"lines_latest.json: {len(summ['games'])} games", flush=True)
 
 
 if __name__ == "__main__":

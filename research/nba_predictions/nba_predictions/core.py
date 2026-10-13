@@ -94,6 +94,7 @@ class Fetcher:
     def __init__(self, date: dt.date, run_id: str, offline: bool = False):
         self.dir = DATA / "raw" / date.isoformat() / run_id
         self.offline = offline
+        self.keep = True          # False: fetch without writing the raw copy (the 30-second line poller)
         self.log: list[dict] = []
 
     def _path(self, url: str) -> Path:
@@ -118,8 +119,9 @@ class Fetcher:
             self.log.append({"url": url, "status": e.code, "ms": int((time.monotonic() - t0) * 1000)})
             raise
         self.log.append({"url": url, "status": code, "bytes": len(body), "ms": int((time.monotonic() - t0) * 1000)})
-        self.dir.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(gzip.compress(body))
+        if self.keep:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(gzip.compress(body))
         return body.decode("utf-8", "replace")
 
     def json(self, url: str, headers: dict | None = None) -> object:

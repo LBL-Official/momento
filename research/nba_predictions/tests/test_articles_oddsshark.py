@@ -48,7 +48,7 @@ def test_legacy_candidates():
 def test_legacy_article_pick_box():
     a = O.parse((FX / "oddsshark_legacy_article.html").read_text(), "x", G)
     assert a["url"] == URL and a["author"] == "Chris Walder"
-    assert a["published"] == "2026-04-09T08:07:11-04:00"
+    assert a["published"] == "2026-04-09T12:07:11+00:00"
     assert a["title"] == "Celtics vs Knicks Picks & Odds Today: New York Gets Edge At Home"
     [p] = a["picks"]
     assert (p["source"], p["author"], p["kind"], p["market"], p["side"], p["line"]) == \

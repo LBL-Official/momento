@@ -146,9 +146,11 @@ def parse_time(s: str | None) -> dt.datetime | None:
 
 # ---------------------------------------------------------------- game matching
 
-def teams_in(s: str, games: list[Game]) -> list[str]:
-    """Canonical abbrs of slate teams named in s (nickname, city+nickname, or full name), in order of appearance."""
-    extra = exhibition_aliases(games)
+def teams_in(s: str, games: list[Game], cased: bool = False) -> list[str]:
+    """Canonical abbrs of slate teams named in s (nickname, city+nickname, or full name), in order of appearance.
+
+    Non-NBA exhibition opponents (London Lions ...) match on their full name and nickname. cased=True counts a
+    mention only when it is capitalised in s, so "Miami's heat check" or "pure magic" is not a team."""
     low = s.lower()
     hits = []
     for g in games:
@@ -157,15 +159,18 @@ def teams_in(s: str, games: list[Game]) -> list[str]:
             if ab in teams.TEAMS:
                 city, nick, al = teams.TEAMS[ab]
                 words |= {f"{city} {nick}".lower(), *(x.lower() for x in al if len(x) > 3)}
+            else:
+                words |= {name.split()[-1].lower()}
             for w in words:
                 for m in re.finditer(r"(?<![a-z])" + re.escape(w) + r"(?![a-z])", low):
+                    if cased and not s[m.start()].isupper():
+                        continue
                     hits.append((m.start(), ab))
     hits.sort()
     out = []
     for _, ab in hits:
         if ab not in out:
             out.append(ab)
-    _ = extra
     return out
 
 
@@ -183,9 +188,9 @@ def game_for(s: str, games: list[Game]) -> Game | None:
 PICK_LABEL = re.compile(
     r"(?:\b(?:best\s+bets?|our\s+pick|the\s+pick|my\s+pick|pick|prediction|bet|play|lean|wager|selection|"
     r"recommended\s+bet|best\s+bet|free\s+pick|expert\s+pick|top\s+pick|spread\s+pick|total\s+pick|"
-    r"over/under\s+pick|moneyline\s+pick|ats\s+pick)s?\s*(?:[:\-–—]|\bis\b))",
+    r"over/under\s+pick|moneyline\s+pick|ats\s+pick)s?(?:\s*:|\s+-\s|\s*[–—]|\s+is\b))",
     re.I)
-_NUM = r"([+-]?\s?\d{1,3}(?:\.5|\.0)?)"
+_NUM = r"([+-]\s?\d{1,2}(?:\.5|\.0)?)"   # a spread is always signed ("+3", "-4.5"); "3-point", "7-1" are not
 _TOTAL_RE = re.compile(r"\b(over|under|o|u)\s*(\d{3}(?:\.5|\.0)?)\b", re.I)
 _PK = re.compile(r"\b(pk|pick'?em|pick 'em)\b", re.I)
 _ML = re.compile(r"\b(moneyline|money line|ml|to win|outright|straight up)\b", re.I)
@@ -195,7 +200,8 @@ _PRICE = re.compile(r"\(\s*([+-]\d{3,4})\s*\)")
 def pick_sentences(body: str) -> list[str]:
     """Sentences / lines that carry a pick label; cut at 200 chars."""
     out = []
-    for ln in re.split(r"(?<=[.!?])\s+|\n", body):
+    # not after "L.A." / "N.Y." / "vs." / "St." / "Jr.": those end no sentence
+    for ln in re.split(r"(?<![A-Z]\.[A-Z]\.)(?<!\bvs\.)(?<!\bSt\.)(?<!\bJr\.)(?<!\bMt\.)(?<=[.!?])\s+|\n", body):
         if PICK_LABEL.search(ln):
             m = PICK_LABEL.search(ln)
             frag = ln[m.start():][:200].strip()
@@ -215,11 +221,13 @@ def parse_pick(sentence: str, g: Game) -> dict | None:
     s = sentence[m.end():] if m else sentence
     s = s.split("|")[0]
     if re.search(r"\b(points|rebounds|assists|threes|1st half|first half|1h|1q|first quarter|quarter|prop|"
-                 r"parlay|sgp|same game|player)\b", s, re.I):
+                 r"parlay|sgp|same game|player|team total|team totals|tt)\b", s, re.I):
         return None
     head = s[:90]
     t = _TOTAL_RE.search(head)
-    named = teams_in(head, [g])
+    if t and float(t.group(2)) < 150:     # a game total is ~200-250; a lower number is a team total or a prop
+        return None
+    named = teams_in(head, [g], cased=True)
     if t and not named:
         side = "over" if t.group(1).lower() in ("over", "o") else "under"
         return {"market": "total", "side": side, "line": float(t.group(2))}
@@ -232,7 +240,7 @@ def parse_pick(sentence: str, g: Game) -> dict | None:
         return {"market": "total", "side": side_t, "line": float(t.group(2))}
     if _PK.match(after.strip()):
         return {"market": "spread", "side": side, "line": 0.0}
-    n = re.match(r"\s*\(?\s*" + _NUM + r"(?![\d.])", after)
+    n = re.match(r"\s*\(?\s*" + _NUM + r"(?![\d.]|-|\s*-?\s*(?:st|nd|rd|th|point|pt)s?\b)", after)
     if n:
         v = float(n.group(1).replace(" ", ""))
         if abs(v) < 40 and not re.match(r"\s*\(?\s*[+-]\d{3}", after):
@@ -279,11 +287,18 @@ def picks_from(body: str, g: Game, site: str, author: str | None, url: str,
     return out, used
 
 
+def _utc_iso(x: str | None) -> str | None:
+    """A page time as ISO UTC (sites mix Z, +00:00, -05:00 and zone-less), so the times sort and display alike.
+    Zone-less times are taken as UTC (parse_time); an unparseable string is kept as given."""
+    d = parse_time(x)
+    return d.astimezone(dt.timezone.utc).isoformat(timespec="seconds") if d else x
+
+
 def article(g: Game, site: str, url: str, md: dict, picks: list[dict], pick_lines: list[str],
             captured: dt.datetime | None = None) -> dict:
     return {
         "site": site, "url": url, "title": md.get("title"), "author": md.get("author") or "",
-        "published": md.get("published"), "modified": md.get("modified"),
+        "published": _utc_iso(md.get("published")), "modified": _utc_iso(md.get("modified")),
         "event_id": g.event_id, "game_date": g.game_date, "away": g.away, "home": g.home, "tip": g.tip,
         "excerpt": excerpt(md.get("description")),
         "picks": picks, "pick_lines": [x[:200] for x in pick_lines],
@@ -297,6 +312,8 @@ def analyse(f, g: Game, site: str, url: str, page: str | None = None, note: str 
     if blocked(page):
         return None
     md = meta(page)
+    if paywalled(page):   # the page declares its body not free: metadata + excerpt only, the body is not read
+        return article(g, site, url, md, [], [])
     body = text(page)
     ps, used = picks_from(body, g, site, md.get("author"), url, note=note)
     return article(g, site, url, md, ps, used)

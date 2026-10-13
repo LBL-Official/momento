@@ -24,6 +24,7 @@ import uuid
 from dataclasses import asdict
 
 from . import core, grade, lines
+from .articles.common import parse_time
 from .sources import load
 
 RECENT_DAYS = 7        # graded games shown on the page
@@ -158,7 +159,7 @@ def rebuild(today: dt.date) -> dict:
     latest["articles"], latest["article_sites"] = articles_view({g["event_id"] for g in out_games})
     (core.DATA / "benchmarks.json").write_text(json.dumps(bench, indent=1))
     with core.latest_lock():
-        latest["lines"] = lines.load_latest()   # the 5-minute poller's summary (it also merges itself in)
+        latest["lines"] = lines.load_latest()   # the 30-second poller's summary (it also merges itself in)
         core.write_latest(latest)
     return latest
 
@@ -169,7 +170,10 @@ def articles_view(event_ids: set[str]) -> tuple[list[dict], list[dict]]:
     for a in _read_jsonl(core.DATA / "articles.jsonl"):
         if a.get("event_id") in event_ids:
             best[(a["url"], a["event_id"])] = a
-    arts = sorted(best.values(), key=lambda a: (a.get("published") or a["captured_at"]), reverse=True)
+    def when(a):   # sort on real time: the stored strings mix zones (older captures) and so do not sort as text
+        d = parse_time(a.get("published")) or parse_time(a["captured_at"])
+        return d.timestamp() if d else 0
+    arts = sorted(best.values(), key=when, reverse=True)
     last = {}
     for s in _read_jsonl(core.DATA / "article_runs.jsonl"):
         last[s["site"]] = s

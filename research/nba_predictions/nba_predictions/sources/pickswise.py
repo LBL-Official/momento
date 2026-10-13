@@ -133,14 +133,20 @@ def fetch(f, date, games):
 
 def _slug_in_slate(slug: str, games, alias) -> bool:
     # slug = "<away-or-home team>-<team>-nba-YYYY-MM-DD-HHMM"; try every split of the team part
-    m = re.fullmatch(r"(.+)-nba-(\d{4}-\d{2}-\d{2})-\d{4}", slug)
+    # the date + HHMM is the UTC tip, so a late (after 8 PM ET) game carries the next UTC day: compare in ET
+    m = re.fullmatch(r"(.+)-nba-(\d{4}-\d{2}-\d{2})-(\d{4})", slug)
     if not m:
+        return False
+    try:
+        et_date = dt.datetime.strptime(m.group(2) + m.group(3), "%Y-%m-%d%H%M").replace(
+            tzinfo=dt.timezone.utc).astimezone(ET).date().isoformat()
+    except ValueError:
         return False
     parts = m.group(1).split("-")
     for i in range(1, len(parts)):
         t1 = teams.resolve(" ".join(parts[:i]), alias)
         t2 = teams.resolve(" ".join(parts[i:]), alias)
         g = match_game(games, t1, t2) if t1 and t2 else None
-        if g and g.game_date == m.group(2):
+        if g and g.game_date == et_date:
             return True
     return False

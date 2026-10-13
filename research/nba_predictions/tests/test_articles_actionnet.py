@@ -61,7 +61,7 @@ def test_single_article_pick_and_metadata():
     a = actionnet.single(None, AN + "x", g, page=fx("actionnet_single.html"))
     assert a["author"] == "Michael Crosson"
     assert a["title"].startswith("Spurs vs Jazz Prediction")
-    assert a["published"] == "2026-10-12T17:10:10.000Z"
+    assert a["published"] == "2026-10-12T17:10:10+00:00"
     assert len(a["excerpt"]) <= common.EXCERPT_MAX
     assert [(p["market"], p["side"], p["line"], p["source"], p["kind"], p["author"]) for p in a["picks"]] == [
         ("total", "under", 227.5, "actionnet.art", "expert", "Michael Crosson")]

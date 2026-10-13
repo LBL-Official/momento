@@ -83,15 +83,19 @@ def test_steam_flags_once_per_window_and_direction():
     s = lines.steam(pts, 1.0)
     assert [(x["from"], x["to"]) for x in s] == [(-2.5, -3.5), (-3.5, -2.5)]
     # the same 1-pt move spread over 20 minutes is not steam
-    slow = [(t0 + i * 600, v) for i, v in enumerate([-2.5, -3.0, -3.5])]
+    slow = [(t0, -2.5), (t0 + 600, -3.0), (t0 + 1200, -3.0), (t0 + 1600, -3.5)]
     assert lines.steam(slow, 1.0) == []
+    # rows are written on change only: a value holds until the next row, so -2.5 is still in effect 15 min back
+    held = [(t0, -2.5), (t0 + 600, -3.0), (t0 + 1200, -3.5)]
+    assert [x["delta"] for x in lines.steam(held, 1.0)] == [-1.0]
 
 
 def _row(t, mid, spread, total, vol, tickets):
     return {"t": t, "event_id": G.event_id, "game_date": G.game_date, "away": "CLE", "home": "ORL", "tip": G.tip,
             "status": "STATUS_SCHEDULED", "kalshi": {"mid": mid, "vol": vol, "oi": 1},
             "cons": {"spread_home": spread, "total": total, "ml_prob_home": 0.48},
-            "open": {"spread_home": 2.5, "total": 231.5}, "public": {"ml_home_tickets": tickets}}
+            "open": {"spread_home": 2.5, "total": 231.5}, "public": {"ml_home_tickets": tickets},
+            "books": {k: [None, None, spread, None, None, total, None, None] for k in ("A", "B")}}
 
 
 def test_summarise_game_movement_steam_volume_public():
@@ -117,3 +121,33 @@ def test_merge_latest_keeps_other_sections(tmp_path, monkeypatch):
     assert core.merge_latest({"lines": {"games": {"x": 1}}})
     d = json.loads((tmp_path / "latest.json").read_text())
     assert d == {"games": [1], "lines": {"games": {"x": 1}}}
+
+
+def test_write_changed_dedupes_and_heartbeats(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    now = dt.datetime(2026, 10, 13, 18, 0, 5, tzinfo=dt.timezone.utc)
+    r = lambda t, mid: {"t": t, "poll": t, "event_id": "1", "kalshi": {"mid": mid},  # noqa: E731
+                        "kalshi_total": {"fair": 230, "ladder": [[230.5, 0.4, 0.5]]}}
+    assert lines._heartbeat(now)
+    assert lines._write_changed({"d": [r("a", 0.5)]}, now, True) == 1
+    later = now + dt.timedelta(seconds=30)
+    assert not lines._heartbeat(later)
+    assert lines._write_changed({"d": [r("b", 0.5)]}, later, False) == 0      # nothing changed
+    assert lines._write_changed({"d": [r("c", 0.51)]}, later, False) == 1     # mid moved
+    rows = [json.loads(x) for x in (tmp_path / "lines" / "d.jsonl").read_text().splitlines()]
+    assert "ladder" in rows[0]["kalshi_total"] and "ladder" not in rows[1]["kalshi_total"]
+    assert lines._heartbeat(now + dt.timedelta(seconds=300))
+
+
+def test_consensus_steam_needs_books_to_move():
+    base = dt.datetime(2026, 10, 13, 18, 0, tzinfo=dt.timezone.utc)
+    def r(i, spread, books):
+        x = _row((base + dt.timedelta(minutes=5 * i)).isoformat(), 0.5, spread, 229.5, 100, 25)
+        x["books"] = {k: [None, None, v, None, None, 229.5, None, None] for k, v in books.items()}
+        return x
+    # median -8.5 -> -7.5 only because a -8.5 book left: no steam
+    churn = [r(0, -8.5, {"A": -7.5, "B": -8.5, "C": -8.5}), r(1, -7.5, {"A": -7.5, "C": -7.5})]
+    assert not [f for f in lines.summarise_game(churn)["steam"] if f["metric"] == "spread"]
+    # the books themselves moved a point: steam
+    real = [r(0, -8.5, {"A": -8.5, "B": -8.5}), r(1, -7.5, {"A": -7.5, "B": -7.5})]
+    assert [f["delta"] for f in lines.summarise_game(real)["steam"] if f["metric"] == "spread"] == [1.0]

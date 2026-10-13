@@ -16,7 +16,7 @@ python3 -m nba_predictions.run                    # today + tomorrow (ET), refre
 python3 -m nba_predictions.run --date 2026-10-12  # one slate; a past date is a retroactive (post-tip) capture
 python3 -m nba_predictions.run --only kalshi,covers
 python3 -m nba_predictions.run --rebuild          # regrade and rewrite latest.json without scraping
-python3 -m nba_predictions.lines                  # one 5-minute line poll (what the lines agent runs)
+python3 -m nba_predictions.lines                  # one line poll (what the lines agent runs every 30 s)
 python3 -m nba_predictions.lines --summarise      # rebuild the line summaries from stored polls, no fetching
 NBA_ARTICLE_SITES=covers,si python3 -m nba_predictions.run --only articles   # articles from some sites only
 tools/install_launchd.sh                          # install / update both agents (copies code out of ~/Desktop)
@@ -27,7 +27,7 @@ Two launchd agents, both running from `~/MomentoArchive/predictions/runtime` (lo
 | Label | When | What |
 |---|---|---|
 | `com.momento.predictions.daily` | 07:00 11:00 14:30 15:45 18:00 23:55 PT | every pick source + the articles, grade, rebuild `latest.json` (`run.log`) |
-| `com.momento.predictions.lines` | every 300 s | line / volume poll, merges `lines` into `latest.json` (`lines.log`) |
+| `com.momento.predictions.lines` | every 30 s | line / volume poll, merges `lines` into `latest.json` when anything moved (`lines.log`: one line per 5 min + failures) |
 
 Data lives in `$NBA_PREDICTIONS_DATA`, default `~/MomentoArchive/predictions/data`. It is kept outside
 `~/Desktop` because launchd cannot read the Desktop.
@@ -40,9 +40,10 @@ Data lives in `$NBA_PREDICTIONS_DATA`, default `~/MomentoArchive/predictions/dat
 | `raw/<date>/<run>/` | Every fetched page, gzipped, so a parser can be re-run offline. |
 | `latest.json` | What the desk page reads. |
 | `benchmarks.json` | The author table. |
-| `lines/<date>.jsonl` | The 5-minute line polls, one row per game per poll, append-only. |
+| `lines/<date>.jsonl` | The line polls: a row per game whenever anything changed, plus a full heartbeat row (with the Kalshi ladders) every 5 min; append-only. |
+| `lines/state.json` | Last written signature per game and the heartbeat slot. |
 | `lines/polls.jsonl` | Per-poll status: per-source ok / error, requests, bytes, coverage. |
-| `lines/raw/<date>/<HHMMSS>/` | Every poll response, gzipped. |
+| `lines/raw/<date>/<HHMMSS>/` | Every response of the 5-minute heartbeat polls, gzipped. |
 | `lines/summary/<date>.json`, `lines_latest.json` | Per-game movement summaries (also `latest.json["lines"]`). |
 | `articles.jsonl` | Every captured article (metadata, excerpt, parsed picks), append-only. |
 | `article_runs.jsonl` | Per-run, per-site article status. |
@@ -109,10 +110,12 @@ is therefore a genuine pre-tip prediction even when it is fetched later.
 Paywalled pages (SportsLine, SAO premium) are not bypassed. A site that has nothing for a slate shows as
 *empty* on the Sources tab. A site that breaks shows as *error*, and the other sources still run.
 
-## Line polling (`lines.py`, every 5 minutes)
+## Line polling (`lines.py`, every 30 seconds)
 
 Today's and tomorrow's games (Pacific day), until each game is final. One request per source per poll where the
-API returns the whole slate, 7-8 GETs a poll (~1 MB uncompressed, ~80 KB gzipped raw):
+API returns the whole slate, 7-8 GETs a poll (~1 MB, ~2 s). A change reaches the desk page within ~30 s: the
+poller merges into `latest.json` only when a row changed (or on the 5-minute heartbeat), and the page's stream
+re-fetches when the file's stamp moves. Raw responses (~80 KB gzipped) are kept for the heartbeat polls only.
 
 | Source | Request | Stored per game |
 |---|---|---|
@@ -126,7 +129,10 @@ Summary per game (`lines_latest.json`, the page's strip):
 - **Open → now**: books consensus = median of the real books (Action's consensus, Open and the exchanges excluded);
   open = Action Network's Open line, else the first poll. Exchanges: first poll → now.
 - **Steam**: pre-tip only, a move of ≥ 1 pt consensus spread, ≥ 2 pt consensus total, ≥ 3¢ Kalshi or Polymarket mid,
-  ≥ 1.5 / 3 pt Kalshi fair spread / total (ladders with ≥ 4 two-sided rungs), against any poll in the previous 15 minutes. Not repeated in the same
+  ≥ 1.5 / 3 pt Kalshi fair spread / total (ladders with ≥ 4 two-sided rungs), against the value in effect at any time in the previous 15 minutes (a
+  value holds until the next written row). A consensus spread / total flag also needs the books themselves to
+  move (at least half of the books quoted at both ends, and at least 2), so a book joining or leaving the median
+  is not steam. Not repeated in the same
   direction within 15 minutes.
 - **Public drift**: latest minus first poll, ticket % and money %.
 - **Volume**: Kalshi volume now, +15 min, +1 h, since first poll, open interest; ladder volumes; Polymarket volume and liquidity.

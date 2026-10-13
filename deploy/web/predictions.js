@@ -3,8 +3,8 @@
    the exchange price, and each author's graded record with a 95% interval. Read-only: it places nothing.
    Data: /api/predictions (the scraper's latest.json, research/nba_predictions); the live stream only carries
    the header and the file's stamp, so the page re-fetches when a new run lands. Uses app.js's helpers.
-   latest.json["lines"] = the 5-minute line poller's per-game movement (nba_predictions/lines.py), merged in after
-   every poll, so the stamp moves every 5 minutes; latest.json["articles"] = prediction articles + parsed picks. */
+   latest.json["lines"] = the 30-second line poller's per-game movement (nba_predictions/lines.py), merged in when
+   a line moves (and every 5 min), so the page updates within ~30 s; latest.json["articles"] = prediction articles + parsed picks. */
 (() => {
 const PR = { tab: null, data: null, stamp: null, open: new Set(), bmk: "all", bkind: "all", bmin: 0, asite: "all", adays: "upcoming" };
 
@@ -95,7 +95,7 @@ function gameCard(g) {
   const body = linesStrip(g) + `<div class="pr-ms">${["moneyline", "spread", "total"].map(m => mktBox(g, m)).join("")}</div>`;
   const detail = open ? `<table class="t pr-picks"><thead><tr><th class="l">Site</th><th class="l">Author</th><th>Kind</th><th>Market</th>
       <th class="l">Pick</th><th>Prob</th><th class="l">Author record (this market)</th><th>Captured</th><th>Res</th></tr></thead><tbody>
-      ${(g.picks || []).map(p => `<tr><td class="l">${esc(p.source)}</td><td class="l">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.author)}</a>` : esc(p.author)}${p.note ? ` <span class="faint">${esc(p.note)}</span>` : ""}</td>
+      ${(g.picks || []).map(p => `<tr><td class="l">${esc(p.source)}</td><td class="l">${safeUrl(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.author)}</a>` : esc(p.author)}${p.note ? ` <span class="faint">${esc(p.note)}</span>` : ""}</td>
         <td class="faint">${KIND[p.kind] || p.kind}</td><td class="faint">${p.market}</td><td class="l"><b>${esc(pickText(g, p))}</b></td>
         <td>${p.prob === null ? (p.weight !== null && p.weight !== undefined ? `<span class="faint">${p0(p.weight)} bets</span>` : "") : pp(p.prob)}</td>
         <td class="l">${recText(benchOf(p))}</td><td class="${p.capture === "pre_tip" ? "faint" : "y"}">${p.capture === "pre_tip" ? "pre-tip" : "after tip"}</td><td>${resMark(p)}</td></tr>`).join("")}
@@ -168,7 +168,8 @@ function drawSources() {
     <div class="faint pr-foot">"empty" = the site answered but had nothing for that slate (common in preseason). Scraper: research/nba_predictions · data ~/MomentoArchive/predictions/data.</div>` + linesStatus();
 }
 
-/* ---------------- line movement (latest.json.lines, the 5-minute poller) */
+/* ---------------- line movement (latest.json.lines, the 30-second poller) */
+const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : null;   // a feed could carry a javascript: URL
 const LN = g => ((PR.data.lines || {}).games || {})[g.event_id];
 const c1 = x => x === null || x === undefined ? "--" : `${(x * 100).toFixed(1)}¢`;
 const dl = (x, unit = "") => x === null || x === undefined || x === 0 ? "" : ` <span class="${x > 0 ? "pos" : "neg"}">${x > 0 ? "+" : ""}${+x.toFixed(2)}${unit}</span>`;
@@ -204,7 +205,9 @@ function linesStrip(g) {
   const sgn = x => x === null || x === undefined ? "--" : (x > 0 ? "+" : "") + x;
   const openNow = (o, n, f = sgn) => `${o === null || o === undefined ? "" : `${f(o)} → `}<b>${f(n)}</b>${dl(o === null || o === undefined || n === null || n === undefined ? null : n - o)}`;
   const ks = L.kalshi_spread || {}, kt = L.kalshi_total || {}, pm = L.pm || {};
-  const drift = (key, lab) => pu && pu.now[key + "_tickets"] !== undefined ? `<tr><td class="l">${lab}</td><td>${pu.now[key + "_tickets"]}% / ${pu.now[key + "_money"] ?? "--"}%${dl(pu.drift[key + "_tickets"], "")}</td></tr>` : "";
+  const pc = x => x == null ? "--" : `${x}%`;
+  const drift = (key, lab) => pu && (pu.now[key + "_tickets"] != null || pu.now[key + "_money"] != null)
+    ? `<tr><td class="l">${lab}</td><td>${pc(pu.now[key + "_tickets"])} / ${pc(pu.now[key + "_money"])}${dl((pu.drift || {})[key + "_tickets"], "")}</td></tr>` : "";
   return `<div class="pr-ln">
     <div class="pr-lc"><div class="pr-lh">KALSHI ${esc(home)} <span class="faint">mid</span></div>${spark(L, 1, g.tip, c1)}
       <div>${c1(k.first)} → <b>${c1(k.now)}</b>${dl(k.chg === null || k.chg === undefined ? null : k.chg * 100, "¢")}</div>
@@ -252,7 +255,7 @@ function artRow(g, a) {
   const pub = a.published ? ptTime(a.published) : "";
   const rec = a.picks && a.picks.length ? recText(benchOf(a.picks[0])) : "";
   return `<div class="pr-art"><div class="pr-arth"><span class="pr-site">${esc(a.site)}</span>
-      <a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(a.title || a.url)}</b></a></div>
+      ${safeUrl(a.url) ? `<a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer"><b>${esc(a.title || a.url)}</b></a>` : `<b>${esc(a.title || a.url)}</b>`}</div>
     <div class="pr-artm"><span>${a.author ? esc(a.author) : `<span class="faint">no byline</span>`}</span><span class="faint">${esc(pub)}${pub ? " PT" : ""}</span>
       ${(a.picks || []).map(p => artPick(g, a, p)).join("")}${a.picks && a.picks.length ? `<span class="faint">${rec}</span>` : `<span class="faint">no pick parsed</span>`}</div>
     ${a.excerpt ? `<div class="faint pr-exc">${esc(a.excerpt)}</div>` : ""}</div>`;
@@ -290,7 +293,7 @@ function drawArticles() {
 }
 
 function linesStatus() {
-  const L = PR.data.lines; if (!L || !L.last_poll) return `<div class="faint pr-foot">Line poller: no poll yet (launchd com.momento.predictions.lines, every 5 min).</div>`;
+  const L = PR.data.lines; if (!L || !L.last_poll) return `<div class="faint pr-foot">Line poller: no poll yet (launchd com.momento.predictions.lines, every 30 s).</div>`;
   const p = L.last_poll;
   return `<div class="box" style="margin-top:10px"><table class="t"><thead><tr><th class="l">Line poll ${esc(hm(p.t))} PT</th><th>Status</th><th>ms</th><th class="l">Error</th></tr></thead><tbody>
     ${Object.entries(p.sources).map(([k, s]) => `<tr><td class="l">${esc(k)}</td><td>${s.ok ? `<b class="pos">ok</b>` : `<b class="neg">error</b>`}</td><td class="faint">${s.ms}</td><td class="l faint">${esc(s.error || "")}</td></tr>`).join("")}

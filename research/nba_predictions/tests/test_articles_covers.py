@@ -55,7 +55,7 @@ def test_single_game_article():
     [a] = covers.parse(page, "x", APR10[0], APR10)
     assert a["url"] == "https://www.covers.com/nba/76ers-vs-pacers-prediction-picks-best-bets-sgp-friday-4-10-2026"
     assert a["author"] == "Phil Naessens"
-    assert a["published"] == "2026-04-10T08:28:00-05:00"
+    assert a["published"] == "2026-04-10T13:28:00+00:00"
     assert a["title"].startswith("76ers vs Pacers Prediction")
     assert a["excerpt"] and len(a["excerpt"]) <= 280
     [p] = a["picks"]
