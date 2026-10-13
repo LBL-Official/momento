@@ -12,15 +12,15 @@ It keeps only a headline, an excerpt of up to 300 characters and a link, never a
 
 | id | what | cadence | notes |
 |---|---|---|---|
-| `nba_injury_report` | League injury report PDFs `ak-static.cms.nba.com/referee/injury/Injury-Report_YYYY-MM-DD_HH_MM{AM,PM}.pdf` (ET slot, every 15 min on game days) | 60 s | stdlib PDF reader (`pdf.py`). Rows are diffed against the previous report. The first report a game appears in only yields OUT/DOUBTFUL/QUESTIONABLE rows for rotation players. Preseason: no reports (403). |
-| `nba_lineups` | NBA.com daily lineups JSON `stats.nba.com/js/data/leaders/00_daily_lineups_YYYYMMDD.json` | 60 s | Expected → Confirmed starters, with NBA personIds (they fill the player index's NBA ids) |
-| `espn_injuries` | ESPN injury table (site API) | 90 s | Diff by athlete: new entry, status change, removal. "Day-To-Day" is refined from the comment (e.g. "won't play" → OUT). The comment often names the reporter ("per X", "X of Y reports"). |
-| `espn_news` | ESPN NBA news API | 60 s | Video items skipped. ESPN athlete/team tags resolve the item directly. |
-| `rotowire_lineups` | rotowire.com/basketball/nba-lineups.php (robots allows) | 120 s | Projected/confirmed starters plus the MAY NOT PLAY tags. Games that have started are ignored. |
-| `rotowire_news` | RotoWire NBA RSS | 60 s | Player blurbs ("Name: summary") |
-| `realgm_wiretap`, `cbs_nba` | RSS | 300 s | |
-| `bluesky` | 51 insider / beat / team / aggregator accounts via the public AppView (`app.bsky.feed.getAuthorFeed`, no auth) | tier 1: 45 s, tier 2: 90 s, tier 3: 180 s | Posts are kept when they name a player or team, or read as news. `shamsbot.bsky.social` is an unofficial mirror of Shams Charania's X posts; its createdAt is the mirror's repost time. |
-| `x` | X API v2 user timelines of the `platform: "x"` reporters | 60 s | **Stub, disabled**: needs a bearer token (`X_BEARER_TOKEN` or `~/.momento/x_bearer_token`). Never scrapes x.com. |
+| `nba_injury_report` | League injury report PDFs `ak-static.cms.nba.com/referee/injury/Injury-Report_YYYY-MM-DD_HH_MM{AM,PM}.pdf` (ET slot, every 15 min on game days) | 15 s | stdlib PDF reader (`pdf.py`). Rows are diffed against the previous report. The first report a game appears in only yields OUT/DOUBTFUL/QUESTIONABLE rows for rotation players. Preseason: no reports (403). |
+| `nba_lineups` | NBA.com daily lineups JSON `stats.nba.com/js/data/leaders/00_daily_lineups_YYYYMMDD.json` | 15 s | Expected → Confirmed starters, with NBA personIds (they fill the player index's NBA ids) |
+| `espn_injuries` | ESPN injury table (site API) | 15 s | Diff by athlete: new entry, status change, removal. "Day-To-Day" is refined from the comment (e.g. "won't play" → OUT). The comment often names the reporter ("per X", "X of Y reports"). |
+| `espn_news` | ESPN NBA news API | 15 s | Video items skipped. ESPN athlete/team tags resolve the item directly. |
+| `rotowire_lineups` | rotowire.com/basketball/nba-lineups.php (robots allows) | 25 s | Projected/confirmed starters plus the MAY NOT PLAY tags. Games that have started are ignored. |
+| `rotowire_news` | RotoWire NBA RSS | 60 s | Player blurbs ("Name: summary"). RotoWire caches the feed for 300 s; `rotowirenba.bsky.social` is the fast path for the same blurbs |
+| `realgm_wiretap`, `cbs_nba` | RSS | 30 s | |
+| `bluesky` | 51 insider / beat / team / aggregator accounts via the public AppView (`app.bsky.feed.getAuthorFeed`, no auth) | tier 1: 15 s, tier 2: 20 s, tier 3: 25 s | Posts are kept when they name a player or team, or read as news. `shamsbot.bsky.social` is an unofficial mirror of Shams Charania's X posts; its createdAt is the mirror's repost time. |
+| `x` | X API v2 user timelines of the `platform: "x"` reporters | 15 s | **Stub, disabled**: needs a bearer token (`X_BEARER_TOKEN` or `~/.momento/x_bearer_token`). Never scrapes x.com. |
 | `hoopshype_rumors`, `nba_com_news`, `espn_rss` | RSS | — | Disabled: 402, 403, and an empty 202 respectively (2026-10-12) |
 
 **Reporter list:** `sources.json` → `reporters` holds name, handle, platform, tier, teams, kind and enabled. Tier 1
@@ -78,6 +78,11 @@ ROLLER/.venv/bin/python -m pytest research/nba_news/tests -q
 ```
 
 ## Latency
+
+Target: news shows on the desk within 30 s of the source publishing it. Every fast source polls every 25 s or
+less. latest.json is rewritten within 1 s of a new item. The desk stream pushes the file stamp every second, and
+the page re-fetches.
+
 
 Latency is measured as `first_seen − published_at`. Backfill is excluded. The NEWS page's sources tab shows it
 per source: median, how often the source was first on stories that more than one source carried, and its lag
