@@ -138,6 +138,25 @@ Summary per game (`lines_latest.json`, the page's strip):
 - **Volume**: Kalshi volume now, +15 min, +1 h, since first poll, open interest; ladder volumes; Polymarket volume and liquidity.
 - **Series** (≤ 240 points): Kalshi mid, consensus spread / total, Polymarket mid, Kalshi volume, Kalshi fair lines.
 
+### Sleep, power-off, Wi-Fi drops
+
+- **Offline**: each run first checks it can reach Kalshi / ESPN (DNS + TCP, 3 s). If not, it logs one
+  `offline` line (state `_offline_since`), exits 0, and logs `back online after N min` when the network returns.
+  Requests time out after 10 s; failing sources are logged when the set of failures changes, not every poll.
+- **Gap**: `lines/state.json["_last_ok"]` is the last poll that reached ESPN. If the next poll comes more than 75 s
+  later (> 2 intervals; launchd starts runs ~32 s apart), it backfills `[last_ok, now]` (at most 36 h) before
+  writing its own rows:
+  - Kalshi: 1-minute candlesticks of every game's home YES market in **one** batch request
+    (`/markets/candlesticks?market_tickers=...`): yes bid / ask close, trade price, volume (added up from the last
+    real row before the gap), open interest.
+  - Polymarket: CLOB `prices-history` of the home token, fidelity 1 minute, one request per game.
+  - These rows carry `"backfilled": true`.
+  - Every game seen before the gap gets a **gap row** `{"gap": {"from", "to", "minutes", "backfilled": [...],
+    "missing": ["actionnet", "espn", "kalshi_ladders", ...]}}`: books, public splits, the ESPN line and the Kalshi
+    spread / total ladders have no history, so nothing is invented for them.
+- Steam is never measured across a gap for a source without history. The page shades each gap on the sparklines,
+  breaks the lines that have no history there, and shows a gap note on the card.
+
 ## Articles (`articles/`, in the daily run)
 
 The `articles` source runs every site module in `nba_predictions/articles/` (one per site, `find(f, date, games)`).

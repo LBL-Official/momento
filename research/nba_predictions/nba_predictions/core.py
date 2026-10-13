@@ -95,13 +95,15 @@ class Fetcher:
         self.dir = DATA / "raw" / date.isoformat() / run_id
         self.offline = offline
         self.keep = True          # False: fetch without writing the raw copy (the 30-second line poller)
+        self.timeout = 25.0       # per request; the line poller uses less so a dead network ends a poll quickly
         self.log: list[dict] = []
 
     def _path(self, url: str) -> Path:
         slug = re.sub(r"[^a-zA-Z0-9]+", "_", url.split("//", 1)[-1])[:80]
         return self.dir / f"{slug}_{hashlib.sha1(url.encode()).hexdigest()[:8]}.gz"
 
-    def get(self, url: str, headers: dict | None = None, timeout: float = 25) -> str:
+    def get(self, url: str, headers: dict | None = None, timeout: float | None = None) -> str:
+        timeout = timeout or self.timeout
         p = self._path(url)
         if self.offline:
             return gzip.decompress(p.read_bytes()).decode("utf-8", "replace")

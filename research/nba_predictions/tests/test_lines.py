@@ -151,3 +151,101 @@ def test_consensus_steam_needs_books_to_move():
     # the books themselves moved a point: steam
     real = [r(0, -8.5, {"A": -8.5, "B": -8.5}), r(1, -7.5, {"A": -7.5, "B": -7.5})]
     assert [f["delta"] for f in lines.summarise_game(real)["steam"] if f["metric"] == "spread"] == [1.0]
+
+
+# ---------------------------------------------------------------- resume after sleep / power-off / Wi-Fi drop
+
+class FakeFetcher:
+    def __init__(self, routes):
+        self.routes, self.log, self.calls = routes, [], []
+
+    def json(self, url, headers=None):
+        self.calls.append(url)
+        for k, v in self.routes.items():
+            if k in url:
+                if isinstance(v, Exception):
+                    raise v
+                return v
+        raise AssertionError(url)
+
+
+def test_offline_logs_once_and_exits_quietly(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    monkeypatch.setattr(lines, "online", lambda *a, **k: False)
+    monkeypatch.setattr(lines, "poll", lambda now: (_ for _ in ()).throw(AssertionError("must not poll offline")))
+    lines.main([])
+    lines.main([])
+    out = capsys.readouterr().out
+    assert out.count("offline") == 1 and "Traceback" not in out
+    assert lines._state()["_offline_since"]
+
+
+def _prev_row(tmp_path, t, vol=100.0):
+    p = tmp_path / "lines" / f"{G.game_date}.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"t": t, "event_id": G.event_id, "game_date": G.game_date, "away": "CLE", "home": "ORL",
+                             "tip": G.tip, "kalshi": {"mid": 0.48, "vol": vol},
+                             "cons": {"spread_home": 1.5}}) + "\n")
+
+
+def test_backfill_kalshi_and_polymarket_and_gap_row(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    t0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.timezone.utc)
+    now = t0 + dt.timedelta(hours=2)
+    _prev_row(tmp_path, t0.isoformat())
+    with (tmp_path / "lines" / f"{G.game_date}.jsonl").open("a") as fh:   # a later row must not be the volume base
+        fh.write(json.dumps({"t": (t0 + dt.timedelta(hours=3)).isoformat(), "event_id": G.event_id,
+                             "kalshi": {"vol": 999.0}}) + "\n")
+    c = lambda m, bid, ask, v: {"end_period_ts": int((t0 + dt.timedelta(minutes=m)).timestamp()),  # noqa: E731
+                                "yes_bid": {"close_dollars": str(bid)}, "yes_ask": {"close_dollars": str(ask)},
+                                "price": {"close_dollars": str(ask)}, "volume_fp": str(v), "open_interest_fp": "900"}
+    f = FakeFetcher({
+        "markets/candlesticks": {"markets": [{"market_ticker": "KXNBAGAME-26OCT13CLEORL-ORL",
+                                              "candlesticks": [c(10, 0.48, 0.49, 5), c(70, 0.50, 0.51, 20)]}]},
+        "prices-history": {"history": [{"t": int((t0 + dt.timedelta(minutes=30)).timestamp()), "p": 0.47}]}})
+    kal = {G.event_id: {"kalshi": {"ticker": "KXNBAGAME-26OCT13CLEORL-ORL"}}}
+    pm = {G.event_id: {"token": "123"}}
+    rep = lines.backfill(f, [G], kal, pm, t0.timestamp(), now)
+    assert rep["backfilled"] == {"kalshi": 2, "polymarket": 1} and "actionnet" in rep["missing"]
+    assert sum("candlesticks" in u for u in f.calls) == 1          # one batch request for every game
+    rows = [json.loads(x) for x in (tmp_path / "lines" / f"{G.game_date}.jsonl").read_text().splitlines()]
+    bf = [r for r in rows if r.get("backfilled")]
+    assert [r["kalshi"]["vol"] for r in bf if "kalshi" in r] == [105.0, 125.0]   # cumulative from the last real row
+    assert all(r["backfilled"] is True for r in bf)
+    gap = [r for r in rows if r.get("gap")][0]["gap"]
+    assert gap["backfilled"] == ["kalshi", "polymarket"] and gap["minutes"] == 120.0
+
+
+def test_failed_backfill_marks_everything_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    t0 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.timezone.utc)
+    _prev_row(tmp_path, t0.isoformat())
+    f = FakeFetcher({"markets/candlesticks": OSError("down"), "prices-history": OSError("down")})
+    rep = lines.backfill(f, [G], {G.event_id: {"kalshi": {"ticker": "X"}}}, {G.event_id: {"token": "1"}},
+                         t0.timestamp(), t0 + dt.timedelta(minutes=10))
+    assert rep["backfilled"] == {"kalshi": 0, "polymarket": 0}
+    assert {"kalshi", "polymarket", "espn"} <= set(rep["missing"])
+
+
+def test_no_steam_across_an_unfilled_gap():
+    base = dt.datetime(2026, 10, 13, 18, 0, tzinfo=dt.timezone.utc)
+    before = _row(base.isoformat(), 0.48, 1.5, 229.5, 100, 25)
+    gap = {"t": (base + dt.timedelta(minutes=1)).isoformat(), "event_id": G.event_id, "game_date": G.game_date,
+           "away": "CLE", "home": "ORL", "tip": G.tip,
+           "gap": {"from": (base + dt.timedelta(minutes=1)).isoformat(), "to": (base + dt.timedelta(minutes=10)).isoformat(),
+                   "minutes": 9, "backfilled": ["kalshi"], "missing": ["actionnet"]}}
+    after = _row((base + dt.timedelta(minutes=10)).isoformat(), 0.52, 0.0, 229.5, 300, 30)   # books moved 1.5 while away
+    s = lines.summarise_game([before, gap, after])
+    metrics = {f["metric"] for f in s["steam"]}
+    assert "spread" not in metrics          # books have no history: not measured across the hole
+    assert "kalshi" in metrics              # Kalshi was backfilled: a 4c move in 10 min is still steam
+    assert s["gaps"][0]["missing"] == ["actionnet"] and s["polls"] == 2
+
+
+def test_failed_poll_does_not_advance_last_ok(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    now = dt.datetime(2026, 10, 13, 18, 0, tzinfo=dt.timezone.utc)
+    lines._write_changed({}, now, False, ok=False)
+    assert "_last_ok" not in lines._state()
+    lines._write_changed({}, now, False, ok=True)
+    assert lines._state()["_last_ok"] == now.timestamp()

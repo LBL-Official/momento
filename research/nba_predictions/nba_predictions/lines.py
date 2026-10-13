@@ -32,6 +32,7 @@ import argparse
 import datetime as dt
 import json
 import re
+import socket
 import statistics
 import time
 import traceback
@@ -282,6 +283,10 @@ def parse_polymarket(events: list, games: list[core.Game]) -> dict[str, dict]:
                     continue
                 bid, ask, last, mid = _pm_two(mk, hi)
                 row.update(bid=bid, ask=ask, last=last, mid=mid, vol=_f(mk.get("volumeNum")), liq=_f(mk.get("liquidityNum")))
+                try:
+                    row["token"] = json.loads(mk.get("clobTokenIds") or "[]")[hi]   # for the CLOB price history
+                except (ValueError, IndexError):
+                    pass
             elif typ == "spreads" and mk.get("line") is not None:
                 fi = 0 if teams.resolve(names[0]) == g.home else 1   # outcome 0 is the team laying the line
                 _, _, _, mid0 = _pm_two(mk, 0)
@@ -328,7 +333,11 @@ def poll(now: dt.datetime | None = None) -> dict:
     pid = now.astimezone(core.ET).strftime("%Y%m%dT%H%M%S")
     f = core.Fetcher(dates[0], "lines")
     f.dir = core.DATA / "lines" / "raw" / dates[0].isoformat() / now.astimezone(core.ET).strftime("%H%M%S")
-    heartbeat = _heartbeat(now)
+    st = _state()
+    last_ok = st.get("_last_ok")
+    gap = last_ok is not None and now.timestamp() - last_ok > GAP_S
+    heartbeat = _heartbeat(now) or gap     # after a gap every game gets a full row
+    f.timeout = 10
     f.keep = heartbeat       # raw responses only on the 5-minute heartbeat polls (every poll would be ~250 MB / day)
     status, games, espn = {}, [], {}
 
@@ -379,9 +388,14 @@ def poll(now: dt.datetime | None = None) -> dict:
         if g.event_id in pm:
             r["pm"] = pm[g.event_id]
         rows.setdefault(g.game_date, []).append(r)
-    written = _write_changed(rows, now, heartbeat)
+    filled = {}
+    if gap and games:
+        filled = step("backfill", lambda: backfill(f, live, kal, pm, last_ok, now)) or {}
+    written = _write_changed(rows, now, heartbeat, ok=bool(games))
     rep = {"poll": pid, "t": t, "dates": [d.isoformat() for d in dates], "games": len(games), "live": len(live),
            "written": written, "heartbeat": heartbeat,
+           "gap": ({"from": dt.datetime.fromtimestamp(last_ok, dt.timezone.utc).isoformat(timespec="seconds"),
+                    "minutes": round((now.timestamp() - last_ok) / 60, 1), **filled} if gap and games else None),
            "requests": len(f.log), "bytes": sum(x.get("bytes", 0) for x in f.log), "sources": status,
            "coverage": {"actionnet": len(an), "kalshi": sum("kalshi" in v for v in kal.values()),
                         "kalshi_spread": sum("kalshi_spread" in v for v in kal.values()),
@@ -395,15 +409,128 @@ HEARTBEAT = 300   # seconds: a full row (with the Kalshi ladders) and the raw re
 STATE = "state.json"
 
 
+GAP_S = 75        # > 2 poll intervals (30 s, launchd starts them ~32 s apart): the poller was asleep / off / offline
+BACKFILL_MAX = 36 * 3600   # never reach further back than this (lines cover today + tomorrow)
+NO_HISTORY = ["actionnet", "espn", "kalshi_ladders"]   # books, splits, ESPN line, Kalshi spread / total ladders
+
+
+def _state() -> dict:
+    """lines/state.json: per-game last written signature, "_slot" (heartbeat), "_last_ok" (epoch of the last poll
+    that reached ESPN), "_offline_since", "_bad" (failing sources last logged)."""
+    try:
+        return json.loads((core.DATA / "lines" / STATE).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_state(st: dict):
+    p = core.DATA / "lines" / STATE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st))
+    tmp.replace(p)
+
+
 def _heartbeat(now: dt.datetime) -> bool:
     """True on the first poll of each 5-minute slot (tracked in lines/state.json so the cadence survives restarts)."""
-    p = core.DATA / "lines" / STATE
-    try:
-        st = json.loads(p.read_text())
-    except (OSError, ValueError):
-        st = {}
-    slot = int(now.timestamp()) // HEARTBEAT
-    return st.get("_slot") != slot
+    return _state().get("_slot") != int(now.timestamp()) // HEARTBEAT
+
+
+def online(hosts=(("api.elections.kalshi.com", 443), ("site.api.espn.com", 443)), timeout: float = 3) -> bool:
+    """Cheap reachability check (DNS + TCP connect) before a poll: Wi-Fi down / no DNS -> False."""
+    for h in hosts:
+        try:
+            socket.create_connection(h, timeout=timeout).close()
+            return True
+        except OSError:
+            continue
+    return False
+
+
+def _last_rows(game_date: str, before: float | None = None) -> dict[str, dict]:
+    """event_id -> the last real (not backfilled, not gap) row written for it, at or before `before` (epoch)."""
+    p = core.DATA / "lines" / f"{game_date}.jsonl"
+    out = {}
+    if p.exists():
+        for ln in p.read_text().splitlines():
+            try:
+                r = json.loads(ln)
+            except ValueError:
+                continue
+            if not r.get("backfilled") and not r.get("gap") and (before is None or _ts(r["t"]) <= before + 1):
+                out[r["event_id"]] = r
+    return out
+
+
+def backfill(f, live: list[core.Game], kal: dict, pm: dict, last_ok: float, now: dt.datetime) -> dict:
+    """The poller was not running from last_ok to now. Rebuild what has history, mark the rest as a gap.
+
+    Kalshi: 1-minute candlesticks of every game's home YES market, one batch request (yes bid / ask close, trade
+    price close, volume -> cumulative from the last real row, open interest). Polymarket: the CLOB price history
+    of the home token, one request per game. Rows carry backfilled=true. Every game seen before the gap also gets
+    a gap row naming the sources that have no history (books, public splits, ESPN, Kalshi ladders), so the page
+    shades the hole instead of drawing a straight line through it and steam is never measured across it."""
+    t0 = max(int(last_ok), int(now.timestamp()) - BACKFILL_MAX)
+    t1 = int(now.timestamp())
+    prev: dict[str, dict] = {}
+    for d in {g.game_date for g in live}:
+        prev.update(_last_rows(d, last_ok))   # the volume the backfilled candles add up from
+    games = [g for g in live if g.event_id in prev]
+    out: dict[str, list] = {}
+    got = {"kalshi": 0, "polymarket": 0}
+    ident = lambda g: {"event_id": g.event_id, "game_date": g.game_date, "away": g.away, "home": g.home,  # noqa: E731
+                       "tip": g.tip}
+    tick = {(kal.get(g.event_id) or {}).get("kalshi", {}).get("ticker"): g for g in games}
+    tick.pop(None, None)
+    if tick:
+        try:
+            d = f.json(f"https://api.elections.kalshi.com/trade-api/v2/markets/candlesticks?market_tickers="
+                       f"{','.join(tick)}&start_ts={t0}&end_ts={t1}&period_interval=1")
+        except Exception:  # noqa: BLE001 - a failed backfill leaves the gap marked, it does not stop the poll
+            d = {}
+        for m in d.get("markets", []):
+            g = tick.get(m.get("market_ticker") or m.get("ticker"))
+            if not g:
+                continue
+            vol = _g(prev[g.event_id], "kalshi", "vol") or 0.0
+            for c in m.get("candlesticks", []):
+                te = c.get("end_period_ts")
+                if not te or te <= t0 or te >= t1:
+                    continue
+                bid, ask = _f((c.get("yes_bid") or {}).get("close_dollars")), _f((c.get("yes_ask") or {}).get("close_dollars"))
+                vol += _f(c.get("volume_fp")) or 0.0
+                mid = round((bid + ask) / 2, 4) if bid and ask and 0 < bid <= ask < 1 else None
+                out.setdefault(g.game_date, []).append({
+                    "t": dt.datetime.fromtimestamp(te, dt.timezone.utc).isoformat(timespec="seconds"), **ident(g),
+                    "backfilled": True, "kalshi": {"ticker": m.get("market_ticker") or m.get("ticker"), "bid": bid,
+                                                   "ask": ask, "mid": mid,
+                                                   "last": _f((c.get("price") or {}).get("close_dollars")),
+                                                   "vol": round(vol, 2), "oi": _f(c.get("open_interest_fp"))}})
+                got["kalshi"] += 1
+    for g in games:
+        tok = (pm.get(g.event_id) or {}).get("token")
+        if not tok:
+            continue
+        try:
+            h = f.json(f"https://clob.polymarket.com/prices-history?market={tok}&startTs={t0}&endTs={t1}&fidelity=1")
+        except Exception:  # noqa: BLE001
+            continue
+        for x in (h or {}).get("history", []):
+            if t0 < x.get("t", 0) < t1:
+                out.setdefault(g.game_date, []).append({
+                    "t": dt.datetime.fromtimestamp(x["t"], dt.timezone.utc).isoformat(timespec="seconds"), **ident(g),
+                    "backfilled": True, "pm": {"mid": _f(x.get("p")), "last": _f(x.get("p"))}})
+                got["polymarket"] += 1
+    filled = [k for k, v in got.items() if v]
+    for g in games:
+        out.setdefault(g.game_date, []).append({
+            "t": dt.datetime.fromtimestamp(t0, dt.timezone.utc).isoformat(timespec="seconds"), **ident(g),
+            "gap": {"from": dt.datetime.fromtimestamp(t0, dt.timezone.utc).isoformat(timespec="seconds"),
+                    "to": now.isoformat(timespec="seconds"), "minutes": round((t1 - t0) / 60, 1),
+                    "backfilled": filled, "missing": NO_HISTORY + [k for k in got if not got[k]]}})
+    for d, rs in out.items():
+        _append(core.DATA / "lines" / f"{d}.jsonl", sorted(rs, key=lambda r: r["t"]))
+    return {"backfilled": got, "games": len(games), "missing": NO_HISTORY + [k for k in got if not got[k]]}
 
 
 def _sig(r: dict) -> str:
@@ -417,14 +544,10 @@ def _sig(r: dict) -> str:
     return json.dumps(x, sort_keys=True, separators=(",", ":"))
 
 
-def _write_changed(rows: dict[str, list], now: dt.datetime, heartbeat: bool) -> int:
+def _write_changed(rows: dict[str, list], now: dt.datetime, heartbeat: bool, ok: bool = True) -> int:
     """Append a game's row only when it changed since its last written row, or on a heartbeat. Ladders are kept on
     heartbeat rows only. Returns the number of rows written."""
-    p = core.DATA / "lines" / STATE
-    try:
-        st = json.loads(p.read_text())
-    except (OSError, ValueError):
-        st = {}
+    st = _state()
     n = 0
     for d, rs in rows.items():
         out = []
@@ -439,13 +562,12 @@ def _write_changed(rows: dict[str, list], now: dt.datetime, heartbeat: bool) -> 
                 st[r["event_id"]] = sig
         _append(core.DATA / "lines" / f"{d}.jsonl", out)
         n += len(out)
-    st["_slot"] = int(now.timestamp()) // HEARTBEAT
-    live = {r["event_id"] for rs in rows.values() for r in rs}
-    st = {k: v for k, v in st.items() if k == "_slot" or k in live}
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(st))
-    tmp.replace(p)
+    if ok:      # only a poll that reached ESPN counts: a failed one must not hide the gap that follows
+        st["_slot"] = int(now.timestamp()) // HEARTBEAT
+        st["_last_ok"] = now.timestamp()
+        live = {r["event_id"] for rs in rows.values() for r in rs}
+        st = {k: v for k, v in st.items() if k.startswith("_") or k in live}
+    _save_state(st)
     return n
 
 
@@ -521,6 +643,24 @@ def _delta_vol(rows, fn, secs, t_now):
 
 
 BOOK_COL = {"spread": 2, "total": 5}    # index in BOOK_FIELDS
+SOURCE = {"spread": "actionnet", "total": "actionnet", "kalshi": "kalshi", "pm": "polymarket",
+          "k_spread": "kalshi_ladders", "k_total": "kalshi_ladders"}
+
+
+def _segments(pts: list, gaps: list[dict], src: str) -> list[list]:
+    """Split a metric's points at every gap its source was not backfilled across: a value seen before the poller
+    stopped is not "in effect" after it, so no steam is measured across the hole."""
+    cuts = sorted(_ts(g["to"]) for g in gaps if src not in g.get("backfilled", []))
+    segs, cur, ci = [], [], 0
+    for p in pts:
+        while ci < len(cuts) and p[0] >= cuts[ci]:
+            if cur:
+                segs.append(cur)
+            cur, ci = [], ci + 1
+        cur.append(p)
+    if cur:
+        segs.append(cur)
+    return segs
 
 
 def _books_moved(pre: list[dict], flag: dict, col: int, thr: float) -> bool:
@@ -542,7 +682,9 @@ def _books_moved(pre: list[dict], flag: dict, col: int, thr: float) -> bool:
 def summarise_game(rows: list[dict]) -> dict:
     """Movement summary of one game's polls (rows in time order)."""
     rows = sorted(rows, key=lambda r: r["t"])
-    last, tip = rows[-1], _ts(rows[-1]["tip"].replace("Z", "+00:00"))
+    real = [r for r in rows if not r.get("backfilled") and not r.get("gap")] or rows
+    gaps = [r["gap"] for r in rows if r.get("gap")]
+    last, tip = real[-1], _ts(rows[-1]["tip"].replace("Z", "+00:00"))
     pre = [r for r in rows if _ts(r["t"]) < tip]
     t_now = _ts(last["t"])
     mv = {}
@@ -561,8 +703,8 @@ def summarise_game(rows: list[dict]) -> dict:
     flags = []
     for k in ("spread", "total", "kalshi", "pm", "k_spread", "k_total"):
         pts = [(_ts(r["t"]), METRICS[k](r)) for r in pre]
-        for s in steam(pts, STEAM[k]):
-            if k in BOOK_COL and not _books_moved(pre, s, BOOK_COL[k], STEAM[k]):
+        for s in (x for seg in _segments(pts, gaps, SOURCE[k]) for x in steam(seg, STEAM[k])):
+            if k in BOOK_COL and not _books_moved([r for r in pre if r.get("books")], s, BOOK_COL[k], STEAM[k]):
                 continue      # the median moved because a book came or went, not because books moved
             flags.append({"metric": k, **s, "t": dt.datetime.fromtimestamp(s["t"], dt.timezone.utc).isoformat(timespec="seconds")})
     pub0, pub1 = _first(rows, lambda r: r.get("public")), last.get("public") or _first(reversed(rows), lambda r: r.get("public"))
@@ -587,7 +729,9 @@ def summarise_game(rows: list[dict]) -> dict:
                kv(r), METRICS["k_spread"](r), METRICS["k_total"](r)] for r in pick]
     return {
         "event_id": last["event_id"], "game_date": last["game_date"], "away": last["away"], "home": last["home"],
-        "tip": last["tip"], "status": last.get("status"), "polls": len(rows), "pre_tip_polls": len(pre),
+        "tip": last["tip"], "status": last.get("status"), "polls": len(real), "pre_tip_polls": len(pre),
+        "backfilled_rows": sum(1 for r in rows if r.get("backfilled")),
+        "gaps": [{**g, "from_ts": int(_ts(g["from"])), "to_ts": int(_ts(g["to"]))} for g in gaps],
         "first_t": rows[0]["t"], "last_t": last["t"], "move": mv, "steam": flags, "public": public, "volume": vol,
         "books": {k: dict(zip(BOOK_FIELDS, v)) for k, v in (last.get("books") or {}).items()},
         "kalshi": last.get("kalshi"), "pm": last.get("pm"),
@@ -595,6 +739,7 @@ def summarise_game(rows: list[dict]) -> dict:
         "kalshi_total": {k: v for k, v in (last.get("kalshi_total") or {}).items() if k != "ladder"} or None,
         "series_cols": ["t", "kalshi_mid", "cons_spread_home", "cons_total", "pm_mid", "kalshi_vol", "k_fair_spread_home",
                         "k_fair_total"],
+        "series_src": [None, "kalshi", "actionnet", "actionnet", "polymarket", "kalshi", "kalshi_ladders", "kalshi_ladders"],
         "series": series,
     }
 
@@ -653,12 +798,28 @@ def main(argv=None):
     now = core.now_utc()
     rep = None
     if not a.summarise:
+        st = _state()
+        if not online():                 # asleep-just-woken / Wi-Fi down / no DNS: log once, exit quietly
+            if not st.get("_offline_since"):
+                st["_offline_since"] = now.timestamp()
+                _save_state(st)
+                print(f"{now.astimezone(core.PT):%m-%d %H:%M:%S} offline: no network, polls paused", flush=True)
+            return
+        if st.get("_offline_since"):
+            mins = (now.timestamp() - st.pop("_offline_since")) / 60
+            _save_state(st)
+            print(f"{now.astimezone(core.PT):%m-%d %H:%M:%S} back online after {mins:.0f} min", flush=True)
         rep = poll(now)
-        bad = [k for k, v in rep["sources"].items() if not v["ok"]]
-        if rep["heartbeat"] or bad:      # the log gets one line per 5 minutes, plus any failure
+        bad = sorted(k for k, v in rep["sources"].items() if not v["ok"])
+        st = _state()
+        changed = bad != st.get("_bad", [])
+        if changed:
+            st["_bad"] = bad
+            _save_state(st)
+        if rep["heartbeat"] or changed or rep["gap"]:   # one line per 5 min, plus changes in what fails, plus gaps
             print(f"lines poll {rep['poll']}: {rep['live']}/{rep['games']} games, {rep['requests']} requests, "
                   f"{rep['bytes'] // 1024} KB, {rep['written']} rows, coverage {rep['coverage']}"
-                  + (f", FAILED {bad}" if bad else ""), flush=True)
+                  + (f", FAILED {bad}" if bad else "") + (f", GAP {rep['gap']}" if rep["gap"] else ""), flush=True)
         if not (rep["written"] or rep["heartbeat"]):
             return                       # nothing moved: latest.json (and so the page) is left as is
     summ = summarise(now.astimezone(core.PT).date(), force=a.summarise)

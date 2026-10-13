@@ -186,9 +186,18 @@ function spark(L, i, tipIso, f = v => v) {
   if (hi === lo) { lo -= 1e-6; hi += 1e-6; }
   const X = t => ((t - t0) / Math.max(1, t1 - t0) * (W - 4) + 2).toFixed(1), Y = v => (H - 3 - (v - lo) / (hi - lo) * (H - 6)).toFixed(1);
   const tip = Date.parse(tipIso) / 1000, last = rows[rows.length - 1];
-  return `<svg class="pr-sp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><title>${esc(f(rows[0][i]))} → ${esc(f(last[i]))} · low ${esc(f(lo))} high ${esc(f(hi))} · ${rows.length} polls</title>
-    ${tip > t0 && tip < t1 ? `<line x1="${X(tip)}" x2="${X(tip)}" y1="0" y2="${H}" stroke="var(--faint)" stroke-dasharray="2 2"/>` : ""}
-    <polyline fill="none" stroke="var(--cyan)" stroke-width="1.3" points="${rows.map(r => `${X(r[0])},${Y(r[i])}`).join(" ")}"/>
+  /* gaps (poller asleep / off / offline): shaded; a source with no history there (books, ESPN, ladders) gets its
+     line broken at the gap instead of a straight line through it; Kalshi / Polymarket were backfilled */
+  const src = (L.series_src || [])[i], gaps = L.gaps || [];
+  const cut = gaps.filter(g => !(g.backfilled || []).includes(src)).map(g => g.to_ts);
+  const segs = [[]];
+  for (const r of rows) { if (segs[segs.length - 1].length && cut.some(c => segs[segs.length - 1].slice(-1)[0][0] < c && r[0] >= c)) segs.push([]); segs[segs.length - 1].push(r); }
+  const shade = gaps.map(g => { const a = Math.max(t0, g.from_ts), b = Math.min(t1, g.to_ts); return b > a
+    ? `<rect x="${X(a)}" y="0" width="${Math.max(1, X(b) - X(a))}" height="${H}" fill="var(--yellow-soft)"><title>no polls ${esc(hm(g.from_ts))}–${esc(hm(g.to_ts))} PT (${g.minutes} min)${(g.backfilled || []).includes(src) ? ", backfilled from history" : ", no history for this line"}</title></rect>` : ""; }).join("");
+  return `<svg class="pr-sp" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><title>${esc(f(rows[0][i]))} → ${esc(f(last[i]))} · low ${esc(f(lo))} high ${esc(f(hi))} · ${rows.length} points</title>
+    ${shade}${tip > t0 && tip < t1 ? `<line x1="${X(tip)}" x2="${X(tip)}" y1="0" y2="${H}" stroke="var(--faint)" stroke-dasharray="2 2"/>` : ""}
+    ${segs.filter(sg => sg.length).map(sg => sg.length === 1 ? `<circle cx="${X(sg[0][0])}" cy="${Y(sg[0][i])}" r="1" fill="var(--cyan)"/>`
+      : `<polyline fill="none" stroke="var(--cyan)" stroke-width="1.3" points="${sg.map(r => `${X(r[0])},${Y(r[i])}`).join(" ")}"/>`).join("")}
     <circle cx="${X(last[0])}" cy="${Y(last[i])}" r="2" fill="var(--white)"/></svg>`;
 }
 
@@ -222,7 +231,14 @@ function linesStrip(g) {
       <table class="t pr-kv"><tbody>${drift("ml_home", `ML ${esc(home)}`)}${drift("spread_home", `ATS ${esc(home)}`)}${drift("over", "Over")}
       ${pu ? "" : `<tr><td class="l faint">no splits yet</td><td></td></tr>`}</tbody></table>
       <div class="faint">${pu && pu.num_bets ? `${pu.num_bets} bets tracked · ` : ""}${L.polls} polls, last ${hm(L.last_t)}</div></div>
-  </div>`;
+  </div>${gapNote(L)}`;
+}
+
+function gapNote(L) {
+  const gs = L.gaps || []; if (!gs.length) return "";
+  const tot = gs.reduce((n, x) => n + (x.minutes || 0), 0), g = gs[gs.length - 1];
+  return `<div class="pr-gap">${gs.length} gap${gs.length > 1 ? "s" : ""} in polling (${Math.round(tot)} min; last ${esc(hm(g.from_ts))}–${esc(hm(g.to_ts))} PT):
+    ${(g.backfilled || []).length ? `${esc(g.backfilled.join(", "))} backfilled from history` : "nothing backfilled"} · no history for ${esc((g.missing || []).join(", "))} (shaded, not interpolated)</div>`;
 }
 
 function linesDetail(g) {
