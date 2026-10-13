@@ -29,28 +29,95 @@ def norm_name(s: str | None) -> str:
     return re.sub(r"[^a-z]", "", s)
 
 
+_POS: dict | None = None
+
+
+def ref_positions() -> dict:
+    """{personId: 'G'|'F'|'C'} from the news session's ESPN roster reference (nba_news ref/players.json), used only
+    where the NBA boxscore gives no position (it names one for starters only)."""
+    global _POS
+    if _POS is None:
+        _POS = {}
+        for d in core.NEWS_DIRS:
+            for p in core.read_json(d / "ref" / "players.json", []) or []:
+                if isinstance(p, dict) and p.get("nba_id") and p.get("pos"):
+                    _POS[str(p["nba_id"])] = p["pos"]
+    return _POS
+
+
+WINDOWS = {
+    "cur": "this season",
+    "cur_pre": "this preseason",
+    "cur_reg": "this regular season",
+    "last_reg": "last regular season",
+    "last_po": "last playoffs",
+    "last_all": "last season (all)",
+    "all": "all seasons",
+}
+DEFAULT_WINDOW = "cur"
+
+
 class Context:
-    """Profiles from `cur` (this season's records so far) and `last` (last season's records)."""
+    """Profiles from `cur` (this season's records so far) and `last` (last season's records).
+
+    Every figure on the page and every MCS input comes from one data window (WINDOWS). The default, "cur", is this
+    season only: this preseason until the regular season starts, then this regular season only (no blending). Last
+    season never shows as a figure in "cur"; a current player with no game in the window gets an expected-minutes
+    estimate only, flagged `est_from`: his preseason minutes once the regular season is on (opening night), else
+    last season's minutes (x 0.6 for a preseason game)."""
 
     def __init__(self, cur: list[dict], last: list[dict], last_any: dict | None = None, last_ratings: dict | None = None):
         self.cur, self.last = cur, last
         self.cur_reg = [g for g in cur if g["stype"] in ("regular", "cup")]
         self.cur_pre = [g for g in cur if g["stype"] == "preseason"]
         self.last_reg = [g for g in last if g["stype"] in ("regular", "cup")]
+        self.last_po = [g for g in last if g["stype"] in ("playoffs", "play-in")]
         self.lg = profiles.league(self.last_reg + self.cur_reg) if (self.last_reg or self.cur_reg) else {"ppp": 1.14, "pace": 99.5}
-        prior = last_ratings if last_ratings is not None else (profiles.ratings(self.last_reg, lg=self.lg) if self.last_reg else None)
-        self.ratings = profiles.ratings(self.cur_reg, prior=prior, lg=self.lg)
+        self.prior = last_ratings if last_ratings is not None else (profiles.ratings(self.last_reg, lg=self.lg) if self.last_reg else None)
+        self.ratings = profiles.ratings(self.cur_reg, prior=self.prior, lg=self.lg)
         self._pl = {}
+        self._rt = {}
         self.last_any = last_any if last_any is not None else (profiles.players_any(self.last_reg) if self.last_reg else {})
 
-    def pl(self, kind: str, tri: str) -> dict:
+    def games(self, window: str, stype: str, tri: str) -> tuple[list[dict], str]:
+        """(games, label) behind a window for this team and game type."""
+        if window == "cur":
+            # owner's rule: this preseason until the regular season starts, then this regular season only
+            if stype == "preseason" or not self.cur_reg:
+                return self.cur_pre, "this preseason"
+            return self.cur_reg, "this regular season"
+        return {"cur_pre": self.cur_pre, "cur_reg": self.cur_reg, "last_reg": self.last_reg, "last_po": self.last_po,
+                "last_all": self.last, "all": self.last + self.cur}[window], WINDOWS[window]
+
+    def pl(self, kind: str, tri: str, games: list[dict] | None = None) -> dict:
         k = (kind, tri)
         if k not in self._pl:
-            games = {"pre": self.cur_pre, "reg": self.cur_reg, "last": self.last_reg, "cur": self.cur}[kind]
+            if games is None:
+                games = {"pre": self.cur_pre, "reg": self.cur_reg, "last": self.last_reg, "cur": self.cur}[kind]
             self._pl[k] = profiles.players(games, tri)
         return self._pl[k]
 
+    def rating(self, window: str, label: str, games: list[dict], tri: str) -> dict:
+        """Team rating behind a window.
+        cur / cur_reg: this regular season's games shrunk toward last season (regressed 1/3, K = 1000 possessions),
+                       the backtested definition; in preseason that is last season's prior alone (preseason results,
+                       with starters resting, are not used for ratings in the default window)
+        cur_pre:       this preseason's games, shrunk toward the same prior
+        last_* / all:  those games' own ratings (shrunk only toward the league mean)"""
+        if window in ("cur", "cur_reg"):
+            r = self.ratings
+        else:
+            if window not in self._rt:
+                if window == "cur_pre":
+                    self._rt[window] = profiles.ratings(games, prior=self.prior, lg=self.lg)
+                else:
+                    self._rt[window] = profiles.ratings([g for g in games if g["stype"] != "preseason"] or games, lg=self.lg)
+            r = self._rt[window]
+        return r.get(tri) or {"ortg": self.lg["ppp"] * 100, "drtg": self.lg["ppp"] * 100, "pace": self.lg["pace"],
+                              "net": 0.0, "n": 0, "poss": 0}
+
     def roster(self, tri: str) -> list[str]:
+        """The current roster: the team's latest boxscore this season (DNP / inactive included), else last season's."""
         for g in reversed(self.cur or []):
             if tri in (g["home"], g["away"]):
                 return [pid for pid, p in g["players"].items() if p.get("team") == tri]
@@ -60,63 +127,62 @@ class Context:
         return []
 
     def team(self, tri: str, stype: str, roster: list[str] | None = None, out: dict | None = None,
-             questionable: dict | None = None) -> dict:
-        """Team view + MCS inputs. out / questionable: {pid: reason}."""
+             questionable: dict | None = None, window: str = DEFAULT_WINDOW) -> dict:
+        """Team view + MCS inputs for one data window. out / questionable: {pid: reason}."""
         out, questionable = out or {}, questionable or {}
         roster = roster or self.roster(tri)
-        pre, reg, lastt, cur_all = self.pl("pre", tri), self.pl("reg", tri), self.pl("last", tri), self.pl("cur", tri)
-        basis_kind = "pre" if stype == "preseason" else ("reg" if any(p["n_roster"] >= 5 for p in reg.values()) else "last")
-        basis = {"pre": pre, "reg": reg, "last": lastt}[basis_kind]
-        base = {}
+        games, label = self.games(window, stype, tri)
+        basis = self.pl(f"w:{label}", tri, games)
+        cur_all = self.pl("cur", tri)
+        base, est = {}, {}
         for pid in roster:
-            la = self.last_any.get(pid)
-            if stype == "preseason":
-                p = pre.get(pid)
-                base[pid] = p["mpg_roster"] if p and p["n_roster"] else (la["mpg_roster"] * PRESEASON_SCALE if la else 0.0)
+            b = basis.get(pid)
+            if b and b["n_roster"]:
+                base[pid] = b["mpg_roster"]
+            elif window == "cur" and stype != "preseason" and (self.pl("pre", tri).get(pid) or {}).get("n_roster") \
+                    and not sum(1 for g in self.cur_reg if tri in (g["home"], g["away"])):
+                base[pid] = self.pl("pre", tri)[pid]["mpg_roster"]
+                est[pid] = "this preseason's minutes (no regular-season game yet)"
+            elif window == "cur" and self.last_any.get(pid):
+                base[pid] = self.last_any[pid]["mpg_roster"] * (PRESEASON_SCALE if stype == "preseason" else 1.0)
+                est[pid] = f"{self.last[0]['season'] if self.last else 'last season'} minutes" + (" x 0.6" if stype == "preseason" else "")
             else:
-                p = reg.get(pid)
-                n = p["n_roster"] if p else 0
-                w = n / (n + 5)
-                fb = la["mpg_roster"] if la else (pre[pid]["mpg_roster"] if pid in pre else 0.0)
-                base[pid] = w * (p["mpg_roster"] if p else 0.0) + (1 - w) * fb
+                base[pid] = 0.0
         exp = profiles.expected_minutes(base, set(out))
-        rows = []
-        players_in = []
+        rows, players_in = [], []
         for pid in roster:
             b = basis.get(pid) or {}
             la = self.last_any.get(pid) or {}
             c = cur_all.get(pid) or {}
-            heat = b.get("heat") or (lastt.get(pid) or {}).get("heat")
             e, full = exp.get(pid, (0.0, 0.0))
-            ref = b if b else (la or c)
             row = {
-                "pid": pid, "name": c.get("name") or la.get("name") or b.get("name"),
-                "nameI": c.get("nameI") or la.get("nameI") or b.get("nameI"), "pos": c.get("pos") or la.get("pos"),
-                "role": profiles.role(ref) if ref else "new",
-                "last_mpg": la.get("mpg"), "last_gp": la.get("gp"), "last_teams": la.get("teams") or ([la["team"]] if la.get("team") else None),
-                "reg_mpg": (reg.get(pid) or {}).get("mpg"), "reg_gp": (reg.get(pid) or {}).get("gp"),
-                "pre_mpg": (pre.get(pid) or {}).get("mpg_roster"), "pre_gp": (pre.get(pid) or {}).get("gp"),
+                "pid": pid, "name": c.get("name") or b.get("name") or la.get("name"),
+                "nameI": c.get("nameI") or b.get("nameI") or la.get("nameI"),
+                "pos": c.get("pos") or b.get("pos") or la.get("pos") or ref_positions().get(pid),
+                "role": profiles.role(b) if b else "no games",
+                "w_gp": b.get("gp"), "w_n": b.get("n_roster"), "w_mpg": b.get("mpg") if b else None,
+                "w_mpg_roster": b.get("mpg_roster") if b else None, "start_rate": b.get("start_rate") if b else None,
+                "ppg": b.get("ppg") if b else None,
                 "l5": c.get("l5"), "l10": c.get("l10"), "last_game_min": c.get("last"),
-                "start_rate": ref.get("start_rate"), "ppg": ref.get("ppg"), "ppm": ref.get("ppm") or profiles.LG_PPM,
-                "onoff": la.get("onoff") if stype != "preseason" or not b else b.get("onoff"),
-                "exp_min": e, "full_min": full, "heat": heat, "heat_n": b.get("heat_n") or 0,
-                "heat_last": (lastt.get(pid) or {}).get("heat"),
+                "ppm": b.get("ppm") or la.get("ppm") or profiles.LG_PPM,
+                "onoff": b.get("onoff") if b else 0.0,
+                "exp_min": e, "full_min": full, "heat": b.get("heat"), "heat_n": b.get("heat_n") or 0,
+                "est_from": est.get(pid),
                 "out": out.get(pid), "questionable": questionable.get(pid),
             }
             rows.append(row)
             players_in.append(mcs.PlayerIn(pid=pid, name=row["nameI"] or pid, exp_min=e, full_min=full, ppm=row["ppm"],
-                                           onoff=row["onoff"] or 0.0, heat=heat, starter=(row["start_rate"] or 0) >= 0.5,
+                                           onoff=row["onoff"] or 0.0, heat=row["heat"], starter=(row["start_rate"] or 0) >= 0.5,
                                            out=pid in out))
-        rows.sort(key=lambda r: (-(r["exp_min"] or 0), -(r["last_mpg"] or 0)))
-        r = self.ratings.get(tri) or {"ortg": self.lg["ppp"] * 100, "drtg": self.lg["ppp"] * 100, "pace": self.lg["pace"],
-                                      "net": 0.0, "n": 0, "poss": 0}
-        basis_games = {"pre": self.cur_pre, "reg": self.cur_reg, "last": self.last_reg}[basis_kind]
-        n_basis = sum(1 for g in basis_games if tri in (g["home"], g["away"]))
-        through = max((g["date"] for g in basis_games if tri in (g["home"], g["away"])), default=None)
-        rating_through = max((g["date"] for g in self.cur_reg if tri in (g["home"], g["away"])), default=None)
+        rows.sort(key=lambda r: (-(r["exp_min"] or 0), -(r["w_mpg_roster"] or 0)))
+        r = self.rating(window, label, games, tri)
+        tg = [g for g in games if tri in (g["home"], g["away"])]
         return {
-            "tri": tri, "rating": dict(r, through=rating_through, prior="last season regressed 1/3, K=1000 poss"),
-            "basis": {"kind": basis_kind, "n_games": n_basis, "through": through},
+            "tri": tri, "window": window, "window_label": label,
+            "rating": dict(r, through=max((g["date"] for g in (self.cur_reg if window in ("cur", "cur_reg") else games)
+                                           if tri in (g["home"], g["away"])), default=None),
+                           basis=("last season prior + this regular season" if window in ("cur", "cur_reg") else label)),
+            "basis": {"kind": window, "label": label, "n_games": len(tg), "through": max((g["date"] for g in tg), default=None)},
             "depth": profiles.depth({p["pid"]: {"mpg_roster": p["exp_min"]} for p in rows}),
             "roster": rows,
             "_in": mcs.TeamIn(tri=tri, ortg=r["ortg"], drtg=r["drtg"], pace=r["pace"], players=players_in),
@@ -197,7 +263,7 @@ def mcs_lines(pred: dict | None) -> dict:
 
 # ---------------------------------------------------------------- one game
 
-def game_view(ctx: Context, g: dict, *, live_rec: dict | None = None, box: dict | None = None, kalshi: dict | None = None,
+def _view(ctx: Context, g: dict, *, window: str = DEFAULT_WINDOW, live_rec: dict | None = None, box: dict | None = None, kalshi: dict | None = None,
               preds: dict | None = None, news: tuple | None = None, n_sims: int = 4000, params: mcs.Params | None = None,
               seed: int | None = 7) -> dict:
     """g: {gid, date, home, away, tip, stype, status}. live_rec: parse.build on the play-by-play so far."""
@@ -227,7 +293,7 @@ def game_view(ctx: Context, g: dict, *, live_rec: dict | None = None, box: dict 
                     outs[tri].setdefault(pid, n_out.get(pid) or n_out[nm])
                 elif pid in n_q or (nm and nm in n_q):
                     quest[tri][pid] = n_q.get(pid) or n_q[nm]
-    teams = {tri: ctx.team(tri, stype, rosters[tri], outs[tri], quest[tri]) for tri in (home, away)}
+    teams = {tri: ctx.team(tri, stype, rosters[tri], outs[tri], quest[tri], window=window) for tri in (home, away)}
     pred = predictions_for(g["date"], away, home, preds)
     lines = mcs_lines(pred)
     live_in = None
@@ -299,3 +365,24 @@ def game_view(ctx: Context, g: dict, *, live_rec: dict | None = None, box: dict 
         teams[tri].pop("_basis")
     return {**g, "teams": teams, "state": state, "mcs": sim, "kalshi": kalshi, "predictions": pred, "edge": edge,
             "news_source": news_src, "lines": lines}
+
+
+ALT_SIMS = 1500
+
+
+def game_view(ctx: Context, g: dict, *, windows: tuple | None = None, n_sims: int = 4000, **kw) -> dict:
+    """The default window ("cur": this season) at full simulation count, plus every other data window
+    (`windows`, default all of WINDOWS) under out["windows"][key]: teams, MCS and the market gap, so the page's
+    window selector changes every average, depth figure and simulator input together."""
+    out = _view(ctx, g, window=DEFAULT_WINDOW, n_sims=n_sims, **kw)
+    out["window"] = DEFAULT_WINDOW
+    alt = {}
+    for w in (windows if windows is not None else [k for k in WINDOWS if k != DEFAULT_WINDOW]):
+        v = _view(ctx, g, window=w, n_sims=ALT_SIMS, **kw)
+        if v.get("mcs"):
+            v["mcs"].pop("params", None)
+        alt[w] = {"teams": v["teams"], "mcs": v["mcs"], "edge": v["edge"]}
+    out["windows"] = alt
+    out["window_labels"] = WINDOWS
+    return out
+

@@ -164,3 +164,16 @@ def test_offline_logs_once_and_gap_marker(tmp_path, monkeypatch, capsys):
     p.write_text(_j.dumps({"at": t0.isoformat()}) + "\n")
     assert run.gap_since(p, t0 + dt.timedelta(seconds=40)) is None
     assert run.gap_since(p, t0 + dt.timedelta(minutes=12)) == 720
+
+
+def test_window_cur_is_preseason_then_regular_only():
+    def g(gid, date, st):
+        return {"gid": gid, "date": date, "stype": st, "home": "HOM", "away": "AWY", "players": {}, "team": {
+            "HOM": {"pts": 100, "poss": 100}, "AWY": {"pts": 90, "poss": 100}}, "season": "2026-27"}
+    pre = [g("0012600001", "2026-10-05", "preseason")]
+    ctx = build.Context(pre, [])
+    assert ctx.games("cur", "regular", "HOM")[1] == "this preseason"        # no regular-season game yet
+    ctx = build.Context(pre + [g("0022600001", "2026-10-20", "regular")], [])
+    games, label = ctx.games("cur", "regular", "HOM")
+    assert label == "this regular season" and all(x["stype"] == "regular" for x in games)
+    assert ctx.games("cur_pre", "regular", "HOM")[0] == pre

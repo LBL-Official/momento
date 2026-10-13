@@ -47,5 +47,5 @@ PL
 }
 cal() { printf '    <dict><key>Hour</key><integer>%d</integer><key>Minute</key><integer>%d</integer></dict>\n' "$1" "$2"; }
 plist com.momento.rotations.live "<string>live</string>" "  <key>StartInterval</key><integer>30</integer>"
-"$SRC/../../ops/launchd/install.sh" rotations-daily     # the daily job goes through the shared supervisor
+"$SRC/../../ops/launchd/install.sh" rotations-daily rotations-refresh   # scheduled jobs go through the shared supervisor
 echo "code from $SRC -> $ROOT/runtime; logs $ROOT/logs; run now: launchctl kickstart gui/$(id -u)/com.momento.rotations.daily"

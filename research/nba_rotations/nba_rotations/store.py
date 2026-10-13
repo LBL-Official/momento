@@ -82,6 +82,36 @@ def fetch_game(gid: str, data: Path = core.DATA, pbp_dir: Path | None = None, bo
     return rec
 
 
+def box_digest(box: dict) -> str:
+    """Hash of what a stat correction changes: both teams' player and team statistics, the score and status."""
+    import hashlib
+    part = {side: {"score": box[side].get("score"), "stats": box[side].get("statistics"),
+                   "players": [(p.get("personId"), p.get("status"), p.get("statistics")) for p in box[side].get("players", [])]}
+            for side in ("homeTeam", "awayTeam")}
+    part["status"] = box.get("gameStatus")
+    return hashlib.sha1(json.dumps(part, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def refresh_game(gid: str, data: Path = core.DATA) -> str:
+    """Re-check a recently finished game: 'new' (stored for the first time), 'corrected' (the boxscore changed:
+    play-by-play refetched, record + database rows replaced), 'same', or 'not final'."""
+    box = core.boxscore(gid)
+    if box.get("gameStatus") != 3:
+        return "not final"
+    rp = data / "raw" / core.season_of(gid) / f"{gid}_box.json.gz"
+    old = core.read_json(rp) if rp.exists() else None
+    if old and game_path(gid, data).exists() and box_digest(old) == box_digest(box):
+        return "same"
+    actions = core.playbyplay(gid)
+    rec = parse.build(gid, actions, box)
+    rec["source"]["fetched_at"] = core.now_utc().isoformat(timespec="seconds")
+    save_raw(gid, box, actions, data)
+    core.write_json(game_path(gid, data), rec)
+    from . import db
+    db.upsert_game(rec, data)
+    return "corrected" if old else "new"
+
+
 def load_season(season: str, data: Path = core.DATA) -> list[dict]:
     d = data / "games" / season
     out = [r for r in (core.read_json(p) for p in sorted(d.glob("*.json"))) if r]

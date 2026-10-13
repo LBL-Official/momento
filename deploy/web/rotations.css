@@ -39,3 +39,8 @@
 .rv-dnp td { color: var(--faint); }
 .rv-rot > div { margin-top: 4px; }
 @media (max-width: 1100px) { .rv-grid { grid-template-columns: 1fr; } }
+.rt-win { display: inline-flex; gap: 6px; align-items: center; }
+.rt-win select { background: var(--box2); border: 1px solid var(--line2); padding: 1px 4px; }
+.rt-wtag { color: var(--cyan); border: 1px solid var(--cyan-soft); padding: 0 6px; font-size: 11px; }
+.rt-depth { margin: 2px 0 4px; font-size: 12px; }
+.rt-depth small { color: var(--faint); }

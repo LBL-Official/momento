@@ -372,7 +372,7 @@ def cmd_replay(gid: str, data: Path = core.DATA, step_min: float = 3.0, n_sims: 
             for p in b[side]["players"]:
                 p["status"] = "ACTIVE" if p.get("status") == "ACTIVE" else p.get("status")
         rec = live_record(gid, b, acts)
-        v = build.game_view(ctx, dict(g, status=2), live_rec=rec, box=b, preds=preds, n_sims=n_sims)
+        v = build.game_view(ctx, dict(g, status=2), live_rec=rec, box=b, preds=preds, n_sims=n_sims, windows=())
         frames.append({"elapsed_min": round(tt / 60, 1), "period": last["period"], "clock": last["clock"],
                        "score": [b["awayTeam"]["score"], b["homeTeam"]["score"]], "p_home": v["mcs"]["p_home"],
                        "margin_q": v["mcs"]["margin_q"],
@@ -389,6 +389,47 @@ def cmd_replay(gid: str, data: Path = core.DATA, step_min: float = 3.0, n_sims: 
     return frames
 
 
+def cmd_refresh(data: Path = core.DATA, hours: float = 48) -> int:
+    """Every 30 min (ops supervisor job rotations-refresh): store new finals and re-ingest any game of the last
+    `hours` whose boxscore changed (stat corrections), then rewrite the affected player / team views and the page.
+    Exit 1 when offline so the supervisor retries."""
+    if not online_now(data):
+        return 1
+    now = core.now_utc()
+    changed, n_seen = {}, 0
+    for g in load_schedule(data)["games"]:
+        if g["gid"][2] not in "12456":
+            continue
+        tip = dt.datetime.fromisoformat(g["tip"].replace("Z", "+00:00"))
+        if not (now - dt.timedelta(hours=hours) <= tip <= now - dt.timedelta(hours=2)):
+            continue
+        n_seen += 1
+        try:
+            r = store.refresh_game(g["gid"], data)
+        except core.HttpError as e:
+            log("refresh", g["gid"], str(e)[:120])
+            continue
+        if r in ("new", "corrected"):
+            changed[g["gid"]] = r
+            time.sleep(0.2)
+    if changed:
+        pids, tris = set(), set()
+        for gid in changed:
+            rec = core.read_json(store.game_path(gid, data)) or {}
+            pids |= set(rec.get("players", {}))
+            tris |= {rec.get("home"), rec.get("away")}
+        vw.write_all(data, pids=pids, tris={t for t in tris if t}, log=log)
+    log(f"refresh: {n_seen} recent games checked, {len(changed)} new / corrected", changed or "")
+    lock = open(data / ".live.lock", "w")
+    try:  # the live poller rewrites the page every 30 s during games; otherwise do it here
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        day = slate_date()
+        write_latest(pregame_views(day, data), day, data, {"mode": "pregame"})
+    except BlockingIOError:
+        pass
+    return 0
+
+
 def cmd_build(data: Path = core.DATA) -> None:
     day = slate_date()
     write_latest(pregame_views(day, data), day, data, {"mode": "pregame"})
@@ -401,6 +442,7 @@ def main(argv=None):
     lv = sub.add_parser("live")
     lv.add_argument("--once", action="store_true")
     sub.add_parser("build")
+    sub.add_parser("refresh")
     rp = sub.add_parser("replay")
     rp.add_argument("gid")
     rp.add_argument("--step", type=float, default=3.0)
@@ -415,6 +457,8 @@ def main(argv=None):
         cmd_live(once=a.once)
     elif a.cmd == "build":
         cmd_build()
+    elif a.cmd == "refresh":
+        return cmd_refresh()
     elif a.cmd == "replay":
         fr = cmd_replay(a.gid, step_min=a.step)
         for f in fr:

@@ -63,8 +63,16 @@ def team_view(c, tri: str) -> dict:
     stints = {f"{gid}:{pid}": json.loads(s) for pid, gid, s in st if s and s != "[]"}
     lus = _cols(c, f"SELECT {', '.join(LU_COLS)} FROM lineup_game WHERE tri=? ORDER BY date", (tri,), LU_COLS)
     pids = {r[0] for r in pg["rows"]} | {x for r in lus["rows"] for x in r[4].split("-")}
+    # current roster = the team's latest boxscore (DNP / inactive included): the default player set on the page
+    last = c.execute("SELECT gid, date, season, stype FROM team_game WHERE tri=? ORDER BY date DESC, gid DESC LIMIT 1", (tri,)).fetchone()
+    roster = [r[0] for r in c.execute("SELECT pid FROM player_game WHERE gid=? AND tri=?", (last[0], tri))] if last else []
+    pos = {r[0]: r[1] for r in c.execute(f"SELECT pid, pos FROM players WHERE pid IN ({','.join('?' * len(pids))})", list(pids))} if pids else {}
+    from .build import ref_positions
+    pos = {pid: (pos.get(pid) or ref_positions().get(pid)) for pid in pids}
     return {"kind": "team", "tri": tri, "games": games, "players": pg, "stints": stints, "lineups": lus,
-            "names": _names(c, pids), "generated": core.now_utc().isoformat(timespec="seconds")}
+            "names": _names(c, pids), "pos": pos, "roster": roster,
+            "roster_from": {"gid": last[0], "date": last[1], "season": last[2], "stype": last[3]} if last else None,
+            "generated": core.now_utc().isoformat(timespec="seconds")}
 
 
 def write_all(data: Path = core.DATA, pids: set | None = None, tris: set | None = None, log=print) -> dict:

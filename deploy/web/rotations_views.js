@@ -5,7 +5,22 @@
    "—" = not available (no play-by-play / not recorded), never a zero. Read-only research: places nothing. */
 (() => {
 const V = { kind: null, id: null, data: null, F: null, mode: "pg", sort: {}, idx: null };
-const DEF_F = () => ({ season: "all", stype: "regular+", from: "", to: "", opp: "all", ha: "all", res: "all", role: "all", minpos: 25 });
+const DEF_F = () => ({ from: "", to: "", opp: "all", ha: "all", res: "all", role: "all", minpos: 25, roster: "current" });
+/* the data window (shared with the Rotations page, rotations.js): which seasons / game types every table uses */
+const seasonOf = y => `${y}-${String((y + 1) % 100).padStart(2, "0")}`;
+const CUR_Y = (() => { const d = new Date(); return d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1; })();
+const CUR_S = seasonOf(CUR_Y), LAST_S = seasonOf(CUR_Y - 1);
+const isReg = st => st === "regular" || st === "cup", isPo = st => st === "playoffs" || st === "play-in";
+/* "this season" = this preseason until the regular season has started, then this regular season only (owner's rule) */
+let REG_ON = false;
+const WIN_OK = {
+  cur: (s, t) => s === CUR_S && (REG_ON ? isReg(t) : t === "preseason"), cur_pre: (s, t) => s === CUR_S && t === "preseason", cur_reg: (s, t) => s === CUR_S && isReg(t),
+  last_reg: (s, t) => s === LAST_S && isReg(t), last_po: (s, t) => s === LAST_S && isPo(t), last_all: (s) => s === LAST_S, all: () => true,
+};
+const winKey = () => (window.rotWindow ? window.rotWindow() : "cur");
+const winLabel = () => { const k = winKey(); const l = (window.rotWindowLabels || {})[k] || k;
+  return k === "cur" ? `${l}: ${CUR_S} ${REG_ON ? "regular season" : "preseason"}` : k.startsWith("last") ? `${l} (${LAST_S})` : k.startsWith("cur") ? `${l} (${CUR_S})` : l; };
+const wtag = () => `<span class="rt-wtag" title="change it with the data window selector, top right">window: ${esc(winLabel())}</span>`;
 
 const nz = x => x !== null && x !== undefined && !Number.isNaN(x);
 const D = (x, d = 1) => nz(x) && Number.isFinite(x) ? Number(x).toFixed(d) : "—";
@@ -25,16 +40,22 @@ async function entityPage(kind, id) {
   $("#view").innerHTML = `<div class="row" style="margin-bottom:8px"><button class="btn s" id="back">← back</button>
     <a class="btn s ghost" href="#/rotations">rotations</a><h1 id="rvtitle">${esc(kind.toUpperCase())} ${esc(id)}</h1>
     <span class="rt-label">RESEARCH</span><span class="faint" id="rvmeta"></span><span class="spacer"></span>
+    ${window.rotWindowSelect ? window.rotWindowSelect("rvwin") : ""}
     <input id="rvsearch" class="rv-search" placeholder="find player / team" list="rvlist"><datalist id="rvlist"></datalist></div>
     <div id="rvf" class="rv-filters"></div><div id="rv"><div class="empty">loading…</div></div>`;
   $("#back").onclick = goBack;
-  loadIndex();
+  if (window.rotWindowBind) window.rotWindowBind("rvwin", () => draw());
+  await loadIndex();
   try {
     const r = await fetch(`/api/rotations/view?kind=${kind}&id=${encodeURIComponent(id)}`);
     if (r.status === 404) { $("#rv").innerHTML = `<div class="empty">the desk server does not serve /api/rotations/view yet: it needs one restart</div>`; return; }
     const d = await r.json();
     if (!d.ready) { $("#rv").innerHTML = `<div class="empty">${esc(d.error || "no data")}</div>`; return; }
-    V.data = d; drawFilters(); draw();
+    V.data = d;
+    { const g = d.games, I = ix(g.cols);
+      REG_ON = ((V.idx || {}).coverage || []).some(c => c.season === CUR_S && isReg(c.stype) && c.games > 0)
+        || g.rows.some(r => r[I.season] === CUR_S && isReg(r[I.stype])); }
+    drawFilters(); draw();
   } catch (e) { $("#rv").innerHTML = `<div class="empty">could not load: ${esc(e)}</div>`; }
 }
 
@@ -61,9 +82,7 @@ function rowsOf(tbl) { const I = ix(tbl.cols); return { I, rows: tbl.rows }; }
 function filterRows(tbl, F, opts = {}) {
   const { I, rows } = rowsOf(tbl);
   return rows.filter(r => {
-    if (F.season !== "all" && r[I.season] !== F.season) return false;
-    const st = r[I.stype];
-    if (F.stype === "regular+" ? !(st === "regular" || st === "cup") : F.stype === "regular" ? st !== "regular" : F.stype !== "all" && st !== F.stype) return false;
+    if (!opts.allSeasons && !(WIN_OK[winKey()] || WIN_OK.cur)(r[I.season], r[I.stype])) return false;
     if (F.from && r[I.date] < F.from) return false;
     if (F.to && r[I.date] > F.to) return false;
     if (F.opp !== "all" && I.opp !== undefined && r[I.opp] !== F.opp) return false;
@@ -76,11 +95,9 @@ function filterRows(tbl, F, opts = {}) {
 
 function drawFilters() {
   const d = V.data, F = V.F, g = d.games, I = ix(g.cols);
-  const seasons = [...new Set(g.rows.map(r => r[I.season]))].sort().reverse();
   const opps = [...new Set(g.rows.map(r => r[I.opp]))].sort();
   const sel = (k, opts) => `<select data-f="${k}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(F[k]) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-  $("#rvf").innerHTML = `<span class="faint">season</span>${sel("season", [["all", "all"], ...seasons.map(s => [s, s])])}
-    <span class="faint">type</span>${sel("stype", [["regular+", "regular + cup"], ["preseason", "preseason"], ["playoffs", "playoffs"], ["play-in", "play-in"], ["all", "all"]])}
+  $("#rvf").innerHTML = `${V.kind === "team" ? `<span class="faint">players</span>${sel("roster", [["current", "current roster"], ["all", "everyone in the window"]])}` : ""}
     <span class="faint">from</span><input type="date" data-f="from" value="${esc(F.from)}"><span class="faint">to</span><input type="date" data-f="to" value="${esc(F.to)}">
     <span class="faint">opp</span>${sel("opp", [["all", "all"], ...opps.map(o => [o, o])])}
     ${sel("ha", [["all", "home + away"], ["home", "home"], ["away", "away"]])}
@@ -275,18 +292,22 @@ function drawPlayer() {
       <td>${heatBar(r[I.stints] ? heatOf([r[I.stints]], 1) : null, 1.6)}</td><td class="faint">${esc(r[I.src])}</td></tr>`;
   });
   const n0 = rows.length;
+  if (!n0) {
+    put($("#rv"), `<div class="empty">No ${esc(d.name)} games in ${esc(winLabel())}. Pick another data window (top right); the History table below the stats lists every season on record.</div>`);
+    return;
+  }
   put($("#rv"), `<div class="rv-sub">${n0} games pass the filters (${s.gp} played) · ${modeTxt} · on-court stats from ${s.n_on} games with play-by-play</div>
     <div class="rv-grid">
-      <div class="box"><div class="t-title"><b>Traditional</b> ${modeTxt}</div>${trad}</div>
-      <div class="box"><div class="t-title"><b>Advanced</b> rates from the filtered sums; USG / AST% / REB% / STL% / BLK% use on-court team totals</div>${adv}</div>
-      <div class="box"><div class="t-title"><b>On / off</b> per 100 possessions</div>${onoff}</div>
-      <div class="box"><div class="t-title"><b>Recent form</b></div>${table(["", "GP", "MIN", "PTS", "TS%", "USG%", "on net"], form)}</div>
+      <div class="box"><div class="t-title"><b>Traditional</b> ${wtag()} ${modeTxt}</div>${trad}</div>
+      <div class="box"><div class="t-title"><b>Advanced</b> ${wtag()} rates from the filtered sums; USG / AST% / REB% / STL% / BLK% use on-court team totals</div>${adv}</div>
+      <div class="box"><div class="t-title"><b>On / off</b> ${wtag()} per 100 possessions</div>${onoff}</div>
+      <div class="box"><div class="t-title"><b>Recent form</b> ${wtag()}</div>${table(["", "GP", "MIN", "PTS", "TS%", "USG%", "on net"], form)}</div>
     </div>
-    <div class="box rv-box"><div class="t-title"><b>Rotation pattern</b></div>${rot}</div>
+    <div class="box rv-box"><div class="t-title"><b>Rotation pattern</b> ${wtag()}</div>${rot}</div>
     <div class="box rv-box" id="rvmcs"></div>
-    <div class="box rv-box"><div class="t-title"><b>By season</b> all games on record (GP/roster games)</div>${table(["", "team", "GP", "GS", "MIN", "PTS", "REB", "AST", "TS%", "USG%", "on net", "on−off"], bySeason)}</div>
-    <div class="box rv-box"><div class="t-title"><b>Lineups with him</b> top 15 by minutes · faint = under 100 possessions</div>${lus.length ? table(["with", "G", "MIN", "poss", "ORtg", "DRtg", "Net"], lus) : `<div class="faint">no lineup data in the filter</div>`}</div>
-    <div class="box rv-box"><div class="t-title"><b>Game log</b></div>${table(["date", "opp", "", "S", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "PF", "FG", "3P", "FT", "+/-", "USG", "TS", "on court", "src"], log)}</div>
+    <div class="box rv-box"><div class="t-title"><b>History</b> every season on record, ignores the window (GP/roster games)</div>${table(["", "team", "GP", "GS", "MIN", "PTS", "REB", "AST", "TS%", "USG%", "on net", "on−off"], bySeason)}</div>
+    <div class="box rv-box"><div class="t-title"><b>Lineups with him</b> ${wtag()} top 15 by minutes · faint = under 100 possessions</div>${lus.length ? table(["with", "G", "MIN", "poss", "ORtg", "DRtg", "Net"], lus) : `<div class="faint">no lineup data in the filter</div>`}</div>
+    <div class="box rv-box"><div class="t-title"><b>Game log</b> ${wtag()}</div>${table(["date", "opp", "", "S", "MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV", "PF", "FG", "3P", "FT", "+/-", "USG", "TS", "on court", "src"], log)}</div>
     <div class="faint rt-foot">Source: NBA liveData boxscore (official line, src=box) and play-by-play (stints, on-court totals, lineups, clutch), stored in research/nba_rotations nba.sqlite.
       — = not available. Per 100 = per 100 on-court team possessions (FGA + 0.44 FTA − OREB + TOV). Small samples: check GP and possessions before reading a rate.</div>`);
   mcsBox(d.pid);
@@ -370,24 +391,31 @@ function drawTeam() {
   const tg = Object.fromEntries(gr.map(r => [r[I.gid], r]));
   const PIx = Object.assign({}, PI, { t_pts: d.players.cols.length, t_opp_pts: d.players.cols.length + 1, t_poss: d.players.cols.length + 2,
     t_opp_poss: d.players.cols.length + 3, t_minutes: d.players.cols.length + 4 });
-  const players = Object.entries(byP).map(([pid, rs]) => {
+  const cur = new Set(d.roster || []), onlyCur = F.roster === "current" && cur.size;
+  const inRoster = pid => !onlyCur || cur.has(pid);
+  const players = Object.entries(byP).filter(([pid]) => inRoster(pid)).map(([pid, rs]) => {
     const rr = rs.map(r => { const t = tg[r[PI.gid]]; return r.concat([t[I.pts], t[I.opp_pts], t[I.poss], t[I.opp_poss], t[I.minutes]]); });
     const x = playerAgg(rr, PIx);
     const heat = heatOf(rs.map(r => d.stints[`${r[PI.gid]}:${pid}`]).filter(Boolean), gr.length);
     return { pid, x, heat, n: rs.length };
   }).filter(p => p.x.s.gp > 0).sort((a, b) => b.x.s.min - a.x.s.min);
+  const bucket = pos => { const c = String(pos || "").toUpperCase(); return c.startsWith("C") ? "C" : /^(PG|SG|G)/.test(c) ? "G" : /^(SF|PF|F)/.test(c) ? "F" : "?"; };
+  const dc = { G: [], F: [], C: [], "?": [] };
+  players.forEach(p => dc[bucket((d.pos || {})[p.pid])].push(p));
+  const depth = ["G", "F", "C", "?"].filter(k => dc[k].length).map(k => `<tr><td class="l"><b>${k === "?" ? "pos n/a" : k}</b></td><td class="l">${
+    dc[k].slice(0, 6).map((p, i) => `${i ? "" : ""}${plink(p.pid, d.names[p.pid])} <span class="faint">${D(p.x.s.min / Math.max(1, gr.length))}</span>`).join(" · ")}</td></tr>`);
   const pRows = players.map(({ pid, x, heat }) => `<tr><td class="l">${plink(pid, d.names[pid])}</td><td>${x.s.gp}</td><td>${x.s.gs}</td>
     <td><b>${D(x.s.min / gr.length)}</b></td><td>${D(div(x.s.min, x.s.gp))}</td><td>${D(div(x.s.pts, x.s.gp))}</td><td>${D(div(x.s.oreb + x.s.dreb, x.s.gp))}</td>
     <td>${D(div(x.s.ast, x.s.gp))}</td><td>${P(x.a.ts)}</td><td>${P(x.a.usg)}</td><td>${S(x.a.on_net)}</td><td>${S(x.a.off_net)}</td>
     <td class="${(x.a.onoff || 0) >= 0 ? "pos" : "neg"}">${S(x.a.onoff)}</td><td class="faint">${D(x.a.on_poss, 0)}</td><td>${heatBar(heat, 2.2)}</td></tr>`);
   // starting fives
   const sf = {};
-  for (const r of gr) { const k = (r[I.starters] || []).slice().sort().join("-"); if (!k) continue; const x = sf[k] || (sf[k] = { n: 0, w: 0 }); x.n++; x.w += r[I.win] === 1; }
+  for (const r of gr) { const k = (r[I.starters] || []).slice().sort().join("-"); if (!k || !k.split("-").every(inRoster)) continue; const x = sf[k] || (sf[k] = { n: 0, w: 0 }); x.n++; x.w += r[I.win] === 1; }
   const sfRows = Object.entries(sf).sort((a, b) => b[1].n - a[1].n).slice(0, 10).map(([k, x]) =>
     `<tr><td class="l">${k.split("-").map(p => plink(p, d.names[p])).join(", ")}</td><td>${x.n}</td><td>${x.w}-${x.n - x.w}</td></tr>`);
   // lineups
   const L = d.lineups, LI = ix(L.cols);
-  const lr = L.rows.filter(r => gids.has(r[LI.gid]));
+  const lr = L.rows.filter(r => gids.has(r[LI.gid]) && r[LI.lineup].split("-").every(inRoster));
   const la = {};
   for (const r of lr) { const k = r[LI.lineup]; const x = la[k] || (la[k] = { g: new Set(), sec: 0, pf: 0, pa: 0, pof: 0, poa: 0 });
     x.g.add(r[LI.gid]); x.sec += r[LI.sec]; x.pf += r[LI.pts_f]; x.pa += r[LI.pts_a]; x.pof += r[LI.poss_f]; x.poa += r[LI.poss_a]; }
@@ -399,23 +427,25 @@ function drawTeam() {
   // quarters
   const qf = [0, 0, 0, 0], qn = gr.filter(r => r[I.q_pts]).length;
   for (const r of gr) (r[I.q_pts] || []).slice(0, 4).forEach((v, i) => qf[i] += v);
-  put($("#rv"), `<div class="rv-sub">${gr.length} games pass the filters · possessions = FGA + 0.44 FTA − OREB + TOV, from the play-by-play</div>
+  put($("#rv"), `<div class="rv-sub">${gr.length} games in ${esc(winLabel())} pass the filters${onlyCur ? ` · players: current roster (${cur.size}, from the ${esc((d.roster_from || {}).date || "")} ${esc((d.roster_from || {}).stype || "")} boxscore)` : " · players: everyone in the window"} · possessions = FGA + 0.44 FTA − OREB + TOV, from the play-by-play</div>
     <div class="rv-grid">
-      <div class="box"><div class="t-title"><b>Ratings</b> per 100 possessions</div>${ratings}</div>
-      <div class="box"><div class="t-title"><b>Four factors</b></div>${ff}</div>
-      <div class="box"><div class="t-title"><b>Recent form</b> net rating by game</div>${spark}${table(["", "W-L", "ORtg", "DRtg", "Net", "Pace"], form)}</div>
-      <div class="box"><div class="t-title"><b>By season</b></div>${table(["", "W-L", "ORtg", "DRtg", "Net", "Pace", "eFG%", "opp eFG%"], bySeason)}</div>
+      <div class="box"><div class="t-title"><b>Ratings</b> ${wtag()} per 100 possessions</div>${ratings}</div>
+      <div class="box"><div class="t-title"><b>Four factors</b> ${wtag()}</div>${ff}</div>
+      <div class="box"><div class="t-title"><b>Recent form</b> ${wtag()} net rating by game</div>${spark}${table(["", "W-L", "ORtg", "DRtg", "Net", "Pace"], form)}</div>
+      <div class="box"><div class="t-title"><b>History</b> every season on record, ignores the window</div>${table(["", "W-L", "ORtg", "DRtg", "Net", "Pace", "eFG%", "opp eFG%"], bySeason)}</div>
     </div>
     <div class="box rv-box" id="rvmcs"></div>
-    <div class="box rv-box"><div class="t-title"><b>Players</b> in the filtered games · MIN/G = minutes per team game (DNP = 0) · on/off per 100 possessions · heat = share of team games on court each minute</div>
+    <div class="box rv-box"><div class="t-title"><b>Players</b> ${wtag()} in the filtered games · MIN/G = minutes per team game (DNP = 0) · on/off per 100 possessions · heat = share of team games on court each minute</div>
       ${table(["player", "GP", "GS", "MIN/G", "MIN/GP", "PTS", "REB", "AST", "TS%", "USG%", "on net", "off net", "on−off", "on poss", "rotation by minute"], pRows)}</div>
     <div class="rv-grid">
-      <div class="box"><div class="t-title"><b>Starting fives</b></div>${table(["five", "G", "W-L"], sfRows)}</div>
-      <div class="box"><div class="t-title"><b>Points by quarter</b></div>${qn ? qf.map((v, i) => `Q${i + 1} <b>${D(v / qn)}</b>`).join(" · ") : "—"}</div>
+      <div class="box"><div class="t-title"><b>Depth chart</b> ${wtag()} by position, minutes per team game${onlyCur ? " · current roster" : ""}</div>${
+        depth.length ? table(["", "players (MIN/G)"], depth) : `<div class="faint">no games in this window</div>`}</div>
+      <div class="box"><div class="t-title"><b>Starting fives</b> ${wtag()}</div>${table(["five", "G", "W-L"], sfRows)}</div>
+      <div class="box"><div class="t-title"><b>Points by quarter</b> ${wtag()}</div>${qn ? qf.map((v, i) => `Q${i + 1} <b>${D(v / qn)}</b>`).join(" · ") : "—"}</div>
     </div>
-    <div class="box rv-box"><div class="t-title"><b>Lineups</b> 5-man units, top 25 by minutes with ≥ ${F.minpos} possessions · faint = under 100 possessions</div>
+    <div class="box rv-box"><div class="t-title"><b>Lineups</b> ${wtag()} 5-man units, top 25 by minutes with ≥ ${F.minpos} possessions · faint = under 100 possessions</div>
       ${luRows.length ? table(["lineup", "G", "MIN", "poss", "ORtg", "DRtg", "Net"], luRows) : `<div class="faint">none in the filter</div>`}</div>
-    <div class="box rv-box"><div class="t-title"><b>Opponents</b></div>${table(["opp", "G", "W-L", "ORtg", "DRtg", "Net"], oppRows)}</div>
+    <div class="box rv-box"><div class="t-title"><b>Opponents</b> ${wtag()}</div>${table(["opp", "G", "W-L", "ORtg", "DRtg", "Net"], oppRows)}</div>
     <div class="faint rt-foot">Source: NBA liveData boxscore + play-by-play, stored in research/nba_rotations nba.sqlite. Ratings here are raw (observed); the MCS uses them shrunk toward last season (see the box above).</div>`);
   teamMcs(d.tri);
 }
