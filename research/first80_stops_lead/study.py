@@ -39,6 +39,9 @@ import entry_order_study as e  # noqa: E402
 
 SIZE = 157
 STOPS = (None, 15, 20, 25)
+# STOP_MODE "relative": level = fill - X (first run). "absolute": level = X cents (owner 2026-10-12: "20 cents price").
+import os
+STOP_MODE = os.environ.get("STOP_MODE", "relative")
 LEADS = (None, 13)
 LANES = {"nba": ("Q2", "Q3"), "wnba": ("Q2", "Q3"), "ncaab": ("H1_2", "H2_1")}
 LAT = 2.0
@@ -130,7 +133,7 @@ def simulate(sig, tape, clock, sport):
             if X is None:
                 res["stops"]["hold"] = (settle - fee(fp, e.MAKER), False, 0.0)
                 continue
-            lvl = fp - X
+            lvl = (fp - X) if STOP_MODE == "relative" else float(X)
             fire = None
             for j in range(fill_i + 1, len(px)):
                 if ts[j] > end:
@@ -285,7 +288,7 @@ def main():
     with ProcessPoolExecutor(5) as ex:
         results = list(ex.map(run_index, range(len(DATASETS))))
     out = {name: {"rows": rows, "skipped": sk} for name, rows, sk in results}
-    (HERE / "rows.json").write_text(json.dumps(out, default=str))
+    (HERE / ("rows.json" if STOP_MODE == "relative" else "rows_absolute.json")).write_text(json.dumps(out, default=str))
     print({n: len(v["rows"]) for n, v in out.items()})
 
 

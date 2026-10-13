@@ -3,8 +3,11 @@ import json
 from pathlib import Path
 import numpy as np
 HERE = Path(__file__).resolve().parent
-D = json.loads((HERE / "rows.json").read_text())
-EXITS = [("hold", "hold to settlement"), ("15", "stop -15"), ("20", "stop -20"), ("25", "stop -25")]
+import os, sys
+ABS = os.environ.get("STOP_MODE") == "absolute"
+D = json.loads((HERE / ("rows_absolute.json" if ABS else "rows.json")).read_text())
+EXITS = ([("hold", "hold to settlement"), ("25", "stop at 25c"), ("20", "stop at 20c"), ("15", "stop at 15c")] if ABS else
+         [("hold", "hold to settlement"), ("15", "stop -15"), ("20", "stop -20"), ("25", "stop -25")])
 LEADS = [(None, "any lead"), (13, "lead >= 13")]
 SIZE = 157
 
@@ -75,7 +78,7 @@ def main():
     nba = [r for n, v in D.items() if n.startswith("NBA") for r in v["rows"]]
     res["ALL NBA"] = {m: table("ALL NBA (regular + both preseasons)", nba, m) for m in ("through", "touch")}
     res["ALL"] = {m: table("ALL DATASETS POOLED", pooled, m) for m in ("through", "touch")}
-    (HERE / "results.json").write_text(json.dumps(res, indent=1))
+    (HERE / ("results_absolute.json" if ABS else "results.json")).write_text(json.dumps(res, indent=1))
 
 
 main()

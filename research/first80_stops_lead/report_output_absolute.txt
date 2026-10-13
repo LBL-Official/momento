@@ -1,0 +1,154 @@
+
+### NBA 2025-26 regular — fill model: through — 804 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead       804   662  79.8%      -0.39      [-3.5,+2.7]    -0.61   -403.81       0     0    0.0
+stop at 25c | any lead              804   662  79.8%      -1.48      [-4.1,+1.1]    -2.33  -1541.14     194    60   -2.2
+stop at 20c | any lead              804   662  79.8%      -1.20      [-3.9,+1.5]    -1.88  -1243.35     180    46   -2.7
+stop at 15c | any lead              804   662  79.8%      -1.35      [-4.1,+1.4]    -2.11  -1398.51     172    38   -3.6
+hold to settlement | lead >= 13     102    82  79.3%      -0.93     [-10.5,+7.6]    -1.46   -119.36       0     0    0.0
+stop at 25c | lead >= 13            102    82  79.3%      +2.10      [-5.2,+8.7]    +3.29   +270.08      19     2    1.4
+stop at 20c | lead >= 13            102    82  79.3%      +1.15      [-6.5,+8.1]    +1.81   +148.34      19     2    0.5
+stop at 15c | lead >= 13            102    82  79.3%      +0.40      [-7.5,+7.6]    +0.62    +51.24      19     2   -1.2
+
+### NBA 2025-26 regular — fill model: touch — 804 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead       804   728  80.4%      +0.43      [-2.5,+3.2]    +0.67   +490.69       0     0    0.0
+stop at 25c | any lead              804   728  80.4%      -0.61      [-3.0,+1.8]    -0.96   -698.92     207    64   -2.3
+stop at 20c | any lead              804   728  80.4%      -0.23      [-2.8,+2.3]    -0.37   -265.85     191    48   -2.7
+stop at 15c | any lead              804   728  80.4%      -0.23      [-2.9,+2.3]    -0.36   -262.18     181    38   -3.5
+hold to settlement | lead >= 13     102    92  80.4%      +0.41      [-7.3,+8.0]    +0.65    +59.66       0     0    0.0
+stop at 25c | lead >= 13            102    92  80.4%      +3.35      [-3.2,+9.3]    +5.25   +483.28      20     2    1.5
+stop at 20c | lead >= 13            102    92  80.4%      +2.46      [-4.5,+8.8]    +3.86   +355.49      20     2    0.6
+stop at 15c | lead >= 13            102    92  80.4%      +1.77      [-5.5,+8.3]    +2.77   +255.03      20     2   -1.2
+
+### NBA 2025 preseason — fill model: through — 30 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead        30    19  68.4%     -12.33     [-33.4,+8.5]   -19.35   -367.73       0     0    0.0
+stop at 25c | any lead               30    19  68.4%      -6.67     [-24.1,+8.7]   -10.47   -198.98       6     1   -9.6
+stop at 20c | any lead               30    19  68.4%      -8.66     [-27.1,+7.8]   -13.59   -258.27       6     1   -8.3
+stop at 15c | any lead               30    19  68.4%      -7.92     [-26.9,+9.7]   -12.44   -236.34       5     0   -1.7
+hold to settlement | lead >= 13       6     5  60.0%     -20.87    [-60.9,+19.1]   -32.77   -163.86       0     0    0.0
+stop at 25c | lead >= 13              6     5  60.0%      -9.87    [-40.1,+19.1]   -15.50    -77.51       2     0   -2.5
+stop at 20c | lead >= 13              6     5  60.0%      -9.99    [-40.5,+19.1]   -15.68    -78.38       2     0   -7.2
+stop at 15c | lead >= 13              6     5  60.0%     -12.05    [-46.6,+19.1]   -18.91    -94.56       2     0   -7.1
+
+### NBA 2025 preseason — fill model: touch — 30 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead        30    21  71.4%      -9.23     [-28.4,+9.7]   -14.49   -304.26       0     0    0.0
+stop at 25c | any lead               30    21  71.4%      -4.11    [-19.5,+10.0]    -6.45   -135.50       6     1   -9.6
+stop at 20c | any lead               30    21  71.4%      -5.91     [-22.5,+9.2]    -9.28   -194.79       6     1   -8.3
+stop at 15c | any lead               30    21  71.4%      -5.24    [-22.3,+10.9]    -8.23   -172.87       5     0   -1.7
+hold to settlement | lead >= 13       6     5  60.0%     -20.87    [-60.9,+19.1]   -32.77   -163.86       0     0    0.0
+stop at 25c | lead >= 13              6     5  60.0%      -9.87    [-40.1,+19.1]   -15.50    -77.51       2     0   -2.5
+stop at 20c | lead >= 13              6     5  60.0%      -9.99    [-40.5,+19.1]   -15.68    -78.38       2     0   -7.2
+stop at 15c | lead >= 13              6     5  60.0%     -12.05    [-46.6,+19.1]   -18.91    -94.56       2     0   -7.1
+
+### NBA 2026 preseason (Oct 3-10) — fill model: through — 23 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead        23    17  88.2%      +7.90     [-9.8,+19.8]   +12.40   +210.78       0     0    0.0
+stop at 25c | any lead               23    17  88.2%      -2.97    [-20.9,+11.4]    -4.67    -79.33       5     3    2.0
+stop at 20c | any lead               23    17  88.2%      -2.96    [-20.7,+12.2]    -4.65    -78.98       5     3   -3.1
+stop at 15c | any lead               23    17  88.2%      +1.15    [-15.7,+15.6]    +1.80    +30.66       4     2   -6.3
+hold to settlement | lead >= 13      10     7  85.7%      +4.87    [-24.0,+19.7]    +7.64    +53.51       0     0    0.0
+stop at 25c | lead >= 13             10     7  85.7%     -13.14     [-45.2,+9.2]   -20.62   -144.36       3     2    0.3
+stop at 20c | lead >= 13             10     7  85.7%     -14.53     [-47.3,+9.2]   -22.81   -159.68       3     2   -1.4
+stop at 15c | lead >= 13             10     7  85.7%      -3.74    [-31.4,+19.6]    -5.87    -41.06       2     1   -4.9
+
+### NBA 2026 preseason (Oct 3-10) — fill model: touch — 23 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead        23    21  85.7%      +5.58     [-9.0,+19.7]    +8.75   +183.83       0     0    0.0
+stop at 25c | any lead               23    21  85.7%      -2.10    [-17.0,+12.4]    -3.29    -69.08       6     3    1.9
+stop at 20c | any lead               23    21  85.7%      -2.50    [-18.3,+12.0]    -3.92    -82.28       6     3   -1.8
+stop at 15c | any lead               23    21  85.7%      +0.65    [-15.2,+15.4]    +1.02    +21.40       5     2   -4.3
+hold to settlement | lead >= 13      10     8  75.0%      -5.40    [-42.0,+19.7]    -8.48    -67.87       0     0    0.0
+stop at 25c | lead >= 13             10     8  75.0%     -18.20    [-46.3,+10.1]   -28.57   -228.55       4     2    0.6
+stop at 20c | lead >= 13             10     8  75.0%     -20.49     [-49.9,+9.2]   -32.18   -257.41       4     2    0.2
+stop at 15c | lead >= 13             10     8  75.0%     -11.53    [-42.5,+10.9]   -18.09   -144.75       3     1   -2.0
+
+### NCAAB 2025-26 — fill model: through — 452 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead       452   323  77.4%      -2.95      [-7.6,+1.6]    -4.63  -1496.46       0     0    0.0
+stop at 25c | any lead              452   323  77.4%      -3.40      [-7.1,+0.4]    -5.33  -1722.35     101    28   -1.3
+stop at 20c | any lead              452   323  77.4%      -2.40      [-6.4,+1.5]    -3.77  -1216.21      89    17   -1.1
+stop at 15c | any lead              452   323  77.4%      -3.09      [-7.2,+1.1]    -4.86  -1568.34      87    15   -1.7
+hold to settlement | lead >= 13      55    41  87.8%      +7.40     [-2.5,+17.1]   +11.62   +476.62       0     0    0.0
+stop at 25c | lead >= 13             55    41  87.8%      +3.35     [-6.1,+12.3]    +5.26   +215.84       9     4   -1.0
+stop at 20c | lead >= 13             55    41  87.8%      +3.68     [-6.4,+13.2]    +5.78   +236.79       8     3    1.6
+stop at 15c | lead >= 13             55    41  87.8%      +2.97     [-7.6,+13.0]    +4.66   +191.18       8     3    0.2
+
+### NCAAB 2025-26 — fill model: touch — 452 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead       452   366  77.9%      -2.34      [-6.7,+1.8]    -3.67  -1341.92       0     0    0.0
+stop at 25c | any lead              452   366  77.9%      -2.26      [-5.8,+1.3]    -3.56  -1301.18     110    29   -1.6
+stop at 20c | any lead              452   366  77.9%      -1.52      [-5.2,+2.1]    -2.39   -874.59      98    18   -1.4
+stop at 15c | any lead              452   366  77.9%      -2.08      [-5.9,+1.6]    -3.27  -1197.17      95    15   -1.8
+hold to settlement | lead >= 13      55    45  86.7%      +6.39     [-4.6,+15.3]   +10.03   +451.23       0     0    0.0
+stop at 25c | lead >= 13             55    45  86.7%      +3.29     [-6.3,+11.6]    +5.17   +232.66      10     4   -1.1
+stop at 20c | lead >= 13             55    45  86.7%      +3.28     [-7.4,+12.3]    +5.16   +232.06       9     3    2.2
+stop at 15c | lead >= 13             55    45  86.7%      +2.64     [-8.4,+12.0]    +4.14   +186.44       9     3    0.4
+
+### WNBA 2025+2026 — fill model: through — 394 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead       394   295  76.6%      -3.66      [-8.4,+1.1]    -5.75  -1696.51       0     0    0.0
+stop at 25c | any lead              394   295  76.6%      -3.76      [-7.6,+0.0]    -5.91  -1743.74      99    30   -5.0
+stop at 20c | any lead              394   295  76.6%      -4.70      [-8.8,-0.7]    -7.38  -2176.03      93    24   -2.5
+stop at 15c | any lead              394   295  76.6%      -4.81      [-9.2,-0.6]    -7.55  -2227.61      88    19   -2.8
+hold to settlement | lead >= 13      67    51  84.3%      +4.00     [-5.9,+13.7]    +6.27   +319.88       0     0    0.0
+stop at 25c | lead >= 13             67    51  84.3%      +4.53     [-3.7,+12.3]    +7.12   +362.92      11     3   -4.8
+stop at 20c | lead >= 13             67    51  84.3%      +3.47     [-5.6,+11.9]    +5.44   +277.63      11     3   -4.8
+stop at 15c | lead >= 13             67    51  84.3%      +3.29     [-6.2,+12.2]    +5.16   +263.21      10     2   -1.4
+
+### WNBA 2025+2026 — fill model: touch — 394 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead       394   320  77.2%      -3.02      [-7.7,+1.4]    -4.74  -1517.87       0     0    0.0
+stop at 25c | any lead              394   320  77.2%      -2.74      [-6.4,+1.0]    -4.30  -1375.08     103    30   -5.0
+stop at 20c | any lead              394   320  77.2%      -3.73      [-7.7,+0.2]    -5.86  -1875.90      97    24   -2.4
+stop at 15c | any lead              394   320  77.2%      -3.87      [-8.0,+0.2]    -6.08  -1946.39      92    19   -2.7
+hold to settlement | lead >= 13      67    56  85.7%      +5.38     [-3.6,+14.3]    +8.45   +473.13       0     0    0.0
+stop at 25c | lead >= 13             67    56  85.7%      +5.87     [-2.0,+13.0]    +9.22   +516.17      11     3   -4.8
+stop at 20c | lead >= 13             67    56  85.7%      +4.90     [-3.5,+12.4]    +7.69   +430.88      11     3   -4.8
+stop at 15c | lead >= 13             67    56  85.7%      +4.74     [-4.1,+12.8]    +7.44   +416.46      10     2   -1.4
+
+### ALL NBA (regular + both preseasons) — fill model: through — 857 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead       857   698  79.7%      -0.51      [-3.5,+2.5]    -0.80   -560.76       0     0    0.0
+stop at 25c | any lead              857   698  79.7%      -1.66      [-4.1,+0.9]    -2.61  -1819.44     205    64   -2.3
+stop at 20c | any lead              857   698  79.7%      -1.44      [-4.1,+1.2]    -2.26  -1580.59     191    50   -2.9
+stop at 15c | any lead              857   698  79.7%      -1.46      [-4.2,+1.3]    -2.30  -1604.19     181    40   -3.6
+hold to settlement | lead >= 13     118    94  78.7%      -1.56     [-10.1,+6.0]    -2.44   -229.70       0     0    0.0
+stop at 25c | lead >= 13            118    94  78.7%      +0.33      [-6.7,+6.7]    +0.51    +48.22      24     4    1.0
+stop at 20c | lead >= 13            118    94  78.7%      -0.61      [-7.9,+6.0]    -0.95    -89.73      24     4   -0.4
+stop at 15c | lead >= 13            118    94  78.7%      -0.57      [-8.2,+6.4]    -0.90    -84.38      23     3   -2.1
+
+### ALL NBA (regular + both preseasons) — fill model: touch — 857 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead       857   770  80.3%      +0.31      [-2.6,+3.1]    +0.48   +370.27       0     0    0.0
+stop at 25c | any lead              857   770  80.3%      -0.75      [-3.1,+1.6]    -1.17   -903.50     219    68   -2.4
+stop at 20c | any lead              857   770  80.3%      -0.45      [-2.9,+1.9]    -0.71   -542.92     203    52   -2.9
+stop at 15c | any lead              857   770  80.3%      -0.34      [-2.9,+2.1]    -0.54   -413.66     191    40   -3.5
+hold to settlement | lead >= 13     118   105  79.0%      -1.04      [-8.6,+6.6]    -1.64   -172.06       0     0    0.0
+stop at 25c | lead >= 13            118   105  79.0%      +1.08      [-5.0,+7.2]    +1.69   +177.23      26     4    1.1
+stop at 20c | lead >= 13            118   105  79.0%      +0.12      [-6.3,+6.6]    +0.19    +19.69      26     4   -0.1
+stop at 15c | lead >= 13            118   105  79.0%      +0.10      [-6.6,+6.8]    +0.15    +15.71      25     3   -1.8
+
+### ALL DATASETS POOLED — fill model: through — 1703 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead      1703  1316  78.4%      -1.82      [-4.0,+0.4]    -2.85  -3753.73       0     0    0.0
+stop at 25c | any lead             1703  1316  78.4%      -2.56      [-4.4,-0.7]    -4.02  -5285.52     405   122   -2.7
+stop at 20c | any lead             1703  1316  78.4%      -2.41      [-4.3,-0.4]    -3.78  -4972.84     373    91   -2.4
+stop at 15c | any lead             1703  1316  78.4%      -2.61      [-4.6,-0.6]    -4.10  -5400.14     356    74   -2.9
+hold to settlement | lead >= 13     240   186  82.3%      +1.94      [-3.5,+7.3]    +3.05   +566.80       0     0    0.0
+stop at 25c | lead >= 13            240   186  82.3%      +2.15      [-2.5,+6.7]    +3.37   +626.97      44    11   -0.9
+stop at 20c | lead >= 13            240   186  82.3%      +1.45      [-3.5,+6.2]    +2.28   +424.69      43    10   -1.1
+stop at 15c | lead >= 13            240   186  82.3%      +1.27      [-3.8,+6.2]    +1.99   +370.01      41     8   -1.5
+
+### ALL DATASETS POOLED — fill model: touch — 1703 in-window signals
+combination                         sig fills   win% ¢/contract           95% CI  $/trade   total $ stopped  →won  slip¢
+hold to settlement | any lead      1703  1456  79.0%      -1.09      [-3.2,+0.9]    -1.71  -2489.52       0     0    0.0
+stop at 25c | any lead             1703  1456  79.0%      -1.57      [-3.3,+0.2]    -2.46  -3579.76     432   127   -2.8
+stop at 20c | any lead             1703  1456  79.0%      -1.44      [-3.2,+0.4]    -2.26  -3293.42     398    94   -2.4
+stop at 15c | any lead             1703  1456  79.0%      -1.56      [-3.4,+0.3]    -2.44  -3557.22     378    74   -2.9
+hold to settlement | lead >= 13     240   206  82.5%      +2.33      [-3.0,+7.3]    +3.65   +752.30       0     0    0.0
+stop at 25c | lead >= 13            240   206  82.5%      +2.86      [-1.6,+7.1]    +4.50   +926.05      47    11   -0.8
+stop at 20c | lead >= 13            240   206  82.5%      +2.11      [-2.8,+6.6]    +3.31   +682.63      46    10   -0.8
+stop at 15c | lead >= 13            240   206  82.5%      +1.91      [-3.1,+6.5]    +3.00   +618.62      44     8   -1.2

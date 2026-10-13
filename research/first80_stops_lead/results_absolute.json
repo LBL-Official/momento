@@ -1,0 +1,2080 @@
+{
+ "NBA 2025-26 regular": {
+  "through": {
+   "hold to settlement | any lead": {
+    "signals": 804,
+    "fills": 662,
+    "fill_rate": 0.823,
+    "win_rate_settle": 0.798,
+    "ev_c_per_contract": -0.39,
+    "ci95": [
+     -3.54,
+     2.67
+    ],
+    "ev_usd_per_trade": -0.61,
+    "ev_c_per_signal": -0.32,
+    "total_usd": -403.81,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 804,
+    "fills": 662,
+    "fill_rate": 0.823,
+    "win_rate_settle": 0.798,
+    "ev_c_per_contract": -1.48,
+    "ci95": [
+     -4.13,
+     1.11
+    ],
+    "ev_usd_per_trade": -2.33,
+    "ev_c_per_signal": -1.22,
+    "total_usd": -1541.14,
+    "stopped": 194,
+    "stopped_would_have_won": 60,
+    "mean_slippage_c": -2.19,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 804,
+    "fills": 662,
+    "fill_rate": 0.823,
+    "win_rate_settle": 0.798,
+    "ev_c_per_contract": -1.2,
+    "ci95": [
+     -3.85,
+     1.47
+    ],
+    "ev_usd_per_trade": -1.88,
+    "ev_c_per_signal": -0.98,
+    "total_usd": -1243.35,
+    "stopped": 180,
+    "stopped_would_have_won": 46,
+    "mean_slippage_c": -2.71,
+    "mean_sold_fraction": 0.994
+   },
+   "stop at 15c | any lead": {
+    "signals": 804,
+    "fills": 662,
+    "fill_rate": 0.823,
+    "win_rate_settle": 0.798,
+    "ev_c_per_contract": -1.35,
+    "ci95": [
+     -4.1,
+     1.42
+    ],
+    "ev_usd_per_trade": -2.11,
+    "ev_c_per_signal": -1.11,
+    "total_usd": -1398.51,
+    "stopped": 172,
+    "stopped_would_have_won": 38,
+    "mean_slippage_c": -3.63,
+    "mean_sold_fraction": 0.988
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 102,
+    "fills": 82,
+    "fill_rate": 0.804,
+    "win_rate_settle": 0.793,
+    "ev_c_per_contract": -0.93,
+    "ci95": [
+     -10.53,
+     7.57
+    ],
+    "ev_usd_per_trade": -1.46,
+    "ev_c_per_signal": -0.75,
+    "total_usd": -119.36,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 102,
+    "fills": 82,
+    "fill_rate": 0.804,
+    "win_rate_settle": 0.793,
+    "ev_c_per_contract": 2.1,
+    "ci95": [
+     -5.15,
+     8.7
+    ],
+    "ev_usd_per_trade": 3.29,
+    "ev_c_per_signal": 1.69,
+    "total_usd": 270.08,
+    "stopped": 19,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": 1.42,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 102,
+    "fills": 82,
+    "fill_rate": 0.804,
+    "win_rate_settle": 0.793,
+    "ev_c_per_contract": 1.15,
+    "ci95": [
+     -6.49,
+     8.12
+    ],
+    "ev_usd_per_trade": 1.81,
+    "ev_c_per_signal": 0.93,
+    "total_usd": 148.34,
+    "stopped": 19,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": 0.5,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 102,
+    "fills": 82,
+    "fill_rate": 0.804,
+    "win_rate_settle": 0.793,
+    "ev_c_per_contract": 0.4,
+    "ci95": [
+     -7.53,
+     7.62
+    ],
+    "ev_usd_per_trade": 0.62,
+    "ev_c_per_signal": 0.32,
+    "total_usd": 51.24,
+    "stopped": 19,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": -1.25,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "touch": {
+   "hold to settlement | any lead": {
+    "signals": 804,
+    "fills": 728,
+    "fill_rate": 0.905,
+    "win_rate_settle": 0.804,
+    "ev_c_per_contract": 0.43,
+    "ci95": [
+     -2.49,
+     3.2
+    ],
+    "ev_usd_per_trade": 0.67,
+    "ev_c_per_signal": 0.39,
+    "total_usd": 490.69,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 804,
+    "fills": 728,
+    "fill_rate": 0.905,
+    "win_rate_settle": 0.804,
+    "ev_c_per_contract": -0.61,
+    "ci95": [
+     -3.04,
+     1.84
+    ],
+    "ev_usd_per_trade": -0.96,
+    "ev_c_per_signal": -0.55,
+    "total_usd": -698.92,
+    "stopped": 207,
+    "stopped_would_have_won": 64,
+    "mean_slippage_c": -2.26,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 804,
+    "fills": 728,
+    "fill_rate": 0.905,
+    "win_rate_settle": 0.804,
+    "ev_c_per_contract": -0.23,
+    "ci95": [
+     -2.81,
+     2.32
+    ],
+    "ev_usd_per_trade": -0.37,
+    "ev_c_per_signal": -0.21,
+    "total_usd": -265.85,
+    "stopped": 191,
+    "stopped_would_have_won": 48,
+    "mean_slippage_c": -2.73,
+    "mean_sold_fraction": 0.995
+   },
+   "stop at 15c | any lead": {
+    "signals": 804,
+    "fills": 728,
+    "fill_rate": 0.905,
+    "win_rate_settle": 0.804,
+    "ev_c_per_contract": -0.23,
+    "ci95": [
+     -2.92,
+     2.33
+    ],
+    "ev_usd_per_trade": -0.36,
+    "ev_c_per_signal": -0.21,
+    "total_usd": -262.18,
+    "stopped": 181,
+    "stopped_would_have_won": 38,
+    "mean_slippage_c": -3.55,
+    "mean_sold_fraction": 0.989
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 102,
+    "fills": 92,
+    "fill_rate": 0.902,
+    "win_rate_settle": 0.804,
+    "ev_c_per_contract": 0.41,
+    "ci95": [
+     -7.32,
+     8.0
+    ],
+    "ev_usd_per_trade": 0.65,
+    "ev_c_per_signal": 0.37,
+    "total_usd": 59.66,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 102,
+    "fills": 92,
+    "fill_rate": 0.902,
+    "win_rate_settle": 0.804,
+    "ev_c_per_contract": 3.35,
+    "ci95": [
+     -3.18,
+     9.35
+    ],
+    "ev_usd_per_trade": 5.25,
+    "ev_c_per_signal": 3.02,
+    "total_usd": 483.28,
+    "stopped": 20,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": 1.51,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 102,
+    "fills": 92,
+    "fill_rate": 0.902,
+    "win_rate_settle": 0.804,
+    "ev_c_per_contract": 2.46,
+    "ci95": [
+     -4.51,
+     8.8
+    ],
+    "ev_usd_per_trade": 3.86,
+    "ev_c_per_signal": 2.22,
+    "total_usd": 355.49,
+    "stopped": 20,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": 0.58,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 102,
+    "fills": 92,
+    "fill_rate": 0.902,
+    "win_rate_settle": 0.804,
+    "ev_c_per_contract": 1.77,
+    "ci95": [
+     -5.47,
+     8.34
+    ],
+    "ev_usd_per_trade": 2.77,
+    "ev_c_per_signal": 1.59,
+    "total_usd": 255.03,
+    "stopped": 20,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": -1.22,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "skipped": {
+   "dead at trigger (ask >= 86)": 281,
+   "no in-window signal": 139
+  }
+ },
+ "NBA 2025 preseason": {
+  "through": {
+   "hold to settlement | any lead": {
+    "signals": 30,
+    "fills": 19,
+    "fill_rate": 0.633,
+    "win_rate_settle": 0.684,
+    "ev_c_per_contract": -12.33,
+    "ci95": [
+     -33.38,
+     8.52
+    ],
+    "ev_usd_per_trade": -19.35,
+    "ev_c_per_signal": -7.81,
+    "total_usd": -367.73,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 30,
+    "fills": 19,
+    "fill_rate": 0.633,
+    "win_rate_settle": 0.684,
+    "ev_c_per_contract": -6.67,
+    "ci95": [
+     -24.1,
+     8.67
+    ],
+    "ev_usd_per_trade": -10.47,
+    "ev_c_per_signal": -4.22,
+    "total_usd": -198.98,
+    "stopped": 6,
+    "stopped_would_have_won": 1,
+    "mean_slippage_c": -9.58,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 30,
+    "fills": 19,
+    "fill_rate": 0.633,
+    "win_rate_settle": 0.684,
+    "ev_c_per_contract": -8.66,
+    "ci95": [
+     -27.06,
+     7.83
+    ],
+    "ev_usd_per_trade": -13.59,
+    "ev_c_per_signal": -5.48,
+    "total_usd": -258.27,
+    "stopped": 6,
+    "stopped_would_have_won": 1,
+    "mean_slippage_c": -8.29,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | any lead": {
+    "signals": 30,
+    "fills": 19,
+    "fill_rate": 0.633,
+    "win_rate_settle": 0.684,
+    "ev_c_per_contract": -7.92,
+    "ci95": [
+     -26.92,
+     9.74
+    ],
+    "ev_usd_per_trade": -12.44,
+    "ev_c_per_signal": -5.02,
+    "total_usd": -236.34,
+    "stopped": 5,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": -1.74,
+    "mean_sold_fraction": 1.0
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 6,
+    "fills": 5,
+    "fill_rate": 0.833,
+    "win_rate_settle": 0.6,
+    "ev_c_per_contract": -20.87,
+    "ci95": [
+     -60.87,
+     19.13
+    ],
+    "ev_usd_per_trade": -32.77,
+    "ev_c_per_signal": -17.39,
+    "total_usd": -163.86,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 6,
+    "fills": 5,
+    "fill_rate": 0.833,
+    "win_rate_settle": 0.6,
+    "ev_c_per_contract": -9.87,
+    "ci95": [
+     -40.12,
+     19.13
+    ],
+    "ev_usd_per_trade": -15.5,
+    "ev_c_per_signal": -8.23,
+    "total_usd": -77.51,
+    "stopped": 2,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": -2.5,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 6,
+    "fills": 5,
+    "fill_rate": 0.833,
+    "win_rate_settle": 0.6,
+    "ev_c_per_contract": -9.99,
+    "ci95": [
+     -40.45,
+     19.13
+    ],
+    "ev_usd_per_trade": -15.68,
+    "ev_c_per_signal": -8.32,
+    "total_usd": -78.38,
+    "stopped": 2,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": -7.22,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 6,
+    "fills": 5,
+    "fill_rate": 0.833,
+    "win_rate_settle": 0.6,
+    "ev_c_per_contract": -12.05,
+    "ci95": [
+     -46.64,
+     19.13
+    ],
+    "ev_usd_per_trade": -18.91,
+    "ev_c_per_signal": -10.04,
+    "total_usd": -94.56,
+    "stopped": 2,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": -7.07,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "touch": {
+   "hold to settlement | any lead": {
+    "signals": 30,
+    "fills": 21,
+    "fill_rate": 0.7,
+    "win_rate_settle": 0.714,
+    "ev_c_per_contract": -9.23,
+    "ci95": [
+     -28.37,
+     9.73
+    ],
+    "ev_usd_per_trade": -14.49,
+    "ev_c_per_signal": -6.46,
+    "total_usd": -304.26,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 30,
+    "fills": 21,
+    "fill_rate": 0.7,
+    "win_rate_settle": 0.714,
+    "ev_c_per_contract": -4.11,
+    "ci95": [
+     -19.52,
+     9.96
+    ],
+    "ev_usd_per_trade": -6.45,
+    "ev_c_per_signal": -2.88,
+    "total_usd": -135.5,
+    "stopped": 6,
+    "stopped_would_have_won": 1,
+    "mean_slippage_c": -9.58,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 30,
+    "fills": 21,
+    "fill_rate": 0.7,
+    "win_rate_settle": 0.714,
+    "ev_c_per_contract": -5.91,
+    "ci95": [
+     -22.54,
+     9.2
+    ],
+    "ev_usd_per_trade": -9.28,
+    "ev_c_per_signal": -4.14,
+    "total_usd": -194.79,
+    "stopped": 6,
+    "stopped_would_have_won": 1,
+    "mean_slippage_c": -8.29,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | any lead": {
+    "signals": 30,
+    "fills": 21,
+    "fill_rate": 0.7,
+    "win_rate_settle": 0.714,
+    "ev_c_per_contract": -5.24,
+    "ci95": [
+     -22.34,
+     10.87
+    ],
+    "ev_usd_per_trade": -8.23,
+    "ev_c_per_signal": -3.67,
+    "total_usd": -172.87,
+    "stopped": 5,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": -1.74,
+    "mean_sold_fraction": 1.0
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 6,
+    "fills": 5,
+    "fill_rate": 0.833,
+    "win_rate_settle": 0.6,
+    "ev_c_per_contract": -20.87,
+    "ci95": [
+     -60.87,
+     19.13
+    ],
+    "ev_usd_per_trade": -32.77,
+    "ev_c_per_signal": -17.39,
+    "total_usd": -163.86,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 6,
+    "fills": 5,
+    "fill_rate": 0.833,
+    "win_rate_settle": 0.6,
+    "ev_c_per_contract": -9.87,
+    "ci95": [
+     -40.12,
+     19.13
+    ],
+    "ev_usd_per_trade": -15.5,
+    "ev_c_per_signal": -8.23,
+    "total_usd": -77.51,
+    "stopped": 2,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": -2.5,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 6,
+    "fills": 5,
+    "fill_rate": 0.833,
+    "win_rate_settle": 0.6,
+    "ev_c_per_contract": -9.99,
+    "ci95": [
+     -40.45,
+     19.13
+    ],
+    "ev_usd_per_trade": -15.68,
+    "ev_c_per_signal": -8.32,
+    "total_usd": -78.38,
+    "stopped": 2,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": -7.22,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 6,
+    "fills": 5,
+    "fill_rate": 0.833,
+    "win_rate_settle": 0.6,
+    "ev_c_per_contract": -12.05,
+    "ci95": [
+     -46.64,
+     19.13
+    ],
+    "ev_usd_per_trade": -18.91,
+    "ev_c_per_signal": -10.04,
+    "total_usd": -94.56,
+    "stopped": 2,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": -7.07,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "skipped": {
+   "no in-window signal": 9,
+   "dead at trigger (ask >= 86)": 4
+  }
+ },
+ "NBA 2026 preseason (Oct 3-10)": {
+  "through": {
+   "hold to settlement | any lead": {
+    "signals": 23,
+    "fills": 17,
+    "fill_rate": 0.739,
+    "win_rate_settle": 0.882,
+    "ev_c_per_contract": 7.9,
+    "ci95": [
+     -9.75,
+     19.84
+    ],
+    "ev_usd_per_trade": 12.4,
+    "ev_c_per_signal": 5.84,
+    "total_usd": 210.78,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 23,
+    "fills": 17,
+    "fill_rate": 0.739,
+    "win_rate_settle": 0.882,
+    "ev_c_per_contract": -2.97,
+    "ci95": [
+     -20.86,
+     11.37
+    ],
+    "ev_usd_per_trade": -4.67,
+    "ev_c_per_signal": -2.2,
+    "total_usd": -79.33,
+    "stopped": 5,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": 1.96,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 23,
+    "fills": 17,
+    "fill_rate": 0.739,
+    "win_rate_settle": 0.882,
+    "ev_c_per_contract": -2.96,
+    "ci95": [
+     -20.74,
+     12.17
+    ],
+    "ev_usd_per_trade": -4.65,
+    "ev_c_per_signal": -2.19,
+    "total_usd": -78.98,
+    "stopped": 5,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": -3.09,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | any lead": {
+    "signals": 23,
+    "fills": 17,
+    "fill_rate": 0.739,
+    "win_rate_settle": 0.882,
+    "ev_c_per_contract": 1.15,
+    "ci95": [
+     -15.71,
+     15.58
+    ],
+    "ev_usd_per_trade": 1.8,
+    "ev_c_per_signal": 0.85,
+    "total_usd": 30.66,
+    "stopped": 4,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": -6.32,
+    "mean_sold_fraction": 1.0
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 10,
+    "fills": 7,
+    "fill_rate": 0.7,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": 4.87,
+    "ci95": [
+     -23.99,
+     19.72
+    ],
+    "ev_usd_per_trade": 7.64,
+    "ev_c_per_signal": 3.41,
+    "total_usd": 53.51,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 10,
+    "fills": 7,
+    "fill_rate": 0.7,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": -13.14,
+    "ci95": [
+     -45.16,
+     9.23
+    ],
+    "ev_usd_per_trade": -20.62,
+    "ev_c_per_signal": -9.19,
+    "total_usd": -144.36,
+    "stopped": 3,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": 0.34,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 10,
+    "fills": 7,
+    "fill_rate": 0.7,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": -14.53,
+    "ci95": [
+     -47.26,
+     9.23
+    ],
+    "ev_usd_per_trade": -22.81,
+    "ev_c_per_signal": -10.17,
+    "total_usd": -159.68,
+    "stopped": 3,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": -1.4,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 10,
+    "fills": 7,
+    "fill_rate": 0.7,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": -3.74,
+    "ci95": [
+     -31.44,
+     19.58
+    ],
+    "ev_usd_per_trade": -5.87,
+    "ev_c_per_signal": -2.61,
+    "total_usd": -41.06,
+    "stopped": 2,
+    "stopped_would_have_won": 1,
+    "mean_slippage_c": -4.88,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "touch": {
+   "hold to settlement | any lead": {
+    "signals": 23,
+    "fills": 21,
+    "fill_rate": 0.913,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": 5.58,
+    "ci95": [
+     -8.99,
+     19.72
+    ],
+    "ev_usd_per_trade": 8.75,
+    "ev_c_per_signal": 5.09,
+    "total_usd": 183.83,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 23,
+    "fills": 21,
+    "fill_rate": 0.913,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": -2.1,
+    "ci95": [
+     -17.03,
+     12.36
+    ],
+    "ev_usd_per_trade": -3.29,
+    "ev_c_per_signal": -1.91,
+    "total_usd": -69.08,
+    "stopped": 6,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": 1.85,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 23,
+    "fills": 21,
+    "fill_rate": 0.913,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": -2.5,
+    "ci95": [
+     -18.34,
+     11.96
+    ],
+    "ev_usd_per_trade": -3.92,
+    "ev_c_per_signal": -2.28,
+    "total_usd": -82.28,
+    "stopped": 6,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": -1.75,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | any lead": {
+    "signals": 23,
+    "fills": 21,
+    "fill_rate": 0.913,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": 0.65,
+    "ci95": [
+     -15.21,
+     15.45
+    ],
+    "ev_usd_per_trade": 1.02,
+    "ev_c_per_signal": 0.59,
+    "total_usd": 21.4,
+    "stopped": 5,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": -4.31,
+    "mean_sold_fraction": 1.0
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 10,
+    "fills": 8,
+    "fill_rate": 0.8,
+    "win_rate_settle": 0.75,
+    "ev_c_per_contract": -5.4,
+    "ci95": [
+     -42.04,
+     19.72
+    ],
+    "ev_usd_per_trade": -8.48,
+    "ev_c_per_signal": -4.32,
+    "total_usd": -67.87,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 10,
+    "fills": 8,
+    "fill_rate": 0.8,
+    "win_rate_settle": 0.75,
+    "ev_c_per_contract": -18.2,
+    "ci95": [
+     -46.33,
+     10.06
+    ],
+    "ev_usd_per_trade": -28.57,
+    "ev_c_per_signal": -14.56,
+    "total_usd": -228.55,
+    "stopped": 4,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": 0.59,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 10,
+    "fills": 8,
+    "fill_rate": 0.8,
+    "win_rate_settle": 0.75,
+    "ev_c_per_contract": -20.49,
+    "ci95": [
+     -49.92,
+     9.19
+    ],
+    "ev_usd_per_trade": -32.18,
+    "ev_c_per_signal": -16.4,
+    "total_usd": -257.41,
+    "stopped": 4,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": 0.18,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 10,
+    "fills": 8,
+    "fill_rate": 0.8,
+    "win_rate_settle": 0.75,
+    "ev_c_per_contract": -11.53,
+    "ci95": [
+     -42.52,
+     10.91
+    ],
+    "ev_usd_per_trade": -18.09,
+    "ev_c_per_signal": -9.22,
+    "total_usd": -144.75,
+    "stopped": 3,
+    "stopped_would_have_won": 1,
+    "mean_slippage_c": -2.01,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "skipped": {
+   "no in-window signal": 5,
+   "dead at trigger (ask >= 86)": 4
+  }
+ },
+ "NCAAB 2025-26": {
+  "through": {
+   "hold to settlement | any lead": {
+    "signals": 452,
+    "fills": 323,
+    "fill_rate": 0.715,
+    "win_rate_settle": 0.774,
+    "ev_c_per_contract": -2.95,
+    "ci95": [
+     -7.58,
+     1.65
+    ],
+    "ev_usd_per_trade": -4.63,
+    "ev_c_per_signal": -2.11,
+    "total_usd": -1496.46,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 452,
+    "fills": 323,
+    "fill_rate": 0.715,
+    "win_rate_settle": 0.774,
+    "ev_c_per_contract": -3.4,
+    "ci95": [
+     -7.12,
+     0.42
+    ],
+    "ev_usd_per_trade": -5.33,
+    "ev_c_per_signal": -2.43,
+    "total_usd": -1722.35,
+    "stopped": 101,
+    "stopped_would_have_won": 28,
+    "mean_slippage_c": -1.3,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 452,
+    "fills": 323,
+    "fill_rate": 0.715,
+    "win_rate_settle": 0.774,
+    "ev_c_per_contract": -2.4,
+    "ci95": [
+     -6.37,
+     1.46
+    ],
+    "ev_usd_per_trade": -3.77,
+    "ev_c_per_signal": -1.71,
+    "total_usd": -1216.21,
+    "stopped": 89,
+    "stopped_would_have_won": 17,
+    "mean_slippage_c": -1.11,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | any lead": {
+    "signals": 452,
+    "fills": 323,
+    "fill_rate": 0.715,
+    "win_rate_settle": 0.774,
+    "ev_c_per_contract": -3.09,
+    "ci95": [
+     -7.22,
+     1.07
+    ],
+    "ev_usd_per_trade": -4.86,
+    "ev_c_per_signal": -2.21,
+    "total_usd": -1568.34,
+    "stopped": 87,
+    "stopped_would_have_won": 15,
+    "mean_slippage_c": -1.72,
+    "mean_sold_fraction": 1.0
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 55,
+    "fills": 41,
+    "fill_rate": 0.745,
+    "win_rate_settle": 0.878,
+    "ev_c_per_contract": 7.4,
+    "ci95": [
+     -2.54,
+     17.09
+    ],
+    "ev_usd_per_trade": 11.62,
+    "ev_c_per_signal": 5.52,
+    "total_usd": 476.62,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 55,
+    "fills": 41,
+    "fill_rate": 0.745,
+    "win_rate_settle": 0.878,
+    "ev_c_per_contract": 3.35,
+    "ci95": [
+     -6.13,
+     12.29
+    ],
+    "ev_usd_per_trade": 5.26,
+    "ev_c_per_signal": 2.5,
+    "total_usd": 215.84,
+    "stopped": 9,
+    "stopped_would_have_won": 4,
+    "mean_slippage_c": -0.99,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 55,
+    "fills": 41,
+    "fill_rate": 0.745,
+    "win_rate_settle": 0.878,
+    "ev_c_per_contract": 3.68,
+    "ci95": [
+     -6.43,
+     13.21
+    ],
+    "ev_usd_per_trade": 5.78,
+    "ev_c_per_signal": 2.74,
+    "total_usd": 236.79,
+    "stopped": 8,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": 1.59,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 55,
+    "fills": 41,
+    "fill_rate": 0.745,
+    "win_rate_settle": 0.878,
+    "ev_c_per_contract": 2.97,
+    "ci95": [
+     -7.56,
+     13.02
+    ],
+    "ev_usd_per_trade": 4.66,
+    "ev_c_per_signal": 2.21,
+    "total_usd": 191.18,
+    "stopped": 8,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": 0.23,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "touch": {
+   "hold to settlement | any lead": {
+    "signals": 452,
+    "fills": 366,
+    "fill_rate": 0.81,
+    "win_rate_settle": 0.779,
+    "ev_c_per_contract": -2.34,
+    "ci95": [
+     -6.66,
+     1.81
+    ],
+    "ev_usd_per_trade": -3.67,
+    "ev_c_per_signal": -1.89,
+    "total_usd": -1341.92,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 452,
+    "fills": 366,
+    "fill_rate": 0.81,
+    "win_rate_settle": 0.779,
+    "ev_c_per_contract": -2.26,
+    "ci95": [
+     -5.78,
+     1.27
+    ],
+    "ev_usd_per_trade": -3.56,
+    "ev_c_per_signal": -1.83,
+    "total_usd": -1301.18,
+    "stopped": 110,
+    "stopped_would_have_won": 29,
+    "mean_slippage_c": -1.6,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 452,
+    "fills": 366,
+    "fill_rate": 0.81,
+    "win_rate_settle": 0.779,
+    "ev_c_per_contract": -1.52,
+    "ci95": [
+     -5.15,
+     2.08
+    ],
+    "ev_usd_per_trade": -2.39,
+    "ev_c_per_signal": -1.23,
+    "total_usd": -874.59,
+    "stopped": 98,
+    "stopped_would_have_won": 18,
+    "mean_slippage_c": -1.4,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | any lead": {
+    "signals": 452,
+    "fills": 366,
+    "fill_rate": 0.81,
+    "win_rate_settle": 0.779,
+    "ev_c_per_contract": -2.08,
+    "ci95": [
+     -5.92,
+     1.62
+    ],
+    "ev_usd_per_trade": -3.27,
+    "ev_c_per_signal": -1.69,
+    "total_usd": -1197.17,
+    "stopped": 95,
+    "stopped_would_have_won": 15,
+    "mean_slippage_c": -1.76,
+    "mean_sold_fraction": 1.0
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 55,
+    "fills": 45,
+    "fill_rate": 0.818,
+    "win_rate_settle": 0.867,
+    "ev_c_per_contract": 6.39,
+    "ci95": [
+     -4.64,
+     15.3
+    ],
+    "ev_usd_per_trade": 10.03,
+    "ev_c_per_signal": 5.23,
+    "total_usd": 451.23,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 55,
+    "fills": 45,
+    "fill_rate": 0.818,
+    "win_rate_settle": 0.867,
+    "ev_c_per_contract": 3.29,
+    "ci95": [
+     -6.26,
+     11.6
+    ],
+    "ev_usd_per_trade": 5.17,
+    "ev_c_per_signal": 2.69,
+    "total_usd": 232.66,
+    "stopped": 10,
+    "stopped_would_have_won": 4,
+    "mean_slippage_c": -1.08,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 55,
+    "fills": 45,
+    "fill_rate": 0.818,
+    "win_rate_settle": 0.867,
+    "ev_c_per_contract": 3.28,
+    "ci95": [
+     -7.37,
+     12.34
+    ],
+    "ev_usd_per_trade": 5.16,
+    "ev_c_per_signal": 2.69,
+    "total_usd": 232.06,
+    "stopped": 9,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": 2.18,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 55,
+    "fills": 45,
+    "fill_rate": 0.818,
+    "win_rate_settle": 0.867,
+    "ev_c_per_contract": 2.64,
+    "ci95": [
+     -8.37,
+     12.04
+    ],
+    "ev_usd_per_trade": 4.14,
+    "ev_c_per_signal": 2.16,
+    "total_usd": 186.44,
+    "stopped": 9,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": 0.41,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "skipped": {
+   "dead at trigger (ask >= 86)": 223,
+   "no in-window signal": 86
+  }
+ },
+ "WNBA 2025+2026": {
+  "through": {
+   "hold to settlement | any lead": {
+    "signals": 394,
+    "fills": 295,
+    "fill_rate": 0.749,
+    "win_rate_settle": 0.766,
+    "ev_c_per_contract": -3.66,
+    "ci95": [
+     -8.44,
+     1.08
+    ],
+    "ev_usd_per_trade": -5.75,
+    "ev_c_per_signal": -2.74,
+    "total_usd": -1696.51,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 394,
+    "fills": 295,
+    "fill_rate": 0.749,
+    "win_rate_settle": 0.766,
+    "ev_c_per_contract": -3.76,
+    "ci95": [
+     -7.58,
+     0.03
+    ],
+    "ev_usd_per_trade": -5.91,
+    "ev_c_per_signal": -2.82,
+    "total_usd": -1743.74,
+    "stopped": 99,
+    "stopped_would_have_won": 30,
+    "mean_slippage_c": -5.0,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 394,
+    "fills": 295,
+    "fill_rate": 0.749,
+    "win_rate_settle": 0.766,
+    "ev_c_per_contract": -4.7,
+    "ci95": [
+     -8.83,
+     -0.65
+    ],
+    "ev_usd_per_trade": -7.38,
+    "ev_c_per_signal": -3.52,
+    "total_usd": -2176.03,
+    "stopped": 93,
+    "stopped_would_have_won": 24,
+    "mean_slippage_c": -2.52,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | any lead": {
+    "signals": 394,
+    "fills": 295,
+    "fill_rate": 0.749,
+    "win_rate_settle": 0.766,
+    "ev_c_per_contract": -4.81,
+    "ci95": [
+     -9.18,
+     -0.56
+    ],
+    "ev_usd_per_trade": -7.55,
+    "ev_c_per_signal": -3.6,
+    "total_usd": -2227.61,
+    "stopped": 88,
+    "stopped_would_have_won": 19,
+    "mean_slippage_c": -2.75,
+    "mean_sold_fraction": 1.0
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 67,
+    "fills": 51,
+    "fill_rate": 0.761,
+    "win_rate_settle": 0.843,
+    "ev_c_per_contract": 4.0,
+    "ci95": [
+     -5.87,
+     13.74
+    ],
+    "ev_usd_per_trade": 6.27,
+    "ev_c_per_signal": 3.04,
+    "total_usd": 319.88,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 67,
+    "fills": 51,
+    "fill_rate": 0.761,
+    "win_rate_settle": 0.843,
+    "ev_c_per_contract": 4.53,
+    "ci95": [
+     -3.73,
+     12.3
+    ],
+    "ev_usd_per_trade": 7.12,
+    "ev_c_per_signal": 3.45,
+    "total_usd": 362.92,
+    "stopped": 11,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": -4.76,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 67,
+    "fills": 51,
+    "fill_rate": 0.761,
+    "win_rate_settle": 0.843,
+    "ev_c_per_contract": 3.47,
+    "ci95": [
+     -5.59,
+     11.92
+    ],
+    "ev_usd_per_trade": 5.44,
+    "ev_c_per_signal": 2.64,
+    "total_usd": 277.63,
+    "stopped": 11,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": -4.83,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 67,
+    "fills": 51,
+    "fill_rate": 0.761,
+    "win_rate_settle": 0.843,
+    "ev_c_per_contract": 3.29,
+    "ci95": [
+     -6.24,
+     12.23
+    ],
+    "ev_usd_per_trade": 5.16,
+    "ev_c_per_signal": 2.5,
+    "total_usd": 263.21,
+    "stopped": 10,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": -1.39,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "touch": {
+   "hold to settlement | any lead": {
+    "signals": 394,
+    "fills": 320,
+    "fill_rate": 0.812,
+    "win_rate_settle": 0.772,
+    "ev_c_per_contract": -3.02,
+    "ci95": [
+     -7.68,
+     1.39
+    ],
+    "ev_usd_per_trade": -4.74,
+    "ev_c_per_signal": -2.45,
+    "total_usd": -1517.87,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 394,
+    "fills": 320,
+    "fill_rate": 0.812,
+    "win_rate_settle": 0.772,
+    "ev_c_per_contract": -2.74,
+    "ci95": [
+     -6.43,
+     0.96
+    ],
+    "ev_usd_per_trade": -4.3,
+    "ev_c_per_signal": -2.22,
+    "total_usd": -1375.08,
+    "stopped": 103,
+    "stopped_would_have_won": 30,
+    "mean_slippage_c": -5.01,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 394,
+    "fills": 320,
+    "fill_rate": 0.812,
+    "win_rate_settle": 0.772,
+    "ev_c_per_contract": -3.73,
+    "ci95": [
+     -7.74,
+     0.17
+    ],
+    "ev_usd_per_trade": -5.86,
+    "ev_c_per_signal": -3.03,
+    "total_usd": -1875.9,
+    "stopped": 97,
+    "stopped_would_have_won": 24,
+    "mean_slippage_c": -2.39,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | any lead": {
+    "signals": 394,
+    "fills": 320,
+    "fill_rate": 0.812,
+    "win_rate_settle": 0.772,
+    "ev_c_per_contract": -3.87,
+    "ci95": [
+     -8.03,
+     0.25
+    ],
+    "ev_usd_per_trade": -6.08,
+    "ev_c_per_signal": -3.15,
+    "total_usd": -1946.39,
+    "stopped": 92,
+    "stopped_would_have_won": 19,
+    "mean_slippage_c": -2.69,
+    "mean_sold_fraction": 1.0
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 67,
+    "fills": 56,
+    "fill_rate": 0.836,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": 5.38,
+    "ci95": [
+     -3.65,
+     14.27
+    ],
+    "ev_usd_per_trade": 8.45,
+    "ev_c_per_signal": 4.5,
+    "total_usd": 473.13,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 67,
+    "fills": 56,
+    "fill_rate": 0.836,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": 5.87,
+    "ci95": [
+     -1.99,
+     13.04
+    ],
+    "ev_usd_per_trade": 9.22,
+    "ev_c_per_signal": 4.91,
+    "total_usd": 516.17,
+    "stopped": 11,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": -4.76,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 67,
+    "fills": 56,
+    "fill_rate": 0.836,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": 4.9,
+    "ci95": [
+     -3.53,
+     12.44
+    ],
+    "ev_usd_per_trade": 7.69,
+    "ev_c_per_signal": 4.1,
+    "total_usd": 430.88,
+    "stopped": 11,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": -4.83,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 67,
+    "fills": 56,
+    "fill_rate": 0.836,
+    "win_rate_settle": 0.857,
+    "ev_c_per_contract": 4.74,
+    "ci95": [
+     -4.14,
+     12.75
+    ],
+    "ev_usd_per_trade": 7.44,
+    "ev_c_per_signal": 3.96,
+    "total_usd": 416.46,
+    "stopped": 10,
+    "stopped_would_have_won": 2,
+    "mean_slippage_c": -1.39,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "skipped": {
+   "dead at trigger (ask >= 86)": 132,
+   "no in-window signal": 49
+  }
+ },
+ "ALL NBA": {
+  "through": {
+   "hold to settlement | any lead": {
+    "signals": 857,
+    "fills": 698,
+    "fill_rate": 0.814,
+    "win_rate_settle": 0.797,
+    "ev_c_per_contract": -0.51,
+    "ci95": [
+     -3.54,
+     2.52
+    ],
+    "ev_usd_per_trade": -0.8,
+    "ev_c_per_signal": -0.42,
+    "total_usd": -560.76,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 857,
+    "fills": 698,
+    "fill_rate": 0.814,
+    "win_rate_settle": 0.797,
+    "ev_c_per_contract": -1.66,
+    "ci95": [
+     -4.08,
+     0.93
+    ],
+    "ev_usd_per_trade": -2.61,
+    "ev_c_per_signal": -1.35,
+    "total_usd": -1819.44,
+    "stopped": 205,
+    "stopped_would_have_won": 64,
+    "mean_slippage_c": -2.31,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 857,
+    "fills": 698,
+    "fill_rate": 0.814,
+    "win_rate_settle": 0.797,
+    "ev_c_per_contract": -1.44,
+    "ci95": [
+     -4.08,
+     1.23
+    ],
+    "ev_usd_per_trade": -2.26,
+    "ev_c_per_signal": -1.17,
+    "total_usd": -1580.59,
+    "stopped": 191,
+    "stopped_would_have_won": 50,
+    "mean_slippage_c": -2.9,
+    "mean_sold_fraction": 0.995
+   },
+   "stop at 15c | any lead": {
+    "signals": 857,
+    "fills": 698,
+    "fill_rate": 0.814,
+    "win_rate_settle": 0.797,
+    "ev_c_per_contract": -1.46,
+    "ci95": [
+     -4.17,
+     1.26
+    ],
+    "ev_usd_per_trade": -2.3,
+    "ev_c_per_signal": -1.19,
+    "total_usd": -1604.19,
+    "stopped": 181,
+    "stopped_would_have_won": 40,
+    "mean_slippage_c": -3.63,
+    "mean_sold_fraction": 0.989
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 118,
+    "fills": 94,
+    "fill_rate": 0.797,
+    "win_rate_settle": 0.787,
+    "ev_c_per_contract": -1.56,
+    "ci95": [
+     -10.07,
+     5.95
+    ],
+    "ev_usd_per_trade": -2.44,
+    "ev_c_per_signal": -1.24,
+    "total_usd": -229.7,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 118,
+    "fills": 94,
+    "fill_rate": 0.797,
+    "win_rate_settle": 0.787,
+    "ev_c_per_contract": 0.33,
+    "ci95": [
+     -6.67,
+     6.73
+    ],
+    "ev_usd_per_trade": 0.51,
+    "ev_c_per_signal": 0.26,
+    "total_usd": 48.22,
+    "stopped": 24,
+    "stopped_would_have_won": 4,
+    "mean_slippage_c": 0.96,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 118,
+    "fills": 94,
+    "fill_rate": 0.797,
+    "win_rate_settle": 0.787,
+    "ev_c_per_contract": -0.61,
+    "ci95": [
+     -7.9,
+     6.02
+    ],
+    "ev_usd_per_trade": -0.95,
+    "ev_c_per_signal": -0.48,
+    "total_usd": -89.73,
+    "stopped": 24,
+    "stopped_would_have_won": 4,
+    "mean_slippage_c": -0.38,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 118,
+    "fills": 94,
+    "fill_rate": 0.797,
+    "win_rate_settle": 0.787,
+    "ev_c_per_contract": -0.57,
+    "ci95": [
+     -8.16,
+     6.4
+    ],
+    "ev_usd_per_trade": -0.9,
+    "ev_c_per_signal": -0.46,
+    "total_usd": -84.38,
+    "stopped": 23,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": -2.07,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "touch": {
+   "hold to settlement | any lead": {
+    "signals": 857,
+    "fills": 770,
+    "fill_rate": 0.898,
+    "win_rate_settle": 0.803,
+    "ev_c_per_contract": 0.31,
+    "ci95": [
+     -2.56,
+     3.14
+    ],
+    "ev_usd_per_trade": 0.48,
+    "ev_c_per_signal": 0.28,
+    "total_usd": 370.27,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 857,
+    "fills": 770,
+    "fill_rate": 0.898,
+    "win_rate_settle": 0.803,
+    "ev_c_per_contract": -0.75,
+    "ci95": [
+     -3.1,
+     1.55
+    ],
+    "ev_usd_per_trade": -1.17,
+    "ev_c_per_signal": -0.67,
+    "total_usd": -903.5,
+    "stopped": 219,
+    "stopped_would_have_won": 68,
+    "mean_slippage_c": -2.35,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 857,
+    "fills": 770,
+    "fill_rate": 0.898,
+    "win_rate_settle": 0.803,
+    "ev_c_per_contract": -0.45,
+    "ci95": [
+     -2.91,
+     1.95
+    ],
+    "ev_usd_per_trade": -0.71,
+    "ev_c_per_signal": -0.4,
+    "total_usd": -542.92,
+    "stopped": 203,
+    "stopped_would_have_won": 52,
+    "mean_slippage_c": -2.86,
+    "mean_sold_fraction": 0.995
+   },
+   "stop at 15c | any lead": {
+    "signals": 857,
+    "fills": 770,
+    "fill_rate": 0.898,
+    "win_rate_settle": 0.803,
+    "ev_c_per_contract": -0.34,
+    "ci95": [
+     -2.89,
+     2.07
+    ],
+    "ev_usd_per_trade": -0.54,
+    "ev_c_per_signal": -0.31,
+    "total_usd": -413.66,
+    "stopped": 191,
+    "stopped_would_have_won": 40,
+    "mean_slippage_c": -3.52,
+    "mean_sold_fraction": 0.99
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 118,
+    "fills": 105,
+    "fill_rate": 0.89,
+    "win_rate_settle": 0.79,
+    "ev_c_per_contract": -1.04,
+    "ci95": [
+     -8.63,
+     6.6
+    ],
+    "ev_usd_per_trade": -1.64,
+    "ev_c_per_signal": -0.93,
+    "total_usd": -172.06,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 118,
+    "fills": 105,
+    "fill_rate": 0.89,
+    "win_rate_settle": 0.79,
+    "ev_c_per_contract": 1.08,
+    "ci95": [
+     -4.99,
+     7.25
+    ],
+    "ev_usd_per_trade": 1.69,
+    "ev_c_per_signal": 0.96,
+    "total_usd": 177.23,
+    "stopped": 26,
+    "stopped_would_have_won": 4,
+    "mean_slippage_c": 1.06,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 118,
+    "fills": 105,
+    "fill_rate": 0.89,
+    "win_rate_settle": 0.79,
+    "ev_c_per_contract": 0.12,
+    "ci95": [
+     -6.29,
+     6.58
+    ],
+    "ev_usd_per_trade": 0.19,
+    "ev_c_per_signal": 0.11,
+    "total_usd": 19.69,
+    "stopped": 26,
+    "stopped_would_have_won": 4,
+    "mean_slippage_c": -0.08,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 118,
+    "fills": 105,
+    "fill_rate": 0.89,
+    "win_rate_settle": 0.79,
+    "ev_c_per_contract": 0.1,
+    "ci95": [
+     -6.56,
+     6.81
+    ],
+    "ev_usd_per_trade": 0.15,
+    "ev_c_per_signal": 0.08,
+    "total_usd": 15.71,
+    "stopped": 25,
+    "stopped_would_have_won": 3,
+    "mean_slippage_c": -1.78,
+    "mean_sold_fraction": 1.0
+   }
+  }
+ },
+ "ALL": {
+  "through": {
+   "hold to settlement | any lead": {
+    "signals": 1703,
+    "fills": 1316,
+    "fill_rate": 0.773,
+    "win_rate_settle": 0.784,
+    "ev_c_per_contract": -1.82,
+    "ci95": [
+     -3.98,
+     0.42
+    ],
+    "ev_usd_per_trade": -2.85,
+    "ev_c_per_signal": -1.4,
+    "total_usd": -3753.73,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 1703,
+    "fills": 1316,
+    "fill_rate": 0.773,
+    "win_rate_settle": 0.784,
+    "ev_c_per_contract": -2.56,
+    "ci95": [
+     -4.4,
+     -0.71
+    ],
+    "ev_usd_per_trade": -4.02,
+    "ev_c_per_signal": -1.98,
+    "total_usd": -5285.52,
+    "stopped": 405,
+    "stopped_would_have_won": 122,
+    "mean_slippage_c": -2.71,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 1703,
+    "fills": 1316,
+    "fill_rate": 0.773,
+    "win_rate_settle": 0.784,
+    "ev_c_per_contract": -2.41,
+    "ci95": [
+     -4.34,
+     -0.42
+    ],
+    "ev_usd_per_trade": -3.78,
+    "ev_c_per_signal": -1.86,
+    "total_usd": -4972.84,
+    "stopped": 373,
+    "stopped_would_have_won": 91,
+    "mean_slippage_c": -2.37,
+    "mean_sold_fraction": 0.997
+   },
+   "stop at 15c | any lead": {
+    "signals": 1703,
+    "fills": 1316,
+    "fill_rate": 0.773,
+    "win_rate_settle": 0.784,
+    "ev_c_per_contract": -2.61,
+    "ci95": [
+     -4.59,
+     -0.56
+    ],
+    "ev_usd_per_trade": -4.1,
+    "ev_c_per_signal": -2.02,
+    "total_usd": -5400.14,
+    "stopped": 356,
+    "stopped_would_have_won": 74,
+    "mean_slippage_c": -2.94,
+    "mean_sold_fraction": 0.994
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 240,
+    "fills": 186,
+    "fill_rate": 0.775,
+    "win_rate_settle": 0.823,
+    "ev_c_per_contract": 1.94,
+    "ci95": [
+     -3.55,
+     7.29
+    ],
+    "ev_usd_per_trade": 3.05,
+    "ev_c_per_signal": 1.5,
+    "total_usd": 566.8,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 240,
+    "fills": 186,
+    "fill_rate": 0.775,
+    "win_rate_settle": 0.823,
+    "ev_c_per_contract": 2.15,
+    "ci95": [
+     -2.45,
+     6.67
+    ],
+    "ev_usd_per_trade": 3.37,
+    "ev_c_per_signal": 1.66,
+    "total_usd": 626.97,
+    "stopped": 44,
+    "stopped_would_have_won": 11,
+    "mean_slippage_c": -0.87,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 240,
+    "fills": 186,
+    "fill_rate": 0.775,
+    "win_rate_settle": 0.823,
+    "ev_c_per_contract": 1.45,
+    "ci95": [
+     -3.47,
+     6.23
+    ],
+    "ev_usd_per_trade": 2.28,
+    "ev_c_per_signal": 1.13,
+    "total_usd": 424.69,
+    "stopped": 43,
+    "stopped_would_have_won": 10,
+    "mean_slippage_c": -1.15,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 240,
+    "fills": 186,
+    "fill_rate": 0.775,
+    "win_rate_settle": 0.823,
+    "ev_c_per_contract": 1.27,
+    "ci95": [
+     -3.84,
+     6.15
+    ],
+    "ev_usd_per_trade": 1.99,
+    "ev_c_per_signal": 0.98,
+    "total_usd": 370.01,
+    "stopped": 41,
+    "stopped_would_have_won": 8,
+    "mean_slippage_c": -1.46,
+    "mean_sold_fraction": 1.0
+   }
+  },
+  "touch": {
+   "hold to settlement | any lead": {
+    "signals": 1703,
+    "fills": 1456,
+    "fill_rate": 0.855,
+    "win_rate_settle": 0.79,
+    "ev_c_per_contract": -1.09,
+    "ci95": [
+     -3.22,
+     0.94
+    ],
+    "ev_usd_per_trade": -1.71,
+    "ev_c_per_signal": -0.93,
+    "total_usd": -2489.52,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | any lead": {
+    "signals": 1703,
+    "fills": 1456,
+    "fill_rate": 0.855,
+    "win_rate_settle": 0.79,
+    "ev_c_per_contract": -1.57,
+    "ci95": [
+     -3.3,
+     0.19
+    ],
+    "ev_usd_per_trade": -2.46,
+    "ev_c_per_signal": -1.34,
+    "total_usd": -3579.76,
+    "stopped": 432,
+    "stopped_would_have_won": 127,
+    "mean_slippage_c": -2.79,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | any lead": {
+    "signals": 1703,
+    "fills": 1456,
+    "fill_rate": 0.855,
+    "win_rate_settle": 0.79,
+    "ev_c_per_contract": -1.44,
+    "ci95": [
+     -3.2,
+     0.36
+    ],
+    "ev_usd_per_trade": -2.26,
+    "ev_c_per_signal": -1.23,
+    "total_usd": -3293.42,
+    "stopped": 398,
+    "stopped_would_have_won": 94,
+    "mean_slippage_c": -2.39,
+    "mean_sold_fraction": 0.997
+   },
+   "stop at 15c | any lead": {
+    "signals": 1703,
+    "fills": 1456,
+    "fill_rate": 0.855,
+    "win_rate_settle": 0.79,
+    "ev_c_per_contract": -1.56,
+    "ci95": [
+     -3.38,
+     0.34
+    ],
+    "ev_usd_per_trade": -2.44,
+    "ev_c_per_signal": -1.33,
+    "total_usd": -3557.22,
+    "stopped": 378,
+    "stopped_would_have_won": 74,
+    "mean_slippage_c": -2.87,
+    "mean_sold_fraction": 0.995
+   },
+   "hold to settlement | lead >= 13": {
+    "signals": 240,
+    "fills": 206,
+    "fill_rate": 0.858,
+    "win_rate_settle": 0.825,
+    "ev_c_per_contract": 2.33,
+    "ci95": [
+     -3.04,
+     7.27
+    ],
+    "ev_usd_per_trade": 3.65,
+    "ev_c_per_signal": 2.0,
+    "total_usd": 752.3,
+    "stopped": 0,
+    "stopped_would_have_won": 0,
+    "mean_slippage_c": null,
+    "mean_sold_fraction": null
+   },
+   "stop at 25c | lead >= 13": {
+    "signals": 240,
+    "fills": 206,
+    "fill_rate": 0.858,
+    "win_rate_settle": 0.825,
+    "ev_c_per_contract": 2.86,
+    "ci95": [
+     -1.63,
+     7.13
+    ],
+    "ev_usd_per_trade": 4.5,
+    "ev_c_per_signal": 2.46,
+    "total_usd": 926.05,
+    "stopped": 47,
+    "stopped_would_have_won": 11,
+    "mean_slippage_c": -0.76,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 20c | lead >= 13": {
+    "signals": 240,
+    "fills": 206,
+    "fill_rate": 0.858,
+    "win_rate_settle": 0.825,
+    "ev_c_per_contract": 2.11,
+    "ci95": [
+     -2.76,
+     6.61
+    ],
+    "ev_usd_per_trade": 3.31,
+    "ev_c_per_signal": 1.81,
+    "total_usd": 682.63,
+    "stopped": 46,
+    "stopped_would_have_won": 10,
+    "mean_slippage_c": -0.77,
+    "mean_sold_fraction": 1.0
+   },
+   "stop at 15c | lead >= 13": {
+    "signals": 240,
+    "fills": 206,
+    "fill_rate": 0.858,
+    "win_rate_settle": 0.825,
+    "ev_c_per_contract": 1.91,
+    "ci95": [
+     -3.1,
+     6.5
+    ],
+    "ev_usd_per_trade": 3.0,
+    "ev_c_per_signal": 1.64,
+    "total_usd": 618.62,
+    "stopped": 44,
+    "stopped_would_have_won": 8,
+    "mean_slippage_c": -1.25,
+    "mean_sold_fraction": 1.0
+   }
+  }
+ }
+}
