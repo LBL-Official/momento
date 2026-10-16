@@ -18,6 +18,42 @@ from .http import SourceError, get_json
 
 SOURCE_NAME = "nba_livedata_s3"
 
+# liveData `gameStatus` is 1 pre / 2 live / 3 final. Some older mirror files (2019-20: the last game before the
+# 2020 suspension and every never-played game after it) carry the status *text* in that field ('finalbox',
+# 'pregame'). The words below are the only ones mapped; anything else is None (unknown), never guessed.
+STATUS_WORDS = {"pregame": 1, "ingame": 2, "live": 2, "halftime": 2, "final": 3, "finalbox": 3, "final/ot": 3}
+
+
+def game_status(box: dict | None) -> int | None:
+    """Normalised liveData game status (1 / 2 / 3) or None when the field is missing or not understood."""
+    if not box:
+        return None
+    v = box.get("gameStatus")
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return int(v)
+    if isinstance(v, str):
+        w = v.strip().lower()
+        return int(w) if w.isdigit() else STATUS_WORDS.get(w)
+    return None
+
+
+def is_final(box: dict | None) -> bool:
+    return game_status(box) == 3
+
+
+def feed_variant(actions: list[dict] | None) -> str:
+    """'current' = the liveData play-by-play schema the reconstruction supports. 'legacy_2020' = the older variant some
+    2019-20 mirror files carry (2020-02-22 .. 2020-03-11): shotResult ': Made' / ': Missed' and no xLegacy / yLegacy.
+    Reconstructing it with the current parser yields no made shots and minutes off by tens, so such games are refused,
+    never stored. The one-action substitution form (`subsInPersonId`, early 2019-20) IS supported and is not a variant."""
+    for a in actions or ():
+        sr = a.get("shotResult")
+        if isinstance(sr, str) and sr.startswith(":"):
+            return "legacy_2020"
+    return "current"
+
 
 def live_json(path: str, timeout: float = 20) -> dict:
     errs = []

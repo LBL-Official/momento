@@ -74,7 +74,7 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS ix_poss_gid ON possessions (gid)",
     "CREATE INDEX IF NOT EXISTS ix_events_gid ON events (gid)",
 ]
-ENGINE_VERSION = "recon-1.0.2"
+ENGINE_VERSION = "recon-1.0.3"   # 1.0.3: one-action substitutions (`subsInPersonId`, early 2019-20 liveData) put the incoming player on court; other seasons reconstruct identically
 
 _lock = threading.RLock()
 _conn: duckdb.DuckDBPyConnection | None = None
@@ -186,6 +186,30 @@ def upsert_results(results: list[dict], c: duckdb.DuckDBPyConnection | None = No
         except Exception:
             c.execute("ROLLBACK")
             raise
+
+
+def delete_games(gids: list[str], note: str, c: duckdb.DuckDBPyConnection | None = None) -> int:
+    """Remove every table's rows for the given games in one transaction and log the purge (reason in `note`)."""
+    if not gids:
+        return 0
+    c = c or connect()
+    now = dt.datetime.now(dt.timezone.utc)
+    with _lock:
+        c.execute("BEGIN")
+        try:
+            c.register("_gids", pa.table({"gid": pa.array(gids, pa.string())}))
+            for t in GAME_TABLES:
+                c.execute(f"DELETE FROM {t} WHERE gid IN (SELECT gid FROM _gids)")
+            c.register("_log", pa.table({"at": pa.array([now] * len(gids), pa.timestamp("us", tz="UTC")), "gid": pa.array(gids, pa.string()),
+                                         "action": pa.array(["purge"] * len(gids), pa.string()), "note": pa.array([note[:200]] * len(gids), pa.string())}))
+            c.execute('INSERT INTO ingest_log ("at", gid, action, note) SELECT "at", gid, action, note FROM _log')
+            c.unregister("_log")
+            c.unregister("_gids")
+            c.execute("COMMIT")
+        except Exception:
+            c.execute("ROLLBACK")
+            raise
+    return len(gids)
 
 
 def stored_gids(c: duckdb.DuckDBPyConnection | None = None) -> dict[str, str]:

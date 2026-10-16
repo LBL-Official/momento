@@ -48,14 +48,14 @@ def load_game(gid: str, fetch: bool = True, want_final: bool = True) -> tuple[di
     box, acts = read_raw(gid, "box"), read_raw(gid, "pbp")
     prov = {"box": str(find_raw(gid, "box")) if box is not None else None,
             "pbp": str(find_raw(gid, "pbp")) if acts is not None else None, "fetched_at": None}
-    if box is not None and acts is not None and (not want_final or box.get("gameStatus") == 3):
+    if box is not None and acts is not None and (not want_final or livedata.is_final(box)):
         return box, acts, prov
     if not fetch:
         raise SourceError(f"{gid}: not in local raw store and fetch disabled")
     box = livedata.boxscore(gid)
     acts = livedata.playbyplay(gid)
     now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    if box.get("gameStatus") == 3 or not want_final:
+    if livedata.is_final(box) or not want_final:
         save_raw(gid, box, acts)
         prov = {"box": f"{livedata.SOURCE_NAME}:boxscore_{gid}", "pbp": f"{livedata.SOURCE_NAME}:playbyplay_{gid}", "fetched_at": now}
     return box, acts, prov

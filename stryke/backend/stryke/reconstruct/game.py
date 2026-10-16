@@ -35,6 +35,7 @@ from __future__ import annotations
 from collections import defaultdict
 
 from .. import config
+from ..sources import livedata
 from ..teams import tri as team_tri
 from . import shots as shotmod
 from .clock import clock_s, elapsed, minutes_iso, period_len, period_start
@@ -122,7 +123,7 @@ def build(gid: str, actions: list[dict], box: dict | None, meta: dict | None = N
         meta.update(date=(box.get("gameEt") or "")[:10] or meta.get("date"), tip=box.get("gameTimeUTC"),
                     home=box["homeTeam"]["teamTricode"], away=box["awayTeam"]["teamTricode"],
                     home_id=box["homeTeam"]["teamId"], away_id=box["awayTeam"]["teamId"],
-                    status=box.get("gameStatus"), status_text=box.get("gameStatusText"),
+                    status=livedata.game_status(box), status_text=box.get("gameStatusText"),
                     home_score=box["homeTeam"].get("score"), away_score=box["awayTeam"].get("score"),
                     arena=(box.get("arena") or {}).get("arenaName"), attendance=box.get("attendance"))
     home, away = meta.get("home"), meta.get("away")
@@ -239,6 +240,9 @@ def build(gid: str, actions: list[dict], box: dict | None, meta: dict | None = N
             if a.get("actionType") == "substitution":
                 if pid and pid not in first:
                     first[pid] = "in" if a.get("subType") == "in" else "out"
+                q = a.get("subsInPersonId")            # one-action form (early 2019-20): the incoming player rides on the 'out' action
+                if q and q not in first:
+                    first[q] = "in"
                 continue
             if a.get("actionType") in NON_PRESENCE or _is_technical_foul(a):
                 continue
@@ -302,6 +306,10 @@ def build(gid: str, actions: list[dict], box: dict | None, meta: dict | None = N
                     else:
                         on[stri].discard(pid)
                         stop(pid, t)
+                        q = a.get("subsInPersonId")    # one-action form (early 2019-20): out + in in a single action
+                        if q and q != pid:
+                            on[stri].add(q)
+                            open_at[q] = t
                     new_segment(t, p)
                 ev.update(home_lineup=seg["home_lineup"], away_lineup=seg["away_lineup"], seg_idx=seg["seg_idx"])
                 events.append(ev)
@@ -545,7 +553,7 @@ def build(gid: str, actions: list[dict], box: dict | None, meta: dict | None = N
 
 def live_state(box: dict) -> dict:
     p = box.get("period") or 0
-    out = {"status": box.get("gameStatus"), "status_text": (box.get("gameStatusText") or "").strip(), "period": p,
+    out = {"status": livedata.game_status(box), "status_text": (box.get("gameStatusText") or "").strip(), "period": p,
            "clock": box.get("gameClock"), "clock_s": clock_s(box.get("gameClock")),
            "elapsed_s": elapsed(p, box.get("gameClock")) if p else 0.0, "teams": {}}
     for side in ("homeTeam", "awayTeam"):

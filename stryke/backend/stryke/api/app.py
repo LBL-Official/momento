@@ -633,11 +633,11 @@ def validation_list():
 
 # ------------------------------------------------------------------ historical archive
 @app.post("/api/historical/run")
-def historical_run(seasons: str, max_games: int | None = None):
+def historical_run(seasons: str, max_games: int | None = None, espn_fill: bool = True):
     job = _jobs.get("historical")
     if job and job.running():
         return {"started": False, "status": job.status()}
-    job = historical.HistoricalJob(seasons=[s_.strip() for s_ in seasons.split(",") if s_.strip()], max_games=max_games).start()
+    job = historical.HistoricalJob(seasons=[s_.strip() for s_ in seasons.split(",") if s_.strip()], max_games=max_games, espn_fill=espn_fill).start()
     _jobs["historical"] = job
     threading.Thread(target=lambda: (job._thread.join(), invalidate_cache()), daemon=True).start()
     return {"started": True, "status": job.status()}
@@ -766,6 +766,18 @@ def historical_repair_empty_games():
         historical.save_progress(prog)
     _cache.clear()
     return {"removed": gids}
+
+
+@app.post("/api/historical/repair-unsupported-feed")
+def historical_repair_unsupported_feed(season: str):
+    """Purge stored mirror games whose play-by-play is an unsupported legacy variant and ESPN duplicates of mirror games;
+    the next /api/historical/run for the season fills the purged games from ESPN."""
+    job = _jobs.get("historical")
+    if job and job.running():
+        raise HTTPException(409, "historical job running")
+    out = historical.repair_unsupported_feed(season)
+    _cache.clear()
+    return out
 
 
 @app.post("/api/historical/demo")

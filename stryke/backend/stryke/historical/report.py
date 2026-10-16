@@ -106,15 +106,54 @@ def main(base: str = "http://127.0.0.1:3001", out: str | None = None) -> str:
     unav = [(s["season"], s["stype"], s.get("pbp_unavailable")) for s in cov["seasons"] if s.get("pbp_unavailable")]
     if unav:
         L.append("- Games whose source play feed is empty are recorded as `pbp_unavailable` and never stored as reconstructed games: " + "; ".join(f"{a} {b}: {c}" for a, b, c in unav) + ".")
+    holes = {s["season"]: s for s in cov["seasons"] if s.get("mirror_holes") or s.get("espn_filled")}
+    why = {"2019-20": "403 on boxscore and/or play-by-play for most games between 2020-01-23 and the 2020-03-11 suspension plus 31 earlier ones, and 67 files in a legacy play-by-play variant the reconstruction refuses",
+           "2023-24": "0022301104 ATL @ DET 2024-04-03 ships a full play-by-play under a boxscore still marked `pregame`"}
+    for season, s in sorted(holes.items()):
+        n, k = s.get("mirror_holes") or 0, s.get("espn_filled") or 0
+        L.append(f"- **{season}: the NBA liveData mirror does not serve {n} regular-season game id{'s' if n != 1 else ''} inside the schedule** ({why.get(season, '403 on boxscore and/or play-by-play')}). "
+                 f"{k} game{'s were' if k != 1 else ' was'} ingested from the ESPN site API instead (ids `E{season[2:4]}…`, `source_box` / `source_pbp` labelled per game, every ESPN limitation above applies to them, coverage source `{s.get('source')}`). "
+                 "A game on neither source stays absent; nothing is interpolated.")
+    nf = [(s["season"], s.get("not_final_ids")) for s in cov["seasons"] if s.get("not_final_ids") and s["stype"] == "regular"]
+    if nf:
+        L.append("- Scheduled ids whose mirror boxscore is still `pregame` (never played: the 2019-20 games cancelled by the suspension, postponed ids) are recorded as `not_final` and never stored: " + "; ".join(f"{a}: {b}" for a, b in nf) + ".")
     L.append("- No historical injury reports, lineup announcements, shot-clock readings, defender locations or tracking data; the lineup engine's historical status is therefore `PROJECTED` from eligible games and the inactive list recorded in the box score of the target game (that list is the only target-game field used, documented as availability ambiguity).")
     L.append("- Correction time is unavailable (single archived snapshots); revision-time tests therefore cover only first-observed vs ingestion time.")
     L.append("- Cross-season priors require the previous season's bundle; the first ingested season of each era is a labelled cold start.")
     L.append("- Performance: liveData ingestion ≈ 60 games/min on this machine; ESPN ≈ 20 games/min (rate-limited); cutoff bundle fit 20–60 s per season-to-date; replay state ≈ 50–150 ms; inference ≈ 30–80 ms per state.\n")
     L.append("## 7. Classification (never promoted automatically)\n")
-    wfr = (wf.get("results") or [{}])[0]
-    steps = wfr.get("steps") or []
-    beats = all((s.get("make_ll") or 9) < (s.get("make_ll_league") or 0) and (s.get("zone_ll") or 9) < (s.get("zone_ll_league") or 0) and (s.get("usage_ll") or 9) < (s.get("usage_ll_uniform") or 0) for s in steps) if steps else False
-    L.append(f"- **Walk-forward make / zone / usage models (2025-26, {len(steps)} windows)**: {'VALIDATED' if beats else 'EXPERIMENTAL'} — every window's cutoff bundle beats the pre-cutoff league baseline on data it never saw ({'yes' if beats else 'no'}); consistent with the game-clustered holdout audit in `docs/ACCEPTANCE_REPORT.md`.")
+    def _beats(s, a, b):
+        return None if s.get(a) is None or s.get(b) is None else s[a] < s[b]
+    filled = {c["season"] for c in cov["seasons"] if c.get("espn_filled")}
+    for r in sorted(wf.get("results") or [], key=lambda x: x["season"], reverse=True):
+        steps = r.get("steps") or []
+        scored = [s for s in steps if s.get("make_ll") is not None]
+        cold = sum(1 for s in steps if s.get("cold_start"))
+        empty = sum(1 for s in steps if s.get("make_ll") is None and not s.get("cold_start"))
+        per = [[_beats(s, "make_ll", "make_ll_league"), _beats(s, "zone_ll", "zone_ll_league"), _beats(s, "usage_ll", "usage_ll_uniform")] for s in scored]
+        losing = sum(1 for p_ in per if any(v is False for v in p_))
+        sm = r.get("summary") or {}
+        avg = [_beats(sm, "make_ll", "make_ll_league"), _beats(sm, "zone_ll", "zone_ll_league"), _beats(sm, "usage_ll", "usage_ll_uniform")]
+        espn_era = r["season"] < cov["livedata_from"]
+        if not scored:
+            label, why = "NOT EVALUATED", "no window had enough pre-cutoff data for a cutoff bundle"
+        elif espn_era:
+            label, why = "EXPERIMENTAL", f"ESPN era: {len(scored)} scored windows, {losing} below a baseline; synthetic player ids and the source gaps above make the score not comparable with liveData seasons"
+        elif losing == 0 and len(scored) >= 3:
+            label, why = "VALIDATED", f"every one of the {len(scored)} scored windows beats the pre-cutoff league baseline on make, zone and usage on games it never saw"
+        elif all(v for v in avg if v is not None):
+            label, why = "PARTIAL", f"the shot-weighted average beats every baseline, but {losing} of {len(scored)} windows is below a baseline on at least one model"
+        else:
+            label, why = "NOT VALIDATED", f"the shot-weighted average does not beat every baseline ({losing} of {len(scored)} windows below a baseline)"
+        nfill = next((c.get("espn_games") for c in cov["seasons"] if c["season"] == r["season"] and c["stype"] == r["stype"]), 0) or 0
+        extra = ((f"; {cold} cold-start window(s) scored against the pre-cutoff league rate only" if cold else "")
+                 + (f"; {empty} window(s) contain no games ({'the 2020 suspension' if r['season'] == '2019-20' else 'schedule gap'}) and are not scored" if empty else "")
+                 + (f"; season mixes mirror games with {nfill} ESPN-filled game{'s' if nfill != 1 else ''} (see §6)" if r["season"] in filled else ""))
+        L.append(f"- **Walk-forward make / zone / usage models ({r['season']} {r['stype']}, {len(steps)} windows)**: {label} — {why}{extra}. "
+                 f"Shot-weighted make LL {f(sm.get('make_ll'))} vs league {f(sm.get('make_ll_league'))}; zone {f(sm.get('zone_ll'))} vs {f(sm.get('zone_ll_league'))}; usage {f(sm.get('usage_ll'))} vs uniform {f(sm.get('usage_ll_uniform'))}."
+                 + (" Consistent with the game-clustered holdout audit in `docs/ACCEPTANCE_REPORT.md`." if r["season"] == "2025-26" else ""))
+    if not wf.get("results"):
+        L.append("- **Walk-forward make / zone / usage models**: NOT EVALUATED — no walk-forward results stored.")
     for r in pre:
         t = r.get("team_ppp") or {}
         better = (t.get("rmse_model") or 9) < (t.get("rmse_league_pre_cutoff") or 0)
