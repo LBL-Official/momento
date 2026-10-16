@@ -35,6 +35,8 @@ from ..store import db
 from ..teams import BY_ID, BY_TRI, TEAMS, league_nav, tri as team_tri
 
 app = FastAPI(title="STRYKE", version=__version__, docs_url="/api/docs", openapi_url="/api/openapi.json")
+from .features import router as features_router  # noqa: E402  (advanced statistical intelligence + MACHINE v2)
+app.include_router(features_router)
 
 
 def _warm_images() -> None:

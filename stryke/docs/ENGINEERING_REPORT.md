@@ -307,68 +307,6 @@ future, lineup hindsight kept as evaluation target only, same-day timestamp prec
 
 Results of the walk-forward, backtests, coverage and the mandatory demonstration: `docs/HISTORICAL_REPORT.md`.
 
-# Phase II.d addendum — historical backfill completion and validation refresh (2026-10-16)
-
-The 2026-10-16 ingestion job (2015-16 → 2023-24) died at 2019-20 and had silently under-collected every liveData
-season. Finishing it surfaced six source/engine defects; all are fixed in code, checkpointed per game, and re-ingested
-(`ENGINE_VERSION` recon-1.0.3, every stored season rebuilt from the cached raw files). Numbers: `docs/HISTORICAL_REPORT.md`.
-
-## Defects found and fixed (continuing the Phase II.c list)
-
-12. **Mirror status words.** The liveData boxscore of 0021900973 (DEN @ DAL 2020-03-11, the last game before the
-    suspension) carries `gameStatus: "finalbox"` (a word, not 3); never-played ids after it carry `"pregame"`. The typed
-    store raised on the INTEGER `status` column, the whole 25-game batch was lost and the job ended in `error`.
-    `livedata.game_status()` maps the mirror's status words (anything else is `None`, never guessed); the batch upsert
-    now falls back to per-game upserts and records the one bad game under `failed` (`HistoricalJob._flush`).
-13. **Never-played ids were stored.** A `pregame` box with no play-by-play (cancelled 2019-20 games 974–1230, playoff
-    games 6/7 of short series) was being reconstructed and stored as a non-final game. Such ids are now recorded under
-    the checkpoint's `not_final` and never stored; the repair endpoint purges rows stored before the guard.
-14. **Playoff and play-in ids are 0-based series.** `0042000101` is 2021 round 1 *series 0* game 1 and `0042000401` is
-    Finals game 1; the candidate generator started every round at series 1, so series 0 of every round — including
-    every Finals game — was never requested. 2020-21 → 2023-24 had stored 61–63 of 83–87 playoff games and one
-    play-in game each. Fixed (`livedata_candidates`); every play-in (6/season) and playoff game is now stored.
-15. **The mirror does not serve 269 regular-season 2019-20 ids** (336 schedule holes counting the 67 legacy-variant files of defect 16) (403 on box and/or play-by-play: most games between
-    2020-01-23 and the suspension, 31 earlier ones, ~10 bubble/playoff games). New `espn_fill` mode: after a liveData
-    season with schedule holes (`schedule_holes`), ESPN regular-season/playoff events with no stored mirror game between
-    the same teams within one day are ingested with `E19…` ids, `source_box`/`source_pbp` labelled per game, coverage
-    source `nba_livedata_s3+espn_fill`. ESPN lists some late West-coast games under the next UTC date with a 12:00Z
-    placeholder (DET @ POR 2020-02-23 appears on 02-24), which is why the match is ±1 day: an exact-date match stored
-    three games twice on the first pass (purged). Preseason is never filled.
-16. **Legacy play-by-play variant.** 67 mirror files (2020-02-22 → 2020-03-11) write `shotResult` as `": Made"` /
-    `": Missed"` and carry no `xLegacy`; the parser read them as all misses (team FGM 0, points off by up to 55).
-    `livedata.feed_variant()` refuses the variant (`unsupported_feed` in the checkpoint, counted as a schedule hole), so
-    those games come from ESPN. `POST /api/historical/repair-unsupported-feed?season=` purges games stored before the guard.
-17. **One-action substitutions (reconstruction defect).** Early-2019-20 liveData files (~134 games) encode a substitution
-    as one `out` action carrying `subsInPersonId`; the reconstruction only read in/out pairs, so the incoming player was
-    never put on court (minutes off by up to 28, dozens of non-5v5 segments, 0021900011: max minute diff 28.4 → 0.02 after
-    the fix). Fixed in `reconstruct/game.py` (first-presence pass and the event loop); the engine version bump re-reconstructed
-    every season — seasons without that form reconstruct identically, verified on 0022300500 / 0022301000.
-
-18. **NBA Cup final.** ESPN lists the in-season tournament final (2023-12-09 LAL–IND) as a regular-season game while the
-    mirror serves it under its own id and competition (`0062300001`, `cup`); the first 2023-24 fill therefore stored it
-    a second time as `regular`. Cup-final ids are now mirror candidates, so the fill sees the game as present; the ESPN copy
-    was purged by the repair endpoint.
-
-## Data facts recorded (not fixed)
-
-- 2019-20 after the backfill: 1,059 regular-season games (exactly the number played: 971 before the suspension + 88
-  seeding games) and 83 playoff games; 345 regular-season and 10 playoff games are ESPN-sourced and carry the ESPN
-  limitations (no `possession`, no NBA area labels, ESPN wallclock only). The 2020 play-in (POR–MEM) is on neither source.
-- Two mirror playoff files are incomplete and stay as reported: 0041900305 (ECF G5) is missing 13 points of play-by-play
-  (box 108 / 121 vs pbp 95 / 109); 0041900111 reconstructs with a 21-minute player gap.
-- 0022301104 (ATL @ DET 2024-04-03) ships a full play-by-play under a `pregame` box; it is a `not_final` hole filled from ESPN.
-- ESPN dates can be the UTC date for late games (see 15); 2015-16 → 2018-19 dates were stored as walked and are not
-  corrected (no reliable tip time in those summaries).
-- Walk-forwards now exist for 2018-19 → 2025-26 (regular season, 30-day steps, 30-day warm-up). Only 2025-26 had a
-  cross-season prior (`2024-25_regular`); every earlier season ran with prior strength 0 because no full-season bundle
-  of its predecessor is registered. 2019-20 has four windows with no games (the suspension), left unscored. ESPN-era
-  windows (2018-19) stay EXPERIMENTAL in the classification regardless of score. Pregame backtest windows exist per
-  era (2018-19, 2019-20, 2020-21, 2022-23, 2025-26); the model beats the league constant on team PPP in four of five
-  and is labelled EXPERIMENTAL at best — starters-only xPPP is not a full-game forecast.
-- Quality per ESPN season (`/api/historical/quality`, team rows): 2015-16 regular 320 box-unavailable rows, FGM gap
-  mean 1.34; 2016-17 326 / 0.01; 2017-18 326 / 0.02; 2018-19 0 / 0.03 (a few truncated play feeds, e.g. two PHX games
-  missing 19 points). None is filled in.
-
 # Phase III addendum — advanced statistical intelligence, feature engineering & data-mining engine (2026-10-16/17)
 
 Full report: `docs/intelligence/17_implementation_report.md` (24-row acceptance matrix, validation numbers, limitations). Chapters: `docs/intelligence/README.md`.

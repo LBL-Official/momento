@@ -6,9 +6,10 @@ import { Headshot } from "./PlayerCard";
 import { ShotMix, ZONE_LABEL, ZONE_ORDER } from "./ShotMix";
 import { Court, diverging, RATING_COLOR, sequential, ZoneId, ZONE_NAME, ZoneValue, ZONES } from "./Court";
 import { DependencyTab, EfficiencyTab, PossessionTab } from "./Intel";
+import { AdvancedStats } from "./advanced/AdvancedStats";
 
 type Overview = any;
-const TABS = ["Overview", "Shot Profile", "Efficiency", "Possessions", "Dependency", "Usage & Creation", "Lineups & Matchups", "Consistency & Trends", "Game Log"] as const;
+const TABS = ["Overview", "Advanced Stats", "Shot Profile", "Efficiency", "Possessions", "Dependency", "Usage & Creation", "Lineups & Matchups", "Consistency & Trends", "Game Log"] as const;
 
 export function PlayerDetail({ meta, pid, scope, tab, setTab }: { meta: Meta; pid: number; scope: Scope; tab: string; setTab: (t: string) => void }) {
   const [ov, setOv] = useState<Overview | null>(null);
@@ -49,6 +50,7 @@ export function PlayerDetail({ meta, pid, scope, tab, setTab }: { meta: Meta; pi
       </div>
       <div className="tabs">{TABS.map((t) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
       {tab === "Overview" && <OverviewTab ov={ov} pid={pid} scope={scope} />}
+      {tab === "Advanced Stats" && <AdvancedStats meta={meta} pid={pid} scope={scope} team={team?.tri || id.team || null} />}
       {tab === "Shot Profile" && <ShotTab pid={pid} scope={scope} team={team} ov={ov} />}
       {tab === "Efficiency" && <EfficiencyTab pid={pid} scope={scope} />}
       {tab === "Possessions" && <PossessionTab pid={pid} scope={scope} />}

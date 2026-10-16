@@ -398,6 +398,20 @@ m(id="machine_historical", name="Machine historical inference contract", abbr="M
   numerator="—", denominator="—", source=SRC_SEG, inclusion="unsupported-state responses when no eligible bundle exists.", min_sample="—", limitations="—", impl="stryke.models.machine.infer", short="Timestamp-specific inference with provenance")
 
 
+# ------------------------------------------------------------------ Advanced statistical intelligence (feature engine)
+# Bridged from stryke.features.registry so the methodology page, the Abbr tooltips and the feature info-icons share
+# one definition per feature. Edit the feature registry, not this block.
+from ..features import registry as _feat  # noqa: E402
+
+for _f in _feat.FEATURES:
+    m(id=_f["id"], name=_f["name"], abbr=_f["abbr"], category="Advanced intelligence" if _f["family"] in "ABCD" else "Adaptive & discovered statistics",
+      kind={"observed": "observed", "reconstructed": "derived", "inferred": "estimated"}.get(_f["provenance"], "derived"), version=_f["version"],
+      formula=_f["equation"], numerator=_f["numerator"], denominator=_f["denominator"], source=", ".join(_f.get("sources", [])) + " (point-in-time frames, stryke.features.frames)",
+      inclusion="Games eligible under the Scope (season / competition / as-of cutoff / knowledge mode); contexts: " + ", ".join(_f.get("contexts", [])) if _f.get("contexts") else "Games eligible under the Scope (season / competition / as-of cutoff / knowledge mode).",
+      min_sample="Quality flags: insufficient / low / moderate / high from the eligible denominator; intervals widen for small samples.",
+      limitations=_f["limitations"], impl=_f["impl"], short=_f["definition"], provenance=_f["provenance"], unit=_f["unit"], representations=_f.get("representations"), historical_from=_f.get("historical_from"))
+
+
 CATEGORIES = []
 for x in METRICS:
     if x["category"] not in CATEGORIES:

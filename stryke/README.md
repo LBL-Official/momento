@@ -113,6 +113,18 @@ Autonomous learning.
   `as_of` + `mode` (toolbar "set point-in-time cutoff").
 - **Report**: `docs/HISTORICAL_REPORT.md` (regenerate with `backend/.venv/bin/python -m stryke.historical.report`).
 
+## Advanced statistical intelligence (feature engine)
+
+- **Player → Advanced Stats**: nine research tabs (overview, usage lab, shot lab, efficiency lab, lineup & teammates,
+  temporal & stints, distributions & archetypes, research & diagnostics, data provenance) over 24 registered feature
+  families plus multiscale decayed rates, change-point detection and interaction discovery. Filters (opponent, home/away,
+  period, margin, origin, teammate on/off, stint age, last-n) drive backend recomputation; a point-in-time cutoff
+  restricts every feature and model to information before it.
+- **Package**: `backend/stryke/features/` (registry, frames, stats, usage, shots, possession, lineups, temporal,
+  discovery, validation, store, service, contract); API `/api/features/*`; MACHINE contract `/api/machine/v2/*`.
+- **Docs**: `docs/intelligence/` (16 chapters + implementation report); the feature dictionary is generated from the
+  registry so code, UI tooltips and docs share one definition.
+
 ## Season / competition logic
 
 The default competition comes from the official NBA schedule file: 2026-27 preseason until the first

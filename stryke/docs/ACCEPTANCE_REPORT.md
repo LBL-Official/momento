@@ -142,3 +142,21 @@ Dependency, Efficiency and Possession views were compared value-by-value with di
 - Classification: starting-five point prediction VALIDATED for use with its stated accuracy (≈ 85–91% of starters in
   mid-season windows, lower in the April tanking window shown here); lineup probability and minutes intervals
   EXPERIMENTAL (over-confident / too narrow) until the temperature and minute dispersion are learned from more games.
+
+## 10. Feature engine (Phase III) — validation summary
+
+Chronological 70/30 split by game date on 2025-26 regular season (production store), game-clustered bootstrap intervals (90%) where shown; rows persisted in `feature_validation` (`GET /api/features/validation?season=2025-26`).
+
+| Task | Feature | Metric | Model | Baseline | Δ | 90% CI | n | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| shot_location | SDD | zone log loss | 1.5112 | 1.6241 (league mix) | −0.1129 | [−0.138, −0.085] | 18,435 | VALIDATED |
+| fga_distribution | OEI | ending-class log loss | 0.7906 | 0.8001 (league mix) | −0.0095 | [−0.0121, −0.0069] | 90,596 | VALIDATED |
+| foul_trip | FGI | log loss | 0.3353 | 0.3420 (league rate) | −0.0068 | [−0.0091, −0.0044] | 20,572 | VALIDATED |
+| turnover | TSM | log loss | 0.3974 | 0.3990 (league rate) | −0.0016 | [−0.0029, −0.0004] | 20,572 | VALIDATED |
+| team_possession | POE | RMSE pts/poss | 1.1891 | 1.1917 (team mean) | −0.0026 | — | 78,945 | DESCRIPTIVE (origin alone explains it) |
+| rebound_recovery | ORRP | log loss | 0.5708 | 0.5716 (league) | −0.0008 | — | 33,999 | EXPERIMENTAL |
+| horizon_selection | decayed rate | next-20 share log loss | 0.5282 (h=10 g) | 0.5284 (season) | −0.0002 | — | 4,132 | NOT BETTER THAN BASELINE |
+| usage_redistribution | URE | binomial log loss Δ | 0.0000 | 0 (pooled) | 0.0 | [−0.0005, 0.0004] | 180 | NOT BETTER THAN BASELINE |
+| role_change | change-points | next-5 log-loss gain | −0.0029 (BIC) / −0.0036 (2·ln N) | 0 (full history) | — | [−0.0036, −0.0023] / [−0.0054, −0.0023] | 1,877 / 645 | NOT PREDICTIVE; shuffled false positives 46% → 12% after tightening; flags are hypotheses |
+
+Shot make (conversion) and next-shot player (usage model) remain as in sections 1 and 7 (VALIDATED on 2024-25; EXPERIMENTAL context on 2025-26).
