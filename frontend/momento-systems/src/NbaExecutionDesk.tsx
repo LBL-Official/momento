@@ -248,7 +248,7 @@ export default function NbaExecutionDesk({ onHome }: Props) {
   return (
     <main style={{ fontFamily: "Arial, Helvetica, sans-serif", padding: 24, background: "#0b0e14", color: "#e5e7eb", minHeight: "100vh" }}>
       <button type="button" onClick={onHome}>
-        Bracket
+        Index
       </button>
       <h1>NBA Bot 001 — FIRST78_67</h1>
       <p>OBSERVE-ONLY DESK · ARMED / EXECUTING ARE READ FROM THE HOST, NEVER SET HERE · RUNNING ≠ HEALTHY ≠ EXECUTING · CANDLE PATH ≠ FILL</p>

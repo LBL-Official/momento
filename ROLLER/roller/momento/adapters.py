@@ -16,6 +16,8 @@ def system_payload(row: SystemRecord) -> dict[str, Any]:
         "visual_subtitle": row.extra.get("visual_subtitle"),
         "bracket_round": row.bracket_round,
         "bracket_position": row.bracket_position,
+        "nav_tier": row.nav_tier,
+        "evidence_basis": row.evidence_basis,
         "purpose": row.purpose,
         "status": row.status,
         "version": row.version,

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-type Active = "bracket" | "bdr" | "tk-ultra";
+type Active = "bracket" | "index" | "bdr" | "tk-ultra";
 
 type Props = {
   kicker: string;
@@ -20,8 +20,11 @@ export function Desk({ kicker, title, active, scroll = false, children }: Props)
         </div>
         <div className="mast-meta">
           <nav className="page-nav">
-            <a className={active === "bracket" ? "is-on" : ""} href="#/">
-              Bracket
+            <a href="#/">
+              Execution
+            </a>
+            <a className={active === "index" || active === "bracket" ? "is-on" : ""} href="#/index">
+              Index
             </a>
             <a className={active === "bdr" ? "is-on" : ""} href="#/bdr">
               BDR

@@ -1,6 +1,12 @@
 # Momento Systems V0 — canonical 19-system registry (15 tournament + 4 infrastructure).
 # SSOT for frontend and backend. Do not hardcode a second map.
 # LIVE EXECUTION = FALSE. Architecture freeze only. No HTTP façade yet.
+# 2026-10-15: the bracket is an ownership index + ops nav, not the landing view.
+# nav_tier LIVE_PATH = the four boxes on the ops nav; INDEX = listed in #/index only.
+# evidence_basis BID_CLOSE_LEGACY = numbers come from 1-minute YES bid-close
+# populations (trigger and stop on the close, intra-minute high/low ignored).
+# They overstate the deployed ask-touch rule (bid-close ~84% vs wick replay
+# ~79% NBA 2025-26). NO_EVIDENCE = no population yet. NOT_APPLICABLE = infra/store.
 
 schema_version: momento_systems_registry_v1
 code_version: momento_systems_v0.1.0
@@ -13,6 +19,8 @@ systems:
     short_name: Database
     bracket_round: first
     bracket_position: 1
+    nav_tier: INDEX
+    evidence_basis: NOT_APPLICABLE
     purpose: Canonical historical and point-in-time memory. Answers what happened. Does not decide whether something is a good trade.
     status: COMPLETE
     version: roller_warehouse_phases_0_20
@@ -68,6 +76,8 @@ systems:
     short_name: Data Analysis
     bracket_round: first
     bracket_position: 2
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Statistical decomposition and research interrogation of measured populations. Answers what the historical evidence says.
     status: COMPLETE
     version: superasi_v1.0.0
@@ -123,6 +133,8 @@ systems:
     short_name: Fair Odds Modeling
     bracket_round: first
     bracket_position: 3
+    nav_tier: INDEX
+    evidence_basis: NO_EVIDENCE
     purpose: External or market-derived terminal probability. Answers what probability the external market is implying.
     status: PARTIAL
     version: v0.1.0
@@ -162,6 +174,8 @@ systems:
     short_name: In House Odds Modeling
     bracket_round: first
     bracket_position: 4
+    nav_tier: INDEX
+    evidence_basis: NO_EVIDENCE
     purpose: Momento's own game-probability models. Answers what probability Momento's model assigns.
     status: PARTIAL
     version: XIB-NBA-V1
@@ -200,6 +214,8 @@ systems:
     short_name: Trade Breakdown
     bracket_round: first
     bracket_position: 5
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Economics of the trade itself. Entry, payout, risk, reward, fees, 40-stop legacy benchmark, bankroll, breakeven, EV.
     status: COMPLETE
     version: choosin_texas_v1
@@ -241,6 +257,8 @@ systems:
     short_name: Position Stratification
     bracket_round: first
     bracket_position: 6
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Classify what type of FIRST80 position this is via game-state buckets, PCA, KNN neighborhoods, and regime labels.
     status: PARTIAL
     version: austin_pca_knn_n604
@@ -285,6 +303,8 @@ systems:
     short_name: Hedging Analysis
     bracket_round: first
     bracket_position: 7
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: When and how much exposure should change. Studies hedge timing, partial reduction, costs, and residual terminal exposure.
     status: PARTIAL
     version: v0.1.0-research
@@ -343,6 +363,8 @@ systems:
     short_name: Relative Value Hedging
     bracket_round: first
     bracket_position: 8
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Whether a hedge instrument is rich or cheap relative to the base position. Pluggable research framework. tk_relative_value_v1 is a formula, not market truth.
     status: PARTIAL
     version: tk_relative_value_v1
@@ -390,6 +412,8 @@ systems:
     short_name: Data Modeling
     bracket_round: second
     bracket_position: 9
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Path efficiency. Given where this contract is now, how have contracts historically moved from here.
     status: PARTIAL
     version: v0.1.0-research
@@ -443,6 +467,8 @@ systems:
     short_name: Game Modeling
     bracket_round: second
     bracket_position: 10
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Terminal efficiency. Given game state, what should this binary contract ultimately be worth.
     status: PARTIAL
     version: v0.1.0-research
@@ -489,6 +515,8 @@ systems:
     visual_subtitle: Dynamic Risk Engine
     bracket_round: second
     bracket_position: 11
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Post-entry hold question. The trade was opened for reason X. Does the reason for continuing to hold still exist.
     status: PARTIAL
     version: austin_dre_phase_4_research
@@ -544,6 +572,8 @@ systems:
     visual_subtitle: Position Management
     bracket_round: second
     bracket_position: 12
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Current exposure versus target exposure. Decides how much exposure the portfolio should have. Does not place orders.
     status: PARTIAL
     version: v0.1.0-research
@@ -590,6 +620,8 @@ systems:
     short_name: Signal Generation
     bracket_round: final_four
     bracket_position: 13
+    nav_tier: INDEX
+    evidence_basis: BID_CLOSE_LEGACY
     purpose: Where path information meets terminal information. Owns why a trade opportunity exists. Does not hide execution logic.
     visual_subtitle: Stryke
     status: PARTIAL
@@ -642,6 +674,8 @@ systems:
     visual_subtitle: (Momento Live Trading Bot)
     bracket_round: final_four
     bracket_position: 14
+    nav_tier: LIVE_PATH
+    evidence_basis: NOT_APPLICABLE
     purpose: Quad 1 desk for NBA Bot 001 (FIRST78_67). Worker momento-nba-001.service collects production data, evaluates admission, and runs the SHADOW hedge path. Execution is gated. The deployed build links no submission adapter; the source adapter is fixture/demo only with production orders compiled out.
     status: NOT_IMPLEMENTED
     version: nba_001_first78_67_v1
@@ -695,6 +729,8 @@ systems:
     short_name: Momento Systems
     bracket_round: champion
     bracket_position: 15
+    nav_tier: INDEX
+    evidence_basis: NOT_APPLICABLE
     purpose: Orchestrator. Complete trade-lifecycle state and what should happen next. Not a prediction model.
     status: PARTIAL
     version: v0.1.0-architecture-freeze
@@ -740,6 +776,8 @@ systems:
     visual_subtitle: Systimo
     bracket_round: infrastructure
     bracket_position: 16
+    nav_tier: LIVE_PATH
+    evidence_basis: NOT_APPLICABLE
     purpose: Observes and maintains the architecture. Process health, APIs, freshness, versions, flags, failed jobs. UNKNOWN is acceptable.
     status: PARTIAL
     version: systimo_v0
@@ -787,6 +825,8 @@ systems:
     short_name: Data Ingestion
     bracket_round: infrastructure
     bracket_position: 17
+    nav_tier: LIVE_PATH
+    evidence_basis: NOT_APPLICABLE
     purpose: Feeds canonical information into the system. NBA, markets, PBP, external odds, scheduling, freshness, retry, missing-data reporting.
     status: PARTIAL
     version: ingest_scripts_plus_research_ingest
@@ -837,6 +877,8 @@ systems:
     short_name: Trade Reconciliation
     bracket_round: infrastructure
     bracket_position: 18
+    nav_tier: LIVE_PATH
+    evidence_basis: NOT_APPLICABLE
     purpose: Reconciles intended trades against observed fills, positions, and exchange state. UNKNOWN until exchange state is read. Does not submit.
     status: NOT_IMPLEMENTED
     version: v0.1.0-contract
@@ -879,6 +921,8 @@ systems:
     visual_subtitle: System Orchestration
     bracket_round: infrastructure
     bracket_position: 19
+    nav_tier: INDEX
+    evidence_basis: NOT_APPLICABLE
     purpose: Runtime job and pipeline orchestration for the desk. Schedules, retries, and control-plane sequencing. Not the Momento Systems champion box.
     status: NOT_IMPLEMENTED
     version: v0.1.0-contract

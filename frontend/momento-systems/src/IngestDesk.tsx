@@ -23,7 +23,7 @@ export default function IngestDesk({ onHome }: Props) {
     <Desk kicker="Data Ingestion" title="Auto Roller" active="bracket">
       <div className="page-meta">
         <a className="pill" href="#/" onClick={(event) => { event.preventDefault(); onHome(); }}>
-          bracket
+          home
         </a>
         <span className="pill">observe</span>
         <span className="pill">Autojest NOT_IMPLEMENTED</span>

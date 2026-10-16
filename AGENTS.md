@@ -16,7 +16,14 @@ Terminito / RV HFT / agentic traders. Notion is a readable copy only.
 `momento/registry/systems.yaml`. Package + API:
 `ROLLER/roller/momento/` and `/momento/*` on `:8791`. Dashboard is a
 separate Vite instance: `frontend/momento-systems` on `:5190`. It is
-not a product tab inside `frontend/roller-terminal`. Algorithmic
+not a product tab inside `frontend/roller-terminal`. Since 2026-10-15
+the bracket is an ownership index + ops nav, not the landing view: `#/`
+is the NBA execution desk, `#/index` lists all 19 systems, and the ops
+nav carries only the live path (`nav_tier: LIVE_PATH` = Data Ingestion,
+Algorithmic Execution, Trade Reconciliation, System Maintenance). Boxes
+whose evidence is a 1-minute bid-close population are
+`evidence_basis: BID_CLOSE_LEGACY`; do not quote their numbers as the
+deployed rule's expectation. Algorithmic
 Execution is `NOT_IMPLEMENTED` (NBA Bot 001 worker `momento-nba-001.service`
 collects data in SHADOW; the deployed build links no submission adapter,
 and the source adapter is fixture/demo only with production orders

@@ -30,7 +30,7 @@ export default function OrchestraDesk({ onHome }: Props) {
     <Desk kicker="Orchestra" title="Systimo query" active="bracket">
       <div className="page-meta">
         <a className="pill" href="#/" onClick={(event) => { event.preventDefault(); onHome(); }}>
-          bracket
+          home
         </a>
         <span className="pill">QUERY ONLY</span>
         <span className="pill">CONTROL DENY</span>

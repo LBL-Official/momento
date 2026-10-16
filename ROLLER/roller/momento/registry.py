@@ -65,6 +65,19 @@ ALLOWED_ROUNDS = frozenset({"first", "second", "final_four", "champion", "infras
 ALLOWED_STATUS = frozenset({"COMPLETE", "PARTIAL", "NOT_IMPLEMENTED"})
 ROUND_COUNTS = {"first": 8, "second": 4, "final_four": 2, "champion": 1, "infrastructure": 4}
 
+# 2026-10-15 demotion: the bracket is an ownership index + ops nav. Only these
+# four boxes sit on the ops nav; the rest are listed in #/index.
+LIVE_PATH_IDS: tuple[str, ...] = (
+    "data_ingestion",
+    "algorithmic_execution",
+    "trade_reconciliation",
+    "system_maintenance",
+)
+ALLOWED_NAV_TIERS = frozenset({"LIVE_PATH", "INDEX"})
+# BID_CLOSE_LEGACY: evidence comes from 1-minute YES bid-close populations
+# (trigger and stop on the close; intra-minute high/low ignored).
+ALLOWED_EVIDENCE_BASIS = frozenset({"BID_CLOSE_LEGACY", "NO_EVIDENCE", "NOT_APPLICABLE"})
+
 KNOWN_FRONTEND_PRODUCTS = {
     "database": ("ROLLER", "http://127.0.0.1:5179"),
     "data_analysis": ("SuperASI", "http://127.0.0.1:5179/?app=superasi"),
@@ -116,6 +129,14 @@ class SystemRecord:
     @property
     def frontend_product(self) -> str:
         return str(self.frontend_target.get("product", ""))
+
+    @property
+    def nav_tier(self) -> str:
+        return str(self.extra.get("nav_tier", ""))
+
+    @property
+    def evidence_basis(self) -> str:
+        return str(self.extra.get("evidence_basis", ""))
 
 
 @dataclass(frozen=True)
@@ -336,6 +357,12 @@ def _validate(payload: dict[str, Any], src: Path) -> SystemRegistry:
             raise RegistryError(f"{row.id}: live_capability must be false in V0")
         if "LIVE_EXECUTION=FALSE" not in row.feature_flags:
             raise RegistryError(f"{row.id}: feature_flags must include LIVE_EXECUTION=FALSE")
+        if row.nav_tier not in ALLOWED_NAV_TIERS:
+            raise RegistryError(f"{row.id}: illegal nav_tier {row.nav_tier!r}")
+        if (row.nav_tier == "LIVE_PATH") != (row.id in LIVE_PATH_IDS):
+            raise RegistryError(f"{row.id}: nav_tier must be LIVE_PATH only for {LIVE_PATH_IDS}")
+        if row.evidence_basis not in ALLOWED_EVIDENCE_BASIS:
+            raise RegistryError(f"{row.id}: illegal evidence_basis {row.evidence_basis!r}")
     counts = {name: 0 for name in ROUND_COUNTS}
     for row in systems:
         counts[row.bracket_round] += 1

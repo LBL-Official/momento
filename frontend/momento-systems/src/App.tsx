@@ -12,13 +12,18 @@ import QuadrantCanvas from "./QuadrantCanvas";
 import { Desk } from "./Desk";
 import IngestDesk from "./IngestDesk";
 import Inspector from "./Inspector";
+import OpsNav from "./OpsNav";
 import OrchestraDesk from "./OrchestraDesk";
 import PositmanDesk from "./PositmanDesk";
 import ReconciliationDesk from "./ReconciliationDesk";
+import SystemIndex from "./SystemIndex";
 import type { SystemRow } from "./types";
 
+// 2026-10-15: the NBA execution desk is the landing view. The bracket is an
+// ownership index (#/index); the old quadrant canvas stays at #/bracket for review.
 type Route =
   | { kind: "bracket" }
+  | { kind: "index" }
   | { kind: "backend"; id: string }
   | { kind: "bdr"; slug: string | null }
   | { kind: "tk-ultra" }
@@ -35,6 +40,9 @@ type Route =
 
 function parseHash(): Route {
   const hash = window.location.hash.replace(/^#/, "");
+  if (hash === "" || hash === "/") return { kind: "nba-execution" };
+  if (hash === "/index") return { kind: "index" };
+  if (hash === "/bracket" || hash.startsWith("/quad/")) return { kind: "bracket" };
   if (hash === "/tk-ultra/live-inputs" || hash === "/tk-ultra/inputs") return { kind: "tk-ultra-inputs" };
   if (hash === "/tk-ultra-80") return { kind: "tk-ultra-80" };
   if (hash === "/tk-ultra") return { kind: "tk-ultra" };
@@ -157,16 +165,31 @@ export default function App() {
     return <TkUltra78 onHome={() => go("/")} />;
   }
   if (route.kind === "ingest") {
-    return <IngestDesk onHome={() => go("/")} />;
+    return (
+      <>
+        <OpsNav systems={systems} active="data_ingestion" />
+        <IngestDesk onHome={() => go("/")} />
+      </>
+    );
   }
   if (route.kind === "reconciliation") {
-    return <ReconciliationDesk onHome={() => go("/")} />;
+    return (
+      <>
+        <OpsNav systems={systems} active="trade_reconciliation" />
+        <ReconciliationDesk onHome={() => go("/")} />
+      </>
+    );
   }
   if (route.kind === "orchestra") {
     return <OrchestraDesk onHome={() => go("/")} />;
   }
   if (route.kind === "nba-execution") {
-    return <NbaExecutionDesk onHome={() => go("/")} />;
+    return (
+      <>
+        <OpsNav systems={systems} active="algorithmic_execution" />
+        <NbaExecutionDesk onHome={() => go("/index")} />
+      </>
+    );
   }
   if (route.kind === "ontologic-x") {
     return <OntologicX onHome={() => go("/")} />;
@@ -189,6 +212,14 @@ export default function App() {
           go(quadrantId === "quad-4" ? "/execution/mlb" : quadrantId === "quad-1" ? "/execution/nba" : "/execution/wnba")
         }
       />
+    );
+  }
+  if (route.kind === "index" && systems.length) {
+    return (
+      <>
+        <OpsNav systems={systems} active="index" />
+        <SystemIndex systems={systems} onBackend={openBackend} onFrontend={openFrontend} />
+      </>
     );
   }
   if (!systems.length) {

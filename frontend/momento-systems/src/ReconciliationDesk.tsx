@@ -21,7 +21,7 @@ export default function ReconciliationDesk({ onHome }: Props) {
     <Desk kicker="Trade Reconciliation" title="Observe" active="bracket">
       <div className="page-meta">
         <a className="pill" href="#/" onClick={(event) => { event.preventDefault(); onHome(); }}>
-          bracket
+          home
         </a>
         <span className="pill">NOT AN OMS</span>
         <span className="pill">no submit</span>

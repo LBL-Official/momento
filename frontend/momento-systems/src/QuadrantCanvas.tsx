@@ -311,7 +311,7 @@ export default function QuadrantCanvas({ systems, onBackend, onFrontend, onExecu
         {boardHidden ? null : <div style={{ display: "flex", flexWrap: "nowrap", flexShrink: 0, gap: 8, whiteSpace: "nowrap" }}>
           <button type="button" style={zoomButton} onClick={() => setZoom((value) => Math.max(0.4, value - 0.1))}>−</button>
           <button type="button" style={zoomButton} onClick={() => setZoom((value) => Math.min(2, value + 0.1))}>+</button>
-          <button type="button" style={zoomButton} onClick={() => { setZoom(1); window.location.hash = focus === "nba-ncaab" ? "/bball-7867" : "/"; }}>Fit All</button>
+          <button type="button" style={zoomButton} onClick={() => { setZoom(1); window.location.hash = focus === "nba-ncaab" ? "/bball-7867" : "/bracket"; }}>Fit All</button>
           {(focus === "nba-ncaab" ? ["quad-1", "quad-2"] : ["quad-1", "quad-2", "quad-3", "quad-4"]).map((quadrantId) => (
             <button
               key={quadrantId}

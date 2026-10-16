@@ -221,3 +221,32 @@ def test_yaml_subset_parses_nested_lists():
     assert parsed["live_execution"] is False
     assert parsed["items"] == ["alpha", "beta"]
     assert parsed["nested"]["url"] == "http://127.0.0.1:5182#/austin"
+
+
+def test_live_path_is_the_four_ops_boxes():
+    from roller.momento.registry import LIVE_PATH_IDS
+
+    registry = load_registry()
+    live = {row.id for row in registry.systems if row.nav_tier == "LIVE_PATH"}
+    assert live == set(LIVE_PATH_IDS) == {
+        "data_ingestion",
+        "algorithmic_execution",
+        "trade_reconciliation",
+        "system_maintenance",
+    }
+    assert all(row.nav_tier == "INDEX" for row in registry.systems if row.id not in live)
+
+
+def test_bid_close_boxes_are_labelled_legacy():
+    by_id = load_registry().by_id()
+    for system_id in (
+        "signal_generation",
+        "trade_breakdown",
+        "position_stratification",
+        "dynamic_risk_engine",
+        "hedging_analysis",
+        "relative_value_hedging",
+        "position_management",
+    ):
+        assert by_id[system_id].evidence_basis == "BID_CLOSE_LEGACY"
+    assert all(row.evidence_basis != "BID_CLOSE_LEGACY" for row in by_id.values() if row.nav_tier == "LIVE_PATH")

@@ -7,6 +7,25 @@
 
 This document is the ownership architecture.
 
+## Role after 2026-10-15: ownership index + ops nav
+
+The bracket is no longer the landing view or a research surface.
+
+- `:5190#/` is the NBA execution desk. The ops nav carries the four
+  live-path systems (`nav_tier: LIVE_PATH`): Data Ingestion, Algorithmic
+  Execution, Trade Reconciliation, System Maintenance.
+- `:5190#/index` lists all 19 systems (owner, product, status, evidence
+  basis). The 19-system registry and its edges are unchanged.
+- `evidence_basis: BID_CLOSE_LEGACY` marks systems whose numbers come from
+  1-minute YES bid-close populations (FIRST80 `first80.py`, Choosin 936,
+  Austin 604 and everything built on them). Trigger and stop are read on
+  the close, so intra-minute highs and lows are ignored. The deployed
+  ask-touch rule replays at about 79% (NBA 2025-26) against about 84% for
+  bid close, near breakeven. Those numbers are legacy benchmarks, not the
+  bot's expectation. Rebasing a system on a wick or order-book replay
+  changes its label; it is an owner decision, not part of this demotion.
+- The old quadrant canvas stays at `:5190#/bracket` until review.
+
 It is **not** the sequential capability roadmap in
 [`docs/architecture/MOMENTO_SYSTEMS_ROADMAP.md`](../architecture/MOMENTO_SYSTEMS_ROADMAP.md).
 That file remains the 16-row program board (Oct 1 ingest, Terminito later).

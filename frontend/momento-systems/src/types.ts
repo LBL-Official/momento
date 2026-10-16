@@ -12,6 +12,8 @@ export type SystemRow = {
   visual_subtitle?: string | null;
   extra?: { visual_subtitle?: string };
   bracket_round: string;
+  nav_tier?: "LIVE_PATH" | "INDEX";
+  evidence_basis?: "BID_CLOSE_LEGACY" | "NO_EVIDENCE" | "NOT_APPLICABLE";
   purpose: string;
   status: string;
   version: string;

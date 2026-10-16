@@ -74,6 +74,9 @@ Do not rewrite it into this bracket.
 
 Prefer adapters and pointers. `git mv` only when safe.
 `/momento/*` is on `:8791`. Bracket UI is `frontend/momento-systems` on `:5190`.
+Since 2026-10-15 `#/` is the NBA execution desk and the bracket is an
+ownership index (`#/index`) + ops nav (`nav_tier: LIVE_PATH`, four boxes).
+`evidence_basis: BID_CLOSE_LEGACY` boxes are legacy benchmarks.
 Hedging Analysis Frontend is Ballhog `:5192`. BDR `#/bdr` remains
 the write-up library.
 Relative Value Hedging Frontend is TK Ultra `#/tk-ultra`
