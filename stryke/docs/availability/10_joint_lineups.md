@@ -1,0 +1,3 @@
+# 10. Joint Five-Man Lineup Prediction
+
+Independent per-player probabilities do not define a lineup distribution. The Q2-opening five is sampled as a **conditional Bernoulli draw of exactly five**: players are drawn without replacement with probability proportional to their odds `p/(1−p)` (2000 samples), giving a normalized distribution over complete fives, its entropy, and marginals that are consistent with the joint. Lineup occupancy during Q2 comes from the hazard trajectories. Pair / core interactions for the resulting fives come from the feature engine's LIE (`/api/machine/v2/lineup/features`).

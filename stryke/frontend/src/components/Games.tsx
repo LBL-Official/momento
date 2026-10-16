@@ -43,7 +43,7 @@ export function PregamePage({ meta, gid, scope }: { meta: Meta; gid: string; sco
   const sc: Scope = { ...scope, as_of: g.tip_utc };
   return (
     <div>
-      <div className="page-h"><h1>{g.away} @ {g.home}</h1><span className="muted">{fmt.dateLong(g.date_et)} · {fmt.time(g.tip_utc)} · {g.arena}</span><span className="tag projected">PREGAME</span><span className="grow" /><span className="small dim">All statistics below use only games whose last event came before {fmt.time(g.tip_utc)} on {fmt.date(g.date_et)} (analysis cutoff = scheduled tip; games still in progress are excluded).</span></div>
+      <div className="page-h"><h1>{g.away} @ {g.home}</h1><span className="muted">{fmt.dateLong(g.date_et)} · {fmt.time(g.tip_utc)} · {g.arena}</span><span className="tag projected">PREGAME</span><a className="btn sm" href={`#/q2/${g.gid}`}>Q2 readiness</a><span className="grow" /><span className="small dim">All statistics below use only games whose last event came before {fmt.time(g.tip_utc)} on {fmt.date(g.date_et)} (analysis cutoff = scheduled tip; games still in progress are excluded).</span></div>
       <div className="pregame">
         <div><TeamBoard meta={meta} tri={g.away} scope={sc} gid={gid} /></div>
         <div><TeamBoard meta={meta} tri={g.home} scope={sc} gid={gid} /></div>

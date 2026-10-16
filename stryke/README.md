@@ -125,6 +125,20 @@ Autonomous learning.
 - **Docs**: `docs/intelligence/` (16 chapters + implementation report); the feature dictionary is generated from the
   registry so code, UI tooltips and docs share one definition.
 
+## Availability, injury & predictive rotation intelligence (Phase IV)
+
+- **Sources (NBA-native only)**: official NBA injury-report PDFs (archived from 2019-11 with publication slot times),
+  the liveData play-by-play / box-score archive with receipt times (live games), STRYKE's reconstructed store and prior
+  completed games. No paid aggregators; stats.nba.com is unreachable from this machine.
+- **KnowledgeSnapshot** (`backend/stryke/availability/`): at a pregame or Q2 12:00 cutoff, players are grouped into
+  confirmed Q1 participants / confirmed eligible / plausible unconfirmed (with a prior) / confirmed unavailable /
+  unknown, with replay tier A (recorded receipt), B (verified publication), C (reconstructed) or oracle (diagnostic).
+- **Rotation engine** (`backend/stryke/rotation/`): P(enter Q2), joint Q2-opening fives, minutes reconciled to 60,
+  substitution hazards and Monte-Carlo trajectories, Last10 and Q1-rule baselines, walk-forward backtest per tier,
+  live/replay parity harness, `Q2PredictionContext` for MACHINE (`/api/machine/v2/q2context/{gid}`).
+- **UI**: Player → Availability & Rotation; game `#/q2/<gid>` readiness view (known at cutoff · predicted · actual
+  revealed only on request). Docs: `docs/availability/`. Tests: `tests/test_rotation_leakage.py` (A–K).
+
 ## Season / competition logic
 
 The default competition comes from the official NBA schedule file: 2026-27 preseason until the first

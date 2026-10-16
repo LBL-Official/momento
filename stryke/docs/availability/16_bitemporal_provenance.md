@@ -1,0 +1,3 @@
+# 16. Bitemporal Data and Provenance
+
+Timestamps persisted: basketball event time (period / clock, `elapsed_s`), feed wallclock (`time_actual`), report publication slot (`slot_et`), first observed (`first_observed`), ingestion (`ingested_at`), receipt (`received_at`, live archive), finalization (`final_at`), model training cutoff (`train_before`), forecast creation (`created_at`). Every snapshot writes a `replay_manifests` row (sources, observation ids, cutoff, tier, limitations, versions, fingerprint); every frozen forecast a `rotation_forecasts_asof` row with payload fingerprint. Corrections never backdate: a later report is a later row. Where original timestamps do not exist they are not invented (`publication_time_source` explains what the time means).

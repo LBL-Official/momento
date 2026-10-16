@@ -1,0 +1,3 @@
+# 23. Data Quality and Failure Recovery
+
+Per source: report files fetched / missing / parse failures (`injury_report_files`), player match rate, NOT YET SUBMITTED counts, dates with reports; live archive: responses per game, first/last receipt, gaps (`GET /api/live/archive/status`); snapshot limitations and tier; forecast validation problems. Failures are scoped: a missing report slot (403) is recorded and skipped; a game without wallclocks returns `unsupported` with the reason; a team without prior games yields group E (unknown) rather than guesses; a missing rotation model yields `unsupported` with the training instruction. Stale or missing live sources degrade the tier, never fabricate certainty.

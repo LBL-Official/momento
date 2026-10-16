@@ -1,0 +1,3 @@
+# 18. Walk-Forward Rotation Backtesting
+
+`rotation/backtest.run(season, split)`: train on games before the split (`rotation.training.train` — rows from `training_rows`, hazards from Q2 segments of those games), then for every later game: build the snapshot at Q2 12:00 → forecast (model + Last10 + Q1-rule baselines) → freeze → reveal labels → score. Metrics: P(enter) Brier / log loss over the full candidate universe, individual opener Brier, probability assigned to the actual opening five (log loss, top-1), minutes MAE, 80% coverage, team-minutes error, halftime-presence Brier. Game-clustered bootstrap intervals; persisted per tier and model in `rotation_validation`; `GET /api/rotation/backtest`. Results: chapter 27.

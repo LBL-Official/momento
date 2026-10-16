@@ -1,0 +1,3 @@
+# 14. Counterfactual Availability Scenarios
+
+Scenario-conditioned retrieval: `GET /api/features/player/{pid}?teammate_off=<pid>` (and `teammate_on`, `lineup`, `def_lineup`, stint and origin filters) recomputes the context-aware features; `GET /api/machine/v2/player/{pid}/usage?teammate_off=<pid>` returns the baseline-vs-scenario shot share and terminal-event distribution with effective n. URE reports raw and model-adjusted deltas with bootstrap intervals. Impossible configurations are prevented by the joint lineup sampler (exactly five eligible players). Observational estimates are labelled as such; no intervention claim is made.

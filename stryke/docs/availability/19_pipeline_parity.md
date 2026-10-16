@@ -1,0 +1,5 @@
+# 19. Live / Historical Pipeline Parity
+
+One builder (`availability/snapshot.build`) and one forecaster (`rotation/training.forecast_game`) serve both modes. Live: `live/archive.py` archives every liveData response with its receipt time, reconstructs from the archived play-by-play through `reconstruct.game.build` at the end of Q1, upserts the game as non-final and freezes the snapshot with the receipt time of the response that showed Q1 complete (Tier A). Historical: the store's finalized events with the feed-wallclock + 45 s rule (Tier B/C).
+
+Shadow comparison (`GET /api/rotation/parity/{gid}`): a recorded stream (real archive when present; otherwise a labelled synthetic stream = store wallclocks + constant latency) is admitted by receipt time and run through the same builders; feature rows must be byte-identical and seeded forecasts identical. `test_J` asserts this. Equivalence with real 2026-27 captures is demonstrated as games are archived; until then it is an equivalence of code paths on recorded-equivalent streams, stated as such.

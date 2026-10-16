@@ -6,6 +6,7 @@ import { Nav } from "./components/Nav";
 import { LeaguePicker } from "./components/LeaguePicker";
 import { TeamBoard } from "./components/TeamBoard";
 import { PlayerDetail } from "./components/PlayerDetail";
+import { Q2Readiness } from "./components/advanced/Rotation";
 import { GamePage, GamesPage, PregamePage } from "./components/Games";
 import { MethodologyPage, SettingsPage } from "./components/Settings";
 import { LivePage } from "./components/Live";
@@ -60,6 +61,8 @@ export default function App() {
     body = <GamesPage meta={meta} scope={scope} />;
   } else if (head === "game" && parts[1]) {
     body = <GamePage meta={meta} gid={parts[1]} />;
+  } else if (head === "q2" && parts[1]) {
+    body = <Q2Readiness meta={meta} gid={parts[1]} />;
   } else if (head === "pregame" && parts[1]) {
     body = <PregamePage meta={meta} gid={parts[1]} scope={scope} />;
   } else if (head === "live" && parts[1]) {

@@ -1,0 +1,3 @@
+# 8. Player Minutes Forecasting
+
+Expected Q2 minutes = P(enter) × E[minutes | enter]; the ridge model's residual sd gives the mixture variance; team expected minutes are scaled to exactly 60 (five players × 12 minutes) and each player is capped at 12. The Monte-Carlo trajectories (chapter 9) give a second, constraint-respecting estimate (`sim_expected_minutes`) and the probability of being on court at halftime. Confirmed-unavailable players (group D) receive no minutes and are excluded from the pool. Overtime is not relevant to Q2; ejections / disqualifications are rare Q2 events and appear only through the exit hazard.

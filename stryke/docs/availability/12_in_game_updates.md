@@ -1,0 +1,5 @@
+# 12. In-Game Injury and Availability Updates
+
+Observed basketball facts (unexpected substitution, no return, fouls, ejection, actual return) are kept apart from official information (publicly released injury update, questionable to return, ruled out, restriction). With NBA-native sources only, in-game official updates arrive through the live box score's `status` / `notPlayingReason` changes archived with receipt times during live games; the news daemon is not an input.
+
+States (per player, with evidence and timestamps): confirmed available · on court · temporarily on bench (rest since exit) · possible unexpected absence (no return beyond the typical rest for the role — a flag, not a diagnosis) · publicly reported concern · officially questionable to return · confirmed out for the game · ejected · disqualified · unknown. Return probability updates: `P(available at u | info_t)` is the simulation's entry hazard conditioned on rest; a confirmed OUT sets it to zero. Unreported injuries are never hidden variables.
