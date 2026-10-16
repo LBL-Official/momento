@@ -25,6 +25,37 @@ config.ensure_dirs()
 REAL_GIDS = ["0022500500", "0022500001", "0022500002"]
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _isolated_module_store(request):
+    """Every test module gets its own data directory (store, models, state), so modules that ingest many games or
+    fit bundles cannot change what another module observes (the earlier shared session store made the 3-game
+    assertions and the "no models fitted -> 404" check order-dependent)."""
+    from stryke.store import db
+    sub = Path(_tmp) / request.module.__name__.replace(".", "_")
+    config.DATA = sub
+    config.RAW = sub / "raw"
+    config.IMG = sub / "img"
+    config.DB_PATH = sub / "stryke.duckdb"
+    config.STATE = sub / "state"
+    config.MODELS = sub / "models"
+    config.SCHEDULE = sub / "schedule_v2.json"
+    config.ensure_dirs()
+    with db._lock:
+        if db._conn is not None:
+            try:
+                db._conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+        db._conn, db._path = None, None
+    try:
+        from stryke.models import service
+        with service._lock:
+            service._loaded.clear()
+    except Exception:  # noqa: BLE001
+        pass
+    yield
+
+
 def have_real(gid: str) -> bool:
     from stryke.ingest import raw
     return raw.find_raw(gid, "pbp") is not None and raw.find_raw(gid, "box") is not None
@@ -40,7 +71,7 @@ def real_game():
     return gid, box, acts
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def store_with_games():
     """Temp DuckDB with three real games ingested."""
     from stryke.ingest import raw

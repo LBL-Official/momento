@@ -14,6 +14,7 @@ multinomial sampling in Machine is the aleatoric part. An LRU cache keyed by lin
 """
 from __future__ import annotations
 
+import datetime as dt
 from collections import OrderedDict
 
 from ..metrics.scope import Scope
@@ -35,10 +36,37 @@ def _ft_pct(scope: Scope, pids: list[int]) -> dict[int, float]:
     return {r["pid"]: ((r["m"] or 0) + 40 * 0.78) / ((r["a"] or 0) + 40) for r in rows}
 
 
-def infer(scope: Scope, states: list[dict], bundle_id: str | None = None) -> dict | None:
+class CutoffViolation(Exception):
+    pass
+
+
+def infer(scope: Scope, states: list[dict], bundle_id: str | None = None, cutoff: str | None = None, mode: str = "completed_game", retrospective: bool = False) -> dict | None:
     """bundle_id pins an immutable bundle for the whole call; without it the published champion is used and its id is
-    returned so the caller can pin it for the rest of a simulation run."""
-    b = S.load(scope, bundle_id)
+    returned so the caller can pin it for the rest of a simulation run.
+    Historical inference: with `cutoff` (ISO timestamp) only a bundle whose training data ends before the cutoff may be
+    served — a pinned bundle trained later raises CutoffViolation, and without a pin the newest eligible bundle is
+    selected (None when there is none). `retrospective=True` explicitly allows a modern bundle for an old state and
+    is labelled as such in the response."""
+    from ..metrics import pit
+    cut = None
+    if cutoff:
+        cut = dt.datetime.fromisoformat(cutoff.replace("Z", "+00:00"))
+        if cut.tzinfo is None:
+            cut = cut.replace(tzinfo=dt.timezone.utc)
+    if cut is not None and not retrospective:
+        if bundle_id:
+            b = S.load(scope, bundle_id)
+            if b is None:
+                return None
+            if not S.bundle_eligible(b["meta"], cut):
+                lin = b["meta"].get("lineage") or {}
+                raise CutoffViolation(f"bundle {bundle_id} (knowledge cutoff {lin.get('cutoff')}, last eligible observation {lin.get('max_eligible_observation')}, trained through {b['meta'].get('train_through')}) is not eligible for cutoff {cut.isoformat()}")
+        else:
+            b = S.eligible_bundle(scope, cut)
+            if b is None:
+                return {"schema": SCHEMA, "unsupported": True, "reason": f"no bundle trained before {cut.date()} for {scope.season} {scope.stype}; train a cutoff bundle (POST /api/historical/bundle)", "cutoff": cutoff, "mode": mode}
+    else:
+        b = S.load(scope, bundle_id)
     if b is None:
         return None
     results = []
@@ -66,7 +94,9 @@ def infer(scope: Scope, states: list[dict], bundle_id: str | None = None) -> dic
     m = b["meta"]
     from ..learning import registry
     status = "validated" if (m.get("bundle_id") and registry.published_for(m["key"]) == m.get("bundle_id")) else ("pinned" if bundle_id else "legacy")
-    return {"schema": SCHEMA, "bundle_id": m.get("bundle_id"), "validation_status": status, "data_freshness": m.get("lineage", {}).get("games", {}).get("last_date"), "model_version": m["model_version"], "train_through": m["train_through"], "calibration_train_through": m.get("calibration_train_through"),
+    integrity = pit.describe(mode if cut is not None else "completed_game", cut) if cut is not None else None
+    return {"schema": SCHEMA, "bundle_id": m.get("bundle_id"), "validation_status": status, "retrospective": bool(retrospective), "cutoff": cutoff, "replay_integrity": integrity,
+            "max_eligible_observation": (m.get("lineage") or {}).get("max_eligible_observation"), "knowledge_mode": (m.get("lineage") or {}).get("knowledge_mode"), "data_freshness": m.get("lineage", {}).get("games", {}).get("last_date"), "model_version": m["model_version"], "train_through": m["train_through"], "calibration_train_through": m.get("calibration_train_through"),
             "serving_note": "served models are fitted on every game through train_through; calibration numbers come from a fit through calibration_train_through scored on later games",
             "fitted_at": m["fitted_at"], "lineage": m.get("lineage"),
             "scope": {"season": scope.season, "stype": scope.stype}, "n": len(results), "results": results,

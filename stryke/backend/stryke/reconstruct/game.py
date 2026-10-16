@@ -82,6 +82,20 @@ def _ft_type(a: dict, prev_fg_made_by: dict, clock: str) -> str:
     return "shooting"
 
 
+def _infer_possession(at: str | None, sub: str | None, tri: str | None, opp: dict, poss_cur: dict | None) -> str | None:
+    """Sources without a `possession` field (ESPN): the offence is the acting team of an offensive event; a defensive
+    rebound, a steal or a turnover hands the next possession to the other team; period starts and dead balls keep it."""
+    if tri not in opp:
+        return poss_cur["off"] if poss_cur else None
+    if at in ("2pt", "3pt", "freethrow", "turnover", "jumpball"):
+        return tri
+    if at == "rebound":
+        return tri if sub == "offensive" else tri   # a defensive rebound is credited to the rebounding team = new offence
+    if at == "foul" and sub == "offensive":
+        return tri
+    return poss_cur["off"] if poss_cur else None
+
+
 def _box_players(box: dict | None) -> dict[int, dict]:
     out = {}
     if not box:
@@ -263,7 +277,9 @@ def build(gid: str, actions: list[dict], box: dict | None, meta: dict | None = N
             if pid and pid in pteam:
                 tri = pteam[pid]
             ptm = id_tri.get(a.get("possession"))
-            # ----- possession bookkeeping (feed `possession` team drives it)
+            if ptm is None and a.get("possession") is None:
+                ptm = _infer_possession(at, sub, tri, opp, poss_cur)
+            # ----- possession bookkeeping (feed `possession` team drives it; inferred from the acting team when absent)
             if ptm and poss_cur is not None and ptm != poss_cur["off"]:
                 close_possession(t)
             if ptm and poss_cur is None and at not in ("period",):
@@ -502,7 +518,8 @@ def build(gid: str, actions: list[dict], box: dict | None, meta: dict | None = N
     fga_from_shots = len(shots)
     checks["shots_eq_fga"] = fga_from_shots == sum(tr["pbp_fga"] for tr in team_rows)
     checks["shot_pts_eq_fg_pts"] = sum(s_["pts"] for s_ in shots) == sum(tr["pbp_pts"] - tr["pbp_ftm"] for tr in team_rows)
-    game = {"gid": gid, "season": config.season_of(gid), "stype": config.stype_of(gid), "date": meta.get("date"),
+    last_wall = max((a.get("timeActual") or "" for a in acts), default="") or None
+    game = {"gid": gid, "season": config.season_of(gid), "stype": config.stype_of(gid), "date": meta.get("date"), "final_at": last_wall,
             "tip": meta.get("tip"), "home": home, "away": away, "home_id": home_id, "away_id": away_id,
             "status": meta.get("status"), "status_text": (meta.get("status_text") or "").strip() or None,
             "home_pts": meta.get("home_score") if meta.get("home_score") is not None else sh,

@@ -68,3 +68,38 @@ MODELS/bundles/<bundle_id>/  immutable  ──► published.json (pointer per sc
 - **Audit** (`models/audit.py`): game-clustered bootstrap of loss differences, ECE, by-zone and rare-location checks,
   predictive-interval coverage, ablations by feature group, possession accounting identities, Machine interface
   checks. `learning/report.py` turns the audit files into `docs/ACCEPTANCE_REPORT.md`.
+
+## Historical archive, point-in-time reconstruction and replay (Phase II.c)
+
+- **Sources by era** (`sources/`): the NBA liveData mirror (`livedata.py`) serves every game from 2019-20 (regular,
+  play-in, playoffs, the 2020 bubble, in-season tournament) and is 403 for earlier seasons; `espn.py` serves
+  2015-16 → 2018-19 from the ESPN site API (scoreboard by date, summary per event) and normalizes plays into the same
+  liveData-shaped `actions` + box the reconstruction engine consumes (shot coordinates in feet → tenths of a foot,
+  basket at (25, 0); substitutions; period/clock; wallclocks). ESPN games carry a synthetic game id
+  `E<yy><stype digit><espn id>` and ESPN players are cross-referenced to NBA personIds (`ingest/xref.py`: news-feed
+  and name match; otherwise a stable synthetic id ≥ 9e9).
+- **Ingestion** (`ingest/historical.py`): resumable season jobs (liveData id enumeration, ESPN by date), raw copies
+  kept per game, checkpoints in `STATE/historical_progress.json`, per-season coverage report (games, source, events,
+  possessions, timestamp quality, box-vs-play-by-play field-goal gap, limitations) and a per-team reconciliation list
+  (`/api/historical/quality`). ESPN games are versioned by engine + normalizer (`espn-1.3`); empty play feeds are
+  `pbp_unavailable`, all-zero boxes are `BOX_UNAVAILABLE` (null, never 0).
+- **Temporal metadata**: every event keeps its feed wallclock (`time_actual`); every game stores `tip` and `final_at`
+  (last event wallclock); every bundle stores `train_through`, `lineage.cutoff`, `lineage.max_eligible_observation`;
+  every historical answer carries `prediction_timestamp`, `feature_data_cutoff`, `training_data_cutoff` and the
+  replay-integrity block. Publication logs do not exist for archived feeds, so no mode is certified zero-leakage.
+- **Knowledge modes** (`metrics/pit.py`, `Scope.mode`): `completed_game` (last event wallclock < T; a game in progress at T is excluded), `strict` (final_at + 30 min ≤ T,
+  games without final_at excluded), `reconstructed_intragame` (strict + in-progress events with wallclock + 45 s ≤ T),
+  `retrospective` (diagnostic, labelled). Every metric query goes through `Scope.game_where`, so the same rule governs
+  boards, player pages, lineup projection, features and training.
+- **Cutoff bundles** (`models/service.py`): `Scope(as_of=T)` fits are keyed `season_stype@date`, immutable and
+  registered like any other bundle; `bundle_eligible` is timestamp-precise (own knowledge cutoff ≤ T, or last eligible
+  observation < T); `eligible_bundle` resolves the newest eligible one. The Machine (`models/machine.py`) rejects a
+  pinned bundle that fails the check (`CutoffViolation`, HTTP 409) unless `retrospective=True`, which is labelled.
+- **Replay** (`historical/replay.py`): `state_at(gid, elapsed)` rebuilds score, clock, fives, fouls, bonus, minutes
+  and stats-so-far from stored events; `infer_at` runs the Machine on that state with `cutoff = event wallclock +
+  latency` and an eligible bundle; `timeline` feeds the scrubber. `historical/demo.py` writes the demonstration records.
+- **Walk-forward and backtests** (`historical/walkforward.py`, `historical/backtest.py`): per-window cutoff bundles
+  (prior = previous season's bundle, strength validated on the window's own holdout), pregame backtests with projected
+  starters, in-game backtests at several elapsed points, every prediction persisted with its audit record.
+- **UI**: History → Historical Replay / Data Coverage / Model Comparison / Backtesting; the toolbar's point-in-time
+  control adds `as_of` + `mode` to every statistical page.

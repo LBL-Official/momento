@@ -74,3 +74,24 @@ def local_gids(season: str | None = None) -> set[str]:
                 if (sd / f"{gid}_box.json.gz").exists():
                     out.add(gid)
     return out
+
+
+def read_raw_named(gid: str, kind: str):
+    """Raw file of a non-liveData source (e.g. ESPN summary) stored under raw/<season>/<gid>_<kind>.json.gz."""
+    for root in [config.RAW] + config.SIBLING_RAW:
+        p = root / _season_dir(gid) / f"{gid}_{kind}.json.gz"
+        if p.exists():
+            return json.loads(gzip.decompress(p.read_bytes()))
+    return None
+
+
+def save_raw_named(gid: str, kind: str, obj) -> None:
+    d = config.RAW / _season_dir(gid)
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f"{gid}_{kind}.json.gz.tmp"
+    tmp.write_bytes(gzip.compress(json.dumps(obj).encode()))
+    tmp.replace(d / f"{gid}_{kind}.json.gz")
+
+
+def _season_dir(gid: str) -> str:
+    return config.season_of(gid)

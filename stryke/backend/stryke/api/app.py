@@ -6,6 +6,7 @@ The frontend is served by Vite in dev (proxying /api and /img here) and from fro
 from __future__ import annotations
 
 import datetime as dt
+import json
 import threading
 import time
 from pathlib import Path
@@ -17,10 +18,12 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from .. import __version__, calendar as cal, config
-from ..ingest import backfill
+from ..ingest import backfill, historical
+from ..historical import replay as hist_replay, walkforward, backtest as hist_backtest, demo as hist_demo
 from ..lineup import engine as lineup_engine
 from ..metrics import lineups as lineup_metrics, players as player_metrics, registry, shotprofile
 from ..metrics.scope import Scope, parse_as_of
+from ..metrics import pit
 from ..models import service as models
 from ..models import dependency, machine, validation as model_validation
 from ..learning import registry as model_registry, supervisor, rotation as rotation_learning, unsupervised, drift as drift_mod
@@ -77,9 +80,9 @@ def invalidate_cache(prefix: str | None = None) -> None:
 
 
 def _scope(season: str, stype: str, as_of: str | None = None, last_n: int | None = None, exclude_gid: str | None = None,
-           opp: str | None = None, home: bool | None = None, date_from: str | None = None, date_to: str | None = None) -> Scope:
+           opp: str | None = None, home: bool | None = None, date_from: str | None = None, date_to: str | None = None, mode: str = "completed_game") -> Scope:
     return Scope(season=season, stype=stype, as_of=parse_as_of(as_of), last_n=last_n, exclude_gid=exclude_gid, opp=team_tri(opp) if opp else None,
-                 home=home, date_from=date_from, date_to=date_to)
+                 home=home, date_from=date_from, date_to=date_to, mode=mode if mode in pit.MODES else "completed_game")
 
 
 def _team(tri: str) -> dict:
@@ -594,7 +597,11 @@ def machine_bundles(key: str | None = None):
 @app.post("/api/machine/v1/infer")
 async def machine_infer(request: Request):
     body = await request.json()
-    out = machine.infer(Scope(season=body["season"], stype=body["stype"]), body.get("states", [])[:1000], bundle_id=body.get("bundle_id"))
+    try:
+        out = machine.infer(Scope(season=body["season"], stype=body["stype"]), body.get("states", [])[:1000], bundle_id=body.get("bundle_id"), cutoff=body.get("cutoff"),
+                            mode=body.get("mode", "completed_game"), retrospective=bool(body.get("retrospective", False)))
+    except machine.CutoffViolation as e:
+        raise HTTPException(409, str(e))
     if out is None:
         raise HTTPException(404, f"no fitted models for {body['season']} {body['stype']}")
     return out
@@ -622,6 +629,203 @@ def validation_pregame(season: str, stype: str, from_date: str, to_date: str, ma
 @app.get("/api/validation")
 def validation_list():
     return {"running": _val_job["running"], "status": _val_job, "results": model_validation.list_results()}
+
+
+# ------------------------------------------------------------------ historical archive
+@app.post("/api/historical/run")
+def historical_run(seasons: str, max_games: int | None = None):
+    job = _jobs.get("historical")
+    if job and job.running():
+        return {"started": False, "status": job.status()}
+    job = historical.HistoricalJob(seasons=[s_.strip() for s_ in seasons.split(",") if s_.strip()], max_games=max_games).start()
+    _jobs["historical"] = job
+    threading.Thread(target=lambda: (job._thread.join(), invalidate_cache()), daemon=True).start()
+    return {"started": True, "status": job.status()}
+
+
+@app.post("/api/historical/stop")
+def historical_stop():
+    job = _jobs.get("historical")
+    if job:
+        job.stop()
+    return {"stopping": bool(job and job.running())}
+
+
+@app.get("/api/historical/status")
+def historical_status():
+    job = _jobs.get("historical")
+    return {"running": bool(job and job.running()), "status": job.status() if job else None, "progress": {k: {kk: (len(vv) if isinstance(vv, (list, dict)) else vv) for kk, vv in v.items()} for k, v in historical.load_progress().items()}}
+
+
+@app.get("/api/historical/coverage")
+def historical_coverage():
+    return {"seasons": cached("hist-coverage", 120, historical.coverage_report), "supported_seasons": list(config.SUPPORTED_SEASONS), "livedata_from": config.LIVEDATA_FROM_SEASON}
+
+
+# ------------------------------------------------------------------ historical replay / backtests / walk-forward
+@app.get("/api/historical/day")
+def historical_day(date: str, cutoff: str | None = None, mode: str = "completed_game"):
+    """Games on a day with their status at the cutoff (default: end of that day)."""
+    d = dt.date.fromisoformat(date)
+    cut = parse_as_of(cutoff) or dt.datetime.combine(d, dt.time(23, 59), tzinfo=dt.timezone.utc)
+    games = db.q("SELECT gid, season, stype, date, tip, final_at, home, away, home_pts, away_pts, periods, source_pbp FROM games WHERE date = ? ORDER BY tip, gid", [d])
+    out = []
+    for g in games:
+        tip, fin = g["tip"], g["final_at"]
+        status = "not_started" if (tip and tip > cut) else ("final_known" if (fin and fin + pit.FINAL_BUFFER <= cut) else ("in_progress_or_unpublished" if tip else "unknown"))
+        out.append({**{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in g.items()}, "status_at_cutoff": status})
+    known = db.q("SELECT count(*) n FROM games g WHERE g.date < ? AND final", [d])[0]["n"]
+    return {"date": date, "cutoff": cut.isoformat(), "mode": mode, "integrity": pit.describe(mode, cut), "games": out, "games_final_before_day": known}
+
+
+@app.get("/api/historical/replay/{gid}")
+def historical_replay(gid: str, elapsed: float | None = None, mode: str = "reconstructed_intragame", bundle_id: str | None = None, retrospective: bool = False, offense: str | None = None, infer: bool = True):
+    if elapsed is None:
+        t = hist_replay.timeline(gid)
+        if t is None:
+            raise HTTPException(404, "game not stored")
+        return t
+    st = hist_replay.state_at(gid, elapsed, mode)
+    if st is None:
+        raise HTTPException(404, "game not stored")
+    if not infer:
+        return {"state": st}
+    return hist_replay.infer_at(gid, elapsed, mode=mode, bundle_id=bundle_id, retrospective=retrospective, offense=offense)
+
+
+@app.get("/api/historical/pregame/{gid}")
+def historical_pregame(gid: str, mode: str = "completed_game", bundle_id: str | None = None, retrospective: bool = False, offense: str | None = None):
+    r = hist_replay.infer_at(gid, None, mode=mode, bundle_id=bundle_id, retrospective=retrospective, offense=offense)
+    if r is None:
+        raise HTTPException(404, "game not stored")
+    return r
+
+
+_hist_job: dict = {"running": False, "phase": None, "kind": None, "error": None}
+
+
+def _bg(kind, fn):
+    if _hist_job["running"]:
+        return {"started": False, "status": _hist_job}
+    def run():
+        _hist_job.update(running=True, phase="starting", kind=kind, error=None)
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            _hist_job["error"] = f"{type(e).__name__}: {e}"
+        finally:
+            _hist_job.update(running=False, phase=None)
+    threading.Thread(target=run, daemon=True).start()
+    return {"started": True}
+
+
+@app.post("/api/historical/repair-final-at")
+def historical_repair_final_at():
+    """Backfill games.final_at (last event wallclock) for games stored before the column existed. Idempotent."""
+    c = db.connect()
+    before = c.execute("SELECT count(*) FROM games WHERE final_at IS NULL").fetchone()[0]
+    c.execute("""UPDATE games SET final_at = sub.t FROM (SELECT gid, max(try_cast(time_actual AS TIMESTAMPTZ)) t FROM events WHERE time_actual IS NOT NULL GROUP BY gid) sub
+                 WHERE games.gid = sub.gid AND games.final_at IS NULL""")
+    after = c.execute("SELECT count(*) FROM games WHERE final_at IS NULL").fetchone()[0]
+    _cache.clear()
+    return {"missing_before": before, "missing_after": after, "repaired": before - after}
+
+
+@app.get("/api/historical/quality")
+def historical_quality(season: str, stype: str | None = None, limit: int = 100):
+    """Per-game reconciliation of the reconstruction against the source box (team level): games whose play-by-play
+    totals differ from the box, largest first. Read-only; gaps are reported, never filled in."""
+    w, p = ["g.season = ?"], [season]
+    if stype:
+        w.append("g.stype = ?"); p.append(stype)
+    rows = db.q(f"""SELECT g.gid, g.date, g.stype, t.team, t.box_pts, t.pbp_pts, t.box_fgm, t.pbp_fgm, t.box_fga, t.pbp_fga, t.box_ftm, t.pbp_ftm, t.box_tov, t.pbp_tov, g.max_pts_diff, g.max_min_diff, g.engine_version
+                    FROM team_game t JOIN games g USING (gid) WHERE {' AND '.join(w)}
+                    ORDER BY abs(coalesce(t.box_fgm, 0) - coalesce(t.pbp_fgm, 0)) + abs(coalesce(t.box_pts, 0) - coalesce(t.pbp_pts, 0)) DESC LIMIT ?""", p + [limit])
+    summ = db.q(f"""SELECT count(*) teams, sum(CASE WHEN t.box_fgm = t.pbp_fgm THEN 1 ELSE 0 END) fgm_exact, sum(CASE WHEN t.box_pts = t.pbp_pts THEN 1 ELSE 0 END) pts_exact,
+                           sum(CASE WHEN coalesce(t.box_fgm, 0) = 0 THEN 1 ELSE 0 END) box_missing, avg(t.box_fgm - t.pbp_fgm) fgm_gap_mean
+                    FROM team_game t JOIN games g USING (gid) WHERE {' AND '.join(w)}""", p)[0]
+    return {"season": season, "stype": stype, "summary": summ, "worst": rows}
+
+
+@app.post("/api/historical/repair-empty-games")
+def historical_repair_empty_games():
+    """Remove stored games that have no events (an empty source play feed stored before the MIN_PLAYS guard): box-only
+    rows would otherwise distort per-player rates. The games stay listed in the ingestion checkpoint as pbp_unavailable."""
+    c = db.connect()
+    gids = [r[0] for r in c.execute("SELECT g.gid FROM games g WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.gid = g.gid)").fetchall()]
+    if gids:
+        with db._lock:
+            c.execute("BEGIN")
+            for t in db.GAME_TABLES:
+                c.execute(f"DELETE FROM {t} WHERE gid IN ({','.join('?' * len(gids))})", gids)
+            c.execute("COMMIT")
+        prog = historical.load_progress()
+        for g in gids:
+            season = config.season_of(g)
+            prog.setdefault(season, {}).setdefault("pbp_unavailable", {})[g] = 0
+        historical.save_progress(prog)
+    _cache.clear()
+    return {"removed": gids}
+
+
+@app.post("/api/historical/demo")
+def historical_demo(gid: str, train: bool = True, mode: str = "completed_game"):
+    """Mandatory demonstration record for one game (pregame cutoff = tip): permitted state, eligible bundle, inference, exclusions, determinism."""
+    return hist_demo.run_game(gid, train_if_missing=train, mode=mode)
+
+
+@app.post("/api/historical/demo/replay")
+def historical_demo_replay(gid: str, n_points: int = 5, mode: str = "reconstructed_intragame"):
+    return hist_demo.replay_possessions(gid, n_points=n_points, mode=mode)
+
+
+@app.get("/api/historical/demo")
+def historical_demo_list():
+    out = []
+    for p in sorted(hist_demo.OUT.glob("*.json")) if hist_demo.OUT.exists() else []:
+        try:
+            out.append(json.loads(p.read_text()))
+        except ValueError:
+            continue
+    return {"records": out}
+
+
+@app.post("/api/historical/bundle")
+def historical_bundle(season: str, stype: str, cutoff: str, mode: str = "completed_game"):
+    """Train (reproducibly) and register a bundle using only games eligible before the cutoff."""
+    sc = Scope(season=season, stype=stype, as_of=parse_as_of(cutoff), mode=mode)
+    return _bg("cutoff_bundle", lambda: models.fit(sc, publish=True))
+
+
+@app.post("/api/historical/walkforward")
+def historical_walkforward(season: str, stype: str = "regular", step_days: int = 30, warmup_days: int = 30, max_steps: int | None = None):
+    return _bg("walkforward", lambda: walkforward.run(season, stype, step_days, warmup_days, max_steps, progress=lambda ph: _hist_job.__setitem__("phase", ph)))
+
+
+@app.get("/api/historical/walkforward")
+def historical_walkforward_results():
+    return {"job": _hist_job, "results": walkforward.results()}
+
+
+@app.post("/api/historical/backtest/pregame")
+def historical_backtest_pregame(season: str, stype: str, from_date: str, to_date: str, max_games: int = 30, train_cutoff: bool = False, mode: str = "completed_game"):
+    return _bg("backtest_pregame", lambda: hist_backtest.pregame(season, stype, from_date, to_date, max_games, train_cutoff, mode, progress=lambda ph: _hist_job.__setitem__("phase", ph)))
+
+
+@app.post("/api/historical/backtest/ingame")
+def historical_backtest_ingame(gid: str, points: str = "300,900,1500,2100,2600", mode: str = "reconstructed_intragame", bundle_id: str | None = None, retrospective: bool = False):
+    return hist_backtest.ingame(gid, [float(x) for x in points.split(",") if x], mode, bundle_id, retrospective)
+
+
+@app.get("/api/historical/backtests")
+def historical_backtests(run_id: str | None = None):
+    if run_id:
+        p = hist_backtest.OUT / f"{run_id}.json"
+        if not p.exists():
+            raise HTTPException(404)
+        import json as _json
+        return _json.loads(p.read_text())
+    return {"job": _hist_job, "runs": hist_backtest.results()}
 
 
 # ------------------------------------------------------------------ autonomous learning

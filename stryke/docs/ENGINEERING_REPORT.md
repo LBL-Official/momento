@@ -252,3 +252,57 @@ Not done / honest limits: the usage model still carries its alternative-invarian
 next bundle version; no neural embeddings (not justified by the data size); substitution *transition probabilities*
 are observed statistics, not yet a fitted transition model; the preseason bundle serves player-level models because
 no context validates on 54 games; xPPP ties the league mean at the lineup level.
+
+# Phase II.c addendum — 2015–present historical intelligence, point-in-time reconstruction, zero-leakage replay (2026-10-16)
+
+## Source audit (what exists, what does not)
+
+| Era | Play-by-play | Coordinates | Lineups / subs | Wallclocks | Possession field | Source |
+|---|---|---|---|---|---|---|
+| 2019-20 → 2026-27 | NBA liveData (S3 origin mirror) | tenths of a foot, NBA area labels | starters + substitution actions | `timeActual` per event | yes | `sources/livedata.py` |
+| 2015-16 → 2018-19 | ESPN site API summary plays | feet (converted), no area labels | starters + substitution plays | `wallclock` per play | no (inferred from the acting team) | `sources/espn.py` |
+
+Not available anywhere for the historical range and therefore never fabricated: order-book style tracking, defender
+locations, shot-clock readings, historical injury reports, lineup announcements with timestamps, feed publication logs.
+stats.nba.com (nba_api) hangs from this machine and was not used.
+
+## Defects found and fixed during the historical verification (in order found)
+
+1. **Replay panel never loaded a state on first open** — the state effect did not depend on the loaded timeline (`History.tsx`).
+2. **Games stored before the `final_at` column existed had no finalization wallclock** (2,637 games) — `POST /api/historical/repair-final-at` backfills it from the last event wallclock; strict mode would otherwise have excluded every pre-migration season.
+3. **Bundle eligibility was date-granular** — a bundle trained at 16:30 on a day could not serve 16:31 the same day although earlier games that day were legitimately eligible; `service.bundle_eligible` is now timestamp-precise (own knowledge cutoff ≤ T **and** last eligible observation < T).
+4. **`completed_game` admitted games in progress at the cutoff** (rule was `tip < T`) — the 2023-11-01 demonstration bundle showed a last eligible observation (18:32) after its own cutoff (16:30). Rule is now `coalesce(final_at, tip) < T`; every cutoff bundle fit under the old rule was withdrawn (registry events) and refit.
+5. **ESPN period-start markers carried a 0–0 score**, so the running-score delta went negative at each period start and the first possession of the next period absorbed all prior points (E[pts | missed] ≈ 1.0, xPPP ≈ 1.8 on ESPN-era bundles). Normalizer `espn-1.2` carries the previous period's final score; ESPN games are keyed by engine + normalizer version and were re-ingested; bundles trained on the corrupted possessions were withdrawn.
+6. **ESPN "Offensive Charge" counted as a turnover next to the paired "Offensive Foul Turnover" play** (turnovers over-counted by the number of charges) — the charge is now the offensive foul (`espn-1.1`).
+7. **Two 2018-19 preseason games had an empty ESPN play feed and were stored as reconstructed games with box-only rows** — the ingestion now records games with fewer than 50 plays as `pbp_unavailable` and never stores them; `POST /api/historical/repair-empty-games` removed the two.
+8. **The ESPN 2015-16 feed omits some made field goals** (box FGM − play-by-play made FG ≈ 3 per game in the regular season; team scores are still exact because points come from the feed's running score). This is a source gap, reported per season (`fgm_gap_mean`) and per game (`max_pts_diff`, `team_game.box_fgm` vs `pbp_fgm`), never filled in.
+9. **Some 2015-16 ESPN summaries ship a box with every stat at zero or `--` although the plays exist** (102 of 1,018 team rows at the time of the check). Normalizer `espn-1.3` marks such a box `BOX_UNAVAILABLE`: player and team box columns are null (never 0), starter flags and names are kept, team points come from the running score, and `GET /api/historical/quality?season=` lists per-team box-vs-play-by-play reconciliation (largest gaps first) so the gap is visible, not filled in.
+10. **Re-ingestion after a normalizer change skipped dates already walked** (ESPN checkpoints are per date) — a season whose stored ESPN games carry an older engine + normalizer version now re-walks every date; cached raw copies rebuild without the network delay.
+11. **Test suite order dependence** — the store module's 3-game assertions and the "no models fitted → 404" check failed when the whole suite shared one session store; every test module now gets its own data directory.
+
+## Temporal metadata model
+
+Event time (`clock`/`period`, `time_actual`), first-observed time (`fetched_at` in provenance), ingestion time
+(`ingest_log.at`), finalization time (`games.final_at` = last event wallclock), bundle training cutoff
+(`meta.train_through`, `lineage.cutoff`, `lineage.max_eligible_observation`), prediction time (`audit.prediction_timestamp`).
+Correction time is not available (the archived feeds are single snapshots), which is documented on every answer.
+
+## Replay integrity modes
+
+See `docs/ARCHITECTURE.md` → knowledge modes. The UI labels each answer with the mode and the sentence
+"certified zero-leakage: no" plus the reason (no publication logs).
+
+## Point-in-time store, cutoff bundles, Machine contract
+
+`Scope(as_of, mode)` restricts every query; bundles trained with a cutoff are immutable and registered; the Machine
+rejects ineligible bundles with HTTP 409 and labels retrospective use. Same-day precision: a bundle trained at 18:00 UTC
+on a given day (earlier games that day eligible) serves 18:01 but is rejected at 17:59 (`tests/test_leakage.py`).
+
+## Verification
+
+`tests/test_leakage.py` (temp store, 70 games): future-game mutation (flipped shot results and tripled points in a
+later game change neither the pinned prediction nor a refit), future-lineup mutation, future-model rejection,
+season-average contamination, strict-mode exclusion without finalization time, cross-season prior not from the
+future, lineup hindsight kept as evaluation target only, same-day timestamp precision.
+
+Results of the walk-forward, backtests, coverage and the mandatory demonstration: `docs/HISTORICAL_REPORT.md`.

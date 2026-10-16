@@ -33,7 +33,8 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML
 
 # Seasons STRYKE knows how to serve. Adding a season is data, not code: it is derived from game ids present in the
 # store plus the official schedule.
-SUPPORTED_SEASONS = ("2024-25", "2025-26", "2026-27")
+SUPPORTED_SEASONS = ("2015-16", "2016-17", "2017-18", "2018-19", "2019-20", "2020-21", "2021-22", "2022-23", "2023-24", "2024-25", "2025-26", "2026-27")
+LIVEDATA_FROM_SEASON = "2019-20"     # the NBA liveData mirror serves play-by-play from this season; earlier seasons come from ESPN
 STYPES = {"1": "preseason", "2": "regular", "3": "allstar", "4": "playoffs", "5": "playin", "6": "cup"}
 
 REG_PERIOD_S = 720
@@ -47,9 +48,13 @@ def ensure_dirs() -> None:
 
 
 def season_of(gid: str) -> str:
-    y = 2000 + int(gid[3:5])
+    """NBA ids: 0SSYYNNNNN (YY = season start year). ESPN-derived ids: E<yy><stype digit><espn id>."""
+    if gid.startswith("E"):
+        y = 2000 + int(gid[1:3])
+    else:
+        y = 2000 + int(gid[3:5])
     return f"{y}-{(y + 1) % 100:02d}"
 
 
 def stype_of(gid: str) -> str:
-    return STYPES.get(gid[2], "other")
+    return STYPES.get(gid[3] if gid.startswith("E") else gid[2], "other")

@@ -12,7 +12,7 @@ export function Nav({ meta, route, scope }: { meta: Meta | null; route: string; 
     const h = setTimeout(() => getJson<{ players: any[] }>("/api/players/search", { q }).then((r) => setHits(r.players)).catch(() => setHits([])), 120);
     return () => clearTimeout(h);
   }, [q]);
-  const items: [string, string][] = [["#/", "STRYKE"], ["#/teams", "Teams"], ["#/games", "Games"], ["#/players", "Players"], ["#/learning", "Learning"]];
+  const items: [string, string][] = [["#/", "STRYKE"], ["#/teams", "Teams"], ["#/games", "Games"], ["#/players", "Players"], ["#/learning", "Learning"], ["#/history", "History"]];
   const active = (h: string) => (h === "#/" ? route === "" || route.startsWith("team") : route.startsWith(h.slice(2)));
   return (
     <nav className="nav">

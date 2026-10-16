@@ -95,6 +95,24 @@ champion with a game-clustered bootstrap, and calibration is within bounds. Mach
 (`/api/machine/v1/bundles`). Page: **Learning** in the navigation. Methodology: Settings → Statistical Methodology →
 Autonomous learning.
 
+## Historical archive and point-in-time replay (Phase II.c)
+
+- **Sources**: NBA liveData mirror for 2019-20 → current (play-in, playoffs and the 2020 bubble included); ESPN site API for
+  2015-16 → 2018-19, normalized to the same event schema (`sources/espn.py`); per-season coverage, source and
+  timestamp quality under History → Data Coverage (`/api/historical/coverage`). Resumable ingestion with checkpoints
+  (`ingest/historical.py`).
+- **Point-in-time rules** (`metrics/pit.py`): `completed_game` (last event wallclock before the cutoff), `strict` (finalization wallclock + 30 min), 
+  `reconstructed_intragame` (event wallclock + 45 s), `retrospective` (diagnostic). No mode is certified zero-leakage:
+  historical feeds carry event wallclocks, not publication logs, and every answer says so.
+- **Cutoff-eligible bundles**: `Scope(as_of=T)` fits are keyed by cutoff; the Machine interface rejects any bundle
+  trained past the cutoff (409) and otherwise resolves the newest eligible one (`service.eligible_bundle`).
+- **Replay** (`historical/replay.py`): state at any elapsed second of a stored game (score, clock, fives, fouls, bonus,
+  stats so far) with inference at that state; **walk-forward** (`historical/walkforward.py`) and **backtests**
+  (`historical/backtest.py`) persist audited predictions; **leakage tests** in `tests/test_leakage.py`.
+- **UI**: History → Historical Replay / Data Coverage / Model Comparison / Backtesting; every statistical page accepts
+  `as_of` + `mode` (toolbar "set point-in-time cutoff").
+- **Report**: `docs/HISTORICAL_REPORT.md` (regenerate with `backend/.venv/bin/python -m stryke.historical.report`).
+
 ## Season / competition logic
 
 The default competition comes from the official NBA schedule file: 2026-27 preseason until the first

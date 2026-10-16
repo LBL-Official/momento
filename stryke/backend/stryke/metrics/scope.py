@@ -22,13 +22,16 @@ class Scope:
     date_to: str | None = None
     gids: list[str] | None = None
     extra: dict = field(default_factory=dict)
+    mode: str = "completed_game"           # point-in-time knowledge mode (see metrics/pit.py)
 
     def game_where(self, alias: str = "g") -> tuple[str, list]:
+        from . import pit
         w = [f"{alias}.season = ?", f"{alias}.stype = ?", f"{alias}.final"]
         p: list = [self.season, self.stype]
         if self.as_of is not None:
-            w.append(f"{alias}.tip < ?")
-            p.append(self.as_of)
+            clause, nb = pit.game_clause(self.mode, alias)
+            w.append(clause)
+            p.extend([self.as_of] * nb)
         if self.exclude_gid:
             w.append(f"{alias}.gid <> ?")
             p.append(self.exclude_gid)
@@ -45,7 +48,7 @@ class Scope:
 
     def key(self) -> str:
         return "|".join(str(x) for x in (self.season, self.stype, self.as_of, self.exclude_gid, self.team, self.opp, self.home,
-                                         self.last_n, self.date_from, self.date_to, tuple(self.gids or [])))
+                                         self.last_n, self.date_from, self.date_to, tuple(self.gids or []), self.mode))
 
 
 def parse_as_of(s: str | None) -> dt.datetime | None:

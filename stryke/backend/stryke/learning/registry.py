@@ -49,7 +49,7 @@ def _atomic_write(p: Path, obj) -> None:
 def bundle_id_for(meta: dict) -> str:
     h = hashlib.sha1(json.dumps({k: meta.get(k) for k in ("key", "fitted_at", "n_shots", "n_poss", "prior_strength", "serve_levels", "hp")}, sort_keys=True, default=str).encode()).hexdigest()[:8]
     stamp = (meta.get("fitted_at") or "")[:19].replace("-", "").replace(":", "").replace("T", "-")
-    return f"{meta['key']}-{stamp}-{h}"
+    return f"{meta['key'].replace('@', '_at_')}-{stamp}-{h}"
 
 
 def store_bundle(src_dir: Path, meta: dict) -> str:
@@ -80,7 +80,7 @@ def list_bundles(key: str | None = None) -> list[dict]:
         for d in sorted(bundles_dir().iterdir()):
             m = _read(d / "meta.json", None)
             if m and (key is None or m.get("key") == key):
-                out.append({k: m.get(k) for k in ("bundle_id", "key", "season", "stype", "fitted_at", "train_through", "calibration_train_through", "model_version", "engine_version", "n_shots", "n_poss", "serve_levels", "prior_strength", "hp", "seconds")})
+                out.append({k: m.get(k) for k in ("bundle_id", "key", "season", "stype", "fitted_at", "train_through", "calibration_train_through", "model_version", "engine_version", "n_shots", "n_poss", "serve_levels", "prior_strength", "hp", "seconds", "lineage")})
     return out
 
 

@@ -21,7 +21,7 @@ SCHEMAS: dict[str, list[tuple[str, str]]] = {
               ("status_text", "VARCHAR"), ("home_pts", "INTEGER"), ("away_pts", "INTEGER"), ("periods", "INTEGER"),
               ("length_s", "DOUBLE"), ("arena", "VARCHAR"), ("attendance", "INTEGER"), ("inferred_gaps", "INTEGER"),
               ("n_events", "INTEGER"), ("n_possessions", "INTEGER"), ("max_min_diff", "DOUBLE"), ("max_pts_diff", "INTEGER"),
-              ("segments_not_5v5", "INTEGER"), ("final", "BOOLEAN"), ("source_box", "VARCHAR"), ("source_pbp", "VARCHAR"),
+              ("segments_not_5v5", "INTEGER"), ("final", "BOOLEAN"), ("final_at", "TIMESTAMPTZ"), ("source_box", "VARCHAR"), ("source_pbp", "VARCHAR"),
               ("fetched_at", "VARCHAR"), ("ingested_at", "TIMESTAMPTZ"), ("engine_version", "VARCHAR")],
     "team_game": [("gid", "VARCHAR"), ("team", "VARCHAR"), ("team_id", "BIGINT"), ("opp", "VARCHAR"), ("home", "BOOLEAN"), ("pts", "INTEGER")]
                  + [(f"box_{k}", "INTEGER") for k in ("fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "oreb", "dreb", "ast", "stl", "blk", "tov", "pf", "pts")]
@@ -102,6 +102,12 @@ def cursor() -> duckdb.DuckDBPyConnection:
 def ensure_schema(c: duckdb.DuckDBPyConnection) -> None:
     for t, cols in SCHEMAS.items():
         c.execute(f"CREATE TABLE IF NOT EXISTS {t} ({', '.join(f'\"{n}\" {ty}' for n, ty in cols)})")
+    # additive migrations for stores created by earlier versions
+    for t, cols in SCHEMAS.items():
+        have = {r[1] for r in c.execute(f"PRAGMA table_info('{t}')").fetchall()}
+        for n, ty in cols:
+            if n not in have:
+                c.execute(f'ALTER TABLE {t} ADD COLUMN "{n}" {ty}')
     for ix in INDEXES:
         c.execute(ix)
     c.execute("""CREATE OR REPLACE VIEW game_dates AS SELECT gid, season, stype, date, tip, home, away, final FROM games""")
@@ -152,7 +158,7 @@ def upsert_results(results: list[dict], c: duckdb.DuckDBPyConnection | None = No
         g = dict(r["game"])
         prov = r.get("provenance") or {}
         g.update(source_box=prov.get("box"), source_pbp=prov.get("pbp"), fetched_at=prov.get("fetched_at"),
-                 ingested_at=now, engine_version=ENGINE_VERSION)
+                 ingested_at=now, engine_version=r.get("engine_version") or ENGINE_VERSION)
         batches["games"].append(g)
         for t in ("team_game", "player_game", "segments", "events", "possessions", "shots", "ft_trips"):
             batches[t].extend(r.get(t) or [])
@@ -167,12 +173,13 @@ def upsert_results(results: list[dict], c: duckdb.DuckDBPyConnection | None = No
                 if rows:
                     tbl = _arrow(t, rows)
                     c.register(f"_in_{t}", tbl)
-                    c.execute(f"INSERT INTO {t} SELECT * FROM _in_{t}")
+                    cols = ", ".join(f'"{n}"' for n, _ in SCHEMAS[t])
+                    c.execute(f"INSERT INTO {t} ({cols}) SELECT {cols} FROM _in_{t}")
                     c.unregister(f"_in_{t}")
             c.register("_log", pa.table({"at": pa.array([now] * len(gids), pa.timestamp("us", tz="UTC")),
                                          "gid": pa.array(gids, pa.string()), "action": pa.array(["upsert"] * len(gids), pa.string()),
                                          "note": pa.array([ENGINE_VERSION] * len(gids), pa.string())}))
-            c.execute("INSERT INTO ingest_log SELECT * FROM _log")
+            c.execute('INSERT INTO ingest_log ("at", gid, action, note) SELECT "at", gid, action, note FROM _log')
             c.unregister("_log")
             c.unregister("_gids")
             c.execute("COMMIT")

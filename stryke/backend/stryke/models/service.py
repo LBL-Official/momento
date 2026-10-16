@@ -36,11 +36,62 @@ _job: dict = {"running": False, "phase": None, "key": None, "started_at": None, 
 
 
 def key_of(scope: Scope) -> str:
+    """Bundle key. A cutoff scope (as_of set) gets its own key so cutoff bundles are stored and resolved separately."""
+    if scope.as_of is not None:
+        return f"{scope.season}_{scope.stype}@{scope.as_of.date().isoformat()}"
     return f"{scope.season}_{scope.stype}"
 
 
+def _ts(x) -> dt.datetime | None:
+    if x in (None, "", "None"):
+        return None
+    if isinstance(x, dt.datetime):
+        t = x
+    else:
+        try:
+            t = dt.datetime.fromisoformat(str(x).replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+
+
+def bundle_eligible(meta: dict, cutoff: dt.datetime | dt.date) -> bool:
+    """Timestamp-precise knowledge check. A bundle may serve a prediction at `cutoff` when everything it learned from
+    was eligible before that instant: its own knowledge cutoff (lineage.cutoff, for cutoff bundles) is <= cutoff AND
+    its last eligible observation (max(final_at, tip) of the training games) is < cutoff; a full-season bundle is
+    judged by the last observation alone.
+    Without lineage the check falls back to the training date (train_through < cutoff date)."""
+    if isinstance(cutoff, dt.date) and not isinstance(cutoff, dt.datetime):
+        cut = dt.datetime.combine(cutoff, dt.time.min, tzinfo=dt.timezone.utc)
+    else:
+        cut = _ts(cutoff)
+    lin = meta.get("lineage") or {}
+    own = _ts(lin.get("cutoff"))
+    mo = _ts(lin.get("max_eligible_observation"))
+    if own is not None:
+        # both bounds: the bundle's own knowledge cutoff and the last observation it actually saw must precede T
+        # (a bundle fitted under an earlier tip-based rule can hold a game that ended after its own cutoff)
+        return own <= cut and (mo is None or mo < cut)
+    if mo is not None:
+        return mo < cut
+    tt = meta.get("train_through")
+    return bool(tt) and tt < cut.date().isoformat()
+
+
+def eligible_bundle(scope: Scope, cutoff) -> dict | None:
+    """The newest registered bundle for the season/competition that is `bundle_eligible` at `cutoff` (date or
+    datetime). Full-season bundles qualify only if their last eligible observation precedes the cutoff. None when no
+    eligible bundle exists (callers may then train a reproducible cutoff bundle with fit(Scope(as_of=cutoff)))."""
+    from ..learning import registry as model_registry
+    cands = [b for b in model_registry.list_bundles() if b["season"] == scope.season and b["stype"] == scope.stype and b.get("train_through") and bundle_eligible(b, cutoff)]
+    if not cands:
+        return None
+    best = max(cands, key=lambda b: (b["train_through"], b["fitted_at"]))
+    return load(scope, bundle_id=best["bundle_id"])
+
+
 def art_dir(scope: Scope):
-    return config.MODELS / key_of(scope)
+    return config.MODELS / key_of(scope).replace("@", "_at_")
 
 
 def _now() -> str:
@@ -80,6 +131,11 @@ def fit(scope: Scope, holdout_frac: float = 0.2, hp: dict | None = None, publish
             raise ValueError(f"not enough data in scope ({len(shots)} shots, {len(poss)} possessions)")
         ps = prior_scope(scope)
         prior_bundle = load(ps) if ps else None
+        if prior_bundle and scope.as_of is not None:
+            # a prior must itself be eligible: its last training game before the cutoff
+            lt = prior_bundle["meta"].get("train_through") or ""
+            if lt >= scope.as_of.date().isoformat():
+                prior_bundle = None
         prior = _prior_from_bundle(prior_bundle)
         cal = calibration.run(scope, shots, poss, holdout_frac, prior=prior, progress=lambda ph: _job.__setitem__("phase", ph), hp=hp)
         last_train = cal["split"]["last_train_date"]
@@ -101,7 +157,9 @@ def fit(scope: Scope, holdout_frac: float = 0.2, hp: dict | None = None, publish
         d = art_dir(scope)
         d.mkdir(parents=True, exist_ok=True)
         lineage = {"store_engine": db.ENGINE_VERSION, "games": db.q(f"SELECT count(*) AS n, min(date) AS first_date, max(date) AS last_date FROM games g WHERE {scope.game_where('g')[0]}", scope.game_where("g")[1])[0],
-                   "prior_bundle": prior["key"] if prior else None, "prior_fitted_at": prior_bundle["meta"]["fitted_at"] if prior_bundle else None}
+                   "prior_bundle": prior["key"] if prior else None, "prior_fitted_at": prior_bundle["meta"]["fitted_at"] if prior_bundle else None,
+                   "cutoff": scope.as_of.isoformat() if scope.as_of else None, "knowledge_mode": scope.mode,
+                   "max_eligible_observation": str(db.q(f"SELECT max(coalesce(final_at, tip)) AS t FROM games g WHERE {scope.game_where('g')[0]}", scope.game_where("g")[1])[0]["t"])}
         lineage["games"] = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in lineage["games"].items()}
         meta = {"key": key_of(scope), "season": scope.season, "stype": scope.stype, "fitted_at": _now(), "model_version": registry.MODEL_VERSION,
                 "engine_version": db.ENGINE_VERSION, "n_shots": len(shots), "n_poss": len(poss),

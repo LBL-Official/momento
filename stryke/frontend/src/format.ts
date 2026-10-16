@@ -19,6 +19,6 @@ export const fmt = {
   },
   date: (d: string | null | undefined) => (d ? new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"),
   dateLong: (d: string | null | undefined) => (d ? new Date(d + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "—"),
-  time: (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "—"),
+  time: (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }) : "—"),
 };
 export const STYPE_LABEL: Record<string, string> = { preseason: "Preseason", regular: "Regular season", playoffs: "Playoffs", playin: "Play-in", cup: "NBA Cup" };

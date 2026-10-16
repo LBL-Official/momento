@@ -1,5 +1,5 @@
 // Typed fetch helpers. Every statistical call carries the scope (season, stype, as_of, last_n).
-export type Scope = { season: string; stype: string; as_of?: string | null; last_n?: number | null };
+export type Scope = { season: string; stype: string; as_of?: string | null; last_n?: number | null; mode?: string };
 
 export class ApiError extends Error {
   status: number;
@@ -27,7 +27,7 @@ export async function postJson<T>(path: string, params?: Record<string, string |
 }
 
 export function scopeParams(s: Scope) {
-  return { season: s.season, stype: s.stype, as_of: s.as_of || undefined, last_n: s.last_n || undefined };
+  return { season: s.season, stype: s.stype, as_of: s.as_of || undefined, last_n: s.last_n || undefined, mode: s.mode || undefined };
 }
 
 export type Team = { id: number; tri: string; city: string; name: string; conf: string; div: string; primary: string; secondary: string; accent: string };

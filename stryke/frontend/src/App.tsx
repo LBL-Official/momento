@@ -11,6 +11,7 @@ import { MethodologyPage, SettingsPage } from "./components/Settings";
 import { LivePage } from "./components/Live";
 import { PlayersPage } from "./components/Players";
 import { LearningPage } from "./components/Learning";
+import { HistoryPage } from "./components/History";
 
 function useHash() {
   const [h, setH] = useState(window.location.hash);
@@ -32,7 +33,7 @@ export default function App() {
     const season = query.get("season") || settings.season || meta?.default.season || "2026-27";
     const stype = query.get("stype") || settings.stype || meta?.default.stype || "preseason";
     const last_n = query.get("last_n") ? Number(query.get("last_n")) : null;
-    return { season, stype, as_of: query.get("as_of") || null, last_n };
+    return { season, stype, as_of: query.get("as_of") || null, last_n, mode: query.get("mode") || undefined } as Scope;
   }, [meta, settings.season, settings.stype, query.toString()]);
   useEffect(() => { window.scrollTo(0, 0); }, [route]);
   if (err) return <div className="page"><div className="err">Cannot reach the STRYKE API: {err}. Start it with <code>stryke/bin/stryke</code>.</div></div>;
@@ -63,6 +64,8 @@ export default function App() {
     body = <PregamePage meta={meta} gid={parts[1]} scope={scope} />;
   } else if (head === "live" && parts[1]) {
     body = <LivePage meta={meta} gid={parts[1]} scope={scope} />;
+  } else if (head === "history") {
+    body = <HistoryPage meta={meta} sub={parts[1] || "replay"} />;
   } else if (head === "learning") {
     body = <LearningPage meta={meta} scope={scope} />;
   } else if (head === "settings" && parts[1] === "methodology") {
@@ -72,7 +75,7 @@ export default function App() {
   } else {
     body = <div className="empty">Unknown route.</div>;
   }
-  const showScopeBar = !["settings", "games", "game", "live", "pregame"].includes(head);
+  const showScopeBar = !["settings", "games", "game", "live", "pregame", "history"].includes(head);
   return (
     <>
       <Nav meta={meta} route={route} scope={scope} />
@@ -84,7 +87,8 @@ export default function App() {
               {meta.options.map((o) => <option key={o.season + o.stype} value={`${o.season}|${o.stype}`}>{o.label}</option>)}
             </select>
             <div className="seg">{[null, 3, 5, 10].map((n) => <button key={String(n)} className={(scope.last_n || null) === n ? "on" : ""} onClick={() => setScope({ last_n: n })}>{n ? `last ${n}` : "all games"}</button>)}</div>
-            {scope.as_of && <span className="tag projected">cutoff {scope.as_of}</span>}
+            {scope.as_of && <><span className="tag projected">cutoff {scope.as_of}{(scope as any).mode ? ` · ${(scope as any).mode}` : ""}</span><input type="datetime-local" value={scope.as_of.slice(0, 16)} onChange={(e) => setScope({ as_of: e.target.value ? e.target.value + ":00-05:00" : null })} /><button className="btn sm" onClick={() => setScope({ as_of: null, mode: null } as any)}>clear</button></>}
+            {!scope.as_of && <button className="btn sm" onClick={() => setScope({ as_of: `${meta.today_et}T12:00:00-05:00` })}>set point-in-time cutoff</button>}
             <span className="grow" />
             {scope.season === meta.default.season && scope.stype === meta.default.stype ? <span className="small dim">current competition per NBA calendar</span> : <span className="small stale">viewing {scope.season} {STYPE_LABEL[scope.stype]} — current is {meta.default.season} {STYPE_LABEL[meta.default.stype]}</span>}
           </div>
