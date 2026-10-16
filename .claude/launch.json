@@ -25,6 +25,20 @@
       ],
       "port": 3001,
       "cwd": "stryke/backend"
+    },
+    {
+      "name": "swisstony-explorer",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5199",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "research/swisstony_forensics/dashboards"
+      ],
+      "port": 5199
     }
   ]
 }

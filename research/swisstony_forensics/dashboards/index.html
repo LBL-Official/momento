@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SwissTony Trade Explorer</title>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dd;
+  --a: #2563eb; --b: #d97706; --pos: #15803d; --neg: #b91c1c; --ev: #7c3aed; --sel: #eef2ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141413; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9a9890; --line: #33322e;
+    --a: #60a5fa; --b: #f59e0b; --pos: #4ade80; --neg: #f87171; --ev: #a78bfa; --sel: #23263a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141413; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9a9890; --line: #33322e;
+  --a: #60a5fa; --b: #f59e0b; --pos: #4ade80; --neg: #f87171; --ev: #a78bfa; --sel: #23263a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+header h1 { font-size: 15px; margin: 0 12px 0 0; }
+.tabs button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+.tabs button.on { background: var(--ink); color: var(--panel); }
+input[type=search] { border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 5px 8px; border-radius: 6px; min-width: 200px; }
+main { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 12px; padding: 12px 16px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: hidden; }
+#detail { overflow: auto; max-height: calc(100vh - 80px); }
+.scroll { overflow: auto; max-height: 78vh; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--panel); cursor: pointer; color: var(--muted); font-weight: 600; }
+td.l, th.l { text-align: left; }
+tr.click { cursor: pointer; } tr.click:hover, tr.sel { background: var(--sel); }
+.pos { color: var(--pos); } .neg { color: var(--neg); } .muted { color: var(--muted); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 8px 0; }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.card .k { color: var(--muted); font-size: 11px; } .card .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+canvas { width: 100%; height: 260px; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--muted); font-size: 11px; margin: 4px 0; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; margin-right: 4px; }
+.note { color: var(--muted); font-size: 11px; margin-top: 6px; }
+.pager { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.pager button, select { border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 3px 8px; border-radius: 5px; }
+h2 { font-size: 14px; margin: 4px 0; } h3 { font-size: 12px; margin: 10px 0 4px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+td.lab { text-align: left; white-space: normal; min-width: 260px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>SwissTony trade explorer</h1>
+  <div class="tabs" id="tabs"></div>
+  <input type="search" id="q" placeholder="Filter games (team, date)">
+  <span class="muted" id="count"></span>
+</header>
+<main>
+  <section class="panel scroll"><table id="games"></table></section>
+  <section class="panel" id="detail"><p class="muted">Select a game.</p></section>
+</main>
+<script>
+const LEAGUES = [["WORLD_CUP", "World Cup"], ["NBA", "NBA"], ["NFL", "NFL"]];
+let INDEX = [], league = "WORLD_CUP", sortKey = "game_start", sortDir = 1, GAME = null, selMarket = null, page = 0, win = "game";
+const fmt = (x, d = 0) => x == null ? "–" : Number(x).toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+const money = x => x == null ? "–" : (x < 0 ? "−$" : "$") + fmt(Math.abs(x));
+const cls = x => x == null ? "" : x >= 0 ? "pos" : "neg";
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const utc = t => new Date(t * 1000).toISOString().replace("T", " ").slice(0, 19);
+
+async function boot() {
+  INDEX = await (await fetch("data/index.json")).json();
+  const tabs = document.getElementById("tabs");
+  LEAGUES.forEach(([k, n]) => {
+    const b = document.createElement("button"); b.textContent = n; b.onclick = () => { league = k; render(); };
+    b.dataset.k = k; tabs.appendChild(b);
+  });
+  document.getElementById("q").oninput = render;
+  render();
+}
+
+function render() {
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.k === league));
+  const q = document.getElementById("q").value.toLowerCase();
+  let rows = INDEX.filter(g => g.league === league && (!q || (g.title + " " + g.game_key).toLowerCase().includes(q)));
+  rows.sort((a, b) => ((a[sortKey] ?? -1e18) > (b[sortKey] ?? -1e18) ? 1 : -1) * sortDir);
+  const tot = rows.reduce((s, g) => s + (g.pnl_net || 0), 0);
+  document.getElementById("count").innerHTML = `${rows.length} games · net <span class="${cls(tot)}">${money(tot)}</span>`;
+  const cols = [["game_start", "Date", g => (g.game_start || "").slice(0, 10), "l"], ["title", "Game", g => g.title, "l"],
+    ["fills", "Fills", g => fmt(g.fills)], ["gross_notional", "Bought", g => money(g.gross_notional)],
+    ["pnl_net", "Net", g => `<span class="${cls(g.pnl_net)}">${money(g.pnl_net)}</span>`], ["mechanism", "Mech", g => g.mechanism, "l"]];
+  const t = document.getElementById("games");
+  t.innerHTML = "<tr>" + cols.map(c => `<th class="${c[3] || ""}" data-k="${c[0]}">${c[1]}${sortKey === c[0] ? (sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("") + "</tr>" +
+    rows.map(g => `<tr class="click ${GAME && GAME.game.game_key === g.game_key ? "sel" : ""}" data-g="${g.game_key}">` +
+      cols.map(c => `<td class="${c[3] || ""}">${c[2](g)}</td>`).join("") + "</tr>").join("");
+  t.querySelectorAll("th").forEach(th => th.onclick = () => { const k = th.dataset.k; sortDir = sortKey === k ? -sortDir : -1; sortKey = k; render(); });
+  t.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => openGame(tr.dataset.g));
+}
+
+async function openGame(key) {
+  GAME = await (await fetch(`data/games/${key}.json`)).json();
+  const byVol = {};
+  GAME.fills.forEach(f => byVol[f[1]] = (byVol[f[1]] || 0) + f[3] * f[4]);
+  selMarket = Object.keys(byVol).sort((a, b) => byVol[b] - byVol[a])[0];
+  selMarket = selMarket == null ? null : Number(selMarket);
+  page = 0; render(); drawDetail();
+}
+
+function drawDetail() {
+  const g = GAME.game, el = document.getElementById("detail");
+  const card = (k, v, c = "") => `<div class="card"><div class="k">${k}</div><div class="v ${c}">${v}</div></div>`;
+  el.innerHTML = `<h2>${g.title} <span class="muted">${(g.game_start || "").slice(0, 16)} UTC · ${g.game_key}</span></h2>
+  <div class="cards">${card("Net P&L", money(g.pnl_net), cls(g.pnl_net))}${card("Pairs (round trips)", money(g.pnl_pair), cls(g.pnl_pair))}
+  ${card("Directional to resolution", money(g.pnl_directional), cls(g.pnl_directional))}${card("Fees", money(-g.fees), "neg")}
+  ${card("Bought", money(g.gross_notional))}${card("Peak capital", money(g.peak_capital))}
+  ${card("Pregame net", money(g.net_pregame), cls(g.net_pregame))}${card("Live net", money(g.net_live), cls(g.net_live))}
+  ${card("Maker share", fmt(100 * (g.maker_share_notional || 0), 1) + "%")}${card("Mechanism", g.mechanism)}</div>
+  <h3>Markets</h3><div class="scroll" style="max-height:220px"><table id="mk"></table></div>
+  <h3>Price and fills · selected market <select id="win"><option value="game">game window (start − 3 h →; full history if no live fills)</option><option value="all">full history</option></select></h3>
+  <div class="legend"><span><span class="dot" style="background:${css("--a")}"></span>bought outcome 0 (filled = taker, ring = maker)</span>
+  <span><span class="dot" style="background:${css("--b")}"></span>bought outcome 1, plotted at 1 − price</span>
+  <span><span class="dot" style="background:${css("--ev")}"></span>score event / market repricing</span></div>
+  <canvas id="px"></canvas>
+  <div class="note">Line = trade-implied mid of outcome 0 (average of the last buyer- and seller-initiated prints, 30 s buckets). It is a proxy: Polymarket publishes no historical order book. Gaps mean no trades, not a quote.</div>
+  <h3>Inventory · selected market</h3>
+  <div class="legend"><span>blue = net outcome-0 shares after each fill (outcome 0 minus outcome 1)</span><span>grey = cost of unpaired lots</span></div>
+  <canvas id="inv" style="height:160px"></canvas>
+  <h3>Fills</h3><div class="pager"><select id="mf"></select><button id="pv">‹</button><span id="pg"></span><button id="nx">›</button></div>
+  <div class="scroll" style="max-height:420px"><table id="fl"></table></div>
+  <div class="note">Label = rule-based inference from the fill's role, timing versus score repricings, the 60 s move of the reference, and FIFO pair completion. It is an explanation of the evidence, not the bot's code.</div>`;
+  const mk = document.getElementById("mk");
+  mk.innerHTML = `<tr><th class="l">Market</th><th>Out-0 bought</th><th>avg</th><th>Out-1 bought</th><th>avg</th><th>Pairs</th><th>Pair cost</th><th>Merged</th><th>Resolved</th><th>Net</th></tr>` +
+    GAME.markets.sort((a, b) => Math.abs(b.net) - Math.abs(a.net)).map(m => `<tr class="click ${m.i === selMarket ? "sel" : ""}" data-i="${m.i}">
+    <td class="l">${m.q}</td><td>${fmt(m.h0)}</td><td>${fmt(m.c0, 3)}</td><td>${fmt(m.h1)}</td><td>${fmt(m.c1, 3)}</td><td>${fmt(m.pair_qty)}</td>
+    <td>${fmt(m.pair_cost, 3)}</td><td>${fmt(m.merged)}</td><td>${m.pay0 === 1 ? m.o0 : m.pay1 === 1 ? m.o1 : "–"}</td><td class="${cls(m.net)}">${money(m.net)}</td></tr>`).join("");
+  mk.querySelectorAll("tr.click").forEach(tr => tr.onclick = () => { selMarket = Number(tr.dataset.i); page = 0; drawDetail(); });
+  const mf = document.getElementById("mf");
+  mf.innerHTML = `<option value="all">All markets</option>` + GAME.markets.map(m => `<option value="${m.i}" ${m.i === selMarket ? "selected" : ""}>${m.q}</option>`).join("");
+  mf.onchange = () => { selMarket = mf.value === "all" ? null : Number(mf.value); page = 0; drawDetail(); };
+  const ws = document.getElementById("win"); ws.value = win; ws.onchange = () => { win = ws.value; drawPrice(); drawInv(); };
+  document.getElementById("pv").onclick = () => { page = Math.max(0, page - 1); drawFills(); };
+  document.getElementById("nx").onclick = () => { page++; drawFills(); };
+  drawFills(); drawPrice(); drawInv();
+}
+
+function marketFills() { return GAME.fills.filter(f => selMarket == null || f[1] === selMarket); }
+function windowed(rows, tcol) {
+  // "game" window = kickoff - 3 h onward, but only when the selected market has fills in it;
+  // markets traded only pre-match fall back to their full history.
+  if (win === "all" || !GAME.game.game_start) return rows;
+  const s = Date.parse(GAME.game.game_start.slice(0, 19).replace(" ", "T") + "Z") / 1000 - 3 * 3600;
+  if (!marketFills().some(f => f[0] >= s)) return rows;
+  return rows.filter(r => r[tcol] >= s);
+}
+
+function drawFills() {
+  const fs = marketFills(), per = 300, pages = Math.max(1, Math.ceil(fs.length / per));
+  page = Math.min(page, pages - 1);
+  document.getElementById("pg").textContent = `page ${page + 1}/${pages} · ${fmt(fs.length)} fills`;
+  const mq = Object.fromEntries(GAME.markets.map(m => [m.i, m]));
+  const rows = fs.slice(page * per, (page + 1) * per);
+  document.getElementById("fl").innerHTML = `<tr><th class="l">Time (UTC)</th><th class="l">Market</th><th class="l">Bought</th><th>Role</th><th>Price</th><th>Shares</th><th>Ref mid (proxy)</th><th>60 s move</th><th>Fee</th><th>Pair cost</th><th>Net out-0 after</th><th class="l">Inferred explanation</th></tr>` +
+    rows.map(f => { const m = mq[f[1]] || {}; const ref = f[7] == null ? null : (f[2] === 0 ? f[7] : 1 - f[7]);
+      return `<tr><td class="l">${utc(f[0])}</td><td class="l">${(m.q || "").slice(0, 46)}</td><td class="l">${f[2] === 0 ? m.o0 : m.o1}</td><td>${f[5] === "M" ? "maker" : "taker"}</td>
+      <td>${fmt(f[3], 3)}</td><td>${fmt(f[4], 1)}</td><td>${ref == null ? "–" : fmt(ref, 3)}</td><td class="${cls(f[8])}">${f[8] == null ? "–" : fmt(100 * f[8], 1) + "c"}</td>
+      <td>${fmt(f[6], 3)}</td><td>${f[11] == null ? "" : fmt(f[11], 3)}</td><td>${fmt(f[9], 0)}</td><td class="lab">${f[12]}</td></tr>`; }).join("");
+}
+
+function setup(id) {
+  const c = document.getElementById(id), r = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  c.width = w * r; c.height = h * r; const x = c.getContext("2d"); x.scale(r, r); return [x, w, h];
+}
+
+function axes(x, w, h, t0, t1, y0, y1, fy) {
+  x.strokeStyle = css("--line"); x.fillStyle = css("--muted"); x.font = "10px sans-serif"; x.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) { const yv = y0 + (y1 - y0) * i / 4, yy = h - 18 - (h - 28) * i / 4;
+    x.beginPath(); x.moveTo(40, yy); x.lineTo(w - 4, yy); x.stroke(); x.fillText(fy(yv), 2, yy + 3); }
+  for (let i = 0; i <= 4; i++) { const tv = t0 + (t1 - t0) * i / 4; x.fillText(utc(tv).slice(5, 16), 40 + (w - 90) * i / 4, h - 4); }
+}
+
+function drawPrice() {
+  if (selMarket == null) return;
+  const [x, w, h] = setup("px"), fs = windowed(marketFills(), 0), pr = windowed(GAME.price[selMarket] || [], 0);
+  const ts = fs.map(f => f[0]).concat(pr.map(p => p[0])); if (!ts.length) return;
+  const t0 = Math.min(...ts), t1 = Math.max(...ts) + 1, X = t => 40 + (w - 50) * (t - t0) / (t1 - t0), Y = v => h - 18 - (h - 28) * v;
+  axes(x, w, h, t0, t1, 0, 1, v => v.toFixed(2));
+  x.strokeStyle = css("--ev"); x.setLineDash([3, 3]);
+  GAME.events.filter(e => e[0] >= t0 && e[0] <= t1).forEach(e => { x.beginPath(); x.moveTo(X(e[0]), 10); x.lineTo(X(e[0]), h - 18); x.stroke(); });
+  x.setLineDash([]); x.strokeStyle = css("--muted"); x.beginPath(); let on = false, last = null;
+  pr.forEach(p => { if (p[1] == null || (last != null && p[0] - last > 900)) { on = false; } if (p[1] != null) { if (!on) { x.moveTo(X(p[0]), Y(p[1])); on = true; } else x.lineTo(X(p[0]), Y(p[1])); } last = p[0]; });
+  x.stroke();
+  fs.forEach(f => { const v = f[2] === 0 ? f[3] : 1 - f[3], c = f[2] === 0 ? css("--a") : css("--b"), r = Math.max(1.5, Math.min(6, Math.sqrt(f[3] * f[4]) / 8));
+    x.beginPath(); x.arc(X(f[0]), Y(v), r, 0, 7); if (f[5] === "T") { x.fillStyle = c; x.fill(); } else { x.strokeStyle = c; x.stroke(); } });
+}
+
+function drawInv() {
+  if (selMarket == null) return;
+  const [x, w, h] = setup("inv"), fs = windowed(marketFills().filter(f => f[9] != null), 0); if (!fs.length) return;
+  const t0 = fs[0][0], t1 = fs[fs.length - 1][0] + 1, vals = fs.map(f => f[9]).concat(fs.map(f => f[10] || 0));
+  const lo = Math.min(0, ...vals), hi = Math.max(1, ...vals), X = t => 40 + (w - 50) * (t - t0) / (t1 - t0), Y = v => h - 18 - (h - 28) * (v - lo) / (hi - lo);
+  axes(x, w, h, t0, t1, lo, hi, v => fmt(v));
+  [[9, "--a"], [10, "--muted"]].forEach(([k, c]) => { x.strokeStyle = css(c); x.beginPath(); fs.forEach((f, i) => i ? x.lineTo(X(f[0]), Y(f[k] || 0)) : x.moveTo(X(f[0]), Y(f[k] || 0))); x.stroke(); });
+}
+window.addEventListener("resize", () => GAME && (drawPrice(), drawInv()));
+boot();
+</script>
+</body>
+</html>

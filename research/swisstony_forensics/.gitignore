@@ -1,0 +1,11 @@
+# Bulk data is reproducible from src/ and too large for git.
+data/raw/
+data/normalized/
+data/markets/
+data/historical_quotes/
+data/games/*.parquet
+*.duckdb
+*.duckdb.wal
+__pycache__/
+dashboards/data/
+.tmp/
