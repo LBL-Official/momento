@@ -16,13 +16,13 @@ MECH = ("jump", "layup", "pullup", "runner", "running", "floater", "dunk", "step
 def shots(scope: Scope) -> list[dict]:
     gw, gp = scope.game_where("g")
     return db.q(f"""SELECT s.gid, g.date, s.pid, s.team, s.opp, s.zone, s.zone11, s.x, s.y, s.dist, s.angle, s.is3, s.made, s.pts, s.mech_class,
-                           s.period, s.clock_s, s.score_diff, s.off_lineup, s.def_lineup
+                           s.period, s.clock_s, s.elapsed_s, s.score_diff, s.off_lineup, s.def_lineup
                     FROM shots s JOIN games g USING (gid) WHERE {gw} AND s.dist IS NOT NULL ORDER BY g.date, s.gid, s.period, s.elapsed_s""", gp)
 
 
 def possessions(scope: Scope) -> list[dict]:
     gw, gp = scope.game_where("g")
-    return db.q(f"""SELECT p.gid, g.date, p.off, p.def, p.off_lineup, p.def_lineup, p.end_pid, p.period, p.end_s, p.score_diff_start, p.outcome
+    return db.q(f"""SELECT p.gid, g.date, p.poss_idx, p.off, p.def, p.off_lineup, p.def_lineup, p.end_pid, p.period, p.start_s, p.end_s, p.score_diff_start, p.outcome, p.fga, p.fgm, p.fta, p.ftm, p.oreb, p.pts
                     FROM possessions p JOIN games g USING (gid)
                     WHERE {gw} AND p.end_pid IS NOT NULL AND length(p.off_lineup) > 0 AND list_contains(string_split(p.off_lineup, '-'), CAST(p.end_pid AS VARCHAR))
                     ORDER BY g.date, p.gid, p.poss_idx""", gp)
@@ -82,3 +82,19 @@ def split_dates(rows: list[dict], frac: float = 0.8) -> tuple[str, str]:
         return dates[-1] if dates else "", ""
     k = max(1, int(len(dates) * frac))
     return dates[k - 1], dates[k] if k < len(dates) else dates[-1]
+
+
+def miss_zone_by_possession(scope: Scope) -> dict[tuple[str, int], str]:
+    """Zone of the first missed FGA of each possession (for the offensive-rebound continuation model)."""
+    gw, gp = scope.game_where("g")
+    rows = db.q(f"""SELECT s.gid, s.poss_idx, arg_min(s.zone, s.elapsed_s) AS zone FROM shots s JOIN games g USING (gid)
+                    WHERE {gw} AND NOT s.made AND s.poss_idx IS NOT NULL GROUP BY 1,2""", gp)
+    return {(r["gid"], r["poss_idx"]): r["zone"] for r in rows}
+
+
+def made_value_by_possession(scope: Scope) -> dict[tuple[str, int], int]:
+    """Value (2 or 3) of the last made shot of each possession that ended with a made field goal."""
+    gw, gp = scope.game_where("g")
+    rows = db.q(f"""SELECT s.gid, s.poss_idx, arg_max(CASE WHEN s.is3 THEN 3 ELSE 2 END, s.elapsed_s) AS val FROM shots s JOIN games g USING (gid)
+                    WHERE {gw} AND s.made AND s.poss_idx IS NOT NULL GROUP BY 1,2""", gp)
+    return {(r["gid"], r["poss_idx"]): int(r["val"]) for r in rows}

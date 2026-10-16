@@ -10,7 +10,9 @@ import threading
 import time
 from pathlib import Path
 
+import numpy as np
 from fastapi import FastAPI, HTTPException, Query, Request
+from ..models.data import FAMILY as D_FAMILY
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -20,6 +22,8 @@ from ..lineup import engine as lineup_engine
 from ..metrics import lineups as lineup_metrics, players as player_metrics, registry, shotprofile
 from ..metrics.scope import Scope, parse_as_of
 from ..models import service as models
+from ..models import dependency, machine, validation as model_validation
+from ..metrics import distributions, intel
 from ..live import poller as live
 from ..sources import images, status as source_status
 from ..sources.http import SourceError
@@ -342,7 +346,6 @@ def player_zone(pid: int, zone: str, season: str, stype: str, as_of: str | None 
     """Zone-level conditional usage splits (observed shares of his FGA from the zone by period, score, teammate) and by-game series."""
     scope = _scope(season, stype, as_of, last_n)
     gw, gp = scope.game_where("g")
-    import numpy as np
     by_game = shotprofile.rolling_by_game(scope, pid, zone)
     tot = db.q(f"""SELECT s.period, CASE WHEN abs(s.score_diff) <= 5 THEN 'close' ELSE 'other' END sc, count(*) n, sum(CASE WHEN s.zone11 = ? THEN 1 ELSE 0 END) z
                    FROM shots s JOIN games g USING (gid) WHERE s.pid = ? AND {gw} GROUP BY 1,2""", [zone, pid] + gp)
@@ -504,6 +507,114 @@ def live_game(gid: str):
 @app.get("/api/live/{gid}/stream")
 def live_stream(gid: str, interval: float = 10.0):
     return StreamingResponse(live.stream(gid, interval), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ------------------------------------------------------------------ Phase II: distributions, intelligence views, dependency, Machine
+@app.get("/api/players/{pid}/distributions")
+def player_distributions(pid: int, season: str, stype: str, family: str = "three", zone11: str | None = None, n_future: int = 20, as_of: str | None = None, last_n: int | None = None):
+    scope = _scope(season, stype, as_of, last_n)
+    hist = distributions.historical(scope, pid, zone_family=None if zone11 else family, zone11=zone11)
+    b = models.load(scope)
+    out = {"historical": hist, "credible": None, "predictive": None, "model": None}
+    if b:
+        mm = b["make"]
+        n, k = mm.nk.get((pid, family), (0, 0))
+        kappa = mm.kappa.get(family, 300.0)
+        # pbar: the surface expectation over his family attempts (what the offset is relative to)
+        from ..models.fitlib import sigmoid
+        off = mm.offsets.get((pid, family), 0.0)
+        pbar = float(sigmoid(np.log(mm.league_fg / (1 - mm.league_fg))))
+        rows = db.q(f"SELECT s.* FROM shots s JOIN games g USING (gid) WHERE {scope.game_where('g')[0]} AND s.pid = ? AND s.zone IN (SELECT UNNEST(?::VARCHAR[]))",
+                    scope.game_where("g")[1] + [pid, [z for z, fz in D_FAMILY.items() if fz == family]])
+        if rows:
+            pbar = float(mm.predict(rows, b["defense"], b["baselines"], b["fatigue"], "league").mean())
+        out["credible"] = distributions.credible(n, k, pbar, kappa)
+        out["predictive"] = distributions.predictive(n, k, pbar, kappa, n_future)
+        out["model"] = {"family": family, "offset_logit": off, "offset_sd": mm.offset_sd.get((pid, family)), "surface_mean_fg": pbar, "kappa": kappa, "eff_n": n, "model_version": b["meta"]["model_version"]}
+    return out
+
+
+@app.get("/api/players/{pid}/possessions")
+def player_possessions(pid: int, request: Request, season: str, stype: str, as_of: str | None = None, last_n: int | None = None):
+    scope = _scope(season, stype, as_of, last_n)
+    team = db.q("SELECT arg_max(team, date) AS team FROM (SELECT p.team, g.date FROM player_game p JOIN games g USING (gid) WHERE p.pid = ? AND " + scope.game_where("g")[0] + ")", [pid] + scope.game_where("g")[1])
+    if not team or not team[0]["team"]:
+        return {"available": False}
+    fl = _shot_filters(request)
+    if fl.get("period") or fl.get("with") or fl.get("without") or fl.get("vs"):
+        return {"available": True, "team": team[0]["team"], "filtered": intel.possession_structure(scope, pid, team[0]["team"], {"period": int(fl["period"]) if fl.get("period") else None, "with": fl.get("with"), "without": fl.get("without"), "vs": fl.get("vs")})}
+    return {"available": True, "team": team[0]["team"], **intel.possession_intel(scope, pid, team[0]["team"])}
+
+
+@app.get("/api/players/{pid}/efficiency")
+def player_efficiency(pid: int, season: str, stype: str, as_of: str | None = None, last_n: int | None = None):
+    scope = _scope(season, stype, as_of, last_n)
+    team = db.q("SELECT arg_max(team, date) AS team FROM (SELECT p.team, g.date FROM player_game p JOIN games g USING (gid) WHERE p.pid = ? AND " + scope.game_where("g")[0] + ")", [pid] + scope.game_where("g")[1])
+    if not team or not team[0]["team"]:
+        return {"available": False}
+    return {"available": True, "team": team[0]["team"], **intel.efficiency_intel(scope, pid, team[0]["team"])}
+
+
+@app.post("/api/dependency/scenario")
+async def dependency_scenario(request: Request):
+    body = await request.json()
+    scope = _scope(body["season"], body["stype"], body.get("as_of"))
+    out = dependency.scenario(scope, int(body["pid"]), [int(x) for x in body["off"]], [int(x) for x in body["def"]], int(body.get("period", 1)), float(body.get("clock_rem", 720)),
+                              int(body.get("score_diff", 0)), body.get("variations") or [])
+    if out is None:
+        raise HTTPException(404, f"no fitted models for {body['season']} {body['stype']}")
+    return out
+
+
+@app.get("/api/dependency/correlations")
+def dependency_correlations(season: str, stype: str):
+    return cached(f"corr|{season}|{stype}", 3600, lambda: dependency.correlations(Scope(season=season, stype=stype)))
+
+
+@app.get("/api/dependency/distance_curve")
+def dependency_distance(season: str, stype: str):
+    out = dependency.distance_curve(Scope(season=season, stype=stype))
+    if out is None:
+        raise HTTPException(404, "no fitted models")
+    return out
+
+
+@app.get("/api/machine/v1/schema")
+def machine_schema():
+    return machine.schema()
+
+
+@app.post("/api/machine/v1/infer")
+async def machine_infer(request: Request):
+    body = await request.json()
+    out = machine.infer(Scope(season=body["season"], stype=body["stype"]), body.get("states", [])[:1000])
+    if out is None:
+        raise HTTPException(404, f"no fitted models for {body['season']} {body['stype']}")
+    return out
+
+
+_val_job: dict = {"running": False, "phase": None}
+
+
+@app.post("/api/validation/pregame")
+def validation_pregame(season: str, stype: str, from_date: str, to_date: str, max_games: int = 40):
+    if _val_job["running"]:
+        return {"started": False, "status": _val_job}
+    def run():
+        _val_job.update(running=True, phase="starting", error=None)
+        try:
+            model_validation.pregame_test(Scope(season=season, stype=stype), from_date, to_date, max_games, progress=lambda ph: _val_job.__setitem__("phase", ph))
+        except Exception as e:  # noqa: BLE001
+            _val_job["error"] = f"{type(e).__name__}: {e}"
+        finally:
+            _val_job.update(running=False, phase=None)
+    threading.Thread(target=run, daemon=True).start()
+    return {"started": True}
+
+
+@app.get("/api/validation")
+def validation_list():
+    return {"running": _val_job["running"], "status": _val_job, "results": model_validation.list_results()}
 
 
 # ------------------------------------------------------------------ static frontend (production) — registered LAST so the

@@ -5,9 +5,10 @@ import { Abbr } from "./Stat";
 import { Headshot } from "./PlayerCard";
 import { ShotMix, ZONE_LABEL, ZONE_ORDER } from "./ShotMix";
 import { Court, diverging, RATING_COLOR, sequential, ZoneId, ZONE_NAME, ZoneValue, ZONES } from "./Court";
+import { DependencyTab, EfficiencyTab, PossessionTab } from "./Intel";
 
 type Overview = any;
-const TABS = ["Overview", "Shot Profile", "Usage & Creation", "Lineups & Matchups", "Consistency & Trends", "Game Log"] as const;
+const TABS = ["Overview", "Shot Profile", "Efficiency", "Possessions", "Dependency", "Usage & Creation", "Lineups & Matchups", "Consistency & Trends", "Game Log"] as const;
 
 export function PlayerDetail({ meta, pid, scope, tab, setTab }: { meta: Meta; pid: number; scope: Scope; tab: string; setTab: (t: string) => void }) {
   const [ov, setOv] = useState<Overview | null>(null);
@@ -49,6 +50,9 @@ export function PlayerDetail({ meta, pid, scope, tab, setTab }: { meta: Meta; pi
       <div className="tabs">{TABS.map((t) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{t}</button>)}</div>
       {tab === "Overview" && <OverviewTab ov={ov} pid={pid} scope={scope} />}
       {tab === "Shot Profile" && <ShotTab pid={pid} scope={scope} team={team} ov={ov} />}
+      {tab === "Efficiency" && <EfficiencyTab pid={pid} scope={scope} />}
+      {tab === "Possessions" && <PossessionTab pid={pid} scope={scope} />}
+      {tab === "Dependency" && <DependencyTab pid={pid} scope={scope} team={team?.tri || null} />}
       {tab === "Usage & Creation" && <UsageTab pid={pid} scope={scope} ov={ov} />}
       {tab === "Lineups & Matchups" && <LineupsTab pid={pid} scope={scope} ov={ov} />}
       {tab === "Consistency & Trends" && <ConsistencyTab pid={pid} scope={scope} />}
@@ -205,9 +209,9 @@ function ShotTab({ pid, scope, team, ov }: { pid: number; scope: Scope; team: an
               <p className="mini">Click a region for volume, accuracy (observed vs adjusted vs expected), scoring, conditional usage and consistency. Hover a shot to see its game, time, score and classification.</p>
               <ShotMix zones={Object.fromEntries(Object.entries(prof.zones).map(([k, v]: any) => [k, { share: v.fga_share || 0 }]))} fga={prof.fga} league={data.league.zone} height={8} legend />
               <h3>Scoring sources</h3>
-              <table className="t"><thead><tr><th className="l">Source</th><th>FGA</th><th>FGA%</th><th>FG%</th><th>lg FG%</th><th>PTS</th><th>PTS%</th><th>/min</th></tr></thead><tbody>
+              <table className="t"><thead><tr><th className="l">Source</th><th>ATT</th><th>share of FGA</th><th>FG% / FT%</th><th>lg</th><th>PTS</th><th>PTS%</th><th>ATT/min</th></tr></thead><tbody>
                 {ZONE_ORDER.map((k) => { const v = prof.zones[k]; return <tr key={k} className={v.fga ? "" : "faint"}><td className="l">{ZONE_LABEL[k]}</td><td>{v.fga}</td><td>{fmt.pct0(v.fga_share)}</td><td>{fmt.pct(v.fg)}</td><td className="muted">{fmt.pct(v.league_fg)}</td><td>{v.pts}</td><td>{fmt.pct0(v.pts_share)}</td><td>{fmt.n(v.fga_min, 3)}</td></tr>; })}
-                <tr><td className="l">Free throws</td><td>{prof.fta}</td><td>—</td><td>{fmt.pct(prof.ft_pct)}</td><td className="muted">—</td><td>{prof.ft_pts}</td><td>{fmt.pct0(prof.ft_pts_share)}</td><td>{fmt.n(prof.ft_per_min, 3)}</td></tr>
+                <tr><td className="l">Free throws <span className="dim">(FTA, not FGA)</span></td><td>{prof.fta}</td><td className="dim">n/a</td><td>{fmt.pct(prof.ft_pct)}</td><td className="muted">—</td><td>{prof.ft_pts}</td><td>{fmt.pct0(prof.ft_pts_share)}</td><td>{fmt.n(prof.ft_per_min, 3)}</td></tr>
               </tbody></table>
               <h3>Mechanics <span className="dim">(feed labels, overlapping)</span></h3>
               <table className="t"><thead><tr><th className="l">Class</th><th>n</th><th>share</th><th>FG%</th></tr></thead><tbody>
@@ -216,6 +220,7 @@ function ShotTab({ pid, scope, team, ov }: { pid: number; scope: Scope; team: an
                 <tr><td className="l">fastbreak</td><td>{prof.mech_flags.fastbreak.n}</td><td>{fmt.pct0(prof.fga ? prof.mech_flags.fastbreak.n / prof.fga : null)}</td><td>{fmt.pct(prof.mech_flags.fastbreak.fg)}</td></tr>
                 <tr><td className="l">second chance</td><td>{prof.mech_flags.second_chance.n}</td><td>{fmt.pct0(prof.fga ? prof.mech_flags.second_chance.n / prof.fga : null)}</td><td>{fmt.pct(prof.mech_flags.second_chance.fg)}</td></tr>
               </tbody></table>
+              {cond?.decomposition && <><h3>Observed vs expected (all attempts)</h3><dl className="grid"><dt>Observed FG% · xFG%</dt><dd>{fmt.pct(cond.decomposition.observed)} · {fmt.pct(cond.decomposition.xfg_full)}</dd><dt>Selection · ability · context · residual</dt><dd>{fmt.signed(cond.decomposition.selection * 100)} · {fmt.signed(cond.decomposition.ability * 100)} · {fmt.signed(cond.decomposition.context * 100)} · {fmt.signed(cond.decomposition.residual * 100)}</dd><dt>Mean shot difficulty</dt><dd>{fmt.signed(cond.decomposition.difficulty, 2)} sd</dd></dl></>}
               <p className="mini">{prof.note_unavailable.join(" · ")}</p>
             </div>
           )}
@@ -237,6 +242,8 @@ function ShotTab({ pid, scope, team, ov }: { pid: number; scope: Scope; team: an
 function ZoneDetail({ z, sel, prof, cz, pid, scope, cond }: { z: any; sel: ZoneId; prof: any; cz: any; pid: number; scope: Scope; cond: any }) {
   const [roll, setRoll] = useState<any[] | null>(null);
   const [split, setSplit] = useState<any>(null);
+  const [hist, setHist] = useState<any>(null);
+  useEffect(() => { getJson<any>(`/api/players/${pid}/distributions`, { ...scopeParams(scope), zone11: sel }).then((d) => setHist(d.historical)).catch(() => setHist(null)); }, [pid, sel, scope.season, scope.stype]);
   useEffect(() => { getJson<any>(`/api/players/${pid}/zone/${sel}`, scopeParams(scope)).then((d) => { setRoll(d.by_game); setSplit(d); }).catch(() => { setRoll(null); setSplit(null); }); }, [pid, sel, scope.season, scope.stype]);
   const r = z.rating;
   return (
@@ -247,7 +254,11 @@ function ZoneDetail({ z, sel, prof, cz, pid, scope, cond }: { z: any; sel: ZoneI
       <dl className="grid"><dt>Attempts · makes</dt><dd>{z.fga} · {z.fgm}</dd><dt>Attempts per minute</dt><dd>{fmt.n(z.fga_min, 3)}</dd><dt>Share of FGA</dt><dd>{fmt.pct(z.fga_share)}</dd><dt>And-ones</dt><dd>{z.and_ones}</dd></dl>
       <h3>Accuracy</h3>
       <dl className="grid"><dt>Observed FG%</dt><dd>{fmt.pct(z.fg)}</dd><dt><Abbr id="zone_fg_adj" label="Adjusted FG%" /> (90% CI)</dt><dd>{fmt.pct(z.adj_fg)} <span className="dim">({fmt.pct0(z.adj_lo)}–{fmt.pct0(z.adj_hi)})</span></dd><dt>Data weight · κ</dt><dd>{fmt.pct0(z.shrink_weight)}% · {z.kappa}</dd><dt>League FG%</dt><dd>{fmt.pct(z.league_fg)}</dd><dt>vs league</dt><dd className={(z.fg_vs_league ?? 0) >= 0 ? "good" : "bad"}>{z.fg_vs_league != null ? fmt.signed(z.fg_vs_league * 100) : "—"}</dd>
-        {cz ? <><dt><Abbr id="cond_make" label="Model xFG%" /></dt><dd>{fmt.pct(cz.xfg)}</dd><dt><Abbr id="actual_minus_expected" label="Actual − expected" /></dt><dd className={cz.resid >= 0 ? "good" : "bad"}>{fmt.signed(cz.resid * 100)}</dd></> : <><dt>Model xFG%</dt><dd className="dim">not fitted</dd></>}</dl>
+        {cz ? <><dt><Abbr id="cond_make" label="Matchup-adjusted xFG%" /></dt><dd>{fmt.pct(cz.xfg)} <span className="dim">±{fmt.pct(cz.xfg_sd)}</span></dd><dt>Underlying ability FG% (no context)</dt><dd>{fmt.pct(cz.xfg_nocontext)}</dd><dt>League surface FG% (shot quality)</dt><dd>{fmt.pct(cz.surface)}</dd><dt><Abbr id="shot_difficulty" label="Shot difficulty" /></dt><dd>{fmt.signed(cz.difficulty, 2)} sd</dd><dt>Context effect · ability effect</dt><dd>{fmt.signed(cz.context_effect * 100)} · {fmt.signed(cz.ability_effect * 100)}</dd><dt><Abbr id="actual_minus_expected" label="Actual − expected" /></dt><dd className={cz.resid >= 0 ? "good" : "bad"}>{fmt.signed(cz.resid * 100)}</dd><dt>Effective family sample</dt><dd>{cz.eff_n} attempts · offset {fmt.signed(cz.offset ?? 0, 2)} ± {fmt.n(cz.offset_sd, 2)}</dd>
+          <dt><Abbr id="predictive_interval" label={`Predictive 80% (next ${cz.predictive.n_future})`} /></dt><dd>{fmt.pct0(cz.predictive.rate_lo)}–{fmt.pct0(cz.predictive.rate_hi)}% · P(≥50%) {fmt.pct0(cz.predictive.p_rate_ge["0.5"])}%</dd></> : <><dt>Model xFG%</dt><dd className="dim">not fitted</dd></>}</dl>
+      {hist && hist.games_used >= 3 && <><h3>Historical per-game distribution <span className="dim">(<Abbr id="hist_quartiles" label="Q1/Q3" />, {hist.games_used} games with 3+ attempts)</span></h3>
+        <dl className="grid"><dt>Mean · median</dt><dd>{fmt.pct(hist.mean)} · {fmt.pct(hist.median)}</dd><dt>Q1 – Q3 (IQR)</dt><dd>{fmt.pct(hist.q1)} – {fmt.pct(hist.q3)} ({fmt.pct(hist.iqr)})</dd><dt>SD · P10 – P90</dt><dd>{fmt.pct(hist.sd)} · {fmt.pct(hist.p10)} – {fmt.pct(hist.p90)}</dd></dl>
+        <p className="mini">Three different things: the historical quartiles describe past games; the credible interval (ability) and the predictive interval (next attempts) are model quantities shown above.</p></>}
       <h3>Scoring</h3>
       <dl className="grid"><dt>Points</dt><dd>{z.pts}</dd><dt>Points per attempt</dt><dd>{fmt.n(z.ppa, 2)}</dd><dt>Share of player points</dt><dd>{fmt.pct(z.pts_share)}</dd><dt>Adjusted expected PPA</dt><dd>{fmt.n(z.adj_ppa, 2)}</dd>{cz && <><dt>Model xPPA</dt><dd>{fmt.n(cz.xppa, 2)}</dd></>}</dl>
       {split && (

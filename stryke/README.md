@@ -57,6 +57,32 @@ stryke/
   docs/           ARCHITECTURE.md, ENGINEERING_REPORT.md, screenshots/
 ```
 
+## Phase II: the mathematical engine
+
+Observed statistics stay observed. Everything estimated is a fitted, versioned model with a chronological holdout:
+
+- **Defensive personnel** (`models/defense.py`): per-defender and per-team PREVENT (attempt share allowed) and LOWER
+  (accuracy allowed) indices by zone, turnover pressure, foul generation, defensive rebounding; shrunk, with sd.
+  Training rows use expanding-window values so no game sees its own outcomes.
+- **Usage** (`models/usage.py`): conditional logit over the offensive five with teammate-composition, defensive-personnel,
+  game-state and role-interaction features; per-player intercepts with sd; cross-season prior at a validated strength.
+- **Shot selection** (`models/selection.py`): Dirichlet-shrunk player zone shares + context slopes; within-zone distance quantiles.
+- **Shot make** (`models/make.py`): league surface (distance / angle / zone / mechanics) + player ability offsets (empirical
+  Bayes, Beta posterior) + context (defence, lineup, fatigue, state); difficulty index; decomposition of FG% into selection /
+  ability / context / residual; credible and predictive intervals.
+- **Possession outcomes** (`models/possession.py`): P(FGA / FT trip / turnover), OREB continuation, duration quantiles,
+  empirical points per terminal outcome → **xPPP** for any state (`service.infer_state`).
+- **Serve levels**: for each model the level that validated best out of sample (context / player-only / league) is what the
+  app serves and reports; a richer model is never shown as better when it isn't.
+- **Dependency intelligence** (`models/dependency.py`): scenario deltas with epistemic intervals and observed support,
+  within-player correlations, distance → accuracy curve.
+- **Machine interface** (`models/machine.py`): `POST /api/machine/v1/infer` — typed, versioned, cached conditional
+  distributions for the external possession-level simulator. STRYKE does not run the simulation.
+- **Validation** (`models/calibration.py`, `models/validation.py`): log loss / Brier vs baselines, unseen-lineup subset,
+  80% predictive-interval coverage, and a pregame acceptance test on real games using only pre-tip information.
+
+Audit and gap analysis: `docs/STATISTICAL_AUDIT.md`. Results: `docs/ENGINEERING_REPORT.md`.
+
 ## Season / competition logic
 
 The default competition comes from the official NBA schedule file: 2026-27 preseason until the first

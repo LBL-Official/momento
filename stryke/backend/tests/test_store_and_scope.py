@@ -69,9 +69,19 @@ def test_registry_impls_exist():
     import importlib
     from stryke.metrics import registry
     for m in registry.METRICS:
-        mod, fn = m["impl"].rsplit(".", 1)
-        obj = importlib.import_module(mod)
-        assert hasattr(obj, fn), f"{m['id']}: {m['impl']} missing"
+        parts = m["impl"].split(".")
+        obj = None
+        for i in range(len(parts), 0, -1):
+            try:
+                obj = importlib.import_module(".".join(parts[:i]))
+                rest = parts[i:]
+                break
+            except ModuleNotFoundError:
+                continue
+        assert obj is not None, m["impl"]
+        for a in rest:
+            assert hasattr(obj, a), f"{m['id']}: {m['impl']} missing ({a})"
+            obj = getattr(obj, a)
         for k in ("formula", "numerator", "denominator", "source", "inclusion", "min_sample", "limitations", "missing", "version", "kind"):
             assert m.get(k), f"{m['id']} lacks {k}"
 

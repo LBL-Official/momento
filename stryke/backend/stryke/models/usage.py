@@ -1,118 +1,155 @@
-"""Conditional usage: P(player j ends the possession | offensive five, defensive five, game state).
+"""Conditional usage, Phase II: P(player j ends the possession | offensive five, defensive five, game state).
 
-Conditional logit over the five offensive players:
-    logit_j = u_j + beta . x_j(L, D, state)
-    x_j = [sum of teammates' baseline usage, max teammate usage, n teammates with baseline > 0.25,
-           defensive rim index, defensive three index, period >= 4, |diff| <= 5, |diff| >= 16, clock < 120 s in Q4/OT]
-u_j: per-player intercepts (L2 toward 0 = league mean, lambda_u), beta: shared slopes (lambda_b). Fitted by Adam.
-Baselines for calibration: uniform (0.2) and player-only (baseline usage renormalized within the five).
+Conditional logit over the five: logit_j = u_j + beta . x_j
+  x_j = teammate composition (sum / max of teammates' baseline usage, number of high-usage teammates, best handler
+        AST/min, spacing, rim share, oreb rate)  -> learned interactions between a player's involvement and who is
+        with him, instead of a fixed subtraction;
+        defensive personnel (tov_force, foul_give, rim_prevent, three_prevent) and team defence;
+        game state (period 4, close, blowout, late, last 30 s);
+        role interactions: j's own baseline usage x best-handler-on-court, j's rim share x defensive rim_prevent.
+  u_j: per-player intercepts with L2 toward 0 (hierarchical: the league mean); when a prior from the previous
+       competition is given, L2 toward prior_strength-weighted previous u_j instead.
+Uncertainty: sd of u_j from the diagonal of the inverse Hessian of the penalized likelihood (epistemic).
+Effective sample size per player = possessions on court in training.
 """
 from __future__ import annotations
 
 import numpy as np
 
-from . import data as D
+from .defense import DefenseModel
+from .features import PlayerBaselines, game_state_features, LINEUP_FEATURE_NAMES, STATE_FEATURE_NAMES
 from .fitlib import adam, multi_log_loss, softmax
 
 LAM_U, LAM_B = 5.0, 1.0
-NF = 9
+FEATURE_NAMES = LINEUP_FEATURE_NAMES + ["def_tov_force", "def_foul_give", "def_rim_prevent", "def_three_prevent", "team_tov_force"] + STATE_FEATURE_NAMES + ["own_usg_x_handler", "own_rim_x_rim_prevent"]
+NF = len(FEATURE_NAMES)
 
 
-def _features(poss: list[dict], base: dict[int, float], defidx: dict[int, dict]) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[int]]:
-    """-> (pids (N,5) int, X (N,5,NF), y (N,) index of the ending player)"""
-    N = len(poss)
-    pids = np.zeros((N, 5), dtype=np.int64)
-    X = np.zeros((N, 5, NF), dtype=np.float32)
-    y = np.zeros(N, dtype=np.int64)
-    keep = []
-    for i, p in enumerate(poss):
-        five = [int(q) for q in p["off_lineup"].split("-") if q]
-        if len(five) != 5 or p["end_pid"] not in five:
-            continue
-        keep.append(i)
-        b = np.array([base.get(q, 0.2) for q in five])
-        rim = D.lineup_index(p["def_lineup"] or "", defidx, "rim")
-        th = D.lineup_index(p["def_lineup"] or "", defidx, "three")
-        per = p["period"] or 1
-        diff = abs(p["score_diff_start"] or 0)
-        clk_rem = (720 if per <= 4 else 300) - ((p["end_s"] or 0) - (720 * min(per - 1, 4) + 300 * max(0, per - 5)))
-        late = 1.0 if (per >= 4 and clk_rem < 120) else 0.0
-        for k, q in enumerate(five):
-            pids[i, k] = q
-            mates = np.delete(b, k)
-            X[i, k] = [mates.sum(), mates.max(), float((mates > 0.25).sum()), rim, th, float(per >= 4), float(diff <= 5), float(diff >= 16), late]
-        y[i] = five.index(p["end_pid"])
-    keep = np.array(keep, dtype=np.int64)
-    return pids[keep], X[keep], y[keep], sorted({int(x) for x in pids[keep].ravel()})
+def _clock_rem(period, end_s):
+    start = 720 * min(period - 1, 4) + 300 * max(0, period - 5)
+    return (720 if period <= 4 else 300) - (end_s - start)
+
+
+def row_features(five: list[int], def_lineup, period: int, clock_rem: float, score_diff: int, base: PlayerBaselines, dm: DefenseModel, gid: str | None = None) -> np.ndarray:
+    L = dm.lineup(def_lineup or "", gid)
+    st = game_state_features(period, clock_rem, score_diff)
+    X = np.zeros((5, NF))
+    for k, q in enumerate(five):
+        lf = base.lineup_features(q, five)
+        me = base.get(q)
+        X[k] = lf + [L["tov_force"], L["foul_give"], L["rim_prevent"], L["three_prevent"], L["team_tov_force"]] + st + [me["usg"] * lf[3], me["rim_share"] * L["rim_prevent"]]
+    return X
 
 
 class UsageModel:
     def __init__(self):
         self.u: dict[int, float] = {}
+        self.u_sd: dict[int, float] = {}
+        self.n_on: dict[int, int] = {}
         self.beta = np.zeros(NF)
-        self.base: dict[int, float] = {}
-        self.feature_names = ["mates_usage_sum", "mates_usage_max", "n_high_usage_mates", "def_rim_index", "def_three_index", "period4", "close_le5", "blowout_ge16", "late_q4"]
+        self.beta_sd = np.zeros(NF)
+        self.xmean = np.zeros(NF)
+        self.xsd = np.ones(NF)
+        self.feature_names = FEATURE_NAMES
+        self.prior_strength = 0.0
 
-    def fit(self, poss: list[dict], base: dict[int, float], defidx: dict[int, dict], steps: int = 250) -> dict:
-        self.base = base
-        pids, X, y, plist = _features(poss, base, defidx)
+    def _build(self, poss, base, dm):
+        rows, pids, ys = [], [], []
+        for p in poss:
+            five = [int(q) for q in (p["off_lineup"] or "").split("-") if q]
+            if len(five) != 5 or p["end_pid"] not in five:
+                continue
+            per = p["period"] or 1
+            rows.append(row_features(five, p["def_lineup"], per, _clock_rem(per, p["end_s"] or 0), p["score_diff_start"] or 0, base, dm, p.get("gid")))
+            pids.append(five)
+            ys.append(five.index(p["end_pid"]))
+        return np.array(rows), np.array(pids, dtype=np.int64), np.array(ys, dtype=np.int64)
+
+    def fit(self, poss, base: PlayerBaselines, dm: DefenseModel, prior: dict | None = None, prior_strength: float = 0.0, steps: int = 250, context: bool = True) -> dict:
+        self.context = context
+        X, pids, y = self._build(poss, base, dm)
+        N = len(y)
+        self.xmean, self.xsd = X.reshape(-1, NF).mean(0), X.reshape(-1, NF).std(0) + 1e-9
+        Xs = (X - self.xmean) / self.xsd
+        plist = sorted({int(x) for x in pids.ravel()})
         pidx = {p: i for i, p in enumerate(plist)}
         P = np.vectorize(pidx.get)(pids)
-        N = len(y)
-        params = {"u": np.zeros(len(plist)), "beta": np.zeros(NF)}
-        Xd = X.astype(np.float64)
+        prior_u = np.zeros(len(plist))
+        self.prior_strength = prior_strength
+        if prior and prior_strength > 0:
+            for p, i in pidx.items():
+                prior_u[i] = prior.get("usage_u", {}).get(str(p), 0.0)
+        lam_u = LAM_U * (1 + prior_strength)
         onehot = np.zeros((N, 5))
         onehot[np.arange(N), y] = 1.0
 
         def grad(pr):
-            logits = pr["u"][P] + Xd @ pr["beta"]
-            pr_ = softmax(logits, 1)
-            loss = -np.log(np.clip(pr_[np.arange(N), y], 1e-9, 1)).sum() + 0.5 * LAM_U * (pr["u"] ** 2).sum() + 0.5 * LAM_B * (pr["beta"] ** 2).sum()
-            dl = (pr_ - onehot)
+            logits = pr["u"][P] + Xs @ pr["beta"]
+            Pr = softmax(logits, 1)
+            loss = -np.log(np.clip(Pr[np.arange(N), y], 1e-9, 1)).sum() + 0.5 * lam_u * ((pr["u"] - prior_u * prior_strength / (1 + prior_strength)) ** 2).sum() + 0.5 * LAM_B * (pr["beta"] ** 2).sum()
+            dl = Pr - onehot
             gu = np.zeros_like(pr["u"])
             np.add.at(gu, P.ravel(), dl.ravel())
-            gu += LAM_U * pr["u"]
-            gb = np.einsum("nk,nkf->f", dl, Xd) + LAM_B * pr["beta"]
+            gu += lam_u * (pr["u"] - prior_u * prior_strength / (1 + prior_strength))
+            gb = (np.einsum("nk,nkf->f", dl, Xs) + LAM_B * pr["beta"]) if self.context else np.zeros(NF)
             return loss / N, {"u": gu / N, "beta": gb / N}
-        params = adam(grad, params, steps=steps, lr=0.08)
-        self.u = {p: float(params["u"][i]) for p, i in pidx.items()}
-        self.beta = params["beta"]
-        return {"n_poss": int(N), "n_players": len(plist)}
+        pr = adam(grad, {"u": prior_u * prior_strength / (1 + prior_strength), "beta": np.zeros(NF)}, steps=steps, lr=0.08)
+        self.u = {p: float(pr["u"][i]) for p, i in pidx.items()}
+        self.beta = pr["beta"]
+        # Hessian diagonals for sd (u: sum of p(1-p) over appearances + lam; beta: sum over rows)
+        logits = pr["u"][P] + Xs @ pr["beta"]
+        Pr = softmax(logits, 1)
+        W = Pr * (1 - Pr)
+        hu = np.zeros(len(plist))
+        np.add.at(hu, P.ravel(), W.ravel())
+        self.u_sd = {p: float(1 / np.sqrt(hu[i] + lam_u)) for p, i in pidx.items()}
+        self.n_on = {}
+        cnt = np.zeros(len(plist))
+        np.add.at(cnt, P.ravel(), 1)
+        self.n_on = {p: int(cnt[i]) for p, i in pidx.items()}
+        hb = np.einsum("nk,nkf->f", W, Xs ** 2) + LAM_B
+        self.beta_sd = 1 / np.sqrt(hb)
+        return {"n_poss": int(N), "n_players": len(plist), "prior_strength": prior_strength, "context": context}
 
-    def predict(self, pids: np.ndarray, X: np.ndarray) -> np.ndarray:
+    def predict_rows(self, pids: np.ndarray, X: np.ndarray) -> np.ndarray:
         u = np.array([[self.u.get(int(p), 0.0) for p in row] for row in pids])
-        return softmax(u + X.astype(np.float64) @ self.beta, 1)
+        return softmax(u + ((X - self.xmean) / self.xsd) @ self.beta, 1)
 
-    def evaluate(self, poss: list[dict], defidx: dict[int, dict]) -> dict:
-        pids, X, y, _ = _features(poss, self.base, defidx)
+    def evaluate(self, poss, base, dm) -> dict:
+        X, pids, y = self._build(poss, base, dm)
         if len(y) == 0:
             return {"n": 0}
-        P = self.predict(pids, X)
-        b = np.array([[self.base.get(int(p), 0.2) for p in row] for row in pids])
+        P = self.predict_rows(pids, X)
+        b = np.array([[base.get(int(p))["usg"] for p in row] for row in pids])
         Pb = b / b.sum(1, keepdims=True)
-        Pu = np.full_like(P, 0.2)
-        return {"n": int(len(y)), "model_logloss": multi_log_loss(P, y), "player_logloss": multi_log_loss(Pb, y), "baseline_logloss": multi_log_loss(Pu, y),
+        return {"n": int(len(y)), "model_logloss": multi_log_loss(P, y), "player_logloss": multi_log_loss(Pb, y), "baseline_logloss": multi_log_loss(np.full_like(P, 0.2), y),
                 "model_top1": float((P.argmax(1) == y).mean()), "player_top1": float((Pb.argmax(1) == y).mean())}
 
-    def context_probs(self, five: list[int], def_lineup: str, defidx: dict[int, dict], period: int = 1, score_diff: int = 0, clock_rem: float = 720.0) -> list[float]:
-        b = np.array([self.base.get(q, 0.2) for q in five])
-        rim = D.lineup_index(def_lineup, defidx, "rim")
-        th = D.lineup_index(def_lineup, defidx, "three")
-        diff = abs(score_diff)
-        late = 1.0 if (period >= 4 and clock_rem < 120) else 0.0
-        X = np.zeros((1, 5, NF))
-        for k in range(5):
-            mates = np.delete(b, k)
-            X[0, k] = [mates.sum(), mates.max(), float((mates > 0.25).sum()), rim, th, float(period >= 4), float(diff <= 5), float(diff >= 16), late]
-        return [float(x) for x in self.predict(np.array([five]), X)[0]]
+    def context_probs(self, five: list[int], def_lineup, base, dm, period=1, score_diff=0, clock_rem=720.0, with_sd=False):
+        X = row_features(five, def_lineup, period, clock_rem, score_diff, base, dm)
+        P = self.predict_rows(np.array([five]), X[None, :, :])[0]
+        if not with_sd:
+            return [float(x) for x in P]
+        # sd via sampling the intercepts (epistemic)
+        rng = np.random.default_rng(11)
+        us = np.array([self.u.get(q, 0.0) for q in five])
+        sds = np.array([self.u_sd.get(q, 1 / np.sqrt(LAM_U)) for q in five])
+        Xs = (X - self.xmean) / self.xsd
+        samples = softmax(us[None, :] + rng.normal(size=(400, 5)) * sds[None, :] + (Xs @ self.beta)[None, :], 1)
+        return [float(x) for x in P], [float(x) for x in samples.std(0)], [[float(a), float(b)] for a, b in zip(np.quantile(samples, 0.025, 0), np.quantile(samples, 0.975, 0))]
 
     def to_dict(self) -> dict:
-        return {"u": {str(k): v for k, v in self.u.items()}, "beta": self.beta.tolist(), "base": {str(k): v for k, v in self.base.items()}, "features": self.feature_names}
+        return {"u": {str(k): v for k, v in self.u.items()}, "u_sd": {str(k): v for k, v in self.u_sd.items()}, "n_on": {str(k): v for k, v in self.n_on.items()},
+                "beta": self.beta.tolist(), "beta_sd": self.beta_sd.tolist(), "xmean": self.xmean.tolist(), "xsd": self.xsd.tolist(), "features": self.feature_names,
+                "prior_strength": self.prior_strength, "context": getattr(self, "context", True)}
 
     @classmethod
     def from_dict(cls, d: dict) -> "UsageModel":
         m = cls()
         m.u = {int(k): v for k, v in d["u"].items()}
-        m.beta = np.array(d["beta"])
-        m.base = {int(k): v for k, v in d["base"].items()}
+        m.u_sd = {int(k): v for k, v in d.get("u_sd", {}).items()}
+        m.n_on = {int(k): v for k, v in d.get("n_on", {}).items()}
+        m.beta, m.beta_sd, m.xmean, m.xsd = (np.array(d[k]) for k in ("beta", "beta_sd", "xmean", "xsd"))
+        m.prior_strength = d.get("prior_strength", 0.0)
+        m.context = d.get("context", True)
         return m

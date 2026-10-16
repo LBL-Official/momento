@@ -43,18 +43,27 @@ export function SettingsPage({ meta, reloadMeta }: { meta: Meta; reloadMeta: () 
       </div>
       {status && Object.keys(status.failed_games || {}).length > 0 && <div className="err">Failed games (never written as empty): {Object.entries(status.failed_games).slice(0, 8).map(([g, e]: any) => `${g} (${e.error})`).join("; ")}</div>}
 
-      <div className="section-h"><h2>Conditional models</h2><span className="muted">usage · shot selection · shot make · calibration</span></div>
+      <div className="section-h"><h2>Conditional models (Phase II bundles)</h2><span className="muted">chronological holdout · lower log loss is better · "serve" = the level that validated best and is what the app shows</span></div>
       {models ? (
         <>
-          <table className="t"><thead><tr><th className="l">Scope</th><th className="l">Fitted</th><th>Shots</th><th>Possessions</th><th>Make log loss (model / player-only / league)</th><th>Brier</th><th>Zone log loss (model / player)</th><th>Usage log loss (model / baseline)</th></tr></thead><tbody>
-            {models.fitted.map((m: any) => <tr key={m.key}><td className="l">{m.season} {STYPE_LABEL[m.stype]}</td><td className="l">{fmt.time(m.fitted_at)} ({m.train_through})</td><td>{m.n_shots}</td><td>{m.n_poss}</td><td>{fmt.n(m.cal?.make?.model_logloss, 4)} / {fmt.n(m.cal?.make?.player_logloss, 4)} / {fmt.n(m.cal?.make?.league_logloss, 4)}</td><td>{fmt.n(m.cal?.make?.model_brier, 4)}</td><td>{fmt.n(m.cal?.zone?.model_logloss, 4)} / {fmt.n(m.cal?.zone?.player_logloss, 4)}</td><td>{fmt.n(m.cal?.usage?.model_logloss, 4)} / {fmt.n(m.cal?.usage?.baseline_logloss, 4)}</td></tr>)}
-            {models.fitted.length === 0 && <tr><td colSpan={8} className="l dim">no fitted models yet</td></tr>}
+          <table className="t"><thead><tr><th className="l">Scope</th><th className="l">Fitted · through</th><th className="l">Prior</th><th>Make: full / player / league</th><th>Zone: ctx / player / league</th><th>Usage: ctx / player / uniform</th><th>Usage unseen fives</th><th>Poss: model / league</th><th>OREB: model / league</th><th>80% cov.</th><th className="l">Serve</th></tr></thead><tbody>
+            {models.fitted.map((m: any) => { const c = m.cal || {}; const f4 = (v: any) => (v == null ? "—" : Number(v).toFixed(4)); return (
+              <tr key={m.key}><td className="l">{m.season} {STYPE_LABEL[m.stype]}</td><td className="l">{fmt.time(m.fitted_at)} · {m.train_through}</td><td className="l">{m.lineage?.prior_bundle || "none"} {m.prior_strength ? `(u ${m.prior_strength.usage} · z ${m.prior_strength.selection} · m ${m.prior_strength.make})` : ""}</td>
+                <td>{f4(c.make?.full_logloss)} / {f4(c.make?.player_logloss)} / {f4(c.make?.league_logloss)}</td><td>{f4(c.zone?.model_logloss)} / {f4(c.zone_nocontext?.model_logloss)} / {f4(c.zone?.league_logloss)}</td>
+                <td>{f4(c.usage?.model_logloss)} / {f4(c.usage_nocontext?.model_logloss)} / {f4(c.usage?.baseline_logloss)}</td><td>{f4(c.usage_unseen_lineups?.model_logloss)} vs {f4(c.usage_unseen_lineups?.player_logloss)} <span className="dim">({c.usage_unseen_lineups?.n})</span></td>
+                <td>{f4(c.possession?.model_logloss)} / {f4(c.possession?.league_logloss)}</td><td>{f4(c.possession?.oreb_logloss_model)} / {f4(c.possession?.oreb_logloss_league)}</td><td>{c.make_interval_coverage?.coverage != null ? fmt.pct0(c.make_interval_coverage.coverage) + "%" : "—"}</td>
+                <td className="l mono">{m.serve_levels ? Object.entries(m.serve_levels).map(([k, v]) => `${k}:${v}`).join(" ") : "—"}</td></tr>); })}
+            {models.fitted.length === 0 && <tr><td colSpan={11} className="l dim">no fitted models yet</td></tr>}
           </tbody></table>
           <div className="row" style={{ marginTop: 8 }}><span>Fit</span>
-            <button className="btn sm" disabled={models.running} onClick={() => postJson("/api/models/fit", { season: s.season || meta.default.season, stype: s.stype || meta.default.stype }).then(refresh)}>{models.running ? `fitting… ${models.status?.phase || ""}` : `Fit models for ${s.season || meta.default.season} ${STYPE_LABEL[s.stype || meta.default.stype]}`}</button>
-            <span className="mini">Chronological holdout: last 20% of games by date are scored out of sample.</span></div>
+            <button className="btn sm" disabled={models.running} onClick={() => postJson("/api/models/fit", { season: s.season || meta.default.season, stype: s.stype || meta.default.stype }).then(refresh)}>{models.running ? `fitting… ${models.status?.phase || ""}` : `Fit bundle for ${s.season || meta.default.season} ${STYPE_LABEL[s.stype || meta.default.stype]}`}</button>
+            <span className="mini">Train = first 80% of game dates; holdout = the rest. Prior strengths (previous regular season) and serve levels are chosen on the holdout, then the bundle is refit on all games. Defensive indices for training rows are expanding-window (no game sees its own outcomes).</span></div>
+          {models.status?.error && <div className="err">{models.status.error}</div>}
         </>
       ) : <div className="mini">model service unavailable</div>}
+
+      <div className="section-h"><h2>Pregame acceptance tests</h2><span className="muted">only pre-tip information: projected starters (as-of tip) + inactive list · <a href="#/settings/methodology/pregame_test">definition</a></span></div>
+      <PregameTests season={s.season || meta.default.season} stype={s.stype || meta.default.stype} />
     </div>
   );
 }
@@ -103,5 +112,26 @@ function Entry({ m, on }: { m: MetricDoc; on: boolean }) {
         <dt>Missing data</dt><dd>{m.missing}</dd><dt>Calculation version</dt><dd>{m.version}</dd><dt>Implementation</dt><dd className="mono">{m.impl}</dd>
       </dl>
     </div>
+  );
+}
+
+
+function PregameTests({ season, stype }: { season: string; stype: string }) {
+  const [v, setV] = useState<any>(null);
+  const [from, setFrom] = useState("2026-03-10");
+  const [to, setTo] = useState("2026-03-20");
+  const refresh = () => getJson<any>("/api/validation").then(setV).catch(() => {});
+  useEffect(() => { refresh(); const h = setInterval(refresh, 6000); return () => clearInterval(h); }, []);
+  const f4 = (x: any) => (x == null ? "—" : Number(x).toFixed(4));
+  return (
+    <>
+      <table className="t"><thead><tr><th className="l">Scope · window</th><th>Games</th><th>Team PPP RMSE: model / league mean</th><th>corr</th><th>Usage LL: model / baseline</th><th>Zone LL: model / league</th><th>FG LL: model / league</th><th>80% cov.</th><th className="l">Ran</th></tr></thead><tbody>
+        {(v?.results || []).map((r: any) => <tr key={r.key + r.window.join()}><td className="l">{r.key} · {r.window[0]} → {r.window[1]}</td><td>{r.games}</td><td className={(r.team_ppp.rmse_model ?? 1) <= (r.team_ppp.rmse_league_mean ?? 0) ? "good" : "bad"}>{f4(r.team_ppp.rmse_model)} / {f4(r.team_ppp.rmse_league_mean)}</td><td>{f4(r.team_ppp.corr)}</td><td>{f4(r.usage.logloss_model)} / {f4(r.usage.logloss_baseline)}</td><td>{Math.round(r.zone.logloss_model)} / {Math.round(r.zone.logloss_league)}</td><td>{Math.round(r.fg.logloss_model)} / {Math.round(r.fg.logloss_league)}</td><td>{r.interval_coverage_80.coverage != null ? fmt.pct0(r.interval_coverage_80.coverage) + "%" : "—"}</td><td className="l dim">{fmt.time(r.ran_at)}</td></tr>)}
+        {(!v || v.results.length === 0) && <tr><td colSpan={9} className="l dim">no runs yet</td></tr>}
+      </tbody></table>
+      <div className="row" style={{ marginTop: 8 }}><span>Run</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /><input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        <button className="btn sm" disabled={v?.running} onClick={() => postJson("/api/validation/pregame", { season, stype, from_date: from, to_date: to, max_games: 40 }).then(refresh)}>{v?.running ? `running… ${v.status?.phase || ""}` : `Pregame test ${season} ${STYPE_LABEL[stype]}`}</button>
+        {v?.status?.error && <span className="err">{v.status.error}</span>}</div>
+    </>
   );
 }

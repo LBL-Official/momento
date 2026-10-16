@@ -6,8 +6,8 @@ kind: observed (counted from the feed) | derived (formula on observed counts) | 
 """
 from __future__ import annotations
 
-VERSION = "metrics-1.0.0"
-MODEL_VERSION = "models-1.0.0"
+VERSION = "metrics-1.1.0"
+MODEL_VERSION = "models-2.0.0"
 
 SRC_PBP = "NBA liveData play-by-play (S3 origin mirror), reconstructed by stryke.reconstruct.game"
 SRC_BOX = "NBA liveData boxscore"
@@ -210,20 +210,20 @@ m(id="slot_fit", name="Position slot fit", abbr="FIT", category="Lineup intellig
   impl="stryke.lineup.engine.assign_slots", short="How well the five map onto PG-C slots")
 # ------------------------------------------------------------------ conditional models (section 19)
 m(id="cond_usage", name="Conditional usage probability", abbr="P(use)", category="Conditional models", kind="estimated", version=MODEL_VERSION,
-  formula="P(player j ends the possession | offensive five, defensive five, game state) = softmax over the five of u_j + β·x_j(L) with x_j = [teammates' baseline usage sum, max teammate usage, number of high-usage teammates, defensive-five rim-protection index, |score diff| bucket, period 4/OT, clock < 2:00]; u_j are per-player intercepts with L2 penalty (hierarchical toward the league mean)",
+  formula="P(player j ends the possession | offensive five, defensive five, game state) = softmax over the five of u_j + β·x_j; x_j = teammate composition (sum / max of teammates' shrunk usage, number of high-usage teammates, best handler AST/min, spacing = mean 3PAr×3P%, rim share, OREB rate), defensive personnel (tov_force, foul_give, rim_prevent, three_prevent lineup means + team tov_force), game state (period≥4, |diff|≤5, |diff|≥16, late Q4, last 30 s), role interactions (own usage × best handler, own rim share × rim_prevent); u_j per-player intercepts with L2 toward the league mean, or toward the previous competition's u_j when a validated prior strength > 0",
   numerator="—", denominator="—", source=SRC_SEG, inclusion="Possessions with a usage event and 5 v 5 lineups; trained inside the season / competition.", min_sample="Any (regularized); the response carries the observed on-court usage next to the model value.",
-  weighting="L2 on player intercepts (λ=5) and on context slopes (λ=1), fit by gradient descent on the conditional-logit likelihood.",
-  limitations="No exact 5v5 lineup memorization: generalizes through teammate-usage features. Calibration reported in models/calibration (chronological holdout).",
+  weighting="L2 on player intercepts (λ=5·(1+prior strength)) and context slopes (λ=1); Adam on the conditional-logit likelihood; training defensive indices are expanding-window (each game sees only earlier games).",
+  limitations="Teammate interaction is learned through composition features, not exact 5-man memorization (sparse). Uncertainty: sd of u_j from the inverse-Hessian diagonal (epistemic). Holdout calibration incl. an unseen-lineup subset is in models/status.",
   impl="stryke.models.usage.UsageModel", short="Who ends this possession, given the ten on court")
 m(id="cond_zone", name="Conditional shot-zone distribution", abbr="P(zone)", category="Conditional models", kind="estimated", version=MODEL_VERSION,
-  formula="P(zone | player, context) = softmax over 6 primary zones of a_jz + γ_z·x with x = [defensive rim-protection index, defensive 3-pt suppression index, period 4/OT, |score diff| bucket, clock < 24 s]; a_jz are player-zone intercepts shrunk toward the league zone distribution (Dirichlet-multinomial prior κ)",
+  formula="P(zone | player, offensive five, defensive five, state) = softmax over 6 primary zones of a_jz + γ_z·x; a_jz = log Dirichlet-multinomial posterior of his zone shares (prior = league distribution × κ=60, plus previous-competition counts × validated prior strength); x = defensive PREVENT indices (rim, three; player and team), defensive LOWER indices (rim, three), teammate spacing / best handler / rim share, usage intensity, game state, own rim share × rim_prevent. Within-zone distance = empirical quantiles of his attempts.",
   numerator="—", denominator="—", source=SRC_SHOT, inclusion="All attempts in scope with 5 v 5 lineups.", min_sample="Any (shrunk); observed shares shown alongside.",
   weighting="Dirichlet prior κ = 60 attempts; context slopes by penalized multinomial logistic regression.", limitations="Defensive personnel enters through two lineup indices, not identities.",
   impl="stryke.models.selection.SelectionModel", short="Where the shot comes from, given the context")
 m(id="cond_make", name="Conditional make probability (expected FG%)", abbr="xFG%", category="Conditional models", kind="estimated", version=MODEL_VERSION,
-  formula="logit P(make) = league surface f(distance, angle, zone, mechanics class, assisted-proxy) + player offset o_j(zone family) + δ·[defensive rim-protection index, defensive 3-pt suppression, clock < 4 s, |score diff| bucket]; f is a penalized logistic regression on spline bases of distance and angle; o_j is an empirical-Bayes offset per player × zone family",
+  formula="logit P(make) = league SURFACE f(distance, angle, zone, mechanics class, is3) + player ABILITY offset o_j(zone family) + δ·CONTEXT; context = defensive personnel PREVENT and LOWER indices (rim/paint/mid for 2-pt, three for 3-pt; player and team), defensive tov_force, teammate composition (usage sum/max, handler, spacing, rim share, OREB), usage intensity, fatigue (seconds played so far, back-to-back, previous-game minutes), game state; f = penalized logistic regression on hinge bases of distance (knots 2–27 ft) and |angle|; o_j = empirical-Bayes offset per player × family (κ by method of moments; prior mean = surface expectation, shifted by the previous competition's offset at a validated strength)",
   numerator="—", denominator="—", source=SRC_SHOT, inclusion="All attempts in scope.", min_sample="Any; interval widens with few attempts.",
-  weighting="L2 on league coefficients (λ=1), beta-binomial shrinkage for player offsets, L2 on context slopes.", limitations="No defender distance or shot clock in the data. Calibration (log loss / Brier vs league-only and player-only baselines) on a chronological holdout is in the methodology report.",
+  weighting="L2 on surface (λ=1) and context (λ=2) coefficients; beta-binomial shrinkage for offsets; training defensive indices are expanding-window.", limitations="No defender distance, assignments or shot clock in the data. The level that validates best out of sample (league / player / full) is reported with the fit; context adds little beyond player ability on a full season. Uncertainty: offsets have a Beta posterior sd, slopes an inverse-Hessian sd (epistemic only).",
   impl="stryke.models.make.MakeModel", short="Probability this shot goes in, given who, where and against whom")
 m(id="xpts", name="Expected points per attempt", abbr="xPPA", category="Conditional models", kind="estimated", version=MODEL_VERSION, formula="xFG% × shot value (2 or 3)",
   numerator="—", denominator="—", source=SRC_SHOT, inclusion="—", min_sample="—", limitations="Excludes and-one free throws.", impl="stryke.models.make.MakeModel",
@@ -240,6 +240,76 @@ m(id="calibration", name="Model calibration (chronological holdout)", abbr="CAL"
   formula="Train on games before the split date, score games after: log loss, Brier score and reliability bins vs baselines (league rate; player-only)",
   numerator="—", denominator="—", source=SRC_SHOT, inclusion="Holdout games never enter the fit.", min_sample="—", limitations="Preseason and regular season are evaluated separately.",
   impl="stryke.models.calibration.run", short="Out-of-sample scoring of the conditional models")
+
+
+# ------------------------------------------------------------------ Phase II: defence, possessions, distributions, dependency, Machine
+m(id="def_prevent", name="Defensive attempt suppression (PREVENT)", abbr="PREVENT", category="Defensive personnel", kind="estimated", version=MODEL_VERSION,
+  formula="per defender d: log( share of opponent FGA from the zone (rim / three) while d is on court / league share ), shrunk toward the league with κ (method of moments); lineup value = mean of the five; team value = same at team level (κ/4)",
+  numerator="Opponent rim (three) attempts while on court", denominator="Opponent FGA while on court", source=SRC_SEG, inclusion="All opponent attempts while the defender is on court; expanding-window for training rows.",
+  min_sample="≈300 attempts faced for the data to carry half the weight.", limitations="A personnel effect, not an assignment: public play-by-play has no defender matchups. Not causal.", impl="stryke.models.defense.DefenseModel",
+  short="Does this defender's presence reduce rim / three attempts?")
+m(id="def_lower", name="Defensive accuracy suppression (LOWER)", abbr="LOWER", category="Defensive personnel", kind="estimated", version=MODEL_VERSION,
+  formula="per defender d: logit( opponent FG% allowed in the zone while on court ) − logit( league FG% in the zone ), shrunk toward the league (κ by method of moments); rim, paint, mid, three separately",
+  numerator="Opponent makes in the zone while on court", denominator="Opponent attempts in the zone while on court", source=SRC_SEG, inclusion="As PREVENT.",
+  min_sample="≈350 rim attempts faced; the between-defender spread of opponent 3P% is undetectable (κ at its cap), so three_lower stays near 0.", limitations="Personnel effect; not causal; no contestedness data.", impl="stryke.models.defense.DefenseModel",
+  short="Does this defender's presence lower opponent accuracy?")
+m(id="def_pressure", name="Turnover pressure, foul generation, defensive rebounding", abbr="TOV/FOUL/DREB", category="Defensive personnel", kind="estimated", version=MODEL_VERSION,
+  formula="logit( opponent possessions ending in a turnover | FT trip ) − logit( league ), and logit( defensive rebounds / opponent misses ) − logit( league ), per defender while on court, shrunk (κ by method of moments)",
+  numerator="Opponent turnovers / FT trips / defensive rebounds while on court", denominator="Opponent possessions / opponent misses while on court", source=SRC_SEG, inclusion="As PREVENT.",
+  min_sample="≈600 possessions faced.", limitations="Personnel effect; not causal.", impl="stryke.models.defense.DefenseModel", short="Turnovers forced, fouls given, misses secured — personnel effects")
+m(id="poss_outcome", name="Possession outcome probabilities", abbr="P(outcome)", category="Possession intelligence", kind="estimated", version=MODEL_VERSION,
+  formula="P(terminal action ∈ {FGA, FT trip, turnover} | offensive five, defensive five, state) = softmax(W x + b); x = offensive composition (mean TOV / FT-trip rate per usage event, OREB rate, spacing, best handler), defensive personnel + team indices (tov_force, foul_give, …), game state; L2 (λ=1)",
+  numerator="—", denominator="—", source=SRC_SEG, inclusion="Possessions with a usage event and 5 v 5 lineups; an OREB continuation keeps the possession open, so only the terminal action counts.",
+  min_sample="Any (regularized).", limitations="The FG result is the make model's; holdout log loss vs league rates is in models/status (small but consistent gain).", impl="stryke.models.possession.PossessionModel",
+  short="Will this possession end in a shot, a trip to the line, or a turnover?")
+m(id="p_oreb", name="Offensive-rebound continuation probability", abbr="P(OREB|miss)", category="Possession intelligence", kind="estimated", version=MODEL_VERSION,
+  formula="P(offence rebounds a missed FGA | offensive composition OREB rate, defensive dreb index, team dreb, zone of the miss) — penalized logistic regression", numerator="Possessions with a miss that continued via OREB",
+  denominator="Possessions with a missed FGA", source=SRC_SEG, inclusion="Zone = first missed attempt of the possession.", min_sample="Any.", limitations="Team-level attribution; no box-out data.", impl="stryke.models.possession.PossessionModel",
+  short="Chance a miss from here is rebounded by the offence")
+m(id="poss_duration", name="Possession duration", abbr="DUR", category="Possession intelligence", kind="observed", formula="end − start of the reconstructed possession in game seconds; quantiles (10/25/50/75/90) by terminal outcome",
+  numerator="—", denominator="—", source=SRC_SEG, inclusion="Possessions between 0 and 40 s.", min_sample="—", limitations="Includes dead-ball time inside the possession (free throws).", impl="stryke.models.possession.PossessionModel",
+  short="Seconds per possession, by how it ended")
+m(id="xppp", name="Expected points per possession", abbr="xPPP", category="Possession intelligence", kind="estimated", version=MODEL_VERSION,
+  formula="xPPP = [ P(FGA) · Σ_j P(use_j) · Σ_z P(z|j) · P(make|j,z) · value_z + P(FT trip) · 2 · FT%_lineup ] / (1 − c), c = Σ P(use_j)·P(FGA)·P(z|j)·(1−P(make))·P(OREB|miss, z) (closed-form geometric continuation)",
+  numerator="—", denominator="—", source=SRC_SEG, inclusion="Composition of the usage, selection, make, outcome and continuation models for one state.", min_sample="—",
+  limitations="And-one free throws and defensive technicals are not in the composition; pregame RMSE vs observed team PPP is in the validation results.", impl="stryke.models.service.infer_state",
+  short="Model-expected team points for one possession in this state")
+m(id="shot_difficulty", name="Shot difficulty index", abbr="DIFF", category="Shooting distributions", kind="estimated", version=MODEL_VERSION,
+  formula="(league-surface expected points of the attempt − league mean expected points) / league sd; surface only (distance, angle, zone, mechanics, is3), no player, no defence", numerator="—", denominator="—",
+  source=SRC_SHOT, inclusion="Every attempt with a location.", min_sample="—", limitations="Shot quality as the league shoots it; contestedness unavailable. < 0 = harder than average.", impl="stryke.models.make.MakeModel.difficulty",
+  short="How hard this attempt is for a league-average shooter")
+m(id="fg_decomposition", name="Decomposition of observed FG% vs league", abbr="SEL/ABL/CTX/RES", category="Shooting distributions", kind="estimated", version=MODEL_VERSION,
+  formula="observed − league = selection (mean surface p over his attempts − league FG%) + ability (mean player-level p − mean surface p) + context (mean full p − mean player-level p) + residual (observed − mean full p)",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="The player's attempts in scope.", min_sample="≈100 attempts for the residual to be informative.", limitations="Context is a modelled personnel/lineup/state effect, not a causal matchup effect.",
+  impl="stryke.models.make.MakeModel.decompose", short="Why his FG% differs from the league: shots taken, ability, context, luck")
+m(id="hist_quartiles", name="Historical per-game shooting distribution", abbr="Q1/Q3", category="Shooting distributions", kind="observed",
+  formula="per-game FG% over games with ≥ 3 attempts in the family: mean, median, Q1, Q3, IQR, SD, variance", numerator="—", denominator="—", source=SRC_SHOT, inclusion="Games with ≥ 3 qualifying attempts.",
+  min_sample="≥ 3 games (≥ 10 to read the quartiles).", limitations="Describes past game outcomes; it is NOT an interval for his true probability (see credible) nor for a future stretch (see predictive).",
+  impl="stryke.metrics.distributions.historical", short="Spread of his past per-game shooting")
+m(id="credible_interval", name="Credible interval of the make probability", abbr="CrI", category="Shooting distributions", kind="estimated", version=MODEL_VERSION,
+  formula="Beta(k + κ·p̄, n − k + κ·(1 − p̄)) posterior of his family make probability; p̄ = surface expectation over his attempts; 90% equal-tailed interval", numerator="—", denominator="—",
+  source=SRC_SHOT, inclusion="His attempts in the family.", min_sample="Any; the interval states the uncertainty.", limitations="Parameter (epistemic) uncertainty only.", impl="stryke.metrics.distributions.credible",
+  short="Where his underlying make probability plausibly is")
+m(id="predictive_interval", name="Predictive interval for future shooting", abbr="PrI", category="Shooting distributions", kind="estimated", version=MODEL_VERSION,
+  formula="Beta-Binomial: draw p from the posterior, draw makes ~ Binomial(n_future, p); 80% interval of makes / n_future and P(FG% ≥ threshold)", numerator="—", denominator="—", source=SRC_SHOT,
+  inclusion="—", min_sample="—", limitations="Parameter + binomial uncertainty; assumes the same mix of attempts. Holdout coverage of the 80% interval is in models/status (≈0.87: slightly conservative).",
+  impl="stryke.metrics.distributions.predictive", short="What his FG% over the next n attempts could be")
+m(id="dependency_scenario", name="Dependency scenario (what changes when the context changes)", abbr="Δ", category="Dependency intelligence", kind="estimated", version=MODEL_VERSION,
+  formula="For a base state and a variation (swap a teammate / defender, change period, clock, score): modelled P(use), P(FGA/TOV/FT), zone shares, xFG% by zone, xPPA, team xPPP, P(OREB continuation) and their differences; 90% epistemic intervals from 200 parameter draws (usage intercepts ~ N(û, sd), zone shares ~ Dirichlet, make logits ~ N)",
+  numerator="—", denominator="—", source=SRC_SEG, inclusion="Observed support (possessions with this exact offence / defence / both) is returned next to every estimate.", min_sample="—",
+  limitations="Modelled responses, not causal effects; an unsupported scenario is still an estimate from shared parameters, which is why the support counts are shown.", impl="stryke.models.dependency.scenario",
+  short="How the model's estimates move when one thing changes")
+m(id="within_player_corr", name="Within-player correlations", abbr="r", category="Dependency intelligence", kind="estimated", formula="game-level values demeaned per player (players with ≥ 15 games of ≥ 12 min), Pearson r; Fisher-z shrunk by n/(n+50) with a 95% interval",
+  numerator="—", denominator="—", source=SRC_PBP, inclusion="—", min_sample="≥ 50 player-games per pair.", limitations="Within-player co-movement, not causation; usage shares are compositional.", impl="stryke.models.dependency.correlations",
+  short="How a player's usage, efficiency and turnovers move together game to game")
+m(id="machine_v1", name="Machine inference interface v1", abbr="MACHINE", category="Dependency intelligence", kind="estimated", version=MODEL_VERSION,
+  formula="POST /api/machine/v1/infer: for each state (offensive five, defensive five, period, clock, score) the coherent set {usage distribution, outcome probabilities, zone distribution, make probability per zone, OREB continuation, FT%, turnover / FT-trip rates, duration quantiles, xPPP} with epistemic sds, model version and training cutoff; cached by lineups + bucketed state",
+  numerator="—", denominator="—", source=SRC_SEG, inclusion="Served from the bundle fitted through meta.train_through.", min_sample="—", limitations="STRYKE does not run the simulation; Machine samples the aleatoric part.", impl="stryke.models.machine.infer",
+  short="Typed, versioned probabilities for the possession-level simulator")
+m(id="pregame_test", name="Pregame acceptance test", abbr="PREGAME", category="Conditional models", kind="estimated", version=MODEL_VERSION,
+  formula="Bundle fitted through the window start; for each game only pre-tip information (projected starters with as_of = tip, inactive list) → team xPPP vs observed PPP (RMSE vs league-mean baseline), usage log loss vs baseline, zone and FG log loss vs league, 80% predictive-interval coverage; persisted per run",
+  numerator="—", denominator="—", source=SRC_SEG, inclusion="Games in the window with five projected starters on both sides.", min_sample="—", limitations="Projected (not actual) lineups make this a true pregame test; actual minutes distribution is not predicted.",
+  impl="stryke.models.validation.pregame_test", short="Out-of-sample pregame prediction check on real games")
 
 CATEGORIES = []
 for x in METRICS:

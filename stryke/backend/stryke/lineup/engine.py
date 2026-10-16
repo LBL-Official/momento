@@ -151,6 +151,28 @@ def assign_slots(cands: list[dict], pos_hist: dict[int, list[str]]) -> tuple[lis
     return ordered, best_fit / 5.0
 
 
+LAMBDA_FIT = 0.35      # weight of positional fit vs projection score when choosing the five
+ZERO_FIT_PENALTY = 0.6  # a slot nobody in the five can play (e.g. a centre at PG) costs this much
+
+
+def select_five(scored: list[dict], pos_hist: dict[int, list[str]], pool: int = 9) -> list[dict]:
+    """Choose the five that maximizes sum(score) + LAMBDA_FIT * sum(slot fit) over the top `pool` candidates, with a
+    penalty for any slot whose assigned player has no eligibility for it. This is what stops two centres from being
+    projected when two guards are out: the guard with the next-best score fills the guard slot instead."""
+    cands = [x for x in scored if x["score"] >= 0][:pool]
+    if len(cands) <= 5:
+        return cands
+    best, best_val = cands[:5], -1e9
+    for combo in itertools.combinations(range(len(cands)), 5):
+        five = [cands[i] for i in combo]
+        ordered, fit = assign_slots(five, pos_hist)
+        zero = sum(1 for o in ordered if o["slot_fit"] <= 0.05)
+        val = sum(x["score"] for x in five) + LAMBDA_FIT * 5 * fit - ZERO_FIT_PENALTY * zero
+        if val > best_val:
+            best, best_val = five, val
+    return best
+
+
 def _prior_scope(scope: Scope) -> list[Scope]:
     y = int(scope.season[:4])
     prev = f"{y - 1}-{str(y)[-2:]}"
@@ -226,7 +248,7 @@ def project(scope: Scope, team: str, game: dict | None = None, feed: dict | None
             status = "CONFIRMED" if report.get("confirmed") else "EXPECTED"
             attribution = {"source": rec["source"], "author": rec["author"], "at": rec["at"], "headline": rec["headline"]}
     if starters is None:
-        starters = [x for x in scored if x["score"] >= 0][:5]
+        starters = select_five(scored, pos_hist)
     ordered, fit = assign_slots(starters, pos_hist)
     sixth = next((x["score"] for x in scored if x["score"] >= 0 and x["pid"] not in {s["pid"] for s in starters}), 0.0)
     fifth = min(s["score"] for s in starters) if starters else 0.0

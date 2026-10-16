@@ -1,4 +1,4 @@
-# STRYKE — engineering report (2026-10-15)
+# STRYKE — engineering report (2026-10-15; Phase II addendum at the end)
 
 ## Implemented
 
@@ -113,3 +113,92 @@ stryke/bin/stryke stop
 stryke/bin/stryke test
 stryke/bin/stryke sync
 ```
+
+
+---
+
+# Phase II addendum — quantitative intelligence engine (2026-10-15/16)
+
+## A. Audit
+`docs/STATISTICAL_AUDIT.md`: every statistic classified (observed / reconstructed / descriptive / fitted / unsupported), two
+real defects found and fixed — training-time leakage of defensive indices into the make model, and a position-blind
+starter selection that put a centre in the PG slot — plus labelling fixes (FTA under "FGA", action vs possession).
+
+## B. Historical reconstruction
+No new reconstruction was needed: 2024-25 (1,230), 2025-26 (1,352) and 2026-27 preseason (54) games were already in the
+store with verified minutes / points / FGA reconciliation. Phase II adds the per-possession terminal-outcome value
+(`made_value_by_possession`) and the first-miss zone used by the continuation model. Every fitted bundle records its
+lineage: store engine version, game count and date range, prior bundle and its fit time, training cutoff.
+
+## C–D. Statistical foundations and conditional models
+| model | structure | out-of-sample (2025-26 regular, holdout from 2026-03-10: 47,508 shots / 52,634 possessions) |
+|---|---|---|
+| make probability | league surface (hinge bases on distance / angle, zone, mechanics) + EB player offsets (prior from 2024-25 at validated strength 1.0) + 27 context slopes (defensive PREVENT/LOWER by zone, team defence, teammate composition, usage intensity, fatigue, state) | log loss full **0.6381** · player-only 0.6383 · league 0.6402; Brier 0.2243; reliability within 1 pt per bin |
+| shot selection | Dirichlet-shrunk player zone shares (+ prior counts ×0.5) + 16 context slopes | **1.4585** · player-only 1.465 · league 1.587 |
+| usage (who ends the possession) | conditional logit, 19 features incl. role interactions, intercept sd from the Hessian | **1.5713** · player-only 1.5755 · uniform 1.609; unseen fives 1.5746 vs 1.5800 |
+| possession outcome | multinomial over FGA / FT trip / turnover, offence composition + defensive personnel + state | **0.7473** · league 0.7523; turnover Brier 0.1188 vs 0.1191 |
+| OREB continuation | logistic on offence OREB composition, defensive DREB, miss zone | **0.5971** · league 0.6051 |
+| 80% predictive interval (makes per player-game) | Beta-Binomial with epistemic sd | coverage 0.88 (conservative) |
+
+2024-25 regular season (no prior available): make 0.6402 / 0.6409 / 0.6425; zone 1.4603 / 1.4659 / 1.5853;
+usage 1.5723 / 1.5756 / 1.6094 (unseen fives 1.5741 vs 1.5785); possession 0.7238 / 0.7279; OREB 0.5935 / 0.5999.
+
+2026-27 preseason (54 games, prior = 2025-26 regular): the prior helps the make model (0.6254 at strength 0.5 vs
+0.6257 without, league 0.6258), the previous-season zone counts *hurt* (strength 0 chosen), and the context slopes of
+the usage model do not beat the player-only model (1.604 vs 1.598) — so the bundle **serves player-only usage and
+league-rate possession outcomes** for the preseason. This is reported in Settings → Conditional models as the serve level.
+
+Leakage finding (important): with defensive indices computed in-sample, the richer make model scored *worse* than the
+player-only model (0.6398 vs 0.6383). Switching training features to expanding-window indices (each game sees only
+earlier games, as at prediction time) reversed the sign on both seasons. Honest features, not more features, were the fix.
+
+## E. Dependency modelling
+`POST /api/dependency/scenario`: for a player, an offensive five, a defensive five and a state, returns P(use), outcome
+probabilities, zone shares, xFG% per zone, xPPA, team xPPP, OREB continuation — each with a 90% epistemic interval
+from 200 parameter draws — and the deltas for teammate / defender swaps and state changes, next to the observed
+support (possessions with that offence / defence / exact matchup). `GET /api/dependency/correlations` gives
+within-player game-level correlations with Fisher-z shrinkage (e.g. usage × TS% ≈ +0.05, usage × TOV% ≈ +0.03,
+usage × FGA/min ≈ +0.85). `GET /api/dependency/distance_curve` exposes the fitted surface.
+
+## F. Frontend integration (visual system unchanged)
+Three new player tabs — **Efficiency** (observed vs expected FG% / TS% / points per FGA, decomposition bars, by-zone
+expected value, variance vs binomial noise), **Possessions** (observed structure on / off court with splits, the model's
+expectation for his most common five), **Dependency** (pick five offensive and five defensive players and a state, run
+scenarios) — and the zone-detail panel now shows matchup-adjusted xFG% ± sd, underlying ability FG%, surface FG%,
+difficulty, context vs ability effect, effective sample, predictive 80% interval and historical Q1/Q3 as three separate
+quantities. Settings shows every bundle's calibration table, serve levels and pregame tests.
+
+## G. Machine interface
+`GET /api/machine/v1/schema`, `POST /api/machine/v1/infer` (schema `stryke.machine.v1`, up to 1,000 states per call,
+LRU cache keyed by lineups + bucketed state). Returns coherent distributions with epistemic sds, model version, training
+cutoff and lineage. STRYKE runs no simulation.
+
+## H. Validation
+Pregame acceptance test (`models/validation.py`, persisted under `~/MomentoArchive/stryke/state/validation/`): bundle
+fitted through 2026-03-09, 40 games 2026-03-10 → 03-20, lineups = projected starters as of tip + inactive list.
+First run (closed-form xPPP): zone log loss 6,640 vs 7,191 league, FG log loss 2,949 vs 3,108 league, usage 1.5755 vs
+1.5759 baseline, interval coverage 0.87 — but team xPPP was biased low (1.06 vs 1.16 observed, RMSE 0.145 vs 0.116 for
+the league mean). Cause: the composition valued a free-throw trip at 1.17 points when trips average 1.86 and ignored
+and-ones. xPPP is now Σ P(terminal outcome) × empirical E[points | outcome]; see the final run below.
+
+Final run (same window, empirical points per terminal outcome, serve levels applied):
+
+| quantity | model | baseline |
+|---|---|---|
+| team PPP, RMSE over 80 team-games | 0.1175 | 0.1165 (league mean) |
+| team PPP, correlation with observed | 0.35 | — |
+| mean xPPP vs observed | 1.113 vs 1.159 | — |
+| usage log loss over 1,030 possessions with the projected five on court | 1.5755 | 1.5759 (baseline shares) |
+| zone log loss, summed over projected starters' attempts | 6,640 | 7,191 (league) |
+| FG log loss, summed over projected starters' attempts | 2,948 | 3,108 (league) |
+| 80% predictive interval coverage (336 player-games with ≥ 6 attempts) | 0.87 | nominal 0.80 |
+
+Honest reading: zone selection and shot-making are predicted clearly better than the league rates from pre-tip
+information; usage is a tie with the baseline shares when lineups must be projected; and team points per possession
+from the two projected starting fives does **not** beat the league mean (RMSE 0.1175 vs 0.1165, still ≈0.05 PPP low),
+because a game's possessions are not played by the starting fives alone and the composition carries no bench or
+minutes model. That gap is the next modelling target; STRYKE reports it rather than hiding it.
+
+## Still unsupported (never fabricated)
+Defender assignments and matchup durations, shot clock at release, defender distance / contestedness, catch-and-shoot
+labels. Defensive effects are personnel (lineup) effects with uncertainty, never assignments; nothing is causal.
