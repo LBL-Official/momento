@@ -8,7 +8,7 @@ from collections import defaultdict
 from ..availability import snapshot as SN
 from ..store import db
 
-FEATURE_VERSION = "rotation-features-1.0.0"
+FEATURE_VERSION = "rotation-features-1.0.1"   # 1.0.1: prior Q2 history ignores zero-length segments (ESPN break substitutions at Q2 0:00)
 NUMERIC = ["q1_min", "started_q1", "on_court_q1_end", "fouls", "fouls_ge3", "bench_rest_min", "stint_age_min", "prior_mpg", "prior_start_rate", "prior_played_rate", "role_rank", "elig_prior", "margin_abs", "margin_signed", "home",
            "group_A", "group_B", "group_C", "prior_q2_min", "prior_q2_entry_rate", "prior_q2_open_rate", "n_q1_participants_team"]
 
@@ -17,7 +17,7 @@ def prior_q2_history(team: str, season: str, before: dt.datetime, n_games: int =
     """Per player: Q2 minutes / entry / opener rates over the team's last n completed games before the cutoff
     (segments of period 2 of PAST games — the game's own Q2 is never read because final_at < cutoff is required)."""
     rows = db.q("""WITH gg AS (SELECT gid, home, away FROM games WHERE (home = ? OR away = ?) AND season = ? AND final AND coalesce(final_at, tip) < ? ORDER BY date DESC LIMIT ?),
-                        seg AS (SELECT s.gid, s.start_s, s.end_s, CASE WHEN gg.home = ? THEN s.home_lineup ELSE s.away_lineup END AS lineup FROM segments s JOIN gg USING (gid) WHERE s.period = 2),
+                        seg AS (SELECT s.gid, s.start_s, s.end_s, CASE WHEN gg.home = ? THEN s.home_lineup ELSE s.away_lineup END AS lineup FROM segments s JOIN gg USING (gid) WHERE s.period = 2 AND s.end_s > s.start_s),
                         u AS (SELECT gid, start_s, end_s, CAST(UNNEST(string_split(lineup, '-')) AS BIGINT) AS pid FROM seg WHERE lineup <> ''),
                         pg AS (SELECT gid, pid, sum(end_s - start_s) / 60.0 AS q2_min, min(start_s) AS first_s FROM u GROUP BY 1, 2),
                         roster AS (SELECT DISTINCT p.gid, p.pid FROM player_game p JOIN gg USING (gid) WHERE p.team = ?)

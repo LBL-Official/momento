@@ -7,7 +7,13 @@ or the actual receipt time for live polls — Tier A).
 
 Coverage (probed 2026-10-16): reports exist from 2019-11 onward; preseason days return 403 (no report). A row
 NOT YET SUBMITTED means the team had not filed: it is never a confirmation of availability. Absence from a report
-is never inferred as healthy."""
+is never inferred as healthy.
+
+Layouts (verified on one file per season 2019-20 → 2025-26): the same seven columns throughout, read from the header
+row's x positions. Files up to 2022-23 keep PDF-native coordinates (y grows upward: the header row sits at the largest
+y), later files flip the page CTM (y grows downward); `_oriented` normalises every page to top-to-bottom so the
+date / matchup / team carry-down reads the table in print order. 2019-20 files carry an eighth column,
+Previous Status, which is parsed but dropped (the status history is event-sourced from successive slots instead)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -15,6 +21,7 @@ import gzip
 import hashlib
 import json
 import re
+import statistics
 import time
 import urllib.error
 import urllib.request
@@ -34,7 +41,8 @@ QUARTER_SLOTS = ((13, 30), (17, 30), (18, 30), (19, 30))             # 15-min fi
 RAW_DIR = config.DATA / "raw" / "injury_reports"
 
 COLS = ("date", "time", "matchup", "team", "player", "status", "reason")
-HEADERS = {"Game Date": "date", "Game Time": "time", "Matchup": "matchup", "Team": "team", "Player Name": "player", "Current Status": "status", "Reason": "reason"}
+HEADERS = {"Game Date": "date", "Game Time": "time", "Matchup": "matchup", "Team": "team", "Player Name": "player", "Current Status": "status", "Reason": "reason", "Previous Status": "prev_status"}
+IGNORED_COLS = ("prev_status",)   # 2019-20 only: the previous slot's status, redundant with the event-sourced history
 DEFAULT_X = {"date": 19, "time": 115, "matchup": 196, "team": 260, "player": 421, "status": 582, "reason": 662}
 STATUS_NORM = {"OUT": "out", "DOUBTFUL": "doubtful", "QUESTIONABLE": "questionable", "PROBABLE": "probable", "AVAILABLE": "available", "NOT YET SUBMITTED": "not_yet_submitted"}
 TEAM_LABEL = {"Atlanta Hawks": "ATL", "Boston Celtics": "BOS", "Brooklyn Nets": "BKN", "Charlotte Hornets": "CHA", "Chicago Bulls": "CHI", "Cleveland Cavaliers": "CLE", "Dallas Mavericks": "DAL", "Denver Nuggets": "DEN",
@@ -72,9 +80,23 @@ def fetch(url: str, timeout: float = 30) -> bytes | None:
         raise
 
 
+def _oriented(runs: list[pdf_text.Run]) -> list[pdf_text.Run]:
+    """Normalise each page to y-growing-downward. Pre-2023 files keep PDF-native coordinates, so the header row has a
+    larger y than the data rows; mirror those pages (y → −y) so sorting by y reads the table top to bottom."""
+    out = []
+    for page in sorted({r.page for r in runs}):
+        pr = [r for r in runs if r.page == page]
+        hy = [r.y for r in pr if r.text == "Game Date"]
+        body_y = [r.y for r in pr if r.text not in HEADERS and not r.text.startswith(("Injury Report:", "Page "))]
+        if hy and body_y and hy[0] > statistics.median(body_y):
+            pr = [pdf_text.Run(r.page, r.x, -r.y, r.text) for r in pr]
+        out.extend(pr)
+    return out
+
+
 def parse_report(body: bytes) -> list[dict]:
     """Rows {date, time, matchup, team, player, status, reason}; date/time/matchup/team carry down from the row above."""
-    runs = pdf_text.runs(body)
+    runs = _oriented(pdf_text.runs(body))
     xs = dict(DEFAULT_X)
     for r in runs:
         if r.text in HEADERS:
@@ -91,6 +113,7 @@ def parse_report(body: bytes) -> list[dict]:
     carry = {"date": "", "time": "", "matchup": "", "team": ""}
     for page in sorted({r.page for r in runs}):
         cells = [(r.y, col(r.x), r.text) for r in runs if r.page == page and r.text not in HEADERS and not r.text.startswith(("Injury Report:", "Page "))]
+        cells = [c for c in cells if c[1] not in IGNORED_COLS]
         anchors = sorted({y for y, c, t in cells if c == "status"} | {y for y, c, t in cells if c == "reason" and "NOT YET SUBMITTED" in t.upper()})
         rows = {y: {} for y in anchors}
         for y, c, t in sorted(cells):

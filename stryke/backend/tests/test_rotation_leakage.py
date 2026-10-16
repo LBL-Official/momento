@@ -199,3 +199,43 @@ def test_K_label_table_never_joined_in_feature_code():
         if "rotation_labels" in p.read_text() and p.name not in ("labels.py", "backtest.py", "store.py", "rotation.py"):
             hits.append(str(p.relative_to(ROOT)))
     assert not hits, hits
+
+
+def test_L_pregame_calibration_admits_only_pre_tip_slots(rot_store):
+    """The availability calibration reads report rows only from slots published strictly before the tip; its label is
+    Q1 segment participation (never the box score); fit / score run on synthetic rows and the fitted table shrinks
+    toward the status-only rate."""
+    from stryke.availability import store as AS
+    from stryke.rotation import backtest as RB, labels as LB
+    from stryke.store import db
+    gid = rot_store["gids"][6]
+    g = db.q("SELECT tip, home, season, stype FROM games WHERE gid = ?", [gid])[0]
+    played = LB.q1_participants(g["season"], g["stype"])
+    pid_in = next(p for (gg, p) in played if gg == gid)
+    AS.ensure()
+    base = {"url": "test", "slot_et": None, "report_date": g["tip"].date(), "game_date": g["tip"].date(), "team": g["home"], "gid": gid, "player_name": "T", "status_raw": "Questionable", "status": "questionable",
+            "official": True, "first_observed": g["tip"], "ingested_at": g["tip"], "match_confidence": 1.0}
+    AS.insert_rows("injury_source_observations", [
+        {**base, "obs_id": "cal-after", "pid": pid_in, "slot_et": g["tip"] + dt.timedelta(hours=1)},
+        {**base, "obs_id": "cal-at", "pid": pid_in, "slot_et": g["tip"]},
+        {**base, "obs_id": "cal-before", "pid": pid_in, "slot_et": g["tip"] - dt.timedelta(hours=2)},
+        {**base, "obs_id": "cal-before-absent", "pid": 999000222, "slot_et": g["tip"] - dt.timedelta(hours=30), "status": "out"}])
+    obs, meta = RB.pregame_observations(g["season"], g["stype"])
+    mine = [o for o in obs if o["gid"] == gid and o["pid"] in (pid_in, 999000222)]
+    assert len(mine) == 2, mine                       # the slot at the tip and the one after it are excluded
+    by = {o["pid"]: o for o in mine}
+    assert by[pid_in]["y"] == 1.0 and by[pid_in]["bucket"] == "1-3h" and 1.9 < by[pid_in]["hours_to_tip"] < 2.1
+    assert by[999000222]["y"] == 0.0 and by[999000222]["bucket"] == "24-48h"
+    # fit / score on synthetic rows: questionable players play 50% overall but 80% in the last hour; the table shrinks
+    rows = [{"gid": f"g{i % 40}", "pid": i, "status": "questionable", "bucket": "0-1h" if i % 2 else "12-24h", "y": 1.0 if (i % 2 and i % 10 < 8) or (not i % 2 and i % 10 < 2) else 0.0} for i in range(400)]
+    fit = RB.fit_availability_table(rows)
+    p_late, p_early = fit["status_x_hours"]["questionable"]["0-1h"]["p"], fit["status_x_hours"]["questionable"]["12-24h"]["p"]
+    assert 0.5 < p_late < 0.8 and 0.2 < p_early < 0.5 and abs(fit["status_only"]["questionable"] - 0.5) < 0.05
+    sc = RB.score_availability(fit, rows)
+    assert sc["models"]["status_x_hours"]["avail_q1_brier"]["mean"] < sc["models"]["status_only"]["avail_q1_brier"]["mean"]
+    assert sc["reliability"]["by_status_hours"]["questionable"]["0-1h"]["n"] == 200
+    # walk-forward guard: a training season at or after a test season is refused
+    assert RB.calibrate_pregame(["2025-26"], ["2025-26"], persist=False).get("unsupported")
+    src = (ROOT / "rotation/backtest.py").read_text()
+    for bad in ("pg.status", "pg.dnp", "notPlayingReason", "played ="):
+        assert bad not in src

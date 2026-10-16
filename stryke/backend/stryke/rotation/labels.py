@@ -7,7 +7,7 @@ from collections import defaultdict
 from ..availability import store as AS
 from ..store import db
 
-LABEL_VERSION = "labels-1.0.0"
+LABEL_VERSION = "labels-1.0.1"   # 1.0.1: zero-length segments are ignored (ESPN logs break substitutions as events at Q2 0:00, which left the Q1-closing five as a 0 s first segment: the opener and "entered" labels were wrong for 2015-16 → 2018-19)
 Q2_START, Q2_END = 720.0, 1440.0
 
 
@@ -19,6 +19,8 @@ def q2_facts(gid: str) -> dict:
     for side, team in (("home", g["home"]), ("away", g["away"])):
         mins = defaultdict(float); first = {}; exits = defaultdict(int); prev_on = None; opener = None
         for s in segs:
+            if s["end_s"] <= s["start_s"]:
+                continue   # zero-length segment (break substitutions logged at 0:00): nobody played in it
             on = [int(p) for p in (s[f"{side}_lineup"] or "").split("-") if p]
             if opener is None and on:
                 opener = sorted(on)
@@ -45,3 +47,11 @@ def store_labels(gid: str) -> int:
                          "game_minutes": v["game_minutes"], "q2_open_lineup": d["q2_open_lineup"], "label_version": LABEL_VERSION, "created_at": AS.now()})
     AS.delete_where("rotation_labels", "gid = ?", [gid])
     return AS.insert_rows("rotation_labels", rows)
+
+
+def q1_participants(season: str, stype: str) -> set[tuple[str, int]]:
+    """(gid, pid) pairs that appeared in a Q1 segment lineup of a final game — the realized label for the pregame
+    availability calibration (evaluation only; read after forecasts are scored, never as an input)."""
+    rows = db.q("""SELECT DISTINCT s.gid, CAST(UNNEST(string_split(s.home_lineup || '-' || s.away_lineup, '-')) AS BIGINT) AS pid
+                   FROM segments s JOIN games g USING (gid) WHERE g.season = ? AND g.stype = ? AND g.final AND s.period = 1 AND s.end_s > s.start_s""", [season, stype])
+    return {(r["gid"], int(r["pid"])) for r in rows if r["pid"] is not None}

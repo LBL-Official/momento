@@ -18,7 +18,8 @@ from ..rotation import parity as RP
 from ..rotation import training as RT
 
 router = APIRouter()
-_jobs: dict = {"injury_backfill": None, "rotation_train": {"running": False, "phase": None, "error": None, "result": None}, "rotation_backtest": {"running": False, "phase": None, "error": None, "result": None}}
+_jobs: dict = {"injury_backfill": None, "rotation_train": {"running": False, "phase": None, "error": None, "result": None}, "rotation_backtest": {"running": False, "phase": None, "error": None, "result": None},
+               "availability_calibration": {"running": False, "phase": None, "error": None, "result": None}}
 
 
 # ------------------------------------------------------------------ availability / injury reports
@@ -141,6 +142,31 @@ def rotation_backtest(season: str, stype: str = "regular", split_date: str | Non
 @router.get("/api/rotation/backtest")
 def rotation_backtest_results(season: str | None = None):
     return {"job": _jobs["rotation_backtest"], "rows": RB.results(season)}
+
+
+@router.post("/api/rotation/calibration/pregame")
+def availability_calibration(train: str, test: str, stype: str = "regular"):
+    """P(appears in Q1 | report status, hours to tip): fit on `train` seasons, score each `test` season (comma lists)."""
+    j = _jobs["availability_calibration"]
+    if j["running"]:
+        return {"started": False, "job": j}
+    tr = [s.strip() for s in train.split(",") if s.strip()]; te = [s.strip() for s in test.split(",") if s.strip()]
+
+    def run():
+        j.update(running=True, phase="starting", error=None)
+        try:
+            j["result"] = RB.calibrate_pregame(tr, te, stype, progress=lambda ph: j.__setitem__("phase", ph)); j["phase"] = "done"
+        except Exception as e:  # noqa: BLE001
+            j["error"] = f"{type(e).__name__}: {e}"; j["phase"] = "failed"
+        finally:
+            j["running"] = False
+    threading.Thread(target=run, daemon=True).start()
+    return {"started": True}
+
+
+@router.get("/api/rotation/calibration/pregame")
+def availability_calibration_results(season: str | None = None):
+    return {"job": _jobs["availability_calibration"], "rows": RB.calibration_results(season)}
 
 
 @router.get("/api/rotation/parity/{gid}")
