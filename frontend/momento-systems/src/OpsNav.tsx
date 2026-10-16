@@ -1,6 +1,6 @@
 import type { SystemRow } from "./types";
 
-/** Ops nav: the four live-path boxes plus the ownership index. Registry nav_tier LIVE_PATH. */
+/** Ops nav: the four live-path boxes (registry nav_tier LIVE_PATH), the 80 Hunt and the ownership index. */
 
 type Item = { id: string; label: string; href: string; external?: boolean };
 
@@ -13,6 +13,7 @@ function items(systems: SystemRow[]): Item[] {
     { id: "algorithmic_execution", label: "Execution", href: "#/" },
     { id: "trade_reconciliation", label: "Reconciliation", href: "#/reconciliation" },
     { id: "system_maintenance", label: "Maintenance", href: maintenance, external: true },
+    { id: "hunt", label: "80 Hunt", href: "#/hunt" },
     { id: "index", label: "Index", href: "#/index" },
   ];
 }

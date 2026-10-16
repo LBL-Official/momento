@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-type Active = "bracket" | "index" | "bdr" | "tk-ultra";
+type Active = "bracket" | "index" | "hunt" | "bdr" | "tk-ultra";
 
 type Props = {
   kicker: string;
@@ -25,6 +25,9 @@ export function Desk({ kicker, title, active, scroll = false, children }: Props)
             </a>
             <a className={active === "index" || active === "bracket" ? "is-on" : ""} href="#/index">
               Index
+            </a>
+            <a className={active === "hunt" ? "is-on" : ""} href="#/hunt">
+              80 Hunt
             </a>
             <a className={active === "bdr" ? "is-on" : ""} href="#/bdr">
               BDR

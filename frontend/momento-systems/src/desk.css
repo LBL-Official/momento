@@ -674,3 +674,9 @@ a {
   background: var(--bg);
   border: 1px solid var(--line);
 }
+
+.desk button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}

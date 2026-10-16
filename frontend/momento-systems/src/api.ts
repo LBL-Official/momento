@@ -4,6 +4,9 @@ import type {
   ConnectionPayload,
   HealthAggregate,
   HealthRow,
+  HuntCatalog,
+  HuntQuery,
+  HuntResult,
   LogicPayload,
   SystemRow,
   TkUltraAssess,
@@ -160,4 +163,12 @@ export async function postTkUltraAssessV0(body: Record<string, string>): Promise
     if (value !== "") payload[key] = value;
   }
   return postJson<TkUltraV0Assess>("/api/momento/tk-ultra/assess", payload);
+}
+
+export async function fetchHuntCatalog(): Promise<HuntCatalog> {
+  return getJson<HuntCatalog>("/api/momento/hunt/first80");
+}
+
+export async function postHuntQuery(query: HuntQuery): Promise<HuntResult> {
+  return postJson<HuntResult>("/api/momento/hunt/first80/query", query);
 }

@@ -10,6 +10,7 @@ import OntologicX from "./OntologicX";
 import OntologicY from "./OntologicY";
 import QuadrantCanvas from "./QuadrantCanvas";
 import { Desk } from "./Desk";
+import Hunt from "./Hunt";
 import IngestDesk from "./IngestDesk";
 import Inspector from "./Inspector";
 import OpsNav from "./OpsNav";
@@ -24,6 +25,7 @@ import type { SystemRow } from "./types";
 type Route =
   | { kind: "bracket" }
   | { kind: "index" }
+  | { kind: "hunt" }
   | { kind: "backend"; id: string }
   | { kind: "bdr"; slug: string | null }
   | { kind: "tk-ultra" }
@@ -42,6 +44,7 @@ function parseHash(): Route {
   const hash = window.location.hash.replace(/^#/, "");
   if (hash === "" || hash === "/") return { kind: "nba-execution" };
   if (hash === "/index") return { kind: "index" };
+  if (hash === "/hunt" || hash.startsWith("/hunt?")) return { kind: "hunt" };
   if (hash === "/bracket" || hash.startsWith("/quad/")) return { kind: "bracket" };
   if (hash === "/tk-ultra/live-inputs" || hash === "/tk-ultra/inputs") return { kind: "tk-ultra-inputs" };
   if (hash === "/tk-ultra-80") return { kind: "tk-ultra-80" };
@@ -212,6 +215,14 @@ export default function App() {
           go(quadrantId === "quad-4" ? "/execution/mlb" : quadrantId === "quad-1" ? "/execution/nba" : "/execution/wnba")
         }
       />
+    );
+  }
+  if (route.kind === "hunt") {
+    return (
+      <>
+        <OpsNav systems={systems} active="hunt" />
+        <Hunt />
+      </>
     );
   }
   if (route.kind === "index" && systems.length) {

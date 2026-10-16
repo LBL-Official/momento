@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BOXES, EDGES, FRAME, LOCK_BOXES, center } from "./layout";
+import { fetchHuntCatalog } from "./api";
 import RunningList from "./RunningList";
 import PnlBoard from "./PnlBoard";
 import SeasonBanner from "./SeasonBanner";
@@ -149,6 +150,13 @@ export default function QuadrantCanvas({ systems, onBackend, onFrontend, onExecu
   const boardRef = useRef<HTMLDivElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const byId = useMemo(() => new Map(systems.map((row) => [row.id, row])), [systems]);
+  const [huntBoxes, setHuntBoxes] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    fetchHuntCatalog()
+      .then((body) => setHuntBoxes(new Set(Object.keys(body.presets))))
+      .catch(() => setHuntBoxes(new Set()));
+  }, []);
 
   useEffect(() => {
     const apply = () => {
@@ -510,6 +518,11 @@ export default function QuadrantCanvas({ systems, onBackend, onFrontend, onExecu
                     ? picked.frontend_target.product
                     : "Frontend"}
                 </button>
+                {huntBoxes.has(picked.id) ? (
+                  <button type="button" onClick={() => { window.location.hash = `/hunt?box=${picked.id}`; }}>
+                    80 Hunt
+                  </button>
+                ) : null}
               </>
             )}
           </div>

@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
+import { fetchHuntCatalog } from "./api";
 import { Desk } from "./Desk";
-import type { SystemRow } from "./types";
+import type { HuntPreset, SystemRow } from "./types";
 
 /** Ownership index: all 19 registry systems as a table. Replaces the bracket as the map of who owns what. */
 
@@ -18,6 +20,12 @@ const BASIS_NOTE: Record<string, string> = {
 };
 
 export default function SystemIndex({ systems, onBackend, onFrontend }: Props) {
+  const [presets, setPresets] = useState<Record<string, HuntPreset>>({});
+  useEffect(() => {
+    fetchHuntCatalog()
+      .then((body) => setPresets(body.presets))
+      .catch(() => setPresets({}));
+  }, []);
   const live = systems.filter((row) => row.nav_tier === "LIVE_PATH");
   const rest = systems.filter((row) => row.nav_tier !== "LIVE_PATH");
   const legacy = systems.filter((row) => row.evidence_basis === "BID_CLOSE_LEGACY").length;
@@ -31,6 +39,7 @@ export default function SystemIndex({ systems, onBackend, onFrontend }: Props) {
             <th style={cell}>Product</th>
             <th style={cell}>Status</th>
             <th style={cell}>Evidence basis</th>
+            <th style={cell}>80 Hunt</th>
             <th style={cell}>Owns</th>
             <th style={cell} />
           </tr>
@@ -43,6 +52,9 @@ export default function SystemIndex({ systems, onBackend, onFrontend }: Props) {
               <td style={cell}>{row.status}</td>
               <td style={cell} title={BASIS_NOTE[row.evidence_basis ?? ""] ?? ""}>
                 {row.evidence_basis === "BID_CLOSE_LEGACY" ? <span className="pill">BID_CLOSE_LEGACY</span> : row.evidence_basis ?? "—"}
+              </td>
+              <td style={cell}>
+                {presets[row.id] ? <a href={`#/hunt?box=${row.id}`}>{presets[row.id].title}</a> : <span className="muted">—</span>}
               </td>
               <td style={{ ...cell, color: "var(--muted)" }}>{row.purpose}</td>
               <td style={{ ...cell, whiteSpace: "nowrap" }}>
@@ -61,7 +73,8 @@ export default function SystemIndex({ systems, onBackend, onFrontend }: Props) {
       <p className="muted">
         One owner per problem. This is a map, not a pipeline: no box here feeds the live bot. {legacy} systems carry
         BID_CLOSE_LEGACY evidence (trigger and stop on the 1-minute bid close), which overstates the deployed ask-touch
-        rule. Treat their numbers as legacy benchmarks.
+        rule. Treat their numbers as legacy benchmarks. For the 80 trade, use the 80 Hunt links: they slice the bot-rule
+        wick replay instead.
       </p>
       <h2>Live path</h2>
       {table(live)}

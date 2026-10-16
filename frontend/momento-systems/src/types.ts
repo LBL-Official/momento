@@ -317,3 +317,61 @@ export type TkUltraDesk = {
     implementation: string[];
   };
 };
+
+export type HuntStats = {
+  n: number;
+  wins: number;
+  losses: number;
+  win_pct: number | null;
+  wilson_lo: number | null;
+  wilson_hi: number | null;
+  avg_price: number | null;
+  breakeven_pct: number | null;
+  pnl_per_trade_c: number | null;
+  pnl_total_c: number | null;
+};
+
+export type HuntField = {
+  field: string;
+  kind: "cat" | "num";
+  label: string;
+  edges: number[];
+  values: string[] | null;
+  nba_only: boolean;
+};
+
+export type HuntPreset = { title: string; group_by: string; populations?: string };
+
+export type HuntCatalog = {
+  population_note: string;
+  source: string;
+  models: { model: string; note: string }[];
+  populations: { population: string; league: string; signals: number; first: string; last: string; models: string[] }[];
+  fields: HuntField[];
+  presets: Record<string, HuntPreset>;
+  no_preset_note: string;
+};
+
+export type HuntFilter = { field: string; in: string[] };
+
+export type HuntQuery = {
+  populations: string[];
+  model: string;
+  filters: HuntFilter[];
+  group_by: string | null;
+};
+
+export type HuntGroup = HuntStats & { bucket: string; halves: Record<"H1" | "H2", HuntStats> };
+
+export type HuntResult = {
+  model: string;
+  result: HuntStats;
+  baseline: HuntStats;
+  delta_win_pct: number | null;
+  halves: Record<"H1" | "H2", HuntStats>;
+  models: Record<string, HuntStats>;
+  groups: HuntGroup[];
+  columns: string[];
+  trades: Record<string, string | number | null>[];
+  trades_truncated: boolean;
+};

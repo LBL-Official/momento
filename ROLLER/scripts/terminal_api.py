@@ -1066,6 +1066,29 @@ def momento_bdr_document(slug: str) -> dict:
     return _momento_http(handle_bdr_document, slug)
 
 
+def _hunt_http(fn, *args):
+    from roller.momento.hunt_first80 import HuntError
+
+    try:
+        return fn(*args)
+    except HuntError as exc:
+        raise HTTPException(status_code=exc.status_code, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@app.get("/momento/hunt/first80")
+def momento_hunt_first80() -> dict:
+    from roller.momento.hunt_first80 import catalog
+
+    return _hunt_http(catalog)
+
+
+@app.post("/momento/hunt/first80/query")
+def momento_hunt_first80_query(body: dict[str, Any]) -> dict:
+    from roller.momento.hunt_first80 import query
+
+    return _hunt_http(query, body)
+
+
 @app.get("/momento/tk-ultra")
 def momento_tk_ultra() -> dict:
     from roller.momento.api import handle_tk_ultra
