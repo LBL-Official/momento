@@ -129,3 +129,10 @@ logs/
 /research/kalshi_archive/collector/target/
 !/research/kalshi_archive/schemas/fixtures/**/*.mkt
 research/first80_preseason_replay/data/
+
+# STRYKE (stryke/)
+stryke/backend/.venv/
+stryke/frontend/node_modules/
+stryke/frontend/dist/
+stryke/backend/.pytest_cache/
+__pycache__/

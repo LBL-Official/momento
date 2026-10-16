@@ -1,0 +1,30 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "stryke-web",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "3000",
+        "--strictPort"
+      ],
+      "cwd": "stryke/frontend",
+      "port": 3000,
+      "url": "http://strike.localhost:3000"
+    },
+    {
+      "name": "stryke-api",
+      "runtimeExecutable": "/Users/user/Desktop/Momento/stryke/backend/.venv/bin/python",
+      "runtimeArgs": [
+        "-m",
+        "stryke.api.main"
+      ],
+      "port": 3001,
+      "cwd": "stryke/backend"
+    }
+  ]
+}

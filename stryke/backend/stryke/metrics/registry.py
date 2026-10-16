@@ -1,0 +1,251 @@
+"""Methodology registry: the single source of truth for every statistic STRYKE shows. The API serves this list;
+the Settings -> Statistical Methodology page renders it; abbreviation tooltips read `short`. Each entry names the
+implementing function so documentation cannot drift from code (tests check that every `impl` exists).
+
+kind: observed (counted from the feed) | derived (formula on observed counts) | estimated (shrinkage / model)
+"""
+from __future__ import annotations
+
+VERSION = "metrics-1.0.0"
+MODEL_VERSION = "models-1.0.0"
+
+SRC_PBP = "NBA liveData play-by-play (S3 origin mirror), reconstructed by stryke.reconstruct.game"
+SRC_BOX = "NBA liveData boxscore"
+SRC_SEG = "Reconstructed lineup segments (both five-man units constant) and feed possession changes"
+SRC_SHOT = "Shot events from liveData play-by-play: xLegacy/yLegacy (tenths of feet), area, subType, descriptor, qualifiers"
+
+METRICS: list[dict] = []
+
+
+def m(**kw):
+    kw.setdefault("version", VERSION)
+    kw.setdefault("kind", "derived")
+    kw.setdefault("missing", "Unavailable (shown as —) when the denominator is 0 or an input is missing; never 0.")
+    kw.setdefault("normalization", "None.")
+    kw.setdefault("weighting", "None.")
+    METRICS.append(kw)
+    return kw
+
+
+# ------------------------------------------------------------------ production
+m(id="min", name="Minutes played", abbr="MIN", category="Production", kind="observed",
+  formula="Sum of on-court intervals rebuilt from substitutions and period boundaries",
+  numerator="Seconds on court from stints", denominator="60", source=SRC_PBP,
+  inclusion="Every period, overtime included. Period-opening five inferred from first appearances when not in the feed (count reported as inferred_gaps).",
+  min_sample="—", limitations="Reconciled against boxscore minutes: max difference 0.04 min across 2,635 games except flagged feed errors (shown per game).",
+  impl="stryke.reconstruct.game.build", short="Minutes on court, rebuilt from substitutions")
+m(id="pts_min", name="Points per minute", abbr="PTS/MIN", category="Production",
+  formula="PTS / MIN", numerator="Points scored (made FG value + made FT)", denominator="Minutes played (reconstructed)", source=SRC_PBP,
+  inclusion="Games with MIN > 0 in the selected season / competition / cutoff.", min_sample="≈150 minutes for a stable rate (season CV of game values ≈ 0.2-0.3 for starters).",
+  limitations="Rate statistics inflate for short-minute players; the card shows GP and minutes alongside.", impl="stryke.metrics.formulas.per_min",
+  short="Points per minute on court")
+for k, lab in (("fga", "Field-goal attempts"), ("fgm", "Field goals made"), ("fg3a", "Three-point attempts"), ("ast", "Assists"), ("tov", "Turnovers"),
+               ("oreb", "Offensive rebounds"), ("dreb", "Defensive rebounds"), ("stl", "Steals"), ("blk", "Blocks"), ("fta", "Free-throw attempts"), ("pf", "Personal fouls")):
+    m(id=f"{k}_min", name=f"{lab} per minute", abbr=f"{k.upper()}/MIN", category="Production", formula=f"{k.upper()} / MIN",
+      numerator=lab, denominator="Minutes played (reconstructed)", source=SRC_PBP, inclusion="Games with MIN > 0.", min_sample="≈150 minutes.",
+      limitations="Steals/blocks are low-frequency; per-minute values are noisy below 500 minutes.", impl="stryke.metrics.formulas.per_min",
+      short=f"{lab} per minute on court")
+m(id="pts_75", name="Points per 75 on-court possessions", abbr="PTS/75", category="Production",
+  formula="75 × PTS / team possessions while on court", numerator="Points", denominator="Team offensive possessions while the player was on court (feed possession changes)",
+  source=SRC_SEG, inclusion="Games with on-court possessions > 0.", min_sample="≈300 possessions.", normalization="Pace-neutral: per 75 possessions ≈ one 36-minute game at league pace.",
+  limitations="Possessions follow the feed's possession team; they agree with FGA + 0.44 FTA − OREB + TOV within ≈2 per game.", impl="stryke.metrics.formulas.per_poss",
+  short="Points per 75 team possessions on court (pace-neutral)")
+m(id="pts_100", name="Points per 100 on-court possessions", abbr="PTS/100", category="Production", formula="100 × PTS / on-court possessions",
+  numerator="Points", denominator="On-court team possessions", source=SRC_SEG, inclusion="As PTS/75.", min_sample="≈300 possessions.",
+  normalization="Per 100 possessions.", limitations="As PTS/75.", impl="stryke.metrics.formulas.per_poss", short="Points per 100 team possessions on court")
+# ------------------------------------------------------------------ usage
+m(id="usg", name="Usage percentage (event estimate)", abbr="USG%", category="Usage & creation",
+  formula="100 × (FGA + 0.44 × FTA + TOV) / (team FGA + 0.44 × team FTA + team TOV while on court)",
+  numerator="Player possession-ending usage events, estimated", denominator="Team usage events while the player was on court (from on-court accumulators)",
+  source=SRC_PBP, inclusion="On-court events only: the denominator is accumulated while the player is on the floor, not the team total.",
+  min_sample="≈200 on-court possessions.", limitations="0.44 × FTA approximates possession consumption by free-throw trips (and-ones and technicals do not end possessions); it does not identify distinct possessions. See POSS USG% for the possession-attributed version.",
+  impl="stryke.metrics.formulas.usg_pct", short="Share of team usage events while on court (FGA + 0.44 FTA + TOV)")
+m(id="poss_usg", name="Possession-ending usage (possession attribution)", abbr="POSS USG%", category="Usage & creation", kind="observed",
+  formula="possessions ended by the player / team possessions with the player on court", numerator="Possessions whose last usage event (FGA, FT trip, turnover) was his",
+  denominator="Team offensive possessions while he was on court", source=SRC_SEG, inclusion="Possessions from the feed's possession team; an offensive rebound continues the possession, so only the last attempt counts.",
+  min_sample="≈200 possessions.", limitations="Independent of the 0.44 estimate; the two usually agree within a point.", impl="stryke.metrics.lineups.player_on_segments_usage",
+  short="Share of on-court team possessions he ended")
+m(id="fga_share", name="FGA share on court", abbr="FGA%", category="Usage & creation", formula="FGA / team FGA while on court", numerator="Player FGA",
+  denominator="Team FGA while on court", source=SRC_PBP, inclusion="On-court only.", min_sample="≈200 possessions.", limitations="Ignores free throws and turnovers.",
+  impl="stryke.metrics.formulas.share", short="Share of team shots while on court")
+m(id="ast_pct", name="Assist percentage", abbr="AST%", category="Usage & creation", formula="AST / (team FGM while on court − own FGM)",
+  numerator="Assists", denominator="Teammates' made field goals while on court", source=SRC_PBP, inclusion="On-court only.", min_sample="≈300 possessions.",
+  limitations="Assist scoring is the official scorer's judgment.", impl="stryke.metrics.formulas.ast_pct", short="Share of teammate baskets he assisted while on court")
+m(id="ast_tov", name="Assist-to-turnover ratio", abbr="AST/TOV", category="Usage & creation", formula="AST / TOV", numerator="Assists", denominator="Turnovers",
+  source=SRC_PBP, inclusion="All games in scope.", min_sample="≈30 turnovers.", limitations="Undefined with zero turnovers.", impl="stryke.metrics.formulas.ast_to_tov",
+  short="Assists per turnover")
+m(id="tov_pct", name="Turnover percentage", abbr="TOV%", category="Usage & creation", formula="100 × TOV / (FGA + 0.44 × FTA + TOV)", numerator="Turnovers",
+  denominator="Estimated usage events", source=SRC_PBP, inclusion="Player turnovers only (team turnovers excluded).", min_sample="≈200 usage events.",
+  limitations="0.44 convention as in USG%.", impl="stryke.metrics.formulas.tov_pct", short="Turnovers per usage event")
+m(id="usage_events", name="Usage events", abbr="USG EV", category="Usage & creation", formula="FGA + 0.44 × FTA + TOV", numerator="—", denominator="—",
+  source=SRC_PBP, inclusion="All games in scope.", min_sample="—", limitations="An estimate of possessions consumed, kept separate from possession attribution.",
+  impl="stryke.metrics.formulas.usage_events", short="FGA + 0.44 FTA + TOV")
+# ------------------------------------------------------------------ efficiency
+m(id="ts", name="True shooting percentage", abbr="TS%", category="Scoring efficiency", formula="PTS / (2 × (FGA + 0.44 × FTA)) × 100", numerator="Points",
+  denominator="2 × true-shooting attempts", source=SRC_PBP, inclusion="All games in scope.", min_sample="≈150 true-shooting attempts (binomial SE ≈ 4 pts at 150).",
+  limitations="0.44 convention; technical free throws count as attempts.", impl="stryke.metrics.formulas.ts_pct", short="Points per 2 true-shooting attempts")
+m(id="efg", name="Effective field-goal percentage", abbr="eFG%", category="Scoring efficiency", formula="(FGM + 0.5 × 3PM) / FGA × 100", numerator="FGM + 0.5 × 3PM",
+  denominator="FGA", source=SRC_PBP, inclusion="All games in scope.", min_sample="≈150 FGA.", limitations="Ignores free throws.", impl="stryke.metrics.formulas.efg_pct",
+  short="Field-goal % with threes worth 1.5")
+m(id="pts_fga", name="Points per field-goal attempt", abbr="PTS/FGA", category="Scoring efficiency", formula="PTS / FGA", numerator="Points (FT included)", denominator="FGA",
+  source=SRC_PBP, inclusion="All games in scope.", min_sample="≈150 FGA.", limitations="Rewards free-throw drawing.", impl="stryke.metrics.formulas.pts_per_fga", short="Points per shot attempt")
+m(id="pts_tsa", name="Points per true-shooting attempt", abbr="PTS/TSA", category="Scoring efficiency", formula="PTS / (FGA + 0.44 × FTA)", numerator="Points",
+  denominator="True-shooting attempts", source=SRC_PBP, inclusion="All games in scope.", min_sample="≈150 TSA.", limitations="= 2 × TS%.", impl="stryke.metrics.formulas.pts_per_tsa",
+  short="Points per true-shooting attempt")
+m(id="ftr", name="Free-throw rate", abbr="FTr", category="Scoring efficiency", formula="FTA / FGA", numerator="FTA", denominator="FGA", source=SRC_PBP, inclusion="All games in scope.",
+  min_sample="≈150 FGA.", limitations="Technical FTs included in FTA.", impl="stryke.metrics.formulas.ftr", short="Free throws attempted per shot")
+m(id="fg3ar", name="Three-point attempt rate", abbr="3PAr", category="Scoring efficiency", formula="3PA / FGA", numerator="3PA", denominator="FGA", source=SRC_PBP,
+  inclusion="All games in scope.", min_sample="≈150 FGA.", limitations="—", impl="stryke.metrics.formulas.fg3ar", short="Share of shots that are threes")
+m(id="fg2_pct", name="Two-point percentage", abbr="2P%", category="Scoring efficiency", formula="(FGM − 3PM) / (FGA − 3PA)", numerator="Two-point makes", denominator="Two-point attempts",
+  source=SRC_PBP, inclusion="All games in scope.", min_sample="≈100 2PA.", limitations="—", impl="stryke.metrics.formulas.fg_pct", short="Two-point field-goal %")
+m(id="fg3_pct", name="Three-point percentage", abbr="3P%", category="Scoring efficiency", formula="3PM / 3PA", numerator="3PM", denominator="3PA", source=SRC_PBP,
+  inclusion="All games in scope.", min_sample="≈150 3PA (SE ≈ 4 pts).", limitations="Highly variable below 100 attempts; see adjusted zone FG%.", impl="stryke.metrics.formulas.fg_pct",
+  short="Three-point field-goal %")
+m(id="ft_pct", name="Free-throw percentage", abbr="FT%", category="Scoring efficiency", formula="FTM / FTA", numerator="FTM", denominator="FTA", source=SRC_PBP,
+  inclusion="All free throws, technicals included.", min_sample="≈100 FTA.", limitations="—", impl="stryke.metrics.formulas.fg_pct", short="Free-throw %")
+m(id="ts_vs_league", name="TS% relative to league", abbr="rTS%", category="Scoring efficiency", formula="player TS% − league TS% (same season / competition)",
+  numerator="—", denominator="—", source=SRC_PBP, inclusion="League baseline from all player rows in the same scope.", min_sample="As TS%.",
+  limitations="Not opponent-adjusted; see conditional shot models for defensive context.", impl="stryke.metrics.players.league_baselines", short="TS% minus the league average")
+# ------------------------------------------------------------------ shot profile
+m(id="zone", name="Primary shot zone", abbr="ZONE", category="Shot profile", kind="observed",
+  formula="ra | paint | mid_short (<16 ft outside the paint) | mid_long (16+ ft two) | corner3 | atb3, from the feed's area label and legacy coordinates",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="Every field-goal attempt; mutually exclusive so zone shares sum to 100% of FGA.",
+  min_sample="—", limitations="Coordinates are the NBA's charted location (tenths of feet). Shot clock, defender distance and contestedness are not in public play-by-play and are not labelled.",
+  impl="stryke.reconstruct.shots.primary_zone", short="Mutually exclusive shot location class")
+m(id="zone11", name="Hot-zone geometry (11 regions)", abbr="ZONE11", category="Shot profile", kind="observed",
+  formula="Primary zone split by side: restricted area; left/right paint; short midrange; left/right midrange and long midrange (16+ ft, |angle| ≥ 30° is a side); left/right corner 3 (feed corner area); left/right wing 3 (|angle| ≥ 27°) and centre above-the-break 3",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="Angle = atan2(x, y) with the basket at the origin, 0 = straight on; x < 0 is the feed's 'left'.",
+  min_sample="—", limitations="Region boundaries are STRYKE's documented geometry, not the NBA's (which it approximates).", impl="stryke.reconstruct.shots.zone11",
+  short="Court region used on the hot-zone map")
+m(id="mech", name="Shot mechanics class", abbr="MECH", category="Shot profile", kind="observed",
+  formula="From the feed's subType (Jump Shot / Layup / DUNK / Hook), descriptor (pullup, step back, driving floating, turnaround, fadeaway, alley-oop, tip, putback, running …) and qualifiers (fastbreak, 2ndchance, fromturnover)",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="One display class per shot (resolution order: dunk, alley-oop, putback, tip, floater, layup, hook, runner, step-back, pull-up, fadeaway, turnaround, jump); overlapping flags kept separately.",
+  min_sample="—", limitations="Never inferred from coordinates. Catch-and-shoot is not labelled (assisted makes are shown as a proxy only; misses carry no assist information).",
+  impl="stryke.reconstruct.shots.mechanics", short="Feed-labelled shot type (pull-up, floater, …)")
+m(id="zone_fga_share", name="Zone attempt share", abbr="FGA%z", category="Shot profile", formula="zone FGA / total FGA", numerator="Attempts from the zone", denominator="All FGA",
+  source=SRC_SHOT, inclusion="All attempts in scope.", min_sample="≈100 FGA.", limitations="—", impl="stryke.metrics.shotprofile.profile", short="Share of his shots from this zone")
+m(id="zone_pts_share", name="Zone points share", abbr="PTS%z", category="Shot profile", formula="zone points / (field-goal points + free-throw points)",
+  numerator="Points from makes in the zone", denominator="All points, free throws as their own component", source=SRC_SHOT, inclusion="All points in scope.",
+  min_sample="≈100 FGA.", limitations="—", impl="stryke.metrics.shotprofile.profile", short="Share of his points from this zone (FT is a separate component)")
+m(id="zone_fg", name="Zone field-goal percentage (observed)", abbr="FG%z", category="Shot profile", kind="observed", formula="zone FGM / zone FGA", numerator="Makes", denominator="Attempts",
+  source=SRC_SHOT, inclusion="All attempts in scope.", min_sample="≈50 attempts per zone; shown with the adjusted value and interval.", limitations="Raw rate; small-sample zones are flagged.",
+  impl="stryke.metrics.shotprofile.profile", short="Observed make rate in the zone")
+m(id="zone_fg_adj", name="Zone field-goal percentage (adjusted)", abbr="aFG%z", category="Shot profile", kind="estimated",
+  formula="(FGM + κ × league FG%zone) / (FGA + κ); κ estimated per zone by the method of moments from the between-player spread of zone FG% in the same season / competition",
+  numerator="Makes plus prior pseudo-makes", denominator="Attempts plus prior strength κ", source=SRC_SHOT,
+  inclusion="League prior from all shots in scope; κ is capped to [20, 5000] attempts.", min_sample="Any; the weight n/(n+κ) states how much is data.",
+  weighting="Empirical-Bayes beta-binomial; 90% credible interval from the posterior Beta.", limitations="The prior is the league rate in the zone (not position-specific); cross-season evidence is not mixed in.",
+  impl="stryke.metrics.shrink.shrink", short="Shrunk make rate: observed pulled toward the league zone rate by κ")
+m(id="zone_ppa", name="Points per attempt in zone", abbr="PPA", category="Shot profile", formula="zone points / zone FGA", numerator="Points from the zone", denominator="Attempts",
+  source=SRC_SHOT, inclusion="All attempts.", min_sample="≈50.", limitations="Excludes and-one free throws.", impl="stryke.metrics.shotprofile.profile", short="Points per shot from the zone")
+m(id="ft_pts_share", name="Free-throw points share", abbr="FT PTS%", category="Shot profile", formula="FTM / total points", numerator="Made free throws", denominator="All points",
+  source=SRC_PBP, inclusion="All games in scope.", min_sample="—", limitations="—", impl="stryke.metrics.shotprofile.profile", short="Share of points from the line")
+# ------------------------------------------------------------------ lineups
+m(id="on_ortg", name="On-court offensive rating", abbr="ORtg on", category="Lineups & matchups", formula="100 × team points while on court / team possessions while on court",
+  numerator="Team points while the player is on court (running score)", denominator="Team possessions while on court (feed possession changes)", source=SRC_SEG,
+  inclusion="Segments with the player on court.", min_sample="≈500 possessions (SE ≈ 5 pts/100).", limitations="Descriptive. Not an individual impact estimate.",
+  impl="stryke.metrics.formulas.rating", short="Team points per 100 possessions with him on court")
+m(id="on_drtg", name="On-court defensive rating", abbr="DRtg on", category="Lineups & matchups", formula="100 × opponent points while on court / opponent possessions while on court",
+  numerator="Opponent points", denominator="Opponent possessions while on court", source=SRC_SEG, inclusion="As ORtg on.", min_sample="≈500 possessions.",
+  limitations="Descriptive.", impl="stryke.metrics.formulas.rating", short="Opponent points per 100 possessions with him on court")
+m(id="on_net", name="On-court net rating", abbr="NET on", category="Lineups & matchups", formula="ORtg on − DRtg on", numerator="—", denominator="—", source=SRC_SEG,
+  inclusion="As above.", min_sample="≈500 possessions.", limitations="Descriptive; lineup and opponent dependent.", impl="stryke.metrics.players.rates_from_sums",
+  short="Team net rating with him on court")
+m(id="onoff_net", name="On/off net-rating difference", abbr="ON/OFF", category="Lineups & matchups", formula="NET on − NET off; off = team totals in his games minus his on-court totals",
+  numerator="—", denominator="—", source=SRC_SEG, inclusion="His team's games in scope.", min_sample="≈800 possessions each side.",
+  limitations="Does not establish individual causal impact: who replaces him and whom he plays with are not controlled.", impl="stryke.metrics.players.player_summary",
+  short="Team net rating with him minus without him (descriptive)")
+m(id="lineup_net", name="Five-man lineup net rating", abbr="NET 5", category="Lineups & matchups", formula="100 × (pts for / poss for − pts against / poss against) over segments where exactly this five was on court",
+  numerator="Points", denominator="Possessions in those segments", source=SRC_SEG, inclusion="Segments with 5 v 5; zero-length segments dropped.",
+  min_sample="≈100 possessions (shown faint below).", limitations="Opponent lineup not controlled.", impl="stryke.metrics.lineups.team_lineups", short="Net rating of an exact five-man unit")
+m(id="lineup_pace", name="Lineup pace", abbr="PACE", category="Lineups & matchups", formula="48 × possessions / lineup minutes", numerator="Lineup possessions", denominator="Lineup minutes",
+  source=SRC_SEG, inclusion="As NET 5.", min_sample="≈50 minutes.", limitations="—", impl="stryke.metrics.formulas.pace", short="Possessions per 48 minutes")
+m(id="ppp", name="Points per possession", abbr="PPP", category="Lineups & matchups", formula="points / possessions", numerator="Points", denominator="Possessions", source=SRC_SEG,
+  inclusion="As NET 5.", min_sample="≈100 possessions.", limitations="—", impl="stryke.metrics.formulas.div", short="Points per possession")
+m(id="oreb_pct", name="Offensive rebound percentage", abbr="OREB%", category="Lineups & matchups", formula="OREB / (team OREB + opponent DREB while on court)", numerator="Player OREB",
+  denominator="Available offensive rebounds while on court", source=SRC_PBP, inclusion="Player rebounds only (team rebounds excluded from both sides).", min_sample="≈300 possessions.",
+  limitations="—", impl="stryke.metrics.formulas.reb_pct", short="Share of available offensive rebounds he got")
+m(id="dreb_pct", name="Defensive rebound percentage", abbr="DREB%", category="Lineups & matchups", formula="DREB / (team DREB + opponent OREB while on court)", numerator="Player DREB",
+  denominator="Available defensive rebounds while on court", source=SRC_PBP, inclusion="Player rebounds only.", min_sample="≈300 possessions.", limitations="—",
+  impl="stryke.metrics.formulas.reb_pct", short="Share of available defensive rebounds he got")
+m(id="usg_with_without", name="Usage with / without a teammate", abbr="USG w/wo", category="Lineups & matchups",
+  formula="USG% computed over segments where the player is on court with (resp. without) the teammate", numerator="Player usage events in those segments",
+  denominator="Team usage events in those segments", source=SRC_SEG, inclusion="Only segments with the player on court.", min_sample="≈200 possessions each side.",
+  limitations="Descriptive split; the conditional usage model (below) is the regularized estimate.", impl="stryke.metrics.lineups.teammate_on_off",
+  short="His usage when a given teammate is on vs off the floor")
+m(id="matchup", name="Defender matchup assignments", abbr="MATCHUP", category="Lineups & matchups", kind="observed", formula="UNAVAILABLE",
+  numerator="—", denominator="—", source="Not in public play-by-play", inclusion="—", min_sample="—",
+  limitations="Public liveData does not record who guarded whom. STRYKE shows opposing five-man units instead and never invents assignments.", impl="stryke.metrics.lineups.team_lineups",
+  short="Not available from public data")
+# ------------------------------------------------------------------ consistency
+m(id="cv", name="Coefficient of variation (game values)", abbr="CV", category="Consistency", kind="observed", formula="SD of per-game values / mean (minutes-weighted mean for rates)",
+  numerator="Sample standard deviation of game-level values", denominator="Mean", source=SRC_PBP, inclusion="Games with ≥ 5 minutes.", min_sample="≥ 10 games.",
+  limitations="Observed dispersion only; it is not a predictive uncertainty. Rate CVs depend on minutes and opportunities.", impl="stryke.metrics.players.consistency",
+  short="Game-to-game variability relative to the mean")
+m(id="mad", name="Median absolute deviation", abbr="MAD", category="Consistency", kind="observed", formula="median(|x − median(x)|)", numerator="—", denominator="—", source=SRC_PBP,
+  inclusion="Games with ≥ 5 minutes.", min_sample="≥ 10 games.", limitations="Robust spread; not scaled to SD.", impl="stryke.metrics.players.consistency", short="Robust spread of game values")
+m(id="roll", name="Rolling 3 / 5 / 10-game mean", abbr="L3/L5/L10", category="Consistency", kind="observed", formula="Trailing mean of game values over the last k games", numerator="—",
+  denominator="—", source=SRC_PBP, inclusion="Games with ≥ 5 minutes.", min_sample="—", limitations="Trailing windows lag; use with the game log.", impl="stryke.metrics.players._roll",
+  short="Trailing k-game average")
+m(id="thresh", name="Threshold exceedance rate", abbr="P(≥x)", category="Consistency", kind="observed", formula="share of games with value ≥ x", numerator="Games at or above x",
+  denominator="Games with ≥ 5 minutes", source=SRC_PBP, inclusion="—", min_sample="≥ 10 games.", limitations="Empirical frequency, not a forecast.", impl="stryke.metrics.players.consistency",
+  short="Share of games at or above a threshold")
+m(id="se_mean", name="Standard error of the mean", abbr="SE", category="Consistency", kind="estimated", formula="SD / √n", numerator="—", denominator="—", source=SRC_PBP,
+  inclusion="—", min_sample="≥ 10 games.", limitations="Assumes independent games.", impl="stryke.metrics.players.consistency", short="Uncertainty of the season mean from game-to-game spread")
+# ------------------------------------------------------------------ lineup intelligence
+m(id="start_score", name="Starter projection score", abbr="START", category="Lineup intelligence", kind="estimated",
+  formula="0.55 × recency-weighted start rate (last 10 roster games, 0.8^k) + 0.25 × min(L5 minutes / 34, 1) + 0.20 × share of last 5 games on court inside the first 6:00 of Q1; OUT → removed, QUESTIONABLE → × 0.6",
+  numerator="—", denominator="—", source="Reconstructed stints and boxscore starter flags; local news feed for availability", inclusion="Only games with tip before the analysis cutoff.",
+  min_sample="≥ 3 team games; below 4 games the features blend with the prior competition with weight n/(n+3).", weighting="Explicit weights above; all returned with the projection.",
+  limitations="Back-test on 2025-26: 87-91% of starters, 50-58% of complete fives (as-of tip, inactive list known). Projected ≠ confirmed; confirmed lineups are attributed to NBA.com / RotoWire via the news feed.",
+  impl="stryke.lineup.engine.project", short="Projection score for starting; never shown as confirmed")
+m(id="exp_min", name="Expected rotation minutes", abbr="xMIN", category="Lineup intelligence", kind="estimated", formula="recency-weighted mean of the last 10 played games' minutes (0.8^k), early-season blended with the prior competition",
+  numerator="—", denominator="—", source=SRC_PBP, inclusion="Played games only.", min_sample="≥ 3 games.", weighting="0.8^k recency, n/(n+3) blend.",
+  limitations="Does not model blowouts or injuries beyond the feed.", impl="stryke.lineup.engine._features", short="Expected minutes from recent games")
+m(id="p_q1", name="Probability of entering in Q1", abbr="P(Q1)", category="Lineup intelligence", kind="observed", formula="share of last 5 played games with a first entry before 12:00 elapsed",
+  numerator="—", denominator="—", source=SRC_PBP, inclusion="Played games only.", min_sample="≥ 3 games.", limitations="Empirical frequency.", impl="stryke.lineup.engine._features",
+  short="How often he enters in the first quarter")
+m(id="slot_fit", name="Position slot fit", abbr="FIT", category="Lineup intelligence", kind="estimated", formula="mean eligibility of the five assigned slots; eligibility from positions the NBA listed for the player on boxscores (PG/SG/SF/PF/C), maximized over the 120 permutations",
+  numerator="—", denominator="—", source=SRC_BOX, inclusion="This season first, then prior seasons.", min_sample="—", limitations="Below 0.6 the lineup is flagged non-traditional and slots are a best fit, not a claim.",
+  impl="stryke.lineup.engine.assign_slots", short="How well the five map onto PG-C slots")
+# ------------------------------------------------------------------ conditional models (section 19)
+m(id="cond_usage", name="Conditional usage probability", abbr="P(use)", category="Conditional models", kind="estimated", version=MODEL_VERSION,
+  formula="P(player j ends the possession | offensive five, defensive five, game state) = softmax over the five of u_j + β·x_j(L) with x_j = [teammates' baseline usage sum, max teammate usage, number of high-usage teammates, defensive-five rim-protection index, |score diff| bucket, period 4/OT, clock < 2:00]; u_j are per-player intercepts with L2 penalty (hierarchical toward the league mean)",
+  numerator="—", denominator="—", source=SRC_SEG, inclusion="Possessions with a usage event and 5 v 5 lineups; trained inside the season / competition.", min_sample="Any (regularized); the response carries the observed on-court usage next to the model value.",
+  weighting="L2 on player intercepts (λ=5) and on context slopes (λ=1), fit by gradient descent on the conditional-logit likelihood.",
+  limitations="No exact 5v5 lineup memorization: generalizes through teammate-usage features. Calibration reported in models/calibration (chronological holdout).",
+  impl="stryke.models.usage.UsageModel", short="Who ends this possession, given the ten on court")
+m(id="cond_zone", name="Conditional shot-zone distribution", abbr="P(zone)", category="Conditional models", kind="estimated", version=MODEL_VERSION,
+  formula="P(zone | player, context) = softmax over 6 primary zones of a_jz + γ_z·x with x = [defensive rim-protection index, defensive 3-pt suppression index, period 4/OT, |score diff| bucket, clock < 24 s]; a_jz are player-zone intercepts shrunk toward the league zone distribution (Dirichlet-multinomial prior κ)",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="All attempts in scope with 5 v 5 lineups.", min_sample="Any (shrunk); observed shares shown alongside.",
+  weighting="Dirichlet prior κ = 60 attempts; context slopes by penalized multinomial logistic regression.", limitations="Defensive personnel enters through two lineup indices, not identities.",
+  impl="stryke.models.selection.SelectionModel", short="Where the shot comes from, given the context")
+m(id="cond_make", name="Conditional make probability (expected FG%)", abbr="xFG%", category="Conditional models", kind="estimated", version=MODEL_VERSION,
+  formula="logit P(make) = league surface f(distance, angle, zone, mechanics class, assisted-proxy) + player offset o_j(zone family) + δ·[defensive rim-protection index, defensive 3-pt suppression, clock < 4 s, |score diff| bucket]; f is a penalized logistic regression on spline bases of distance and angle; o_j is an empirical-Bayes offset per player × zone family",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="All attempts in scope.", min_sample="Any; interval widens with few attempts.",
+  weighting="L2 on league coefficients (λ=1), beta-binomial shrinkage for player offsets, L2 on context slopes.", limitations="No defender distance or shot clock in the data. Calibration (log loss / Brier vs league-only and player-only baselines) on a chronological holdout is in the methodology report.",
+  impl="stryke.models.make.MakeModel", short="Probability this shot goes in, given who, where and against whom")
+m(id="xpts", name="Expected points per attempt", abbr="xPPA", category="Conditional models", kind="estimated", version=MODEL_VERSION, formula="xFG% × shot value (2 or 3)",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="—", min_sample="—", limitations="Excludes and-one free throws.", impl="stryke.models.make.MakeModel",
+  short="Expected points of the attempt")
+m(id="actual_minus_expected", name="Actual minus expected efficiency", abbr="A−xFG", category="Conditional models", kind="estimated", version=MODEL_VERSION,
+  formula="observed FG% − mean xFG% over the same attempts", numerator="—", denominator="—", source=SRC_SHOT, inclusion="—", min_sample="≈50 attempts.",
+  limitations="Residual shooting above the model; regresses with sample.", impl="stryke.models.make.MakeModel", short="Shooting above or below the model's expectation")
+m(id="hot_zone", name="Hot-zone rating", abbr="COLD/NEUTRAL/HOT/LETHAL", category="Conditional models", kind="estimated", version=MODEL_VERSION,
+  formula="z = (adjusted zone PPA − league zone PPA) / posterior SD of the player's zone PPA; LETHAL if z ≥ 2 and n ≥ 25, HOT if z ≥ 1, COLD if z ≤ −1, NEUTRAL otherwise; INSUFFICIENT if n < 8",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="Adjusted PPA from the empirical-Bayes zone FG%.", min_sample="8 attempts to rate, 25 for LETHAL.",
+  limitations="A rating is evidence relative to the league baseline in that zone, not raw FG%; thresholds are documented constants.", impl="stryke.models.zones.rate_zone",
+  short="Evidence-based zone rating vs league baseline")
+m(id="calibration", name="Model calibration (chronological holdout)", abbr="CAL", category="Conditional models", kind="estimated", version=MODEL_VERSION,
+  formula="Train on games before the split date, score games after: log loss, Brier score and reliability bins vs baselines (league rate; player-only)",
+  numerator="—", denominator="—", source=SRC_SHOT, inclusion="Holdout games never enter the fit.", min_sample="—", limitations="Preseason and regular season are evaluated separately.",
+  impl="stryke.models.calibration.run", short="Out-of-sample scoring of the conditional models")
+
+CATEGORIES = []
+for x in METRICS:
+    if x["category"] not in CATEGORIES:
+        CATEGORIES.append(x["category"])
+
+
+def by_id() -> dict[str, dict]:
+    return {x["id"]: x for x in METRICS}

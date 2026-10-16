@@ -1,0 +1,66 @@
+#!/bin/bash
+# STRYKE launcher: one command starts the API (:3001) and the web app (:3000) on loopback and opens the browser.
+#   stryke            start both (dev mode: Vite HMR + FastAPI) and open http://strike.localhost:3000
+#   stryke stop       stop both
+#   stryke status     show what is running
+#   stryke api        API only (foreground)
+#   stryke build      build the production frontend bundle (served by the API at http://127.0.0.1:3001)
+#   stryke test       run backend tests
+#   stryke sync       fetch & reconstruct new final games (API must be running) or run the backfill inline
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BACK="$HERE/backend"
+FRONT="$HERE/frontend"
+PY="$BACK/.venv/bin/python"
+DATA="${STRYKE_DATA:-$HOME/MomentoArchive/stryke}"
+RUN="$DATA/run"
+mkdir -p "$RUN"
+API_PORT="${STRYKE_API_PORT:-3001}"
+WEB_PORT="${STRYKE_WEB_PORT:-3000}"
+URL="http://strike.localhost:$WEB_PORT"
+
+ensure_env() {
+  if [ ! -x "$PY" ]; then
+    echo "[stryke] creating backend virtualenv"
+    python3 -m venv "$BACK/.venv"
+    "$BACK/.venv/bin/pip" install -q --upgrade pip
+    "$BACK/.venv/bin/pip" install -q -e "$BACK[dev]" pytz
+  fi
+  if [ ! -d "$FRONT/node_modules" ]; then
+    echo "[stryke] installing frontend dependencies"
+    (cd "$FRONT" && npm install --no-audit --no-fund)
+  fi
+}
+is_up() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+start_api() {
+  if is_up "$API_PORT"; then echo "[stryke] API already listening on :$API_PORT"; return; fi
+  (cd "$BACK" && STRYKE_API_PORT="$API_PORT" nohup "$PY" -m stryke.api.main >"$RUN/api.log" 2>&1 & echo $! >"$RUN/api.pid")
+  for i in $(seq 1 40); do is_up "$API_PORT" && break; sleep 0.25; done
+  is_up "$API_PORT" && echo "[stryke] API  http://127.0.0.1:$API_PORT  (log: $RUN/api.log)" || { echo "[stryke] API failed to start; see $RUN/api.log"; tail -20 "$RUN/api.log"; exit 1; }
+}
+start_web() {
+  if is_up "$WEB_PORT"; then echo "[stryke] web already listening on :$WEB_PORT"; return; fi
+  (cd "$FRONT" && STRYKE_WEB_PORT="$WEB_PORT" STRYKE_API="http://127.0.0.1:$API_PORT" nohup npx vite --host 127.0.0.1 --port "$WEB_PORT" --strictPort >"$RUN/web.log" 2>&1 & echo $! >"$RUN/web.pid")
+  for i in $(seq 1 60); do is_up "$WEB_PORT" && break; sleep 0.25; done
+  is_up "$WEB_PORT" && echo "[stryke] web  $URL  (log: $RUN/web.log)" || { echo "[stryke] web failed to start; see $RUN/web.log"; tail -20 "$RUN/web.log"; exit 1; }
+}
+stop_all() {
+  for n in web api; do
+    if [ -f "$RUN/$n.pid" ]; then pid=$(cat "$RUN/$n.pid"); pkill -P "$pid" 2>/dev/null || true; kill "$pid" 2>/dev/null || true; rm -f "$RUN/$n.pid"; echo "[stryke] stopped $n"; fi
+  done
+  for port in "$WEB_PORT" "$API_PORT"; do lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true; done
+}
+case "${1:-start}" in
+  start)
+    ensure_env; start_api; start_web
+    sleep 0.5
+    if command -v open >/dev/null; then open "$URL"; fi
+    echo "[stryke] open $URL  (fallback http://localhost:$WEB_PORT) · stop with: $0 stop" ;;
+  stop) stop_all ;;
+  status) is_up "$API_PORT" && echo "API :$API_PORT up" || echo "API :$API_PORT down"; is_up "$WEB_PORT" && echo "web :$WEB_PORT up" || echo "web :$WEB_PORT down"; curl -s "http://127.0.0.1:$API_PORT/api/status" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print("coverage:", [(c["season"], c["stype"], c["games"]) for c in d["coverage"]]); print("sources:", [(s["id"], s["ok"]) for s in d["sources"]["sources"]])' 2>/dev/null || true ;;
+  api) ensure_env; cd "$BACK" && exec "$PY" -m stryke.api.main ;;
+  build) ensure_env; cd "$FRONT" && npm run build ;;
+  test) ensure_env; cd "$BACK" && exec "$PY" -m pytest -q "$@" ;;
+  sync) ensure_env; if is_up "$API_PORT"; then curl -s -X POST "http://127.0.0.1:$API_PORT/api/ingest/run"; echo; else cd "$BACK" && "$PY" -c 'from stryke.ingest import backfill; print(backfill.Job().run())'; fi ;;
+  *) echo "usage: stryke [start|stop|status|api|build|test|sync]"; exit 2 ;;
+esac

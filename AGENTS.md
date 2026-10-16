@@ -145,6 +145,20 @@ FIRST78/FIRST80/80-40 state or `momento-nba-001` / `momento-live`. Desk read:
 `GET /momento/execution/nba-rv-theory` (read-only SSM). How-to:
 `docs/operations/NBA_RV_THEORY.md`.
 
+**STRYKE (local NBA player intelligence terminal):** Independent app in
+`stryke/` (FastAPI `:3001` + Vite `:3000`, `http://strike.localhost:3000`,
+launcher `stryke/bin/stryke`). Reconstructs possessions, 5v5 segments, shot
+taxonomy and advanced player stats from the NBA liveData play-by-play
+(S3 origin mirror; stats.nba.com / nba_api stats endpoints are unreachable
+from this Mac and are NOT used), lineup intelligence (official / confirmed /
+expected / projected, never projected-as-confirmed), NBA 2K-style hot zones,
+conditional usage / selection / make models with chronological calibration,
+and a simulation feature service. Data `~/MomentoArchive/stryke/` (DuckDB);
+reads `~/MomentoArchive/rotations/data/raw` read-only. Research only; submits
+nothing; touches no bot. Not the `ROLLER/roller/stryke` signal package nor
+`frontend/stryke` (`:5195`). Docs: `stryke/README.md`,
+`stryke/docs/ENGINEERING_REPORT.md`.
+
 **Momento LS:** Direct observe of `momento-live.service`. Not Vital.
 Not the System Maintenance product UI (that is Systimo).
 Package + API: `ROLLER/roller/ls/` and `ROLLER/scripts/ls_api.py`
