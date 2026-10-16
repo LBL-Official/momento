@@ -23,6 +23,7 @@ from ..metrics import lineups as lineup_metrics, players as player_metrics, regi
 from ..metrics.scope import Scope, parse_as_of
 from ..models import service as models
 from ..models import dependency, machine, validation as model_validation
+from ..learning import registry as model_registry, supervisor, rotation as rotation_learning, unsupervised, drift as drift_mod
 from ..metrics import distributions, intel
 from ..live import poller as live
 from ..sources import images, status as source_status
@@ -50,6 +51,7 @@ def _warm_images() -> None:
 def _startup() -> None:
     config.ensure_dirs()
     threading.Thread(target=_warm_images, name="stryke-img-warm", daemon=True).start()
+    supervisor.start()
 _jobs: dict = {"ingest": None}
 _cache: dict = {}
 _cache_lock = threading.Lock()
@@ -584,10 +586,15 @@ def machine_schema():
     return machine.schema()
 
 
+@app.get("/api/machine/v1/bundles")
+def machine_bundles(key: str | None = None):
+    return machine.bundles(key)
+
+
 @app.post("/api/machine/v1/infer")
 async def machine_infer(request: Request):
     body = await request.json()
-    out = machine.infer(Scope(season=body["season"], stype=body["stype"]), body.get("states", [])[:1000])
+    out = machine.infer(Scope(season=body["season"], stype=body["stype"]), body.get("states", [])[:1000], bundle_id=body.get("bundle_id"))
     if out is None:
         raise HTTPException(404, f"no fitted models for {body['season']} {body['stype']}")
     return out
@@ -615,6 +622,90 @@ def validation_pregame(season: str, stype: str, from_date: str, to_date: str, ma
 @app.get("/api/validation")
 def validation_list():
     return {"running": _val_job["running"], "status": _val_job, "results": model_validation.list_results()}
+
+
+# ------------------------------------------------------------------ autonomous learning
+@app.get("/api/learning/status")
+def learning_status():
+    return {"supervisor": supervisor.status(), "published": model_registry.published(), "registry": model_registry.registry(), "models_running": models.status()["status"]}
+
+
+@app.get("/api/learning/registry")
+def learning_registry(key: str | None = None):
+    bundles = model_registry.list_bundles(key)
+    pub = model_registry.published()
+    out = []
+    for b in bundles:
+        full = models.load(Scope(season=b["season"], stype=b["stype"]), bundle_id=b["bundle_id"])
+        cal = (full["meta"].get("cal") if full else None) or {}
+        out.append({**b, "champion": pub.get(b["key"]) == b["bundle_id"], "cal": {k: cal.get(k) for k in ("make", "usage", "zone", "usage_nocontext", "zone_nocontext", "possession", "usage_unseen_lineups", "make_interval_coverage", "serve_levels", "split")},
+                    "online": full["meta"].get("online") if full else None})
+    return {"bundles": out, "published": pub, "events": model_registry.history(key, 300)}
+
+
+@app.get("/api/learning/history")
+def learning_history(limit: int = 200):
+    return {"jobs": supervisor.jobs(limit), "events": model_registry.history(None, limit), "rotation": rotation_learning.summary()}
+
+
+@app.get("/api/learning/drift")
+def learning_drift(season: str, stype: str, since: str | None = None):
+    sc = Scope(season=season, stype=stype)
+    b = models.load(sc)
+    if b is None:
+        raise HTTPException(404, "no bundle")
+    since = since or b["meta"].get("train_through") or "1900-01-01"
+    st = supervisor.state()
+    return {"since": since, "players": drift_mod.player_drift(sc, b, since), "defense": drift_mod.team_defense_drift(sc, b, since),
+            "predictive": drift_mod.predictive_drift(st.get("monitor", {}).get(models.key_of(sc), [])), "monitor": st.get("monitor", {}).get(models.key_of(sc), [])[-60:]}
+
+
+@app.post("/api/learning/control")
+def learning_control(action: str, reason: str = "manual", force: bool = False, hp_search: bool = False, key: str | None = None, bundle_id: str | None = None, season: str | None = None, stype: str | None = None):
+    if action == "pause":
+        return supervisor.set_enabled(False)
+    if action == "resume":
+        return supervisor.set_enabled(True)
+    if action == "run":
+        return supervisor.request_run(reason, force, hp_search, season, stype)
+    if action == "rollback" and key:
+        ev = model_registry.rollback(key, reason=reason, to=bundle_id, actor="manual")
+        if ev is None:
+            raise HTTPException(409, "no previous bundle to roll back to")
+        with models._lock:
+            models._loaded.pop(key, None)
+        return ev
+    if action == "promote" and key and bundle_id:
+        ev = model_registry.publish(key, bundle_id, reason=reason, actor="manual")
+        with models._lock:
+            models._loaded.pop(key, None)
+        return ev
+    raise HTTPException(422, "unknown action")
+
+
+@app.get("/api/learning/archetypes")
+def learning_archetypes(season: str, stype: str):
+    return cached(f"arch|{season}|{stype}", 3600, lambda: unsupervised.archetypes(Scope(season=season, stype=stype)))
+
+
+@app.get("/api/learning/rotation")
+def learning_rotation(team: str, season: str, stype: str, as_of: str | None = None, game: str | None = None):
+    sc = _scope(season, stype, as_of)
+    g = None
+    if game:
+        g = next((x for x in cal.schedule_games(cal.load_schedule()) if x["gid"] == game), None)
+    jf = rotation_learning.joint_starting_five(sc, team_tri(team) or team, game=g)
+    md = rotation_learning.minutes_distribution(sc, team_tri(team) or team, jf["projection"]) if jf.get("projection") else None
+    return {"joint": {k: v for k, v in jf.items() if k != "projection"}, "minutes": md, "substitutions": rotation_learning.substitution_stats(sc, team_tri(team) or team), "summary": rotation_learning.summary()}
+
+
+@app.get("/api/learning/report")
+def learning_report():
+    import json as _json
+    st = supervisor.state()
+    return {"generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "published": model_registry.published(), "registry": model_registry.registry(),
+            "bundles": model_registry.list_bundles(), "events": model_registry.history(None, 500), "runs": st.get("runs", []), "rotation": rotation_learning.summary(),
+            "audit_files": sorted(p.name for p in (config.STATE / "audit").glob("*.json")) if (config.STATE / "audit").exists() else []}
 
 
 # ------------------------------------------------------------------ static frontend (production) — registered LAST so the

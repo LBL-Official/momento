@@ -74,7 +74,7 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS ix_poss_gid ON possessions (gid)",
     "CREATE INDEX IF NOT EXISTS ix_events_gid ON events (gid)",
 ]
-ENGINE_VERSION = "recon-1.0.1"
+ENGINE_VERSION = "recon-1.0.2"
 
 _lock = threading.RLock()
 _conn: duckdb.DuckDBPyConnection | None = None

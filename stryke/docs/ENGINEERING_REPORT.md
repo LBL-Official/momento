@@ -202,3 +202,53 @@ minutes model. That gap is the next modelling target; STRYKE reports it rather t
 ## Still unsupported (never fabricated)
 Defender assignments and matchup durations, shot clock at release, defender distance / contestedness, catch-and-shoot
 labels. Defensive effects are personnel (lineup) effects with uncertainty, never assignments; nothing is causal.
+
+---
+
+# Phase II.b addendum — verification audit and autonomous learning engine (2026-10-16)
+
+## Verification audit (docs/ACCEPTANCE_REPORT.md)
+Produced by `models/audit.py` + `learning/report.py` from persisted audit files (`~/MomentoArchive/stryke/state/audit/`).
+Highlights (chronological holdouts, 95% game-clustered bootstrap intervals):
+
+| model | 2024-25 | 2025-26 | classification |
+|---|---|---|---|
+| shot make, context over player ability | −0.00062 [−0.00095, −0.00029], ECE 0.011 | −0.00019 [−0.00061, +0.00018], ECE 0.010 | VALIDATED / EXPERIMENTAL |
+| shot make, player ability over league | −0.00166 | −0.00196 | VALIDATED |
+| shot selection, context over player shares | −0.00557 [−0.00682, −0.00436] | −0.00655 [−0.00754, −0.00548] | VALIDATED |
+| usage, context over player shares | −0.00334 [−0.00434, −0.00246]; unseen fives −0.00437 | −0.00416 [−0.00501, −0.00324]; unseen fives −0.00537 | VALIDATED |
+| possession outcome vs league rates | −0.00394 [−0.00505, −0.00287] | −0.00456 [−0.00551, −0.00348] | VALIDATED |
+| OREB continuation vs league | −0.0064 | −0.0080 | EXPERIMENTAL (not bootstrapped) |
+| xPPP vs league mean (lineup groups) | RMSE 0.306 vs 0.311, unbiased | 0.295 vs 0.293, +0.011 bias | EXPERIMENTAL |
+
+Two correctness defects were found and fixed by the audit: and-one possessions were labelled `ft_trip` instead of
+made-FG (store engine recon-1.0.2, all 2,637 games re-reconstructed), and the xPPP composition ignored that a
+rebounded miss is retried (terminal-attempt renewal). Before the fixes xPPP was 0.98 vs 1.13 observed; after, 1.133 vs
+1.132. The possession identity `points = field-goal points + offence free throws` holds in 100% of possessions
+(defensive technical free throws are kept apart in `pts_tech_def`).
+
+Ablations show where information lives: shot location (+0.007), teammate composition for selection (+0.003 / +0.005)
+and usage (+0.0013 / +0.0005), defensive personnel for selection (+0.0008 / +0.0009), possession outcomes
+(+0.0012 / +0.0009) and, on 2024-25, shot making (+0.0002); game state for possession outcomes (+0.002). Fatigue and
+teammate features add nothing measurable to shot making; the usage model's defensive and game-state columns are
+alternative-invariant in a conditional logit and contribute exactly zero (documented, to be removed).
+
+Uncertainty: 90% make predictive intervals cover 0.895 / 0.877; the per-player usage 95% interval under-covers
+(0.79 / 0.78) and is flagged EXPERIMENTAL. Machine v1 checks on 18 real lineup states: all pass (ids, no overlap,
+normalization, ranges, provenance, determinism). Frontend values matched backend inference exactly.
+
+## Autonomous learning engine (`stryke/learning/`)
+Immutable bundles + champion registry with atomic publish, 12-step lifecycle supervisor with daily window and
+persisted state, forward (never-trained-on) champion-vs-challenger test with a game-clustered bootstrap and explicit
+promotion / rollback rules, online feature layer after each verified game, hyperparameter random search with
+chronological validation, drift detection (player usage z, zone Jensen–Shannon, team structure, rolling predictive
+degradation), unsupervised archetypes (PCA + k-means), rotation learning (joint P(starting five), minutes reconciled
+to 240, substitution statistics, postgame evaluation), Machine bundle pinning (`/api/machine/v1/bundles`, `bundle_id`
+in `infer`), the **Learning** page and 12 methodology entries. Six lifecycle integration tests run the whole loop on a
+temp store built from real games (first champion, pinning + determinism, challenger with forward test, inferior
+challenger rejected, rollback + restart persistence, rotation constraints): all pass (10 min).
+
+Not done / honest limits: the usage model still carries its alternative-invariant columns (zero effect) until the
+next bundle version; no neural embeddings (not justified by the data size); substitution *transition probabilities*
+are observed statistics, not yet a fitted transition model; the preseason bundle serves player-level models because
+no context validates on 54 games; xPPP ties the league mean at the lineup level.

@@ -23,7 +23,7 @@ Rules implemented (and the fixtures in tests/ that pin them):
     possession; period end closes the open one. Technical free throws do not change possession; their points are
     recorded on the possession as `pts_tech_def` when scored by the defending team. An offensive rebound continues
     the possession (one possession, several attempts). And-ones are a made field goal plus a '1 of 1' free throw
-    by the same shooter at the same clock, and are one possession.
+    by the same shooter at the same clock, one possession whose terminal action is the made field goal (outcome made_fg).
   * The ending actor of a possession is the player of its last usage event (FGA, FT trip shooter or turnover); a
     possession with no usage event (end of period, held ball lost) has none.
   * Team rebounds / dead-ball rebounds (personId 0) are not player rebounds and are not counted in player OREB/DREB.
@@ -374,6 +374,8 @@ def build(gid: str, actions: list[dict], box: dict | None, meta: dict | None = N
                     poss_cur["ftm"] += made
                     if ftt == "technical" and tri != poss_cur["off"]:
                         pass  # defence's technical: points land in pts_tech_def below
+                    elif ftt == "and_one":
+                        pass  # the terminal action stays the made field goal; the and-one point is part of that scoring play
                     elif ftt not in ("technical",):
                         poss_cur["end_pid"], poss_cur["end_kind"], poss_cur["end_event"] = pid or None, "ft", a.get("actionNumber")
                         poss_cur["outcome"] = "ft_trip"

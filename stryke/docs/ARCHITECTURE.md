@@ -39,3 +39,32 @@ for holdout scoring are computed from training dates only.
 normalization, weighting, minimum sample, limitations, missing-data behaviour, version, kind and the implementing
 function. `tests/test_store_and_scope.py::test_registry_impls_exist` fails if an implementation goes missing. The
 UI's tooltips and Settings → Statistical Methodology read the same list.
+
+## Autonomous learning (Phase II.b)
+
+```
+NBA liveData ──► ingest (raw-first) ──► reconstruct (events, 5v5 segments, possessions, shots) ──► DuckDB store
+                                                                                                    │
+            ┌───────────────────────────────── learning supervisor (daily window, persisted state) ◄─┘
+            │ 1 data arrival  2 verification  3 online feature update  4 drift  5 decision
+            │ 6 challenger (service.fit: chronological holdout, prior-strength grid, serve levels, optional hp search)
+            │ 7 forward backtest (champion vs challenger on games after the champion's cutoff, game-clustered bootstrap)
+            │ 8 calibration  9 promotion rule  10 atomic publish  11 monitoring  12 rollback
+            ▼
+MODELS/bundles/<bundle_id>/  immutable  ──► published.json (pointer per scope) ──► service.load / Machine v1 (pin by bundle_id)
+```
+
+- **Bundles are immutable**; the champion is a pointer. Machine pins a `bundle_id` for a run; a promotion only moves
+  the pointer, so an active simulation keeps its version.
+- **Online layer**: after each verified game the supervisor refreshes player baselines and defensive indices for the
+  champion (`online.json` next to the bundle); the heavy models retrain in the window. Live inference reads files; it
+  is never blocked by training.
+- **Promotion** needs evidence, not recency: ≥ 20 forward games, non-worse log loss for make, usage and zone with
+  the 95% CI upper bound below +0.0005, holdout ECE ≤ 0.03. Otherwise the champion stays and the challenger is logged.
+- **Rollback**: rolling champion log loss worse than its baselines (30 games, ≥ 20 monitored) restores the previous bundle.
+- **Rotation learning** (`learning/rotation.py`): joint P(starting five) over position-feasible fives (softmax with a
+  temperature calibrated to the exact-five hit rate), marginal start probabilities, minutes reconciled to 240 with
+  per-player sd, substitution statistics, and a postgame evaluation record per game.
+- **Audit** (`models/audit.py`): game-clustered bootstrap of loss differences, ECE, by-zone and rare-location checks,
+  predictive-interval coverage, ablations by feature group, possession accounting identities, Machine interface
+  checks. `learning/report.py` turns the audit files into `docs/ACCEPTANCE_REPORT.md`.

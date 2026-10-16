@@ -83,6 +83,18 @@ Observed statistics stay observed. Everything estimated is a fitted, versioned m
 
 Audit and gap analysis: `docs/STATISTICAL_AUDIT.md`. Results: `docs/ENGINEERING_REPORT.md`.
 
+## Autonomous learning (Phase II.b)
+
+`stryke/learning/`: immutable versioned bundles + champion registry (`registry.py`), the 12-step lifecycle
+supervisor with a daily window and persisted state (`supervisor.py`), hyperparameter search with chronological
+validation (`optimize.py`), drift detection (`drift.py`), unsupervised archetypes (`unsupervised.py`), rotation
+learning (joint starting-five probability, minutes reconciled to 240, substitution stats, postgame evaluation;
+`rotation.py`), and the acceptance-report generator (`report.py`). Learning, validation and deployment are three
+separate steps: a challenger is promoted only when a forward (never-trained-on) test shows it is not worse than the
+champion with a game-clustered bootstrap, and calibration is within bounds. Machine pins a `bundle_id` per run
+(`/api/machine/v1/bundles`). Page: **Learning** in the navigation. Methodology: Settings → Statistical Methodology →
+Autonomous learning.
+
 ## Season / competition logic
 
 The default competition comes from the official NBA schedule file: 2026-27 preseason until the first

@@ -75,6 +75,7 @@ def test_and_one_is_one_possession_and_counts_points():
     r = recon.build("0022500999", b.acts, _box())
     poss = r["possessions"]
     assert poss[0]["off"] == "BOS" and poss[0]["pts"] == 3 and poss[0]["fga"] == 1 and poss[0]["fta"] == 1
+    assert poss[0]["outcome"] == "made_fg" and poss[0]["end_kind"] == "fgm"
     assert r["shots"][0]["and_one"] is True
     assert [t["type"] for t in r["ft_trips"]] == ["and_one"]
     assert sum(p["pts"] for p in poss if p["off"] == "BOS") == 3

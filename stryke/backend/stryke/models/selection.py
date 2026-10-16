@@ -51,20 +51,26 @@ class SelectionModel:
         self.xsd = np.ones(NF)
         self.dist_q: dict[tuple[int, str], list[float]] = {}
         self.prior_strength = 0.0
+        self.mask = None
 
     def intercepts(self, pid: int) -> np.ndarray:
         c = self.counts.get(pid, np.zeros(6)) + self.prior_counts.get(pid, np.zeros(6))
-        post = (c + KAPPA * self.league) / (c.sum() + KAPPA)
+        k = getattr(self, "kappa", KAPPA)
+        post = (c + k * self.league) / (c.sum() + k)
         return np.log(post)
 
     def share_sd(self, pid: int) -> np.ndarray:
         c = self.counts.get(pid, np.zeros(6)) + self.prior_counts.get(pid, np.zeros(6))
-        a = c + KAPPA * self.league
+        a = c + getattr(self, "kappa", KAPPA) * self.league
         a0 = a.sum()
         return np.sqrt(a * (a0 - a) / (a0 ** 2 * (a0 + 1)))
 
-    def fit(self, shots, base: PlayerBaselines, dm: DefenseModel, prior: dict | None = None, prior_strength: float = 0.0, steps: int = 200, context: bool = True) -> dict:
+    def fit(self, shots, base: PlayerBaselines, dm: DefenseModel, prior: dict | None = None, prior_strength: float = 0.0, steps: int = 200, context: bool = True, hp: dict | None = None) -> dict:
         self.context = context
+        hp = hp or {}
+        self.kappa = float(hp.get("kappa", KAPPA))
+        LAM_G_ = float(hp.get("lam_g", LAM_G))
+        self.hp = {"kappa": self.kappa, "lam_g": LAM_G_}
         zs = np.array([D.ZIDX[s["zone"]] for s in shots])
         self.league = np.bincount(zs, minlength=6) / max(1, len(zs))
         self.counts, self.prior_counts, self.dist_q = {}, {}, {}
@@ -81,6 +87,8 @@ class SelectionModel:
                 self.dist_q[k] = [float(np.quantile(v, q)) for q in (0.1, 0.25, 0.5, 0.75, 0.9)]
         A = np.array([self.intercepts(s["pid"]) for s in shots])
         X = np.array([_shot_ctx(s, base, dm) for s in shots])
+        if self.mask is not None:
+            X = X * self.mask[None, :]
         self.xmean, self.xsd = X.mean(0), X.std(0) + 1e-9
         Xs = (X - self.xmean) / self.xsd
         N = len(zs)
@@ -89,19 +97,20 @@ class SelectionModel:
 
         def grad(pr):
             P = softmax(A + Xs @ pr["gamma"].T, 1)
-            loss = -np.log(np.clip(P[np.arange(N), zs], 1e-9, 1)).sum() + 0.5 * LAM_G * (pr["gamma"] ** 2).sum()
-            return loss / N, {"gamma": ((P - onehot).T @ Xs + LAM_G * pr["gamma"]) / N}
+            loss = -np.log(np.clip(P[np.arange(N), zs], 1e-9, 1)).sum() + 0.5 * LAM_G_ * (pr["gamma"] ** 2).sum()
+            return loss / N, {"gamma": ((P - onehot).T @ Xs + LAM_G_ * pr["gamma"]) / N}
         self.gamma = adam(grad, {"gamma": np.zeros((6, NF))}, steps=steps, lr=0.05)["gamma"] if context else np.zeros((6, NF))
         P = softmax(A + Xs @ self.gamma.T, 1)
         W = P * (1 - P)
-        self.gamma_sd = 1 / np.sqrt(W.T @ (Xs ** 2) + LAM_G)
+        self.gamma_sd = 1 / np.sqrt(W.T @ (Xs ** 2) + LAM_G_)
         return {"n_shots": int(N), "n_players": len(self.counts), "prior_strength": prior_strength, "context": context}
 
     def probs(self, pid: int, x: list[float] | None = None) -> np.ndarray:
         a = self.intercepts(pid)
         if x is None:
             return softmax(a[None, :], 1)[0]
-        xs = (np.array(x) - self.xmean) / self.xsd
+        xv = np.array(x) * (self.mask if self.mask is not None else 1.0)
+        xs = (xv - self.xmean) / self.xsd
         return softmax((a + self.gamma @ xs)[None, :], 1)[0]
 
     def evaluate(self, shots, base, dm) -> dict:
@@ -116,7 +125,7 @@ class SelectionModel:
     def to_dict(self) -> dict:
         return {"league": self.league.tolist(), "counts": {str(k): v.tolist() for k, v in self.counts.items()}, "prior_counts": {str(k): v.tolist() for k, v in self.prior_counts.items()},
                 "gamma": self.gamma.tolist(), "gamma_sd": self.gamma_sd.tolist(), "xmean": self.xmean.tolist(), "xsd": self.xsd.tolist(),
-                "dist_q": {f"{p}|{z}": v for (p, z), v in self.dist_q.items()}, "features": FEATURE_NAMES, "prior_strength": self.prior_strength, "context": getattr(self, "context", True)}
+                "dist_q": {f"{p}|{z}": v for (p, z), v in self.dist_q.items()}, "features": FEATURE_NAMES, "prior_strength": self.prior_strength, "context": getattr(self, "context", True), "hp": getattr(self, "hp", {}), "kappa": getattr(self, "kappa", KAPPA)}
 
     @classmethod
     def from_dict(cls, d: dict) -> "SelectionModel":
@@ -128,4 +137,5 @@ class SelectionModel:
         m.dist_q = {(int(k.split("|")[0]), k.split("|")[1]): v for k, v in d.get("dist_q", {}).items()}
         m.prior_strength = d.get("prior_strength", 0.0)
         m.context = d.get("context", True)
+        m.kappa = d.get("kappa", KAPPA)
         return m

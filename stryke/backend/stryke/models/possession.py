@@ -50,12 +50,18 @@ class PossessionModel:
         self.oreb_names = ["intercept", "off_oreb_rate", "def_dreb", "team_dreb"] + [f"miss_{z}" for z in ZONES]
         self.duration: dict = {}
         self.league = None
+        self.mask = None
 
     def _design(self, poss, base, dm):
         X = np.array([_x(p, base, dm) for p in poss], float)
+        if self.mask is not None:
+            X = X * self.mask[None, :]
         return X
 
-    def fit(self, poss: list[dict], shots_by_poss: dict[tuple[str, int], str], base: PlayerBaselines, dm: DefenseModel, steps: int = 200, made_value: dict | None = None) -> dict:
+    def fit(self, poss: list[dict], shots_by_poss: dict[tuple[str, int], str], base: PlayerBaselines, dm: DefenseModel, steps: int = 200, made_value: dict | None = None, hp: dict | None = None) -> dict:
+        hp = hp or {}
+        LAM_ = float(hp.get("lam", LAM))
+        self.hp = {"lam": LAM_}
         ps = [p for p in poss if p["outcome"] in OIDX and p["off_lineup"] and p["def_lineup"]]
         # empirical points per possession by terminal outcome (and-one free throws, 3-shot trips, technicals included)
         acc: dict[str, list] = {"made_2": [], "made_3": [], "missed": [], "ft_trip": [], "turnover": []}
@@ -82,9 +88,9 @@ class PossessionModel:
         def grad(pr):
             logits = Xs @ pr["W"].T + pr["b"]
             P = softmax(logits, 1)
-            loss = -np.log(np.clip(P[np.arange(N), y], 1e-9, 1)).sum() + 0.5 * LAM * (pr["W"] ** 2).sum()
+            loss = -np.log(np.clip(P[np.arange(N), y], 1e-9, 1)).sum() + 0.5 * LAM_ * (pr["W"] ** 2).sum()
             dl = P - onehot
-            return loss / N, {"W": (dl.T @ Xs + LAM * pr["W"]) / N, "b": dl.sum(0) / N}
+            return loss / N, {"W": (dl.T @ Xs + LAM_ * pr["W"]) / N, "b": dl.sum(0) / N}
         pr = adam(grad, {"W": np.zeros((3, F)), "b": np.log(self.league)}, steps=steps, lr=0.05)
         self.W, self.b = pr["W"], pr["b"]
         # continuation: P(OREB | missed FGA) on possessions with at least one missed FGA; zone of the first miss
@@ -112,7 +118,10 @@ class PossessionModel:
         return {"n_poss": int(N), "n_oreb_rows": int(len(yo)), "league": self.league.tolist()}
 
     def probs(self, x: np.ndarray) -> np.ndarray:
-        xs = (np.asarray(x, float) - self.xmean) / self.xsd
+        x = np.asarray(x, float)
+        if self.mask is not None:
+            x = x * self.mask
+        xs = (x - self.xmean) / self.xsd
         return softmax((xs @ self.W.T + self.b)[None, :] if xs.ndim == 1 else xs @ self.W.T + self.b, -1)
 
     def league_outcome_probs(self) -> dict:
@@ -157,7 +166,7 @@ class PossessionModel:
     def to_dict(self) -> dict:
         return {"W": self.W.tolist(), "b": self.b.tolist(), "xmean": self.xmean.tolist(), "xsd": self.xsd.tolist(), "oreb_beta": self.oreb_beta.tolist(),
                 "oreb_rate": self.oreb_rate, "duration": self.duration, "league": self.league.tolist(), "features": FEATURE_NAMES, "oreb_features": self.oreb_names,
-                "pts_by_outcome": self.pts_by_outcome, "made_share_3": self.made_share_3}
+                "pts_by_outcome": self.pts_by_outcome, "made_share_3": self.made_share_3, "hp": getattr(self, "hp", {})}
 
     @classmethod
     def from_dict(cls, d: dict) -> "PossessionModel":

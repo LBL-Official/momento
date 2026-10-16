@@ -10,6 +10,7 @@ import { GamePage, GamesPage, PregamePage } from "./components/Games";
 import { MethodologyPage, SettingsPage } from "./components/Settings";
 import { LivePage } from "./components/Live";
 import { PlayersPage } from "./components/Players";
+import { LearningPage } from "./components/Learning";
 
 function useHash() {
   const [h, setH] = useState(window.location.hash);
@@ -62,6 +63,8 @@ export default function App() {
     body = <PregamePage meta={meta} gid={parts[1]} scope={scope} />;
   } else if (head === "live" && parts[1]) {
     body = <LivePage meta={meta} gid={parts[1]} scope={scope} />;
+  } else if (head === "learning") {
+    body = <LearningPage meta={meta} scope={scope} />;
   } else if (head === "settings" && parts[1] === "methodology") {
     body = <MethodologyPage focus={parts[2]} />;
   } else if (head === "settings") {

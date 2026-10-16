@@ -66,7 +66,11 @@ def _prior_from_bundle(b: dict | None) -> dict | None:
             "sel_counts": {str(k): (v + sm.prior_counts.get(k, np.zeros(6))).tolist() for k, v in sm.counts.items()}}
 
 
-def fit(scope: Scope, holdout_frac: float = 0.2) -> dict:
+def fit(scope: Scope, holdout_frac: float = 0.2, hp: dict | None = None, publish: bool = True) -> dict:
+    """Fit a bundle. hp = per-model hyperparameters {usage:{}, selection:{}, make:{}, possession:{}}. The bundle is
+    stored immutably under MODELS/bundles/<bundle_id>; with publish=True it is also published as the champion for the
+    key when no champion exists yet (first fit), otherwise promotion is the learning supervisor's decision."""
+    hp = hp or {}
     t0 = time.time()
     _job.update(running=True, phase="loading", key=key_of(scope), started_at=_now(), error=None)
     try:
@@ -77,7 +81,7 @@ def fit(scope: Scope, holdout_frac: float = 0.2) -> dict:
         ps = prior_scope(scope)
         prior_bundle = load(ps) if ps else None
         prior = _prior_from_bundle(prior_bundle)
-        cal = calibration.run(scope, shots, poss, holdout_frac, prior=prior, progress=lambda ph: _job.__setitem__("phase", ph))
+        cal = calibration.run(scope, shots, poss, holdout_frac, prior=prior, progress=lambda ph: _job.__setitem__("phase", ph), hp=hp)
         last_train = cal["split"]["last_train_date"]
         bps = cal["best_prior_strength"]
         _job["phase"] = "refit on all games"
@@ -87,12 +91,12 @@ def fit(scope: Scope, holdout_frac: float = 0.2) -> dict:
         mz = D.miss_zone_by_possession(scope)
         um, sm, mm, pm = UsageModel(), SelectionModel(), MakeModel(), PossessionModel()
         lv = cal["serve_levels"]
-        info_u = um.fit(poss, base, dm, prior=prior, prior_strength=bps["usage"], context=(lv["usage"] == "context"))
-        info_s = sm.fit(shots, base, dm, prior=prior, prior_strength=bps["selection"], context=(lv["selection"] == "context"))
+        info_u = um.fit(poss, base, dm, prior=prior, prior_strength=bps["usage"], context=(lv["usage"] == "context"), hp=hp.get("usage"))
+        info_s = sm.fit(shots, base, dm, prior=prior, prior_strength=bps["selection"], context=(lv["selection"] == "context"), hp=hp.get("selection"))
         mm.league_fg = float(np.mean([1.0 if s["made"] else 0.0 for s in shots]))
-        info_m = mm.fit(shots, dm, base, fat, prior=prior, prior_strength=bps["make"])
+        info_m = mm.fit(shots, dm, base, fat, prior=prior, prior_strength=bps["make"], hp=hp.get("make"))
         mm.serve_level = lv["make"]
-        info_p = pm.fit(poss, mz, base, dm, made_value=D.made_value_by_possession(scope))
+        info_p = pm.fit(poss, mz, base, dm, made_value=D.made_value_by_possession(scope), hp=hp.get("possession"))
         pm.serve_context = lv["possession"] == "context"
         d = art_dir(scope)
         d.mkdir(parents=True, exist_ok=True)
@@ -100,16 +104,25 @@ def fit(scope: Scope, holdout_frac: float = 0.2) -> dict:
                    "prior_bundle": prior["key"] if prior else None, "prior_fitted_at": prior_bundle["meta"]["fitted_at"] if prior_bundle else None}
         lineage["games"] = {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in lineage["games"].items()}
         meta = {"key": key_of(scope), "season": scope.season, "stype": scope.stype, "fitted_at": _now(), "model_version": registry.MODEL_VERSION,
-                "engine_version": db.ENGINE_VERSION, "n_shots": len(shots), "n_poss": len(poss), "train_through": last_train, "lineage": lineage,
-                "prior_strength": bps, "serve_levels": lv, "info": {"usage": info_u, "selection": info_s, "make": info_m, "possession": info_p}, "cal": cal, "seconds": round(time.time() - t0, 1)}
+                "engine_version": db.ENGINE_VERSION, "n_shots": len(shots), "n_poss": len(poss),
+                "train_through": lineage["games"]["last_date"], "calibration_train_through": last_train, "calibration_holdout_from": cal["split"]["first_holdout_date"],
+                "lineage": lineage,
+                "prior_strength": bps, "serve_levels": lv, "hp": hp, "info": {"usage": info_u, "selection": info_s, "make": info_m, "possession": info_p}, "cal": cal, "seconds": round(time.time() - t0, 1)}
         for name, obj in (("usage", um), ("selection", sm), ("make", mm), ("possession", pm), ("defense", dm), ("baselines", base)):
             dd = obj.to_dict()
             if name == "possession":
                 dd["serve_context"] = pm.serve_context
             (d / f"{name}.json").write_text(json.dumps(dd))
         (d / "meta.json").write_text(json.dumps(meta, indent=1, default=str))
+        from ..learning import registry as model_registry
+        bid = model_registry.store_bundle(d, meta)
+        meta["bundle_id"] = bid
+        model_registry.record(key_of(scope), "trained", bundle_id=bid, seconds=meta["seconds"], cal={k: v for k, v in cal.items() if k in ("usage", "zone", "make", "possession", "serve_levels", "best_prior_strength")})
+        if publish and model_registry.published_for(key_of(scope)) is None:
+            model_registry.publish(key_of(scope), bid, reason="first bundle for this scope (no champion existed)", actor="fit")
         with _lock:
             _loaded.pop(key_of(scope), None)
+            _loaded.pop(bid, None)
         return meta
     except Exception as e:  # noqa: BLE001
         _job["error"] = f"{type(e).__name__}: {e}"
@@ -132,12 +145,17 @@ def _safe_fit(scope: Scope):
         pass
 
 
-def load(scope: Scope) -> dict | None:
-    k = key_of(scope)
+def load(scope: Scope, bundle_id: str | None = None) -> dict | None:
+    """The published champion bundle for the scope (or a pinned bundle_id); legacy MODELS/<key> as fallback."""
+    from ..learning import registry as model_registry
+    pub = model_registry.published_for(key_of(scope))
+    k = bundle_id or pub or key_of(scope)
     with _lock:
         if k in _loaded:
             return _loaded[k]
-    d = art_dir(scope)
+    d = model_registry.bundle_dir(k) if (bundle_id or pub) else None
+    if d is None:
+        d = art_dir(scope)
     if not (d / "meta.json").exists() or not (d / "possession.json").exists():
         return None
     rd = lambda n: json.loads((d / f"{n}.json").read_text())  # noqa: E731
@@ -145,6 +163,16 @@ def load(scope: Scope) -> dict | None:
               "possession": PossessionModel.from_dict(rd("possession")), "defense": DefenseModel.from_dict(rd("defense")), "baselines": PlayerBaselines.from_dict(rd("baselines")),
               "fatigue": Fatigue(scope)}
     bundle["possession"].serve_context = rd("possession").get("serve_context", True)
+    # online layer (learning supervisor): refreshed baselines + defensive indices over the bundle's static versions
+    if (d / "online.json").exists():
+        try:
+            on = json.loads((d / "online.json").read_text())
+            bundle["defense_static"], bundle["baselines_static"] = bundle["defense"], bundle["baselines"]
+            bundle["defense"] = DefenseModel.from_dict(on["defense"])
+            bundle["baselines"] = PlayerBaselines.from_dict(on["baselines"])
+            bundle["meta"]["online"] = {"at": on.get("at"), "games_through": on.get("games_through")}
+        except (ValueError, KeyError):
+            pass
     with _lock:
         _loaded[k] = bundle
     return bundle
@@ -264,9 +292,12 @@ def infer_state(b: dict, off: list[int], defl: list[int], period: int = 1, clock
             val = 3 if shot["is3"] else 2
             po = pm.p_oreb(off, def_key, z, base, dm)
             e_made = e_made3 if val == 3 else e_made2
+            # terminal-attempt make probability: a miss rebounded by the offence is retried (renewal), so the attempt that
+            # ENDS the possession is made with p / (1 - (1 - p) c); E[pts | outcome] are empirical per terminal class
+            p_term = float(pmk[0] / max(1e-6, 1 - (1 - pmk[0]) * po))
             zones[z] = {"p_zone": float(pz), "p_zone_sd": float(zs), "p_make": float(pmk[0]), "p_make_sd": float(psdk[0]), "value": val, "xppa": float(pmk[0] * val),
-                        "xppa_terminal": float(pmk[0] * e_made + (1 - pmk[0]) * e_missed), "p_oreb_if_miss": po, "dist_q": dq, "eff_n_family": mm.nk.get((q, D.FAMILY[z]), (0, 0))[0]}
-            exp_pts_fga += pz * (pmk[0] * e_made + (1 - pmk[0]) * e_missed)
+                        "p_make_terminal": p_term, "xppa_terminal": float(p_term * e_made + (1 - p_term) * e_missed), "p_oreb_if_miss": po, "dist_q": dq, "eff_n_family": mm.nk.get((q, D.FAMILY[z]), (0, 0))[0]}
+            exp_pts_fga += pz * (p_term * e_made + (1 - p_term) * e_missed)
             p_miss_total += pu * outcome["fga"] * pz * (1 - pmk[0])
             oreb_weighted += pu * outcome["fga"] * pz * (1 - pmk[0]) * po
         ftp = bq.get("ft_pct") if "ft_pct" in bq else None

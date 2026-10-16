@@ -52,21 +52,27 @@ class UsageModel:
         self.xsd = np.ones(NF)
         self.feature_names = FEATURE_NAMES
         self.prior_strength = 0.0
+        self.mask = None
 
     def _build(self, poss, base, dm):
         rows, pids, ys = [], [], []
+        mask = self.mask
         for p in poss:
             five = [int(q) for q in (p["off_lineup"] or "").split("-") if q]
             if len(five) != 5 or p["end_pid"] not in five:
                 continue
             per = p["period"] or 1
-            rows.append(row_features(five, p["def_lineup"], per, _clock_rem(per, p["end_s"] or 0), p["score_diff_start"] or 0, base, dm, p.get("gid")))
+            rf = row_features(five, p["def_lineup"], per, _clock_rem(per, p["end_s"] or 0), p["score_diff_start"] or 0, base, dm, p.get("gid"))
+            rows.append(rf * mask[None, :] if mask is not None else rf)
             pids.append(five)
             ys.append(five.index(p["end_pid"]))
         return np.array(rows), np.array(pids, dtype=np.int64), np.array(ys, dtype=np.int64)
 
-    def fit(self, poss, base: PlayerBaselines, dm: DefenseModel, prior: dict | None = None, prior_strength: float = 0.0, steps: int = 250, context: bool = True) -> dict:
+    def fit(self, poss, base: PlayerBaselines, dm: DefenseModel, prior: dict | None = None, prior_strength: float = 0.0, steps: int = 250, context: bool = True, hp: dict | None = None) -> dict:
         self.context = context
+        hp = hp or {}
+        LAM_U_, LAM_B_ = float(hp.get("lam_u", LAM_U)), float(hp.get("lam_b", LAM_B))
+        self.hp = {"lam_u": LAM_U_, "lam_b": LAM_B_}
         X, pids, y = self._build(poss, base, dm)
         N = len(y)
         self.xmean, self.xsd = X.reshape(-1, NF).mean(0), X.reshape(-1, NF).std(0) + 1e-9
@@ -79,19 +85,19 @@ class UsageModel:
         if prior and prior_strength > 0:
             for p, i in pidx.items():
                 prior_u[i] = prior.get("usage_u", {}).get(str(p), 0.0)
-        lam_u = LAM_U * (1 + prior_strength)
+        lam_u = LAM_U_ * (1 + prior_strength)
         onehot = np.zeros((N, 5))
         onehot[np.arange(N), y] = 1.0
 
         def grad(pr):
             logits = pr["u"][P] + Xs @ pr["beta"]
             Pr = softmax(logits, 1)
-            loss = -np.log(np.clip(Pr[np.arange(N), y], 1e-9, 1)).sum() + 0.5 * lam_u * ((pr["u"] - prior_u * prior_strength / (1 + prior_strength)) ** 2).sum() + 0.5 * LAM_B * (pr["beta"] ** 2).sum()
+            loss = -np.log(np.clip(Pr[np.arange(N), y], 1e-9, 1)).sum() + 0.5 * lam_u * ((pr["u"] - prior_u * prior_strength / (1 + prior_strength)) ** 2).sum() + 0.5 * LAM_B_ * (pr["beta"] ** 2).sum()
             dl = Pr - onehot
             gu = np.zeros_like(pr["u"])
             np.add.at(gu, P.ravel(), dl.ravel())
             gu += lam_u * (pr["u"] - prior_u * prior_strength / (1 + prior_strength))
-            gb = (np.einsum("nk,nkf->f", dl, Xs) + LAM_B * pr["beta"]) if self.context else np.zeros(NF)
+            gb = (np.einsum("nk,nkf->f", dl, Xs) + LAM_B_ * pr["beta"]) if self.context else np.zeros(NF)
             return loss / N, {"u": gu / N, "beta": gb / N}
         pr = adam(grad, {"u": prior_u * prior_strength / (1 + prior_strength), "beta": np.zeros(NF)}, steps=steps, lr=0.08)
         self.u = {p: float(pr["u"][i]) for p, i in pidx.items()}
@@ -107,7 +113,7 @@ class UsageModel:
         cnt = np.zeros(len(plist))
         np.add.at(cnt, P.ravel(), 1)
         self.n_on = {p: int(cnt[i]) for p, i in pidx.items()}
-        hb = np.einsum("nk,nkf->f", W, Xs ** 2) + LAM_B
+        hb = np.einsum("nk,nkf->f", W, Xs ** 2) + LAM_B_
         self.beta_sd = 1 / np.sqrt(hb)
         return {"n_poss": int(N), "n_players": len(plist), "prior_strength": prior_strength, "context": context}
 
@@ -141,7 +147,7 @@ class UsageModel:
     def to_dict(self) -> dict:
         return {"u": {str(k): v for k, v in self.u.items()}, "u_sd": {str(k): v for k, v in self.u_sd.items()}, "n_on": {str(k): v for k, v in self.n_on.items()},
                 "beta": self.beta.tolist(), "beta_sd": self.beta_sd.tolist(), "xmean": self.xmean.tolist(), "xsd": self.xsd.tolist(), "features": self.feature_names,
-                "prior_strength": self.prior_strength, "context": getattr(self, "context", True)}
+                "prior_strength": self.prior_strength, "context": getattr(self, "context", True), "hp": getattr(self, "hp", {})}
 
     @classmethod
     def from_dict(cls, d: dict) -> "UsageModel":

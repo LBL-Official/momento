@@ -35,8 +35,10 @@ def _ft_pct(scope: Scope, pids: list[int]) -> dict[int, float]:
     return {r["pid"]: ((r["m"] or 0) + 40 * 0.78) / ((r["a"] or 0) + 40) for r in rows}
 
 
-def infer(scope: Scope, states: list[dict]) -> dict | None:
-    b = S.load(scope)
+def infer(scope: Scope, states: list[dict], bundle_id: str | None = None) -> dict | None:
+    """bundle_id pins an immutable bundle for the whole call; without it the published champion is used and its id is
+    returned so the caller can pin it for the rest of a simulation run."""
+    b = S.load(scope, bundle_id)
     if b is None:
         return None
     results = []
@@ -62,7 +64,11 @@ def infer(scope: Scope, states: list[dict]) -> dict | None:
         out["possession_state"] = st.get("possession_state")
         results.append(out)
     m = b["meta"]
-    return {"schema": SCHEMA, "model_version": m["model_version"], "train_through": m["train_through"], "fitted_at": m["fitted_at"], "lineage": m.get("lineage"),
+    from ..learning import registry
+    status = "validated" if (m.get("bundle_id") and registry.published_for(m["key"]) == m.get("bundle_id")) else ("pinned" if bundle_id else "legacy")
+    return {"schema": SCHEMA, "bundle_id": m.get("bundle_id"), "validation_status": status, "data_freshness": m.get("lineage", {}).get("games", {}).get("last_date"), "model_version": m["model_version"], "train_through": m["train_through"], "calibration_train_through": m.get("calibration_train_through"),
+            "serving_note": "served models are fitted on every game through train_through; calibration numbers come from a fit through calibration_train_through scored on later games",
+            "fitted_at": m["fitted_at"], "lineage": m.get("lineage"),
             "scope": {"season": scope.season, "stype": scope.stype}, "n": len(results), "results": results,
             "fields": {"players[].p_use": "P(this player ends the possession) — sums to 1 over the five", "players[].p_use_sd": "epistemic sd",
                        "outcome": "P(terminal action is fga / ft_trip / turnover)", "players[].zones[z].p_zone": "P(zone | player, context) — sums to 1",
@@ -70,8 +76,13 @@ def infer(scope: Scope, states: list[dict]) -> dict | None:
                        "duration[outcome].q": "seconds per possession quantiles [10,25,50,75,90]", "xppp": "expected team points per possession (closed form incl. OREB continuation)"}}
 
 
+def bundles(key: str | None = None) -> dict:
+    from ..learning import registry
+    return {"published": registry.published(), "bundles": registry.list_bundles(key), "registry": registry.registry()}
+
+
 def schema() -> dict:
     return {"schema": SCHEMA, "request": {"season": "str", "stype": "str", "as_of": "ISO-8601 (optional, informational)",
-                                           "states": [{"id": "str?", "off": "[5 player ids]", "def": "[5 player ids]", "period": "int", "clock_rem": "seconds", "score_diff": "int (offence - defence)",
+                                           "bundle_id": "optional: pin an immutable bundle (from /api/machine/v1/bundles) for a simulation run", "states": [{"id": "str?", "off": "[5 player ids]", "def": "[5 player ids]", "period": "int", "clock_rem": "seconds", "score_diff": "int (offence - defence)",
                                                        "possession_state": "live|after_made|after_miss|after_tov|after_ft (optional)", "bonus": "{off: bool, def: bool} (optional)"}]},
             "response": "see docstring of stryke.models.machine", "cache": {"max_entries": CACHE_MAX, "key": "lineups + (period, minute, 5-point score bucket)"}}

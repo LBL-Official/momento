@@ -24,7 +24,8 @@ from .usage import UsageModel
 PRIOR_GRID = (0.0, 0.5, 1.0, 2.0)
 
 
-def run(scope: Scope, shots: list[dict], poss: list[dict], holdout_frac: float = 0.2, prior: dict | None = None, progress=None) -> dict:
+def run(scope: Scope, shots: list[dict], poss: list[dict], holdout_frac: float = 0.2, prior: dict | None = None, progress=None, hp: dict | None = None) -> dict:
+    hp = hp or {}
     last_train, first_hold = D.split_dates(shots, 1 - holdout_frac)
     tr_s = [s for s in shots if str(s["date"]) <= last_train]
     ho_s = [s for s in shots if str(s["date"]) > last_train]
@@ -43,14 +44,14 @@ def run(scope: Scope, shots: list[dict], poss: list[dict], holdout_frac: float =
     for w in grid:
         say(f"usage / selection / make (train, prior strength {w})")
         um = UsageModel()
-        um.fit(tr_p, base, dm, prior=prior, prior_strength=w)
+        um.fit(tr_p, base, dm, prior=prior, prior_strength=w, hp=hp.get("usage"))
         eu = um.evaluate(ho_p, base, dm)
         sm = SelectionModel()
-        sm.fit(tr_s, base, dm, prior=prior, prior_strength=w)
+        sm.fit(tr_s, base, dm, prior=prior, prior_strength=w, hp=hp.get("selection"))
         es = sm.evaluate(ho_s, base, dm)
         mm = MakeModel()
         mm.league_fg = float(np.mean([1.0 if s["made"] else 0.0 for s in tr_s]))
-        mm.fit(tr_s, dm, base, fat, prior=prior, prior_strength=w)
+        mm.fit(tr_s, dm, base, fat, prior=prior, prior_strength=w, hp=hp.get("make"))
         em = mm.evaluate(ho_s, dm, base, fat)
         cal["by_prior_strength"][str(w)] = {"usage": eu, "zone": es, "make": {k: v for k, v in em.items() if k != "reliability"}}
         for name, ev in (("usage", eu), ("selection", es), ("make", em)):
@@ -65,10 +66,10 @@ def run(scope: Scope, shots: list[dict], poss: list[dict], holdout_frac: float =
     # serve levels: context slopes only if they help out of sample; otherwise player-only (intercepts) or league
     bu = cal["best_prior_strength"]["usage"]
     um0 = UsageModel()
-    um0.fit(tr_p, base, dm, prior=prior, prior_strength=bu, context=False)
+    um0.fit(tr_p, base, dm, prior=prior, prior_strength=bu, context=False, hp=hp.get("usage"))
     cal["usage_nocontext"] = um0.evaluate(ho_p, base, dm)
     sm0 = SelectionModel()
-    sm0.fit(tr_s, base, dm, prior=prior, prior_strength=cal["best_prior_strength"]["selection"], context=False)
+    sm0.fit(tr_s, base, dm, prior=prior, prior_strength=cal["best_prior_strength"]["selection"], context=False, hp=hp.get("selection"))
     cal["zone_nocontext"] = sm0.evaluate(ho_s, base, dm)
     mk = cal["make"]
     make_level = min((("league", mk["league_logloss"]), ("player", mk["player_logloss"]), ("full", mk["full_logloss"])), key=lambda x: x[1])[0]
@@ -76,7 +77,7 @@ def run(scope: Scope, shots: list[dict], poss: list[dict], holdout_frac: float =
                            "selection": "context" if cal["zone"]["model_logloss"] <= cal["zone_nocontext"]["model_logloss"] else "player", "make": make_level}
     say("possession outcomes (train)")
     pm = PossessionModel()
-    pm.fit(tr_p, mz, base, dm, made_value=D.made_value_by_possession(scope))
+    pm.fit(tr_p, mz, base, dm, made_value=D.made_value_by_possession(scope), hp=hp.get("possession"))
     cal["possession"] = pm.evaluate(ho_p, mz, base, dm)
     cal["serve_levels"]["possession"] = "context" if cal["possession"]["model_logloss"] <= cal["possession"]["league_logloss"] else "league"
     # unseen lineups: holdout possessions whose offensive five never appeared in training

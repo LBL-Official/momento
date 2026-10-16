@@ -82,6 +82,8 @@ class MakeModel:
         self.diff_sd = 1.0
         self.prior_strength = 0.0
         self.serve_level = "full"      # which level validated best on the holdout: league | player | full
+        self.mask = None               # audit ablations: multiply context features by this 0/1 vector
+        self.no_location = False       # audit ablation: drop distance / angle from the surface (zone + mechanics only)
 
     # ------------------------------------------------------------------ context features
     def ctx(self, s: dict, dm: DefenseModel, base: PlayerBaselines, fat: Fatigue | None) -> list[float]:
@@ -95,22 +97,33 @@ class MakeModel:
         intensity = me["usg"] / (me["usg"] + sum(mates)) if mates else 0.2
         f = fat.features(s["gid"], s["pid"], s["date"], s.get("elapsed_s") or 0.0) if fat else [0.0, 0.0, 0.0]
         st = game_state_features(s["period"] or 1, _clock_rem(s["period"], s["clock_s"]), s["score_diff"] or 0)
-        return ([L["rim_prevent"] * x2, L["rim_lower"] * x2, L["paint_lower"] * x2, L["mid_lower"] * x2, L["three_prevent"] * x3, L["three_lower"] * x3, L["tov_force"],
-                 L["team_rim_lower"] * x2, L["team_three_lower"] * x3] + lf + [intensity] + f + st)
+        v = ([L["rim_prevent"] * x2, L["rim_lower"] * x2, L["paint_lower"] * x2, L["mid_lower"] * x2, L["three_prevent"] * x3, L["three_lower"] * x3, L["tov_force"],
+              L["team_rim_lower"] * x2, L["team_three_lower"] * x3] + lf + [intensity] + f + st)
+        if self.mask is not None:
+            v = [a * b for a, b in zip(v, self.mask)]
+        return v
+
+    def _B(self, shots):
+        dist, ang, zone, mech, is3, _ = _arrays(shots)
+        if self.no_location:
+            dist, ang = np.zeros_like(dist), np.zeros_like(ang)
+        return _basis(dist, ang, zone, mech, is3)
 
     def surface(self, shots):
-        dist, ang, zone, mech, is3, _ = _arrays(shots)
-        return _basis(dist, ang, zone, mech, is3) @ self.beta
+        return self._B(shots) @ self.beta
 
     # ------------------------------------------------------------------ fit
-    def fit(self, shots: list[dict], dm: DefenseModel, base: PlayerBaselines, fat: Fatigue | None = None, prior: dict | None = None, prior_strength: float = 0.0) -> dict:
+    def fit(self, shots: list[dict], dm: DefenseModel, base: PlayerBaselines, fat: Fatigue | None = None, prior: dict | None = None, prior_strength: float = 0.0, hp: dict | None = None) -> dict:
+        hp = hp or {}
+        lam_s, lam_c, kappa_mult = float(hp.get("lam_surface", 1.0)), float(hp.get("lam_ctx", 2.0)), float(hp.get("kappa_mult", 1.0))
+        self.hp = {"lam_surface": lam_s, "lam_ctx": lam_c, "kappa_mult": kappa_mult}
         dist, ang, zone, mech, is3, y = _arrays(shots)
-        B = _basis(dist, ang, zone, mech, is3)
-        self.beta = logistic_ridge(B, y, lam=1.0)
+        B = self._B(shots)
+        self.beta = logistic_ridge(B, y, lam=lam_s)
         eta = B @ self.beta
         p = sigmoid(eta)
         W = p * (1 - p)
-        H = (B * W[:, None]).T @ B + np.eye(B.shape[1]) * 1.0
+        H = (B * W[:, None]).T @ B + np.eye(B.shape[1]) * lam_s
         self.beta_sd = np.sqrt(np.diag(np.linalg.inv(H)))
         # difficulty scale: league expected points of each attempt
         val = np.where(is3 > 0, 3.0, 2.0)
@@ -132,7 +145,7 @@ class MakeModel:
                 ids.append(int(pid))
                 pbars.append(p[mm].mean())
             ks, ns = np.array(ks), np.array(ns)
-            kappa = estimate_kappa(ks, ns, min_n=10)
+            kappa = estimate_kappa(ks, ns, min_n=10) * kappa_mult
             self.kappa[f] = kappa
             for pid, k, n, pb in zip(ids, ks, ns, pbars):
                 # prior mean: the surface expectation shifted by the previous competition's offset (if any), weighted
@@ -153,10 +166,10 @@ class MakeModel:
         C = np.array([self.ctx(s, dm, base, fat) for s in shots])
         self.cmean, self.csd = C.mean(0), C.std(0) + 1e-9
         Cc = np.column_stack([np.ones(len(y)), (C - self.cmean) / self.csd])
-        d = logistic_ridge(Cc, y, lam=2.0, offset=off)
+        d = logistic_ridge(Cc, y, lam=lam_c, offset=off)
         pf = sigmoid(Cc @ d + off)
         Wc = pf * (1 - pf)
-        Hc = (Cc * Wc[:, None]).T @ Cc + np.diag([0.0] + [2.0] * (Cc.shape[1] - 1))
+        Hc = (Cc * Wc[:, None]).T @ Cc + np.diag([0.0] + [lam_c] * (Cc.shape[1] - 1))
         sd = np.sqrt(np.diag(np.linalg.inv(Hc)))
         self.delta, self.delta0, self.delta_sd = d[1:], d[0], sd[1:]
         return {"n_shots": int(len(y)), "n_players": len({int(x) for x in pids}), "kappa": self.kappa, "prior_strength": prior_strength}
@@ -166,12 +179,20 @@ class MakeModel:
         if level == "serve":
             level = self.serve_level
         eta = self.surface(shots)
-        if level == "league":
-            return sigmoid(eta)
         fam = [D.FAMILY[s["zone"]] for s in shots]
+        if level == "league":
+            p = sigmoid(eta)
+            if not with_sd:
+                return p
+            sdl = np.array([1 / math.sqrt(self.kappa.get(f, 300)) for f in fam])
+            return p, p * (1 - p) * sdl
         eta = eta + np.array([self.offsets.get((int(s["pid"]), f), 0.0) for s, f in zip(shots, fam)])
         if level == "player":
-            return sigmoid(eta)
+            p = sigmoid(eta)
+            if not with_sd:
+                return p
+            sdp = np.sqrt(np.array([self.offset_sd.get((int(s["pid"]), f), 1 / math.sqrt(self.kappa.get(f, 300))) ** 2 for s, f in zip(shots, fam)]))
+            return p, p * (1 - p) * sdp
         C = (np.array([self.ctx(s, dm, base, fat) for s in shots]) - self.cmean) / self.csd
         z = eta + self.delta0 + C @ self.delta
         p = sigmoid(z)
@@ -234,7 +255,7 @@ class MakeModel:
         return {"beta": self.beta.tolist(), "beta_sd": self.beta_sd.tolist(), "delta": self.delta.tolist(), "delta_sd": self.delta_sd.tolist(), "delta0": float(self.delta0),
                 "cmean": self.cmean.tolist(), "csd": self.csd.tolist(), "offsets": {f"{p}|{f}": v for (p, f), v in self.offsets.items()},
                 "offset_sd": {f"{p}|{f}": v for (p, f), v in self.offset_sd.items()}, "kappa": self.kappa, "nk": {f"{p}|{f}": list(v) for (p, f), v in self.nk.items()},
-                "diff_mean": self.diff_mean, "diff_sd": self.diff_sd, "league_fg": self.league_fg, "ctx_names": CTX_NAMES, "prior_strength": self.prior_strength, "serve_level": self.serve_level}
+                "diff_mean": self.diff_mean, "diff_sd": self.diff_sd, "league_fg": self.league_fg, "ctx_names": CTX_NAMES, "prior_strength": self.prior_strength, "serve_level": self.serve_level, "hp": getattr(self, "hp", {})}
 
     @classmethod
     def from_dict(cls, d: dict) -> "MakeModel":
