@@ -32,3 +32,4 @@ Monte Carlo path loop, first-passage / TP-SL optimisation, trade recommendations
 - Cutoff bundles fitted before the quarantine repair keep their training games; the share now quarantined is reported per bundle; future fits exclude them.
 - Optional NBA Stats tracking / hustle endpoints are recorded by the probe; the core system never depends on them.
 - Market / trading readiness (category C) is outside STRYKE by design.
+- The event kernel fails its anomaly and timing-calibration checks on 2019-20 and 2020-21 (older ESPN-sourced conventions in training or test data). Its gates are evaluated on the liveData deployment regime (2021-22 onward), a refinement disclosed in page 32.

@@ -36,7 +36,7 @@ from . import features as QF
 from . import labels as QL
 from . import store as QS
 
-BENCH_VERSION = "q2-benchmarks-1.1.0"   # 1.1.0: mandate families (usage / shot / efficiency / lineup / temporal), Q1 ladder, rho0 variant, quarantined games excluded from targets
+BENCH_VERSION = "q2-benchmarks-1.2.0"   # 1.2.0: low-coverage columns dropped per fit (< MIN_COVERAGE non-missing training rows) and standardised values clipped to ±Z_CLIP (fixes the M6/M7 blow-up when a family is almost absent in the training seasons)   # 1.1.0: mandate families (usage / shot / efficiency / lineup / temporal), Q1 ladder, rho0 variant, quarantined games excluded from targets
 OUT = config.STATE / "readiness"
 LAM = 1.0
 
@@ -95,8 +95,13 @@ def _cols(groups: list[str]) -> list[str]:
     return cols
 
 
+MIN_COVERAGE = 0.30   # a column observed in fewer training rows than this is dropped from the fit (its family indicator stays)
+Z_CLIP = 6.0           # standardised values outside ±Z_CLIP are clipped (out-of-range test inputs cannot extrapolate without bound)
+
+
 class Ridge2:
-    """Standardised ridge with mean imputation + per-group missing indicators."""
+    """Standardised ridge with mean imputation + per-group missing indicators. Columns observed in fewer than
+    MIN_COVERAGE of the training rows are dropped for that fit; standardised inputs are clipped to ±Z_CLIP."""
 
     def __init__(self, cols: list[str], groups: list[str], lam: float = LAM):
         self.cols, self.groups, self.lam = cols, groups, lam
@@ -105,18 +110,24 @@ class Ridge2:
     def _X(self, rows: list[dict], fit: bool = False) -> np.ndarray:
         raw = np.array([[r["f"].get(c) if r["f"].get(c) is not None else np.nan for c in self.cols] for r in rows], float).reshape(len(rows), len(self.cols))
         if fit:
-            self.mu = np.nanmean(raw, 0) if len(rows) else np.zeros(len(self.cols))
+            cov = (~np.isnan(raw)).mean(0) if len(rows) else np.zeros(len(self.cols))
+            self.keep = cov >= MIN_COVERAGE
+            self.coverage = {c: float(v) for c, v in zip(self.cols, cov)}
+            with np.errstate(all="ignore"):
+                self.mu = np.nanmean(raw, 0) if len(rows) else np.zeros(len(self.cols))
             self.mu = np.where(np.isnan(self.mu), 0.0, self.mu)
+        raw = np.where(self.keep[None, :], raw, 0.0) if hasattr(self, "keep") else raw
         ind = []
         for gname in self.ind_groups:
             idx = [self.cols.index(c) for c in GROUP_COLS[gname] if c in self.cols]
             ind.append(np.isnan(raw[:, idx]).all(1).astype(float) if idx else np.zeros(len(rows)))
-        X = np.where(np.isnan(raw), self.mu, raw)
+        X = np.where(np.isnan(raw), np.where(self.keep, self.mu, 0.0), raw)
         if ind:
             X = np.column_stack([X] + ind)
         if fit:
-            self.sd = X.std(0) + 1e-9; self.xm = X.mean(0)
-        return (X - self.xm) / self.sd
+            self.xm = X.mean(0); sd = X.std(0)
+            self.sd = np.where(sd > 1e-6, sd, 1.0)          # constant columns contribute nothing instead of exploding
+        return np.clip((X - self.xm) / self.sd, -Z_CLIP, Z_CLIP)
 
     def fit(self, rows: list[dict], y: np.ndarray):
         X = self._X(rows, fit=True)
@@ -135,7 +146,11 @@ class Ridge2:
 
     def coef(self) -> dict:
         names = ["intercept"] + self.cols + [f"missing_{g}" for g in self.ind_groups]
-        return {n: float(v) for n, v in zip(names, self.w)}
+        out = {n: float(v) for n, v in zip(names, self.w)}
+        dropped = [c for c, k in zip(self.cols, getattr(self, "keep", [])) if not k]
+        if dropped:
+            out["_dropped_low_coverage"] = dropped
+        return out
 
 
 class JointModel:
@@ -310,7 +325,8 @@ def run(test_seasons: list[str], train_seasons: list[str] | None = None, models:
             for m in models:
                 base = FORCE_RHO0.get(m, m)
                 jm = JointModel(m, MODELS[base], force_rho0=m in FORCE_RHO0); meta = jm.fit(trows, y_by); fitted[m] = jm
-                season_out["fits"][m] = {k: v for k, v in meta.items() if k != "coef"} | {"train_through": max(tr_seasons), "top_coef": sorted(((k, round(v, 3)) for k, v in (meta.get("coef") or {}).items() if k != "intercept"), key=lambda kv: -abs(kv[1]))[:12]}
+                season_out["fits"][m] = {k: v for k, v in meta.items() if k != "coef"} | {"train_through": max(tr_seasons), "top_coef": sorted(((k, round(v, 3)) for k, v in (meta.get("coef") or {}).items() if k != "intercept" and isinstance(v, (int, float))), key=lambda kv: -abs(kv[1]))[:12],
+                                                                                                                 "dropped_low_coverage": (meta.get("coef") or {}).get("_dropped_low_coverage", [])}
             frozen = {m: {} for m in models}
             for g in test_games:
                 for m in models:

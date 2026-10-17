@@ -80,7 +80,7 @@ def horizons(seasons: list[str], n_games: int = 250, seed: int = 0) -> dict:
 
 def latency(seasons: list[str], n_games: int = 120, seed: int = 1) -> dict:
     gids = [r["gid"] for r in db.q("""SELECT g.gid FROM games g LEFT JOIN game_quality q USING (gid) WHERE g.season IN (SELECT UNNEST(?::VARCHAR[])) AND g.stype = 'regular' AND g.final AND coalesce(q.eligible_strict, FALSE)
-                                      ORDER BY hash(g.gid + ?) LIMIT ?""", [list(seasons), str(seed), n_games])]
+                                      ORDER BY hash(g.gid || ?) LIMIT ?""", [list(seasons), str(seed), n_games])]
     res = defaultdict(lambda: {"differ_score": 0, "differ_lineup": 0, "withheld": [], "n": 0})
     for gid in gids:
         for c in (480.0, 240.0):

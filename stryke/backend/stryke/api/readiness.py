@@ -286,7 +286,7 @@ def run_tests():
         import os, re, tempfile
         env = dict(os.environ); env["STRYKE_DATA"] = tempfile.mkdtemp(prefix="stryke-test-")
         r = subprocess.run([sys.executable, "-m", "pytest", "-q", "tests", "-p", "no:cacheprovider"], cwd=str(backend), capture_output=True, text=True, timeout=3600, env=env)
-        tail = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+        tail = re.sub(r"\x1b\[[0-9;]*m", "", r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else ""
         m = re.search(r"(\d+) passed", tail); f = re.search(r"(\d+) failed", tail)
         res = {"passed": int(m.group(1)) if m else 0, "failed": int(f.group(1)) if f else (0 if r.returncode == 0 else 1), "summary_line": tail, "returncode": r.returncode, "ran_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "stderr_tail": r.stderr[-500:]}
         ST.OUT.mkdir(parents=True, exist_ok=True); (ST.OUT / "tests_latest.json").write_text(json.dumps(res, indent=1))
