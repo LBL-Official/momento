@@ -162,7 +162,7 @@ class RotationModel:
         return self.meta
 
     # --- per-team forecast
-    def forecast(self, rows: list[dict], n_samples: int = 2000, seed: int = 0) -> dict:
+    def forecast(self, rows: list[dict], n_samples: int = 2000, seed: int = 0, n_paths: int | None = None, opener_mix: dict | None = None) -> dict:
         """rows = the team's candidate rows from one snapshot. Returns participation, openers (joint), minutes
         (reconciled to 60), hazard-simulated occupancy and halftime probabilities."""
         rng = np.random.default_rng(seed)
@@ -181,6 +181,13 @@ class RotationModel:
             for j in pick:
                 open_marg[j] += 1
         open_marg /= n_samples
+        # optional validated mixture with the Q1-rule (the five on court at the Q1 buzzer), weight fitted on the previous season
+        q1_idx = [i for i, r in enumerate(rows) if r.get("on_court_q1_end")]
+        mix_w = float(opener_mix["w"]) if (opener_mix and opener_mix.get("w") is not None and len(q1_idx) == 5) else 1.0
+        q1five = tuple(sorted(rows[i]["pid"] for i in q1_idx)) if len(q1_idx) == 5 else None
+        if mix_w < 1.0:
+            for i in range(len(rows)):
+                open_marg[i] = mix_w * open_marg[i] + (1 - mix_w) * (1.0 if i in q1_idx else 0.0)
         # minutes: expected given entry, scaled so Σ E[min] = 60
         mu = np.clip(self.minutes.predict(X), 0.0, 12.0)
         e_min = p_enter * mu
@@ -188,19 +195,25 @@ class RotationModel:
         scale = 60.0 / tot if tot > 0 else 1.0
         e_min_rec = np.clip(e_min * scale, 0, 12)
         sd = np.sqrt(np.maximum(1e-6, p_enter * (mu ** 2 + self.minutes.resid_sd ** 2) - e_min ** 2)) * scale
-        sim = self.simulate(rows, open_marg, p_enter, rng, n_paths=min(400, n_samples))
+        sim = self.simulate(rows, open_marg, p_enter, rng, n_paths=n_paths if n_paths is not None else min(400, n_samples), q1_idx=q1_idx if mix_w < 1.0 else None, mix_w=mix_w)
         players = []
         for i, r in enumerate(rows):
             lo, hi = max(0.0, e_min_rec[i] - 1.2816 * sd[i]), min(12.0, e_min_rec[i] + 1.2816 * sd[i])
             players.append({"pid": r["pid"], "name": r.get("name"), "group": r["group"], "p_enter_q2": round(float(p_enter[i]), 4), "p_open_q2": round(float(open_marg[i]), 4), "expected_q2_minutes": round(float(e_min_rec[i]), 2),
                             "q2_minutes_80pct": [round(lo, 2), round(hi, 2)], "p_on_court_at_halftime": round(float(sim["p_half"][i]), 4), "expected_exits": round(float(sim["exits"][i]), 2), "sim_expected_minutes": round(float(sim["sim_min"][i]), 2),
                             "report_status": r.get("report_status"), "q1_minutes": r["q1_min"], "fouls": int(r["fouls"]), "on_court_q1_end": bool(r["on_court_q1_end"]), "elig_prior": r.get("elig_prior")})
-        top = [{"lineup": "-".join(str(p) for p in k), "pids": list(k), "p": v / n_samples} for k, v in openers.most_common(12)]
-        ent = -sum((v / n_samples) * math.log(v / n_samples) for v in openers.values())
-        return {"model_version": MODEL_VERSION, "players": players, "q2_opening_lineups": top, "opening_entropy_nats": round(ent, 3), "n_distinct_openers_sampled": len(openers),
+        probs = {k: mix_w * v / n_samples for k, v in openers.items()}
+        if mix_w < 1.0 and q1five is not None:
+            probs[q1five] = probs.get(q1five, 0.0) + (1 - mix_w)
+        top = [{"lineup": "-".join(str(p) for p in k), "pids": list(k), "p": v} for k, v in sorted(probs.items(), key=lambda kv: -kv[1])[:12]]
+        ent = -sum(v * math.log(v) for v in probs.values() if v > 0)
+        rem = max(0.0, 1.0 - sum(L["p"] for L in top))
+        return {"model_version": MODEL_VERSION, "players": players, "q2_opening_lineups": top, "remaining_probability_mass": round(rem, 4), "opener_mix": {"w_model": mix_w, "q1_end_five": list(q1five) if q1five else None, "source": (opener_mix or {}).get("source")},
+                "remaining_mass_sampling": "the listed fives are the most frequent draws of the conditional-Bernoulli sampler; the remaining mass belongs to other fives. To sample it, draw five without replacement with weights = the per-player opener odds (players[].p_open_q2 / (1 - p_open_q2)) and reject listed fives — never renormalise the listed subset",
+                "opening_entropy_nats": round(ent, 3), "n_distinct_openers_sampled": len(openers),
                 "sum_expected_minutes": round(float(e_min_rec.sum()), 2), "minutes_reconciled_to": 60.0, "occupancy": sim["occupancy"], "transition_summary": sim["transitions"], "n_samples": n_samples}
 
-    def simulate(self, rows, open_marg, p_enter, rng, n_paths: int = 400) -> dict:
+    def simulate(self, rows, open_marg, p_enter, rng, n_paths: int = 400, q1_idx: list[int] | None = None, mix_w: float = 1.0) -> dict:
         """Monte-Carlo rotation trajectories over Q2 in 30-s bins with the fitted exit/entry hazards; openers drawn
         from the joint sampler; the on-court set always has exactly five; unavailable players never enter."""
         n = len(rows); bins = 24
@@ -209,10 +222,14 @@ class RotationModel:
         odds = np.clip(open_marg, 1e-4, 1 - 1e-4) / (1 - np.clip(open_marg, 1e-4, 1 - 1e-4))
         ranks = np.array([r["role_rank"] for r in rows]); fouls = np.array([r["fouls"] for r in rows]); margin = rows[0]["margin_signed"] if rows else 0
         for _ in range(n_paths):
-            w = odds.copy(); on = []
-            for _k in range(min(5, n)):
-                pr = w / w.sum(); j = rng.choice(n, p=pr); on.append(j); w[j] = 0.0
-            on = set(on); entry_t = {j: 0.0 for j in on}; exit_t = {}
+            if q1_idx and rng.random() < (1 - mix_w):
+                on = set(q1_idx)
+            else:
+                w = odds.copy(); on = []
+                for _k in range(min(5, n)):
+                    pr = w / w.sum(); j = rng.choice(n, p=pr); on.append(j); w[j] = 0.0
+                on = set(on)
+            entry_t = {j: 0.0 for j in on}; exit_t = {}
             avail = np.array([rng.random() < max(p_enter[i], 0.02) or i in on for i in range(n)])
             for b in range(bins):
                 t = b * 0.5

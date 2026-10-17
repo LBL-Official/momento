@@ -14,14 +14,14 @@ MECH = ("jump", "layup", "pullup", "runner", "running", "floater", "dunk", "step
 
 
 def shots(scope: Scope) -> list[dict]:
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("shots").game_where("g")
     return db.q(f"""SELECT s.gid, g.date, s.pid, s.team, s.opp, s.zone, s.zone11, s.x, s.y, s.dist, s.angle, s.is3, s.made, s.pts, s.mech_class,
                            s.period, s.clock_s, s.elapsed_s, s.score_diff, s.off_lineup, s.def_lineup
                     FROM shots s JOIN games g USING (gid) WHERE {gw} AND s.dist IS NOT NULL ORDER BY g.date, s.gid, s.period, s.elapsed_s""", gp)
 
 
 def possessions(scope: Scope) -> list[dict]:
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     return db.q(f"""SELECT p.gid, g.date, p.poss_idx, p.off, p.def, p.off_lineup, p.def_lineup, p.end_pid, p.period, p.start_s, p.end_s, p.score_diff_start, p.outcome, p.fga, p.fgm, p.fta, p.ftm, p.oreb, p.pts
                     FROM possessions p JOIN games g USING (gid)
                     WHERE {gw} AND p.end_pid IS NOT NULL AND length(p.off_lineup) > 0 AND list_contains(string_split(p.off_lineup, '-'), CAST(p.end_pid AS VARCHAR))

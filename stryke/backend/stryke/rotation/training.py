@@ -123,6 +123,19 @@ def eligible(season: str, stype: str, cutoff: dt.datetime) -> tuple[str | None, 
     return mid, load(mid)
 
 
+def opener_mix_for(season: str) -> dict | None:
+    """Model weight of the Q1-rule opener mixture for `season`, estimated on the PREVIOUS season's held-out games
+    (readiness.rotation_openers). None (pure model) when no estimate exists."""
+    p = DIR / "opener_mix.json"
+    if not p.exists():
+        return None
+    try:
+        d = json.loads(p.read_text()).get(season)
+    except ValueError:
+        return None
+    return {"w": d["w"], "source": f"estimated on {d['estimated_on']} held-out games (n={d['n']})"} if d else None
+
+
 def forecast_game(gid: str, cutoff: dt.datetime | None = None, model_id: str | None = None, oracle: bool = False, persist: bool = True, include_baselines: bool = True) -> dict:
     snap = SN.build(gid, "q1_end", cutoff=cutoff, oracle=oracle, persist=persist and not oracle)
     if snap.get("unsupported"):
@@ -139,7 +152,7 @@ def forecast_game(gid: str, cutoff: dt.datetime | None = None, model_id: str | N
             continue
         entry = {"candidates": len(trows), "groups": {g: len(v) for g, v in snap["players"][team].items()}}
         if m is not None:
-            entry["forecast"] = m.forecast(trows)
+            entry["forecast"] = m.forecast(trows, opener_mix=opener_mix_for(snap["season"]))
             entry["forecast"]["train_through"] = m.meta.get("train_before"); entry["forecast"]["model_id"] = mid
         if include_baselines:
             entry["baselines"] = {"last10": RM.baseline_last10(trows), "q1_rule": RM.baseline_q1rule(trows)}

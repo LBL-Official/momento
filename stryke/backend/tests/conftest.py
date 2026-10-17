@@ -53,6 +53,12 @@ def _isolated_module_store(request):
             service._loaded.clear()
     except Exception:  # noqa: BLE001
         pass
+    # additive table modules remember that they created their tables; a fresh per-module store needs them again
+    import sys as _sys
+    for name in ("stryke.availability.store", "stryke.q2.store", "stryke.features.store"):
+        m = _sys.modules.get(name)
+        if m is not None and hasattr(m, "_ready"):
+            m._ready = False
     yield
 
 

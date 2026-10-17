@@ -39,6 +39,8 @@ from .features import router as features_router  # noqa: E402  (advanced statist
 app.include_router(features_router)
 from .rotation import router as rotation_router  # noqa: E402  (availability, injury reports, rotation, Q2 context)
 app.include_router(rotation_router)
+from .readiness import router as readiness_router  # noqa: E402  (MACHINE readiness evidence + Q2 research routes)
+app.include_router(readiness_router)
 
 
 def _warm_images() -> None:

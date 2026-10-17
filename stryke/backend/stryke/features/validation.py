@@ -37,13 +37,13 @@ def _ll_bin(y, p):
 
 
 def _split_date(scope: Scope, frac: float = 0.7) -> str:
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     dates = [str(r["date"]) for r in db.q(f"SELECT DISTINCT date FROM games g WHERE {gw} ORDER BY date", gp)]
     return dates[int(len(dates) * frac)] if dates else "9999-12-31"
 
 
 def _players(scope: Scope, min_min: float = 300.0) -> list[int]:
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     return [int(r["pid"]) for r in db.q(f"SELECT pg.pid, sum(pg.min) m FROM player_game pg JOIN games g USING (gid) WHERE {gw} GROUP BY 1 HAVING m >= ? ORDER BY m DESC", gp + [min_min])]
 
 
@@ -266,7 +266,7 @@ def role_change(scope, frames) -> dict:
 
 def rebound_recovery(scope, cut) -> dict:
     """Team-level: P(live offensive rebound | live rebound) on test games from the train-period shrunk team rate vs league."""
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     rows = db.q(f"""SELECT g.date, p.off AS team, e.sub_type FROM events e JOIN possessions p ON p.gid = e.gid AND p.poss_idx = e.poss_idx JOIN games g ON g.gid = e.gid
                     WHERE {gw} AND e.action_type = 'rebound' AND e.pid IS NOT NULL AND e.pid <> 0""", gp)
     tr = defaultdict(lambda: [0, 0]); te = defaultdict(list)

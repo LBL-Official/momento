@@ -41,7 +41,10 @@ def _origin_sql(alias_prev: str = "pp") -> str:
 
 
 def possession_frame(scope: Scope, pid: int, side: str = "off") -> list[dict]:
-    """side='off': possessions of the player's team while on court; 'def': opponent possessions while on court."""
+    """side='off': possessions of the player's team while on court; 'def': opponent possessions while on court.
+    Data quality: requires 'possessions' eligibility (lineups + ordering + OREB continuation) unless the scope is an
+    explicit research override (quality='none')."""
+    scope = scope.require("possessions")
     gw, gp = scope.game_where("g")
     lineup_col = "pe.off_lineup" if side == "off" else "pe.def_lineup"
     team_col = "m.off" if side == "off" else "m.def"
@@ -113,6 +116,7 @@ def possession_frame(scope: Scope, pid: int, side: str = "off") -> list[dict]:
 
 
 def shot_frame(scope: Scope, pid: int) -> list[dict]:
+    scope = scope.require("shots")     # scoring reconciles with the box (no missing made shots)
     gw, gp = scope.game_where("g")
     sql = f"""
     WITH pz AS (
@@ -172,6 +176,7 @@ def _family(s: dict) -> str:
 
 def stint_frame(scope: Scope, pid: int) -> dict[str, list[tuple[float, float]]]:
     """gid -> [(entry_s, exit_s), ...] from player_game.stints (reconstructed from substitutions)."""
+    scope = scope.require("possessions")
     gw, gp = scope.game_where("g")
     rows = db.q(f"SELECT pg.gid, pg.stints FROM player_game pg JOIN games g USING (gid) WHERE {gw} AND pg.pid = ? AND pg.stints IS NOT NULL", gp + [pid])
     out = {}
@@ -202,6 +207,7 @@ def _attach_stint_age(rows: list[dict], stints: dict, tkey: str) -> None:
 def team_frame(scope: Scope, team: str) -> list[dict]:
     """Team offensive possessions (all lineups) with origin and the reboundable-miss / OREB bookkeeping; for
     team-level features (ORRP, POE, SCEV) and as the comparison population for player features."""
+    scope = scope.require("possessions")
     gw, gp = scope.game_where("g")
     sql = f"""
     WITH pz AS (
@@ -225,6 +231,7 @@ def team_frame(scope: Scope, team: str) -> list[dict]:
 
 def league_possessions(scope: Scope) -> list[dict]:
     """All possessions in scope with origin and next-possession opponent points (for league reference strata)."""
+    scope = scope.require("possessions")
     gw, gp = scope.game_where("g")
     sql = f"""
     WITH pz AS (

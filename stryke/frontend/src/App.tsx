@@ -13,6 +13,7 @@ import { LivePage } from "./components/Live";
 import { PlayersPage } from "./components/Players";
 import { LearningPage } from "./components/Learning";
 import { HistoryPage } from "./components/History";
+import { ReadinessPage } from "./components/Readiness";
 
 function useHash() {
   const [h, setH] = useState(window.location.hash);
@@ -69,6 +70,8 @@ export default function App() {
     body = <LivePage meta={meta} gid={parts[1]} scope={scope} />;
   } else if (head === "history") {
     body = <HistoryPage meta={meta} sub={parts[1] || "replay"} />;
+  } else if (head === "readiness") {
+    body = <ReadinessPage meta={meta} sub={parts[1] || "overview"} query={query} />;
   } else if (head === "learning") {
     body = <LearningPage meta={meta} scope={scope} />;
   } else if (head === "settings" && parts[1] === "methodology") {
@@ -78,7 +81,7 @@ export default function App() {
   } else {
     body = <div className="empty">Unknown route.</div>;
   }
-  const showScopeBar = !["settings", "games", "game", "live", "pregame", "history"].includes(head);
+  const showScopeBar = !["settings", "games", "game", "live", "pregame", "history", "readiness"].includes(head);
   return (
     <>
       <Nav meta={meta} route={route} scope={scope} />

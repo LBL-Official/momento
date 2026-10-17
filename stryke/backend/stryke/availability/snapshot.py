@@ -29,7 +29,7 @@ from ..store import db
 from . import injury_reports as IR
 from . import store as AS
 
-SNAPSHOT_VERSION = "snapshot-1.0.0"
+SNAPSHOT_VERSION = "snapshot-1.1.0"   # 1.1.0: group-C eligibility = fitted P(active | not in Q1, report status, recent played rate) trained on earlier seasons (availability.targets); fixed multipliers only as a labelled fallback
 Q1_END_S = 720.0
 LATENCY = pit.LATENCY
 UNAVAILABLE_STATUSES = ("out", "suspension", "not_with_team", "g_league")
@@ -147,7 +147,7 @@ def classify_players(gid: str, cutoff: dt.datetime, q1: dict | None, oracle: boo
             elif st and st["status"] in ("available", "probable"):
                 groups["B_confirmed_eligible_unused"].append(rec)
             elif p in roster:
-                rec["eligibility_prior"] = _eligibility_prior(roster[p], st)
+                rec["eligibility_prior"], rec["eligibility_source"], rec["availability_targets"] = _fitted_eligibility(roster[p], st, season, has_reports)
                 groups["C_plausible_unconfirmed"].append(rec)
             else:
                 groups["E_unknown"].append(rec)
@@ -156,6 +156,23 @@ def classify_players(gid: str, cutoff: dt.datetime, q1: dict | None, oracle: boo
         tier = "oracle"
         limitations.append("ORACLE DIAGNOSTIC: final box-score participation supplied as hindsight; never a production input")
     return out, tier, limitations
+
+
+def _fitted_eligibility(prior: dict, st: dict | None, season: str, has_reports: bool) -> tuple[float, str, dict | None]:
+    """Target-specific probabilities for an unconfirmed bench player (group C) at Q2 12:00, from tables fitted on EARLIER
+    seasons: P(active | not in Q1, status, played-rate bucket) is the eligibility prior; P(enters Q2 | not in Q1, ...)
+    is reported alongside. Falls back to the legacy fixed multipliers (labelled) when no fitted table exists."""
+    from . import targets as AT
+    mdl = AT.model_for(season)
+    status = (st or {}).get("status") or ("none" if has_reports else "no_report_coverage")
+    if status not in AT.STATUSES and status != "no_report_coverage":
+        status = "other"
+    if mdl and "active_not_q1" in (mdl.get("model") or {}):
+        rate_b = AT._rate_b((prior.get("played", 0) or 0) / max(1, prior.get("gp", 0) or 1))
+        m = mdl["model"]
+        p_act = AT.predict(m, "active_not_q1", status, rate_b); p_q2 = AT.predict(m, "enters_q2_not_q1", status, rate_b) if "enters_q2_not_q1" in m else None
+        return round(min(max(p_act, 0.01), 0.99), 4), f"fitted:{AT.TARGETS_VERSION}:train_through={mdl.get('train_through')}", {"p_active_given_not_q1": round(p_act, 4), "p_enters_q2_given_not_q1": round(p_q2, 4) if p_q2 is not None else None, "status_key": status, "played_rate_bucket": rate_b}
+    return _eligibility_prior(prior, st), "legacy_fixed_multipliers (no fitted table for this season)", None
 
 
 def _eligibility_prior(prior: dict, st: dict | None) -> float:

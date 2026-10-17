@@ -155,6 +155,7 @@ def temporal_player_profile(pid: int, scope: Scope) -> dict:
 
 
 def lineup_features_asof(lineup: str, scope: Scope, opponent: str | None = None) -> dict:
+    scope = scope.require("possessions")
     pids = F.lineup_pids(lineup)
     b = SH.bundle_for(scope)
     if len(pids) != 5:

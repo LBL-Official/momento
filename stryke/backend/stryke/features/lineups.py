@@ -28,7 +28,7 @@ def lie(scope: Scope, team: str, min_pair_poss: int = 150, lam_player: float = 3
     key = f"{scope.key()}|{team}|{min_pair_poss}"
     if key in _LIE_CACHE:
         return _LIE_CACHE[key]
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     rows = db.q(f"""SELECT p.gid, p.off, p.def, p.off_lineup, p.def_lineup, p.pts, p.score_diff_start, p.period FROM possessions p JOIN games g USING (gid)
                     WHERE {gw} AND (p.off = ? OR p.def = ?) AND length(p.off_lineup) >= 9 AND length(p.def_lineup) >= 9""", gp + [team, team])
     if len(rows) < 500:
@@ -195,7 +195,7 @@ def psa(scope: Scope, pid: int, poss: list[dict] | None = None, team: str | None
     """Events of the player in the windows after a substitution on his team, classified by who left / entered."""
     poss = poss if poss is not None else F.possession_frame(scope, pid, "off")
     team = team or F.player_team(scope, pid)
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     # the team's primary scorer = top season shot share (excluding the player)
     top = db.q(f"""SELECT s.pid, count(*) n FROM shots s JOIN games g USING (gid) WHERE {gw} AND s.team = ? AND s.pid <> ? GROUP BY 1 ORDER BY n DESC LIMIT 1""", gp + [team, pid])
     primary = int(top[0]["pid"]) if top else None
@@ -250,7 +250,7 @@ def psa(scope: Scope, pid: int, poss: list[dict] | None = None, team: str | None
 def ore(scope: Scope, pid: int | None = None, team: str | None = None, gid: str | None = None, poss: list[dict] | None = None) -> dict:
     """Per lineup (and per lineup stint when gid is given): normalized entropy of shot attempts, credited terminal
     events and points across the five; team-attributed endings reported as coverage."""
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     team = team or (F.player_team(scope, pid) if pid else None)
     extra = " AND p.gid = ?" if gid else ""
     params = gp + [team] + ([gid] if gid else [])

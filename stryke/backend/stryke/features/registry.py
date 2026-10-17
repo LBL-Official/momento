@@ -8,12 +8,21 @@ provenance: observed (counted from the feed) | reconstructed (deterministic from
 """
 from __future__ import annotations
 
-FEATURE_VERSION = "features-1.0.0"
+FEATURE_VERSION = "features-1.1.0"   # 1.1.0: feature-specific data-quality eligibility (game_quality); quarantined games no longer enter features
 SCHEMA_VERSION = "stryke-features/1"
 
 FEATURES: list[dict] = []
 FAMILIES = {"A": "Usage & involvement", "B": "Shot selection & quality", "C": "Possession & scoring efficiency", "D": "Lineups, temporal patterns & latent structure",
             "T": "Multiscale adaptive statistics", "X": "Discovered / additional features"}
+
+
+# Data-quality eligibility per feature (metrics.scope.QUALITY_FAIL): the shared frames enforce it, so a game with valid
+# shots but broken lineups still contributes to shot-diet / make features and is excluded from on-court-share,
+# possession, stint and lineup features. Explicit research override: Scope(quality="none").
+QUALITY_BY_FAMILY = {"A": "possessions", "B": "shots", "C": "possessions", "D": "possessions", "T": "possessions", "X": "possessions"}
+QUALITY_RULES = {"shots": "exclude games whose play-by-play scoring does not reconcile with the box (missing scoring events bias make rates and shot counts)",
+                 "lineups": "shots + exactly five per side, no duplicate player, no inactive player on court",
+                 "possessions": "lineups + monotonic clock within periods + no possession opened by its own offensive rebound"}
 
 
 def f(**kw):
@@ -22,6 +31,8 @@ def f(**kw):
     kw.setdefault("status", "implemented")
     kw.setdefault("sources", ["possessions", "shots", "segments", "events"])
     kw.setdefault("historical_from", "2015-16 (ESPN-era limits apply before 2019-20)")
+    kw.setdefault("quality", QUALITY_BY_FAMILY.get(kw.get("family"), "possessions"))
+    kw.setdefault("quality_rule", QUALITY_RULES[kw["quality"]])
     FEATURES.append(kw)
     return kw
 

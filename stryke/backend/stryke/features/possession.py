@@ -23,7 +23,7 @@ def _q(n, low, high):
 def scev(scope: Scope, pid: int | None = None, team: str | None = None, league: list[dict] | None = None) -> dict:
     """Points scored AFTER an offensive rebound within the same possession, by stratum; player view = possessions
     where the player grabbed the rebound (credited), team view = all team OREB continuations."""
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     who = "e.pid = ?" if pid else "p.off = ?"
     key = pid if pid else team
     rows = db.q(f"""
@@ -68,7 +68,7 @@ def scev(scope: Scope, pid: int | None = None, team: str | None = None, league: 
 def league_scev(scope: Scope) -> list[dict]:
     """League continuation points: for every possession with a live offensive rebound, the offence's score change
     between the first rebound event and the possession's last event (window functions, no correlated subqueries)."""
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     rows = db.q(f"""
         WITH ev AS (SELECT e.gid, e.poss_idx, e.elapsed_s, e.action_number, e.score_home, e.score_away, e.action_type, e.sub_type, e.pid
                     FROM events e JOIN games g USING (gid) WHERE {gw} AND e.poss_idx IS NOT NULL),
@@ -89,7 +89,7 @@ def league_scev(scope: Scope) -> list[dict]:
 def orrp(scope: Scope, pid: int | None = None, team: str | None = None) -> dict:
     """Team: live OREB / reboundable misses (missed FG not blocked out of bounds + missed last FT), split live / team /
     dead-ball. Player: credited OREB while on court / reboundable misses while on court (credited share, not chances)."""
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     if pid:
         on_clause = "list_contains(string_split(p.off_lineup, '-'), CAST(? AS VARCHAR))"; params = gp + [pid]
     else:
@@ -149,7 +149,7 @@ def _bonus_trips(scope: Scope, pid: int, sub: list[dict]) -> dict:
     if not sub:
         return {"trips_in_bonus": 0, "trips_total": 0}
     gids = sorted({r["gid"] for r in sub})
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     rows = db.q(f"""SELECT t.gid, t.poss_idx, t.period, t.elapsed_s, t.type, p.def AS fouling_team,
                            (SELECT count(*) FROM events e WHERE e.gid = t.gid AND e.period = t.period AND e.action_type = 'foul' AND e.team = p.def AND e.elapsed_s < t.elapsed_s AND coalesce(e.sub_type, '') NOT IN ('technical', 'offensive')) AS team_fouls_before
                     FROM ft_trips t JOIN possessions p ON p.gid = t.gid AND p.poss_idx = t.poss_idx JOIN games g ON g.gid = t.gid
@@ -203,7 +203,7 @@ def league_tov_severity(scope: Scope) -> dict:
     k = scope.key()
     if k in _SEV_CACHE:
         return _SEV_CACHE[k]
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     rows = db.q(f"""
         WITH pz AS (SELECT p.gid, p.poss_idx, p.outcome, p.end_event, p.def, LEAD(p.pts) OVER w AS next_pts, LEAD(p.off) OVER w AS next_off
                     FROM possessions p JOIN games g USING (gid) WHERE {gw} WINDOW w AS (PARTITION BY p.gid ORDER BY p.poss_idx))

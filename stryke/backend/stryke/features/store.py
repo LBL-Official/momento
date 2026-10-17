@@ -125,7 +125,7 @@ def discoveries(season: str | None = None, retained_only: bool = False, limit: i
 
 # ------------------------------------------------------------------ player bundle cache (full Advanced Stats payload)
 def bundle_key(pid: int, scope: Scope, extra: str = "") -> str:
-    return f"{pid}|{scope.season}|{scope.stype}|{scope.as_of.isoformat() if scope.as_of else ''}|{scope.mode}|{scope.last_n or ''}|{extra}|{R.FEATURE_VERSION}"
+    return f"{pid}|{scope.season}|{scope.stype}|{scope.as_of.isoformat() if scope.as_of else ''}|{scope.mode}|{scope.last_n or ''}|{extra}|{R.FEATURE_VERSION}|q={scope.quality or ''}"
 
 
 def cached_bundle(key: str, max_age_s: float = 6 * 3600) -> dict | None:

@@ -8,7 +8,7 @@ from collections import defaultdict
 from ..availability import snapshot as SN
 from ..store import db
 
-FEATURE_VERSION = "rotation-features-1.0.1"   # 1.0.1: prior Q2 history ignores zero-length segments (ESPN break substitutions at Q2 0:00)
+FEATURE_VERSION = "rotation-features-1.0.2"   # 1.0.1: prior Q2 history ignores zero-length segments (ESPN break substitutions at Q2 0:00); 1.0.2: prior Q2 rates rounded to 6 dp (deterministic fingerprints)
 NUMERIC = ["q1_min", "started_q1", "on_court_q1_end", "fouls", "fouls_ge3", "bench_rest_min", "stint_age_min", "prior_mpg", "prior_start_rate", "prior_played_rate", "role_rank", "elig_prior", "margin_abs", "margin_signed", "home",
            "group_A", "group_B", "group_C", "prior_q2_min", "prior_q2_entry_rate", "prior_q2_open_rate", "n_q1_participants_team"]
 
@@ -24,7 +24,9 @@ def prior_q2_history(team: str, season: str, before: dt.datetime, n_games: int =
                    SELECT r.pid, count(*) AS g, avg(coalesce(pg.q2_min, 0)) AS q2_min, avg(CASE WHEN pg.q2_min > 0 THEN 1.0 ELSE 0.0 END) AS entry_rate,
                           avg(CASE WHEN pg.first_s IS NOT NULL AND pg.first_s <= 720.5 THEN 1.0 ELSE 0.0 END) AS open_rate
                    FROM roster r LEFT JOIN pg ON pg.gid = r.gid AND pg.pid = r.pid GROUP BY 1""", [team, team, season, before, n_games, team, team])
-    return {int(r["pid"]): {"g": r["g"], "q2_min": float(r["q2_min"] or 0), "entry_rate": float(r["entry_rate"] or 0), "open_rate": float(r["open_rate"] or 0)} for r in rows}
+    # rounded to 6 decimals: DuckDB parallel aggregation can return sums that differ in the last bit between runs, which
+    # would break the live/replay fingerprint equality on identical inputs
+    return {int(r["pid"]): {"g": r["g"], "q2_min": round(float(r["q2_min"] or 0), 6), "entry_rate": round(float(r["entry_rate"] or 0), 6), "open_rate": round(float(r["open_rate"] or 0), 6)} for r in rows}
 
 
 def rows_from_snapshot(snap: dict) -> list[dict]:

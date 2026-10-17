@@ -330,7 +330,7 @@ def league_shot_reference(scope: Scope, bundle: dict | None) -> dict:
     if key in _REF_CACHE:
         return _REF_CACHE[key]
     from ..store import db
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("shots").game_where("g")
     rows = db.q(f"""WITH pz AS (SELECT p.gid, p.poss_idx, p.period, p.outcome, LAG(p.outcome) OVER w AS prev_outcome, LAG(p.period) OVER w AS prev_period FROM possessions p JOIN games g USING (gid) WHERE {gw} WINDOW w AS (PARTITION BY p.gid ORDER BY p.poss_idx))
                     SELECT s.gid, s.action_number, s.pid, s.period, s.clock_s, s.score_diff, s.is3, s.made, s.pts, s.dist, s.angle, s.zone, s.zone11, s.mech_class, s.off_lineup, s.def_lineup, g.date,
                            CASE WHEN pz.prev_period IS NULL OR pz.prev_period <> pz.period THEN 'period_start' WHEN pz.prev_outcome = 'made_fg' THEN 'after_made_fg' WHEN pz.prev_outcome = 'missed_fg' THEN 'def_rebound'

@@ -139,6 +139,22 @@ Autonomous learning.
 - **UI**: Player → Availability & Rotation; game `#/q2/<gid>` readiness view (known at cutoff · predicted · actual
   revealed only on request). Docs: `docs/availability/`. Tests: `tests/test_rotation_leakage.py` (A–K).
 
+## STRYKE → MACHINE readiness (Q2 12:00 boundary)
+
+- **Readiness** page in the navigation (`#/readiness`): evidence-computed READY / READY WITH DOCUMENTED LIMITATIONS / NOT
+  READY / BLOCKED per subsystem and gate, data / model / live diagnostics, historical testing (pick a season and game,
+  inspect the Q2PredictionContext, reveal the realised Q2 only in evaluation mode), and the docs.
+- **Packages**: `backend/stryke/q2/` (trajectory dataset + section-11 labels behind an `EvaluationAccess` token, cutoff-eligible
+  Q2 feature frame, Q1→Q2 assimilation, typed event-transition set, seven joint-Gaussian benchmark models with
+  walk-forward scoring, `Q2PredictionContext` q2-context/1.1.0) and `backend/stryke/readiness/` (coverage, reconstruction
+  invariants + quarantine, 24-feature audit, baselines A–E, rotation evaluation, dependence checks, live audit, parity
+  attacks, acceptance experiment, entry criteria, status, manifest, report). API `/api/readiness/*`, `/api/q2/*`.
+- **Player → Q2 12:00** tab: pregame expected usage, Q1 observed, surprise, posterior Q2 share, rotation / lineup context,
+  conditional shooter probability and shot selection, versions; actual Q2 only in evaluation mode.
+- **Docs**: `docs/machine_readiness/` (20 pages, also rendered in the app) and `docs/MACHINE_READINESS_REPORT.md`;
+  machine-readable manifest `GET /api/readiness/manifest`. MACHINE itself (path simulation, first-passage, orders) is not
+  implemented here.
+
 ## Season / competition logic
 
 The default competition comes from the official NBA schedule file: 2026-27 preseason until the first

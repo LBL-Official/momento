@@ -129,7 +129,7 @@ ARCH_FEATURES = ["css", "three_share", "rim_share", "pullup_share", "trips_per_1
 
 
 def player_vectors(scope: Scope, min_min: float = 150.0) -> tuple[np.ndarray, list[int], list[str]]:
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     rows = db.q(f"""
         WITH pg AS (SELECT pg.pid, max(pg.name) AS nm, sum(pg.min) AS mins, sum(pg.fga) AS fga, sum(pg.fg3a) AS fg3a, sum(pg.tov) AS tov, sum(pg.oreb) AS oreb, sum(pg.fta) AS fta,
                            sum(pg.on_fga_t) AS team_fga_on, sum(pg.on_poss_t) AS poss_on, sum(pg.on_oreb_t) AS team_oreb_on
@@ -235,7 +235,7 @@ def _arch_label(p):
 
 # ------------------------------------------------------------------ lineup archetypes
 def lineup_archetypes(scope: Scope, min_poss: int = 100, k: int = 4) -> dict:
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     rows = db.q(f"""SELECT p.off AS team, p.off_lineup AS lineup, count(*) n, avg(p.pts) ppp, avg(p.end_s - p.start_s) dur, avg(p.oreb) oreb, avg(p.tov) tov,
                            sum(p.fg3a) * 1.0 / nullif(sum(p.fga), 0) three_share,
                            (SELECT count(*) FROM shots s WHERE s.gid = ANY(list(p.gid)) AND s.zone = 'ra' AND s.off_lineup = p.off_lineup) * 1.0 / nullif(sum(p.fga), 0) rim_share
@@ -294,7 +294,7 @@ def sequences(scope: Scope, team: str | None = None, pid: int | None = None) -> 
             nxt[r["outcome"] or "unknown"].append(r["opp_next_pts"])
     outcome_next = {o: {"n": len(v), "opp_pts_next": float(np.mean(v)), "p_opp_scores": float(np.mean([x > 0 for x in v]))} for o, v in nxt.items() if len(v) >= 20}
     # miss -> OREB -> next action (trigram) from shots within OREB possessions
-    gw, gp = scope.game_where("g")
+    gw, gp = scope.require("possessions").game_where("g")
     extra = " AND p.off = ?" if team else ""
     tri = db.q(f"""WITH ob AS (SELECT e.gid, e.poss_idx, min(e.elapsed_s) t FROM events e JOIN games g USING (gid) JOIN possessions p USING (gid, poss_idx) WHERE {gw}{extra} AND e.action_type = 'rebound' AND e.sub_type = 'offensive' GROUP BY 1, 2)
                    SELECT (SELECT s.zone FROM shots s WHERE s.gid = ob.gid AND s.poss_idx = ob.poss_idx AND s.elapsed_s <= ob.t ORDER BY s.elapsed_s DESC LIMIT 1) AS miss_zone,
