@@ -52,6 +52,8 @@ def store_labels(gid: str) -> int:
 def q1_participants(season: str, stype: str) -> set[tuple[str, int]]:
     """(gid, pid) pairs that appeared in a Q1 segment lineup of a final game — the realized label for the pregame
     availability calibration (evaluation only; read after forecasts are scored, never as an input)."""
-    rows = db.q("""SELECT DISTINCT s.gid, CAST(UNNEST(string_split(s.home_lineup || '-' || s.away_lineup, '-')) AS BIGINT) AS pid
-                   FROM segments s JOIN games g USING (gid) WHERE g.season = ? AND g.stype = ? AND g.final AND s.period = 1 AND s.end_s > s.start_s""", [season, stype])
+    rows = db.q("""SELECT DISTINCT gid, TRY_CAST(pid_s AS BIGINT) AS pid FROM (
+                     SELECT s.gid, UNNEST(string_split(s.home_lineup || '-' || s.away_lineup, '-')) AS pid_s
+                     FROM segments s JOIN games g USING (gid) WHERE g.season = ? AND g.stype = ? AND g.final AND s.period = 1 AND s.end_s > s.start_s) t
+                   WHERE TRY_CAST(pid_s AS BIGINT) IS NOT NULL""", [season, stype])
     return {(r["gid"], int(r["pid"])) for r in rows if r["pid"] is not None}
