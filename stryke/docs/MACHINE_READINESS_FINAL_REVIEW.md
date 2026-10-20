@@ -176,3 +176,25 @@ comparison for the canonical backoff kernel.
 | model artifacts | `~/MomentoArchive/stryke/models/` (bundles, rotation models, `availability/targets_<season>.json`) |
 | docs | `stryke/docs/machine_readiness/` (33 pages) |
 | independent cross-check | `~/MomentoArchive/stryke/state/pre_machine/` (README.json explains provenance) |
+
+## Addendum (2026-10-20): resolution of the review findings
+
+The findings above were taken up by the follow-up session "STRYKE: fix open readiness review findings"
+(commits `6d4993c`, `0387bf2` on `claude/bold-aryabhata-fd9fb2`, both contained in the integration branch
+`claude/stoic-chaplygin-203b16`). Checked against `docs/MACHINE_READINESS_REPORT.md` on that branch:
+
+| finding | status | evidence |
+|---|---|---|
+| 1. M6/M7 understated | resolved | report and gate now state M6/M7 are significantly worse than M5 on margin CRPS, total CRPS and log score |
+| 2. post-hoc changes | resolved (disclosed) | new "Post-hoc analysis decisions" section; under the original all-season criterion the joint-kernel and timing gates fail, and this is stated |
+| 3. minutes intervals by role | resolved | rotation-1.1.0 hurdle intervals from Q1-role residual tables fitted on earlier seasons only; pooled 2016-26 PIT-80 0.811 starters, 0.805 rotation, 0.796 unused bench (before 0.841 / 0.785 / 0.711); unused-bench coverage 0.951 is judged against the model's own content 0.953 because the 0-minute atom lies inside the interval |
+| 4. substitution exits | corrected and resolved | the 7.7–9.6x ratio quoted in this review came from a population selected on the outcome (players who realised a Q2 entry); over all candidate players the rotation-1.0.0 hazard was off by 0.86–1.15 by season, and hazard-2.0.0 (exact exposure, Q1-role / carry-over / clock cells) gives 0.92–1.00; residual issues: unused-bench ratios 0.64–1.33 in six seasons and a [0.90, 1.10] band set after the prototype was seen |
+| 5. AVAILABLE / DOUBTFUL reliability | resolved (reported) | availability-targets-1.1.0 reports reliability by status for every target; P(active given not in Q1) for AVAILABLE is fitted 0.838 vs observed 0.899 with a material gap in 6 of 7 seasons, near zero from 2022-23 (+0.004 [−0.008, +0.016]); a candidate fix was tested and not adopted |
+
+Independent test run (2026-10-20): the integration branch head `f640b9c` in a detached throwaway checkout, fresh temp
+store: `226 passed, 4 warnings in 3568s` (deprecation and empty-slice warnings only).
+
+Still open after the follow-up: only 6 of 26 features expose an explicit interval; live inference remains NOT READY until
+2026-27 receipt-time games are archived; the evaluation protocol `machine-historical-eval-protocol-1.0.0` makes every
+historical result exploratory and names 2026-27 games from 2026-10-20 (first read at >= 200 eligible finals) as the
+first independent test.
