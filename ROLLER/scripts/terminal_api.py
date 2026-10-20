@@ -894,6 +894,14 @@ def momento_season_strategy() -> dict:
     return _momento_http(handle_season_strategy)
 
 
+@app.get("/momento/live-evaluation")
+def momento_live_evaluation(date: str | None = None) -> dict:
+    """Today's NBA games against the registered FIRST78_67 rule. Public reads only; no writes, no orders."""
+    from roller.momento.live_eval import handle_live_evaluation
+
+    return _momento_http(handle_live_evaluation, date)
+
+
 @app.get("/momento/systems")
 def momento_systems() -> dict:
     from roller.momento.api import handle_systems
