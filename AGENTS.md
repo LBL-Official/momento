@@ -124,6 +124,14 @@ proof: `research/kalshi_archive/tools/prod_guard.py`. How-to:
 `docs/operations/KALSHI_ORDERBOOK_ARCHIVE.md`. Agent rule:
 `.cursor/rules/25-kalshi-archive.mdc`.
 
+**Late-game order-book microstructure (research):** `research/late_game_microstructure/v1/` (package `lgm`, data
+`~/MomentoArchive/lgm/`). Replays the archive's raw Kalshi tape (winner pair, composite book = team YES + opponent NO,
+validated against the canonical replay) and the league feed for 2026-27 regular-season games; event study of price
+shocks, book pressure and repricing around baskets, with executable taker/maker backtests. Split, pre-registered
+primary test and frozen specs are locked in `config/` (sha256 files); the 2026-10-23 late OOS games are spent. Result
+2026-10-24: continuation in the mid is real, nothing is executable after spread + fees; see `REPORT.md`. Submits
+nothing; touches no bot, collector or host.
+
 **NBA RV Theory Bot (`nba-rv-theory-001`, `NBA_RV_THEORY`):** SHADOW-ONLY
 same-game relative-value research service on its OWN EC2 instance
 (`momento-nba-rv-theory`, t4g.small; never the `momento-paper` nano). Package

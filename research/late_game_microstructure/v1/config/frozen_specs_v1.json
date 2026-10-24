@@ -1,0 +1,135 @@
+{
+ "frozen_utc": "2026-10-24T05:43:48Z",
+ "split_sha256": "9a2f91cf80ec96464016c52f05f5109961f6e6d4d78072fdc76eeee16246cd5e",
+ "primary_sha256": "1a824f0c336d9df14ecc3f38b91e3e30baa83df0a790e2b2e3d3de50f01a1d45",
+ "common": {
+  "book": "composite winner book (HOME YES + AWAY NO bids; HOME YES asks + AWAY NO asks)",
+  "grid_s": 0.1,
+  "trigger": "first grid time the condition is true after >= 10 s without it",
+  "base": "two-sided book, before the final buzzer",
+  "clock_labels": "league timeActual (ex post); live use needs a real-time clock",
+  "fees": "taker 0.07 P(1-P), maker 0.0175 P(1-P) per contract",
+  "after_buzzer": "position open 2 s after the final buzzer is valued at settlement, no exit fee"
+ },
+ "strategies": {
+  "S0_P1_owner_literal": {
+   "shock": {
+    "kind": "rel",
+    "L": [
+     0.5,
+     1,
+     2
+    ],
+    "thr": 0.08
+   },
+   "regime": {
+    "p_max": 50,
+    "late_max": 60,
+    "margin_abs_max": 6
+   },
+   "entry": "taker",
+   "latency_s": 0.25,
+   "exit": {
+    "type": "time",
+    "h": 5
+   },
+   "size": 1,
+   "role": "pre-registered primary test"
+  },
+  "S1_owner_cents": {
+   "shock": {
+    "kind": "abs",
+    "L": 1,
+    "thr": 3
+   },
+   "regime": {
+    "p_max": 50,
+    "late_max": 60,
+    "spread_max": 5
+   },
+   "entry": "taker",
+   "latency_s": 0.25,
+   "exit": {
+    "type": "time",
+    "h": 5
+   },
+   "size": 1,
+   "role": "owner idea in cents; dev says negative"
+  },
+  "S2_late_fav_extension": {
+   "shock": {
+    "kind": "abs",
+    "L": 0.5,
+    "thr": 3
+   },
+   "regime": {
+    "p_min": 50,
+    "late_max": 60,
+    "spread_max": 5
+   },
+   "entry": "taker",
+   "latency_s": 0.25,
+   "exit": {
+    "type": "time",
+    "h": 10
+   },
+   "size": 1,
+   "also_size": 25,
+   "role": "only exploratory candidate with positive dev taker P&L (13 trades, 7 games)",
+   "dev": {
+    "mean_pnl_c": 2.335,
+    "lo95": 0.434,
+    "hi95": 3.668,
+    "trades": 13,
+    "games": 7
+   }
+  },
+  "S3_breakout_all_game": {
+   "shock": {
+    "kind": "abs",
+    "L": 1,
+    "thr": 3
+   },
+   "regime": {
+    "spread_max": 5
+   },
+   "entry": "taker",
+   "latency_s": 0.25,
+   "exit": {
+    "type": "time",
+    "h": 5
+   },
+   "size": 1,
+   "role": "Family 1 naive momentum benchmark; dev -3.0c"
+  },
+  "S4_flow_confirmed_last5m": {
+   "shock": {
+    "kind": "abs",
+    "L": 1,
+    "thr": 3
+   },
+   "regime": {
+    "late_max": 300,
+    "spread_max": 5
+   },
+   "filters": {
+    "flow2_gt": 0,
+    "imb0_gt": 0,
+    "ad3_lt": 3191.69
+   },
+   "entry": "taker",
+   "latency_s": 0.25,
+   "exit": {
+    "type": "time",
+    "h": 5
+   },
+   "size": 1,
+   "role": "Families 2+3 joint confirmation; dev -2.0c"
+  }
+ },
+ "statistical_claims": {
+  "T1_mid_continuation": "after abs >= 3c / 1 s shocks the 5 s mid change exceeds matched no-shock controls (Q1-Q3: dev +0.81c; last 5 min: dev +2.42c)",
+  "T2_touch_imbalance": "touch-queue imbalance coefficient on the 2 s forward mid change > 0 with past changes controlled (Q1-Q3, dev +0.073c per sd)",
+  "T3_late_dog_no_continuation": "underdog (<50c) shocks >= 2c / 1 s in the last 60 s: 5 s mid continuation not > 0 (dev -0.07c)"
+ }
+}

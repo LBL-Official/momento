@@ -1,0 +1,24 @@
+{
+  "written_utc": "2026-10-24T05:13Z",
+  "status": "PRE-REGISTERED before any forward return, trade or P&L was computed",
+  "name": "P1_owner_literal",
+  "statement": "In a close late-game NBA situation, the first rapid upward repricing of the team priced below 50c predicts further upward repricing over the following seconds, enough to be worth buying after costs.",
+  "universe": {
+    "side_price_before_shock_c": "< 50 (composite mid of the rising team at t - L)",
+    "game_clock": "period >= 4 and <= 60 s left in the period (labels from league timeActual)",
+    "closeness": "|score margin| <= 6 at signal time",
+    "book": "both composite touches present"
+  },
+  "signal": {
+    "shock": "composite mid rises by >= 8% of its own pre-shock level within L <= 2 s (relative definition, the owner's '8% of their current position')",
+    "trigger": "first grid time (100 ms) the condition is true after >= 10 s without it (first observable phase)"
+  },
+  "primary_outcomes": [
+    "mean composite-mid change from t to t + 5 s (predictability; martingale null = 0)",
+    "mean taker round trip: buy at the composite ask at t + 250 ms, sell at the composite bid 5 s later, Kalshi taker fees both ways (executability; null <= 0)"
+  ],
+  "secondary_outcomes": ["same at 1, 2, 3, 10, 15, 30 s", "hold to settlement", "latencies 0, 100, 500, 1000 ms"],
+  "inference": "game-clustered bootstrap (10,000 resamples of games), one-sided; development set only; OOS on the 5 locked games after freezing",
+  "decision_rule": "P1 is supported only if the 5 s mid continuation is positive with a cluster-bootstrap 95% lower bound > 0 AND the 5 s taker round trip mean is > 0 in development, then again positive in OOS.",
+  "multiplicity": "P1 is the single confirmatory test. Every other definition (families A-F, strategy families 1-5+) is exploratory: reported with Benjamini-Hochberg q-values across the full grid that was evaluated, and promoted to OOS only through chronological validation inside development."
+}
