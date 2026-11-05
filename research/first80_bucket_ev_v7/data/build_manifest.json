@@ -1,0 +1,219 @@
+{
+ "built_utc": "2026-11-05T10:26:12.792790+00:00",
+ "prereg_commit": "0cd208b9",
+ "deviations_from_prereg": [
+  "HOLDOUT (a) extension: 2026-27 games that the warehouse lacks (it holds 41 taped games, Oct 3-13 preseason + 3 games of Oct 20) were replayed on the Kalshi public trade tape (GET /markets/trades, window 25 h before the ESPN start to market close + 1 h, capped at start + 8 h). Flag in_warehouse=False / tape_source='kalshi_public'. The prereg HOLDOUT (a) set is in_warehouse=True.",
+  "The 2026-27 warehouse was ingested before most of its games were played: of 39 two-sided warehouse games, 27 have tapes ending before the game (last print < ESPN start + 2 h) and 4 more games have one side only. Those were replayed on the Kalshi public tape (spot check: public and warehouse tapes agree to 1-2 edge prints). The prereg-strict HOLDOUT (a) is therefore 12 complete warehouse games (2026-10-03..06 preseason), 3 of them without a usable clock, i.e. 7 tradable signals.",
+  "HOLDOUT games excluded for an unusable ESPN clock (no CDN exists for 2026-27): 8 games, ESPN wallclock defects (2026-11-01 DST day x2, the 2026-10-11 Abu Dhabi game, 5 games with impossible quarter/break durations); 1 game (LON@POR exhibition) has no Kalshi market.",
+  "Game clock: ESPN play-by-play observed wallclock for DEV and HOLDOUT (what the live bot reads), cleaned: whole-day stamp shifts fixed against the schedule, trusted stamps = longest non-decreasing run in ESPN list order, a play is known at the running max of trusted stamps, a play at a full period clock (break substitutions) still counts as the break. DEV is cross-checked against the prior engine's NBA CDN modeled clock (tip and period ends within 5 min) and falls back to it on disagreement or unusable ESPN (6 DEV games). The prior study used the CDN clock for DEV.",
+  "Pregame spread/total: ESPN summary pickcenter (prereg source) when present, else the ESPN core API odds endpoint (sports.core.api.espn.com .../competitions/{id}/odds, closing line, same ESPN feed). Providers named 'Live Odds' (in-play lines) are never used. Column line_source records which.",
+  "Stop exit size (prereg silent): 700 contracts (live V7 size, ~693-705 at 79c) for the taker VWAP walk; 157-contract (prior study) results kept in *_157 columns.",
+  "The live in-window entry spread rule (<= 5c) cannot be checked on a tape (prereg note); not applied.",
+  "The pregame 24 h window is anchored at the scheduled start (games json / ESPN competition date), as in the live V6.1 rule; 'pregame' ends at the ESPN tip (first play).",
+  "Consumption is print-based (any taker side >= 80) as the prereg says; the live bot consumes on a quoted ask >= 80. EXPLORATORY candle-quote flags x_pregame_quote80_* / x_q1_quote80_* in games_*.parquet show how many replay signals the live rule would have consumed.",
+  "Signal needs an earlier print < 80 on that contract within the available tape (never binding in DEV).",
+  "F8 pace = (both teams' FGA + 0.44 FTA - OREB + TOV) / 2 per 48 game minutes; team rebounds excluded from OREB and F12. CDN-fallback DEV rows (no ESPN plays) leave F8/F11/F12/F16 missing instead of switching that row to points per minute (one unit per tertile variable).",
+  "F14 = population std of the 10 one-minute changes of the last-print price on the grid t-10min..t; F15 = max-min of prints in [t-15min, t] plus the level standing at t-15min; F13 uses any earlier print <= 70 on the tape.",
+  "Live trades: 3 trades sit in games without a usable ESPN clock (2026-11-01 BOS, BKN; 2026-10-11 DAL): tape features only, F1/F2/state features missing (join_status CLOCK_UNRELIABLE). One 1-contract trade entered at 22c (2026-10-08 NOP, Q1) is flagged x_anomalous_entry; test-size trades (< 10 contracts) are flagged x_tiny_size. Neither is dropped here.",
+  "Live signals are quote-based (ask >= 80) while the replay is print-based: e.g. 2026-11-04 UTA@NOP, live bought NOP in Q2 when the tape's last BUY print was 78; the replay's first in-window BUY >= 80 was UTA about an hour later. 72 of 78 live trades match the replay's team.",
+  "Live trades (HOLDOUT b): features at opened_ms (first fill, as the task specifies), not at the live signal; F2 uses the last taker-BUY print at or before opened_ms as the price at t.",
+  "Prior-engine defect found (not used here): the NBA CDN feed leaves scoreHome/scoreAway empty on non-scoring actions, so study.py's CdnClock snapshot read 0-0 there; its 'lead at trigger' was 0 for about half of NBA signals (47% here), so the prior report's 'lead >= 13 did nothing in the NBA' rests on a corrupted lead. This study takes the margin from ESPN plays."
+ ],
+ "sets": {
+  "dev": {
+   "games": 1233,
+   "game_status": {
+    "CONSUMED_PREGAME_80": 408,
+    "SIGNAL": 469,
+    "NO_SIGNAL": 113,
+    "CONSUMED_Q1_80": 236,
+    "UNSETTLED": 3,
+    "NO_CLOCK": 1,
+    "DEAD_86": 3
+   },
+   "clock_source": {
+    "espn": 1223,
+    "cdn": 6,
+    "none": 4
+   },
+   "clock_notes": {
+    "CDN_UNAVAILABLE": 5,
+    "IMPLAUSIBLE_CLOCK(tip-sched=4237s,dur=4967s)": 1,
+    "ESPN_CDN_DISAGREE:cdn_used": 4,
+    "PBP_TOO_SHORT|CDN_UNMATCHED_CROSSWALK": 1,
+    "IMPLAUSIBLE_CLOCK(tip-sched=678s,dur=21069s)": 1
+   },
+   "signals": 472,
+   "tradable": 469,
+   "filled_through": 416,
+   "filled_touch": 451,
+   "segments": {
+    "Q2": 232,
+    "Q3": 224,
+    "BREAK_Q2": 6,
+    "BREAK_Q3": 3,
+    "BREAK_Q1": 4
+   },
+   "line_source": {
+    "summary_pickcenter": 379,
+    "core_odds": 93
+   },
+   "F1_method": {
+    "last_print": 472
+   },
+   "feature_missing": {
+    "F1_open_price": 0,
+    "F1_method": 0,
+    "F2_move_from_open": 0,
+    "F6_home": 0,
+    "F13_min_since_le70": 0,
+    "F14_vol_1m_std": 0,
+    "F15_swing_15m": 0,
+    "F3_margin": 0,
+    "F4_secs_left": 0,
+    "F5_lead_vs_time": 0,
+    "F7_total_pts": 0,
+    "F8_pace": 4,
+    "F8_method": 4,
+    "F9_spread_dev": 0,
+    "F10_total_dev": 1,
+    "F11a_3pm_diff": 4,
+    "F11b_3pct_diff": 4,
+    "F12_reb_diff": 4,
+    "F16_lead_changes": 4,
+    "F4_segment": 0
+   },
+   "x_signal_games_quote_consumed_pregame_hi": 5,
+   "x_signal_games_quote_consumed_q1_hi": 12
+  },
+  "holdout": {
+   "games": 188,
+   "game_status": {
+    "CONSUMED_Q1_80": 33,
+    "SIGNAL": 95,
+    "NO_CLOCK": 8,
+    "CONSUMED_PREGAME_80": 34,
+    "NO_SIGNAL": 17,
+    "NO_TAPE": 1
+   },
+   "clock_source": {
+    "espn": 179,
+    "none": 9
+   },
+   "clock_notes": {
+    "IMPLAUSIBLE_PERIODS(q1=47,q2=32,q3=29,q4=1|b1=3,b2=16,b3=39)": 1,
+    "IMPLAUSIBLE_PERIODS(q1=26,q2=16,q3=12,q4=18|b1=2,b2=67,b3=1)": 1,
+    "IMPLAUSIBLE_PERIODS(q1=54,q2=30,q3=27,q4=25|b1=3,b2=16,b3=3)": 1,
+    "IMPLAUSIBLE_PERIODS(q1=30,q2=33,q3=1,q4=32|b1=3,b2=52,b3=3)": 1,
+    "TIP_FAR_FROM_SCHEDULE(-822s)": 1,
+    "IMPLAUSIBLE_PERIODS(q1=30,q2=39,q3=1,q4=39|b1=4,b2=45,b3=4)": 1,
+    "IMPLAUSIBLE_CLOCK(tip-sched=-2946s,dur=8489s)": 1,
+    "IMPLAUSIBLE_CLOCK(tip-sched=-2951s,dur=12984s)": 1
+   },
+   "signals": 95,
+   "tradable": 95,
+   "filled_through": 78,
+   "filled_touch": 93,
+   "segments": {
+    "Q3": 49,
+    "Q2": 42,
+    "BREAK_Q3": 2,
+    "BREAK_Q2": 2
+   },
+   "line_source": {
+    "missing": 2,
+    "summary_pickcenter": 93
+   },
+   "F1_method": {
+    "last_print": 95
+   },
+   "feature_missing": {
+    "F1_open_price": 0,
+    "F1_method": 0,
+    "F2_move_from_open": 0,
+    "F6_home": 0,
+    "F13_min_since_le70": 0,
+    "F14_vol_1m_std": 0,
+    "F15_swing_15m": 0,
+    "F3_margin": 0,
+    "F4_secs_left": 0,
+    "F5_lead_vs_time": 0,
+    "F7_total_pts": 0,
+    "F8_pace": 0,
+    "F8_method": 0,
+    "F9_spread_dev": 2,
+    "F10_total_dev": 2,
+    "F11a_3pm_diff": 0,
+    "F11b_3pct_diff": 0,
+    "F12_reb_diff": 0,
+    "F16_lead_changes": 0,
+    "F4_segment": 0
+   },
+   "x_signal_games_quote_consumed_pregame_hi": 0,
+   "x_signal_games_quote_consumed_q1_hi": 1,
+   "by_tape_source": {
+    "kalshi_public": {
+     "games": 175,
+     "status": {
+      "SIGNAL": 88,
+      "CONSUMED_Q1_80": 31,
+      "CONSUMED_PREGAME_80": 34,
+      "NO_CLOCK": 5,
+      "NO_SIGNAL": 17
+     }
+    },
+    "none": {
+     "games": 1,
+     "status": {
+      "NO_TAPE": 1
+     }
+    },
+    "warehouse": {
+     "games": 12,
+     "status": {
+      "CONSUMED_Q1_80": 2,
+      "SIGNAL": 7,
+      "NO_CLOCK": 3
+     }
+    }
+   },
+   "tradable_by_phase": {
+    "PRESEASON": 35,
+    "REGULAR_SEASON": 60
+   },
+   "tradable_in_warehouse": 7
+  }
+ },
+ "live": {
+  "trades": 78,
+  "join_status": {
+   "OK": 75,
+   "CLOCK_UNRELIABLE": 3
+  },
+  "era_approx": {
+   "V2_window": 12,
+   "V6_strict": 7,
+   "V6.1": 9,
+   "V6.2-V6.4_stop22": 43,
+   "V7": 7
+  },
+  "segment_at_opened": {
+   "Q2": 37,
+   "Q1": 1,
+   "Q3": 33,
+   "none": 3,
+   "BREAK_Q3": 3,
+   "BREAK_Q2": 1
+  },
+  "replay_same_team": 72
+ },
+ "outputs_sha256": {
+  "features_dev.parquet": "9bf9c01c74968c49e75cd454bb1d078824bed4271c9ded53031483c9f55fdda0",
+  "features_holdout.parquet": "f0485b8b950d8bdceddd278f8ea4ee63d05f29cddfe7be29e18444e25514ff28",
+  "games_dev.parquet": "5542bc4c6617ca7eecd6caa2f2b1b4dd0725966575dd91527825d1207d437726",
+  "games_holdout.parquet": "b99c1ba423de74cbd9b21766b290cf3b707943b7ce98071563d9aad755ad923c",
+  "live_trades.parquet": "71ef4786b3d43eedb160360dde53d6e91032ccbe558241d1be1e424f51bc2e3e",
+  "signals_dev.parquet": "e27c44acc6f1ed2c2d44c565fc4795e93cecdb4b22d89031adc697e52a0be802",
+  "signals_holdout.parquet": "361f8858fa4efd009f2f3d90159bb9fd42e909203e5e4d7de1c304a34a9c9fb8"
+ }
+}
