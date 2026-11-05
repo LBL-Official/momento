@@ -1,0 +1,373 @@
+{
+ "DEV (NBA 2025-26 regular season)": {
+  "signals_total": 472,
+  "dead_86_at_trigger": 3,
+  "tradable_signals": 469,
+  "through": {
+   "filled": 416,
+   "fill_rate": 0.887,
+   "mean_fill_price": 79.733,
+   "unfilled_reasons": {
+    "ASK_86": 53
+   },
+   "stop": {
+    "ev_per_fill_c": -1.277,
+    "ev_ci95": [
+     -4.63,
+     2.03
+    ],
+    "win_rate": 0.726,
+    "n": 416,
+    "ev_per_signal_c": -1.133,
+    "breakeven_win_rate_realized": 0.7425,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7477,
+    "stop_fire_rate": 0.2764,
+    "stopped_that_settled_yes": 31,
+    "mean_exit_vwap": 23.09,
+    "ev_per_fill_c_size157": -1.231
+   },
+   "hold": {
+    "ev_per_fill_c": -0.208,
+    "ev_ci95": [
+     -4.07,
+     3.64
+    ],
+    "win_rate": 0.7981,
+    "n": 416,
+    "ev_per_signal_c": -0.185,
+    "breakeven_win_rate_realized": 0.8002,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.8002
+   },
+   "hold_team_win_rate": 0.7981
+  },
+  "touch": {
+   "filled": 451,
+   "fill_rate": 0.9616,
+   "mean_fill_price": 79.49,
+   "unfilled_reasons": {
+    "ASK_86": 18
+   },
+   "stop": {
+    "ev_per_fill_c": -0.235,
+    "ev_ci95": [
+     -3.47,
+     2.93
+    ],
+    "win_rate": 0.7361,
+    "n": 451,
+    "ev_per_signal_c": -0.226,
+    "breakeven_win_rate_realized": 0.7392,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7446,
+    "stop_fire_rate": 0.2661,
+    "stopped_that_settled_yes": 31,
+    "mean_exit_vwap": 23.11,
+    "ev_per_fill_c_size157": -0.199
+   },
+   "hold": {
+    "ev_per_fill_c": 0.491,
+    "ev_ci95": [
+     -3.29,
+     4.08
+    ],
+    "win_rate": 0.8027,
+    "n": 451,
+    "ev_per_signal_c": 0.472,
+    "breakeven_win_rate_realized": 0.7977,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7978
+   },
+   "hold_team_win_rate": 0.8027
+  }
+ },
+ "HOLDOUT (a) strict: 2026-27 games with warehouse tape": {
+  "signals_total": 7,
+  "dead_86_at_trigger": 0,
+  "tradable_signals": 7,
+  "through": {
+   "filled": 4,
+   "fill_rate": 0.5714,
+   "mean_fill_price": 79.75,
+   "unfilled_reasons": {
+    "ASK_86": 3
+   },
+   "stop": {
+    "ev_per_fill_c": -0.326,
+    "ev_ci95": [
+     -40.91,
+     20.71
+    ],
+    "win_rate": 0.75,
+    "n": 4,
+    "ev_per_signal_c": -0.187,
+    "breakeven_win_rate_realized": 0.754,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7479,
+    "stop_fire_rate": 0.25,
+    "stopped_that_settled_yes": 1,
+    "mean_exit_vwap": 18.82,
+    "ev_per_fill_c_size157": -0.312
+   },
+   "hold": {
+    "ev_per_fill_c": 19.968,
+    "ev_ci95": [
+     19.23,
+     20.71
+    ],
+    "win_rate": 1.0,
+    "n": 4,
+    "ev_per_signal_c": 11.41,
+    "breakeven_win_rate_realized": null,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.8003
+   },
+   "hold_team_win_rate": 1.0
+  },
+  "touch": {
+   "filled": 6,
+   "fill_rate": 0.8571,
+   "mean_fill_price": 79.167,
+   "unfilled_reasons": {
+    "ASK_86": 1
+   },
+   "stop": {
+    "ev_per_fill_c": -5.879,
+    "ev_ci95": [
+     -33.27,
+     20.71
+    ],
+    "win_rate": 0.6667,
+    "n": 6,
+    "ev_per_signal_c": -5.039,
+    "breakeven_win_rate_realized": 0.7404,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7406,
+    "stop_fire_rate": 0.3333,
+    "stopped_that_settled_yes": 1,
+    "mean_exit_vwap": 20.73,
+    "ev_per_fill_c_size157": -5.855
+   },
+   "hold": {
+    "ev_per_fill_c": 3.878,
+    "ev_ci95": [
+     -29.46,
+     20.71
+    ],
+    "win_rate": 0.8333,
+    "n": 6,
+    "ev_per_signal_c": 3.324,
+    "breakeven_win_rate_realized": 0.7945,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7946
+   },
+   "hold_team_win_rate": 0.8333
+  }
+ },
+ "HOLDOUT (a+) all 2026-27 tape (warehouse + Kalshi public; extension)": {
+  "signals_total": 95,
+  "dead_86_at_trigger": 0,
+  "tradable_signals": 95,
+  "through": {
+   "filled": 78,
+   "fill_rate": 0.8211,
+   "mean_fill_price": 80.0,
+   "unfilled_reasons": {
+    "ASK_86": 17
+   },
+   "stop": {
+    "ev_per_fill_c": 3.169,
+    "ev_ci95": [
+     -4.31,
+     9.88
+    ],
+    "win_rate": 0.7821,
+    "n": 78,
+    "ev_per_signal_c": 2.602,
+    "breakeven_win_rate_realized": 0.7404,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.751,
+    "stop_fire_rate": 0.2179,
+    "stopped_that_settled_yes": 4,
+    "mean_exit_vwap": 24.06,
+    "ev_per_fill_c_size157": 3.229
+   },
+   "hold": {
+    "ev_per_fill_c": 3.053,
+    "ev_ci95": [
+     -5.88,
+     10.82
+    ],
+    "win_rate": 0.8333,
+    "n": 78,
+    "ev_per_signal_c": 2.507,
+    "breakeven_win_rate_realized": 0.8029,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.8028
+   },
+   "hold_team_win_rate": 0.8333
+  },
+  "touch": {
+   "filled": 93,
+   "fill_rate": 0.9789,
+   "mean_fill_price": 79.559,
+   "unfilled_reasons": {
+    "ASK_86": 2
+   },
+   "stop": {
+    "ev_per_fill_c": 4.571,
+    "ev_ci95": [
+     -1.97,
+     10.6
+    ],
+    "win_rate": 0.7957,
+    "n": 93,
+    "ev_per_signal_c": 4.475,
+    "breakeven_win_rate_realized": 0.7358,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7455,
+    "stop_fire_rate": 0.2043,
+    "stopped_that_settled_yes": 4,
+    "mean_exit_vwap": 23.71,
+    "ev_per_fill_c_size157": 4.622
+   },
+   "hold": {
+    "ev_per_fill_c": 4.027,
+    "ev_ci95": [
+     -3.56,
+     11.43
+    ],
+    "win_rate": 0.8387,
+    "n": 93,
+    "ev_per_signal_c": 3.943,
+    "breakeven_win_rate_realized": 0.7985,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7984
+   },
+   "hold_team_win_rate": 0.8387
+  }
+ },
+ "HOLDOUT (a+) regular season only": {
+  "signals_total": 60,
+  "dead_86_at_trigger": 0,
+  "tradable_signals": 60,
+  "through": {
+   "filled": 50,
+   "fill_rate": 0.8333,
+   "mean_fill_price": 80.12,
+   "unfilled_reasons": {
+    "ASK_86": 10
+   },
+   "stop": {
+    "ev_per_fill_c": 1.544,
+    "ev_ci95": [
+     -7.98,
+     10.25
+    ],
+    "win_rate": 0.76,
+    "n": 50,
+    "ev_per_signal_c": 1.287,
+    "breakeven_win_rate_realized": 0.7396,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7525,
+    "stop_fire_rate": 0.24,
+    "stopped_that_settled_yes": 2,
+    "mean_exit_vwap": 24.76,
+    "ev_per_fill_c_size157": 1.598
+   },
+   "hold": {
+    "ev_per_fill_c": -0.399,
+    "ev_ci95": [
+     -12.42,
+     9.76
+    ],
+    "win_rate": 0.8,
+    "n": 50,
+    "ev_per_signal_c": -0.332,
+    "breakeven_win_rate_realized": 0.804,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.804
+   },
+   "hold_team_win_rate": 0.8
+  },
+  "touch": {
+   "filled": 59,
+   "fill_rate": 0.9833,
+   "mean_fill_price": 79.525,
+   "unfilled_reasons": {
+    "ASK_86": 1
+   },
+   "stop": {
+    "ev_per_fill_c": 3.512,
+    "ev_ci95": [
+     -4.95,
+     11.62
+    ],
+    "win_rate": 0.7797,
+    "n": 59,
+    "ev_per_signal_c": 3.453,
+    "breakeven_win_rate_realized": 0.7335,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7451,
+    "stop_fire_rate": 0.2203,
+    "stopped_that_settled_yes": 2,
+    "mean_exit_vwap": 24.31,
+    "ev_per_fill_c_size157": 3.558
+   },
+   "hold": {
+    "ev_per_fill_c": 1.546,
+    "ev_ci95": [
+     -8.71,
+     11.65
+    ],
+    "win_rate": 0.8136,
+    "n": 59,
+    "ev_per_signal_c": 1.52,
+    "breakeven_win_rate_realized": 0.7982,
+    "breakeven_win_rate_nominal_at_mean_fill": 0.7981
+   },
+   "hold_team_win_rate": 0.8136
+  }
+ },
+ "HOLDOUT (b) live trades (bot_1 NBA FIRST80, per contract)": {
+  "n": 78,
+  "win_rate": 0.8205,
+  "ev_c_per_contract_mean": 5.037,
+  "ev_ci95": [
+   -2.36,
+   11.79
+  ],
+  "ev_c_size_weighted": 3.49,
+  "net_usd": 897.45,
+  "breakeven_win_rate_realized": 0.7596,
+  "stopped_or_closed": 9,
+  "mean_entry_price_c": 79.139,
+  "by_era_approx": {
+   "V2_window": {
+    "n": 12,
+    "win": 0.917,
+    "ev_c": 16.71
+   },
+   "V6.1": {
+    "n": 9,
+    "win": 0.778,
+    "ev_c": -2.83
+   },
+   "V6.2-V6.4_stop22": {
+    "n": 43,
+    "win": 0.837,
+    "ev_c": 6.58
+   },
+   "V6_strict": {
+    "n": 7,
+    "win": 0.857,
+    "ev_c": 5.58
+   },
+   "V7": {
+    "n": 7,
+    "win": 0.571,
+    "ev_c": -14.89
+   }
+  }
+ },
+ "nominal_breakeven_at_fill_79_80_81": {
+  "79c": {
+   "hold": 0.7929,
+   "stop22": 0.7385
+  },
+  "80c": {
+   "hold": 0.8028,
+   "stop22": 0.751
+  },
+  "81c": {
+   "hold": 0.8127,
+   "stop22": 0.7635
+  }
+ }
+}
