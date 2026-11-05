@@ -1,0 +1,219 @@
+{
+ "run_utc": "2026-11-05T10:31:10.009196+00:00",
+ "prereg_commit": "0cd208b9",
+ "cutpoints_commit": "8e25a23a",
+ "baseline_commit": "83505f35",
+ "code_head_at_run": "83505f35",
+ "inputs_read": [
+  "data/signals_dev.parquet",
+  "data/features_dev.parquet",
+  "data/cutpoints.json"
+ ],
+ "holdout_files_opened": [],
+ "inputs_sha256": {
+  "signals_dev.parquet": "e27c44acc6f1ed2c2d44c565fc4795e93cecdb4b22d89031adc697e52a0be802",
+  "features_dev.parquet": "9bf9c01c74968c49e75cd454bb1d078824bed4271c9ded53031483c9f55fdda0",
+  "cutpoints.json": "b40e87e5a26882ada0a838750f70e87b4150bccd0d413b3968c46036177e86c6"
+ },
+ "population": "DEV tradable signals (469); EV per filled trade under each fill model",
+ "n_bootstrap": 10000,
+ "bootstrap": "percentile, baseline.boot_ci (seed 20261105)",
+ "n_permutations": 2000,
+ "perm_seed": {
+  "stop_through": 20261105,
+  "stop_touch": 20261106,
+  "hold_through": 20261107,
+  "hold_touch": 20261108
+ },
+ "permutation_unit": "net outcome per filled trade permuted over the filled signals (one signal per game); bucket membership fixed",
+ "statistic": "Delta = EV(kept) - EV(all); eligible if kept n >= 25% of all filled; adjusted p = share of permuted max Delta (over all eligible candidates of all features) >= observed Delta",
+ "selection": "PRIMARY stop22+through, PREREG family, adj p < 0.10, at most 3 by smallest adj p",
+ "interpretation_notes": [
+  "'ordered features' read as the 14 tertile-bucketed features (prereg says 'top/bottom tertile'); F1, F3alt, F16 keep-top/bottom-bin candidates are in the SENSITIVITY family only (out/dev_candidates_sensitivity.csv), which does not drive selection.",
+  "'drop bucket b' includes the 'missing' bucket where present; empty buckets (e.g. F1 '>=80') are no-op filters and are not candidates.",
+  "F4 enters twice (secs-left tertiles and the window segment), F3 twice (tertiles and <=0/1-9/>=10), as the prereg lists both.",
+  "Adjusted p is the prereg 'share' (count/2000); adj_p_plus1 = (count+1)/(2000+1) is shown for reference only.",
+  "Win = net > 0. Unfilled signals are excluded from EV per fill and count as 0 in ev_per_signal.",
+  "EXPLORATORY (not in the prereg, never drives selection): z_EXPLORATORY / adj_p_studentized_EXPLORATORY, a studentized max-T on the same permutations (Delta / its permutation-null sd), to check whether the raw-Delta statistic hides a large-kept 'drop' filter.",
+  "out/dev_top15_buckets.csv: PRIMARY buckets with n >= 20 ranked by |EV(bucket) - EV(all)| (descriptive; display rule chosen after the prereg, so EXPLORATORY)."
+ ],
+ "family_info_prereg": {
+  "stop_through": {
+   "n_all": 416,
+   "ev_all": -1.2773292949862627,
+   "n_candidates": 93,
+   "n_eligible": 93,
+   "observed_max_delta": 5.464072190677874,
+   "observed_max_name": "F12_reb_diff:keep_only:high",
+   "perm_max_delta_quantiles": {
+    "p50": 4.5152909460877435,
+    "p90": 6.260293854097481,
+    "p95": 6.845660911481639,
+    "p99": 7.956179892357594
+   },
+   "fwer_p_of_observed_max": 0.2205,
+   "EXPLORATORY_studentized": {
+    "observed_max_z": 2.3243553706596884,
+    "observed_max_z_name": "F4_secs_left:drop:low",
+    "perm_max_z_p95": 3.235543466642671,
+    "fwer_p_of_observed_max_z": 0.526
+   }
+  },
+  "stop_touch": {
+   "n_all": 451,
+   "ev_all": -0.2346808378207151,
+   "n_candidates": 93,
+   "n_eligible": 93,
+   "observed_max_delta": 4.706996977858309,
+   "observed_max_name": "F4_secs_left:keep_only:high",
+   "perm_max_delta_quantiles": {
+    "p50": 4.264836206756082,
+    "p90": 5.902885722344004,
+    "p95": 6.356061422964437,
+    "p99": 7.248468091088554
+   },
+   "fwer_p_of_observed_max": 0.344,
+   "EXPLORATORY_studentized": {
+    "observed_max_z": 2.4867209708067293,
+    "observed_max_z_name": "F4_secs_left:drop:low",
+    "perm_max_z_p95": 3.1726272492465704,
+    "fwer_p_of_observed_max_z": 0.365
+   }
+  },
+  "hold_through": {
+   "n_all": 416,
+   "ev_all": -0.20814405048076728,
+   "n_candidates": 93,
+   "n_eligible": 93,
+   "observed_max_delta": 5.0908821799771715,
+   "observed_max_name": "F4_secs_left:keep_only:high",
+   "perm_max_delta_quantiles": {
+    "p50": 5.119349446164219,
+    "p90": 7.136429932948704,
+    "p95": 7.869563285179962,
+    "p99": 9.245355936350332
+   },
+   "fwer_p_of_observed_max": 0.5185,
+   "EXPLORATORY_studentized": {
+    "observed_max_z": 2.0643696059125434,
+    "observed_max_z_name": "F4_secs_left:drop:low",
+    "perm_max_z_p95": 3.331568351333893,
+    "fwer_p_of_observed_max_z": 0.7465
+   }
+  },
+  "hold_touch": {
+   "n_all": 451,
+   "ev_all": 0.49084279379157625,
+   "n_candidates": 93,
+   "n_eligible": 93,
+   "observed_max_delta": 5.302442403576846,
+   "observed_max_name": "F4_secs_left:keep_only:high",
+   "perm_max_delta_quantiles": {
+    "p50": 4.942345125671508,
+    "p90": 6.75041100104454,
+    "p95": 7.412273243946367,
+    "p99": 8.738239406550894
+   },
+   "fwer_p_of_observed_max": 0.4055,
+   "EXPLORATORY_studentized": {
+    "observed_max_z": 2.2177579796970184,
+    "observed_max_z_name": "F4_secs_left:drop:low",
+    "perm_max_z_p95": 3.3674063770398543,
+    "fwer_p_of_observed_max_z": 0.615
+   }
+  }
+ },
+ "family_info_sensitivity": {
+  "stop_through": {
+   "n_all": 416,
+   "ev_all": -1.2773292949862627,
+   "n_candidates": 99,
+   "n_eligible": 97,
+   "observed_max_delta": 5.464072190677874,
+   "observed_max_name": "F12_reb_diff:keep_only:high",
+   "perm_max_delta_quantiles": {
+    "p50": 4.615014330914814,
+    "p90": 6.294204514955332,
+    "p95": 6.917816429539907,
+    "p99": 7.972412036473472
+   },
+   "fwer_p_of_observed_max": 0.243,
+   "EXPLORATORY_studentized": {
+    "observed_max_z": 2.3243553706596884,
+    "observed_max_z_name": "F4_secs_left:drop:low",
+    "perm_max_z_p95": 3.248199080130586,
+    "fwer_p_of_observed_max_z": 0.5325
+   }
+  },
+  "stop_touch": {
+   "n_all": 451,
+   "ev_all": -0.2346808378207151,
+   "n_candidates": 99,
+   "n_eligible": 97,
+   "observed_max_delta": 4.706996977858309,
+   "observed_max_name": "F4_secs_left:keep_only:high",
+   "perm_max_delta_quantiles": {
+    "p50": 4.350877101261852,
+    "p90": 5.975343766201376,
+    "p95": 6.395171737111483,
+    "p99": 7.427304108299304
+   },
+   "fwer_p_of_observed_max": 0.3695,
+   "EXPLORATORY_studentized": {
+    "observed_max_z": 2.4867209708067293,
+    "observed_max_z_name": "F4_secs_left:drop:low",
+    "perm_max_z_p95": 3.1769252009563766,
+    "fwer_p_of_observed_max_z": 0.369
+   }
+  },
+  "hold_through": {
+   "n_all": 416,
+   "ev_all": -0.20814405048076728,
+   "n_candidates": 99,
+   "n_eligible": 97,
+   "observed_max_delta": 5.0908821799771715,
+   "observed_max_name": "F4_secs_left:keep_only:high",
+   "perm_max_delta_quantiles": {
+    "p50": 5.191385710577348,
+    "p90": 7.199314302279328,
+    "p95": 7.911623079257749,
+    "p99": 9.293545238795335
+   },
+   "fwer_p_of_observed_max": 0.5465,
+   "EXPLORATORY_studentized": {
+    "observed_max_z": 2.0643696059125434,
+    "observed_max_z_name": "F4_secs_left:drop:low",
+    "perm_max_z_p95": 3.3349800736118755,
+    "fwer_p_of_observed_max_z": 0.7535
+   }
+  },
+  "hold_touch": {
+   "n_all": 451,
+   "ev_all": 0.49084279379157625,
+   "n_candidates": 99,
+   "n_eligible": 97,
+   "observed_max_delta": 5.302442403576846,
+   "observed_max_name": "F4_secs_left:keep_only:high",
+   "perm_max_delta_quantiles": {
+    "p50": 5.05301656526882,
+    "p90": 6.8201237576299745,
+    "p95": 7.54250210485708,
+    "p99": 8.812731380865968
+   },
+   "fwer_p_of_observed_max": 0.436,
+   "EXPLORATORY_studentized": {
+    "observed_max_z": 2.2177579796970184,
+    "observed_max_z_name": "F4_secs_left:drop:low",
+    "perm_max_z_p95": 3.3674063770398543,
+    "fwer_p_of_observed_max_z": 0.619
+   }
+  }
+ },
+ "selected_for_validation": [],
+ "outputs_sha256": {
+  "dev_buckets.csv": "f7b33026a58e633f352d1133c0e6ac7acaf6929b0b672b58855caf99fcd3ba26",
+  "dev_candidates.csv": "47b4d91d1ba6ea4e58372908470627c48f76b078c82b61b2c038b16350395a55",
+  "dev_candidates_sensitivity.csv": "6425dcec06d489e6ab76bfefc94ca3f419ffa41ca5f3c546b754f68cc72d1095",
+  "dev_top15_buckets.csv": "473407e930401673beed9371ea21f9636ad8de5d3a3f42573c5a991c3854a495"
+ }
+}
