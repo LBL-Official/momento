@@ -1,0 +1,27 @@
+# Deployed on momento-hz-1 (owner request 2026-11-11, $0 extra). Replaces momento-divergence-ingest (NBA/NCAA), which is stopped and
+# disabled: ONE pinnodds ingestor per key (a second SSE client evicts the first), so the NBA unit must never run beside this one.
+# Key: /etc/momento/pinnodds.env (root:momento 0640). Code: same ingest.py, sport chosen by the Environment lines below.
+[Unit]
+Description=Momento DIVERGENCE pinnodds ingestor, NHL (Pinnacle sport_id 4 REST + SSE drops; odds only, submits nothing)
+After=network-online.target
+Wants=network-online.target
+Conflicts=momento-divergence-ingest.service
+[Service]
+User=momento
+Group=momento
+Slice=momento-apps.slice
+EnvironmentFile=/etc/momento/pinnodds.env
+Environment=DIVERGENCE_DATA=/var/lib/momento/divergence-nhl
+Environment=DIVERGENCE_SPORT_ID=4
+Environment=DIVERGENCE_LEAGUES=^NHL$
+Environment=DIVERGENCE_FOLDER=pinnacle_hockey
+ExecStart=/usr/bin/python3 -I /opt/momento/divergence/ingest.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/momento/divergence-nhl
+[Install]
+WantedBy=multi-user.target

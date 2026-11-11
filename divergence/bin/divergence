@@ -1,0 +1,31 @@
+#!/bin/bash
+# DIVERGENCE launcher.   divergence start | stop | restart | status | api (foreground) | ingest (foreground) | test
+#   terminal  http://127.0.0.1:3901     data ~/MomentoArchive/divergence     key ~/.momento/pinnodds.env (600, never in the repo)
+#   `ingest` is the 24/7 pinnodds recorder; run exactly ONE per key (a second SSE client evicts the first).
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA="${DIVERGENCE_DATA:-$HOME/MomentoArchive/divergence}"; RUN="$DATA/run"; mkdir -p "$RUN"
+UV="$(command -v uv || echo "$HOME/Projects/kalshi-desk/.tools/uv/uv")"
+PORT="${DIVERGENCE_API_PORT:-3901}"
+api_cmd() { cd "$HERE/backend" && exec "$UV" run --quiet --python 3.12 --with fastapi --with uvicorn --with duckdb python -m divergence; }
+case "${1:-status}" in
+  api) api_cmd ;;
+  ingest) cd "$HERE/backend" && exec python3 -I -m divergence.ingest ;;
+  start)
+    if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then echo "[divergence] already on :$PORT"; else
+      (cd "$HERE/backend"; nohup "$UV" run --quiet --python 3.12 --with fastapi --with uvicorn --with duckdb python -m divergence </dev/null >"$RUN/api.log" 2>&1 & echo $! >"$RUN/api.pid")
+      for _ in $(seq 1 120); do lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 && break; sleep 0.5; done
+      echo "[divergence] terminal http://127.0.0.1:$PORT (log $RUN/api.log)"; fi ;;
+  stop) pid=$(lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN || true); [ -n "$pid" ] && kill "$pid" && echo stopped || echo "not running" ;;
+  restart) "$0" stop; sleep 1; "$0" start ;;
+  sync) # mirror the hz-1 ingestor (run/ every 3 s, data/ every 30 s) into $DATA/hz; foreground loop (launchd com.momento.divergence.sync)
+    SSHO="ssh -i $HOME/.ssh/momento_hetzner -o BatchMode=yes -o ConnectTimeout=15"; SRC=root@116.203.95.242:/var/lib/momento/divergence
+    mkdir -p "$DATA/hz/run" "$DATA/hz/data"; n=0
+    while true; do rsync -a -e "$SSHO" "$SRC/run/" "$DATA/hz/run/" 2>/dev/null || true
+      if [ $((n % 10)) -eq 0 ]; then rsync -a --append-verify -e "$SSHO" "$SRC/data/" "$DATA/hz/data/" 2>/dev/null || true; fi
+      n=$((n+1)); sleep 3; done ;;
+  status) lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 && echo "terminal UP :$PORT" || echo "terminal DOWN"
+          [ -f "$RUN/ingest_status.json" ] && python3 -I -c "import json,time;d=json.load(open('$RUN/ingest_status.json'));print('ingest', 'UP' if time.time()-d['now']<15 else 'STALE', 'pid',d['pid'],'sse',d['sse'],'live',d.get('live_status'),'err',d['errors'],d.get('last_error'))" || echo "ingest never ran" ;;
+  test) cd "$HERE" && "$UV" run --quiet --python 3.12 --with pytest --with fastapi --with duckdb --with httpx python -m pytest -q tests ;;
+  *) echo "usage: divergence start|stop|restart|status|api|ingest|test"; exit 2 ;;
+esac

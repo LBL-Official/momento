@@ -1,0 +1,22 @@
+# Deployed on momento-hz-1 (owner approval 2026-11-11, $0 extra). Key: /etc/momento/pinnodds.env (root:momento 0640).
+# ONE ingestor per key: the Mac launchd agent com.momento.divergence.ingest must stay uninstalled.
+[Unit]
+Description=Momento DIVERGENCE pinnodds ingestor (Pinnacle REST + SSE drops, NBA/NCAA; odds only, submits nothing)
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=momento
+Group=momento
+Slice=momento-apps.slice
+EnvironmentFile=/etc/momento/pinnodds.env
+Environment=DIVERGENCE_DATA=/var/lib/momento/divergence
+ExecStart=/usr/bin/python3 -I /opt/momento/divergence/ingest.py
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/momento/divergence
+[Install]
+WantedBy=multi-user.target

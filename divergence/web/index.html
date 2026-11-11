@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DIVERGENCE</title>
+<style>
+:root{--bg:#0b0d10;--panel:#12161b;--line:#222a33;--tx:#d5dde6;--dim:#7d8a99;--pin:#4da3ff;--fd:#ffb020;--ka:#34d399;--up:#34d399;--dn:#ff5d73;--warn:#ffb020}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+header{display:flex;gap:14px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:14px;letter-spacing:.2em;margin:0}.pill{padding:2px 8px;border:1px solid var(--line);border-radius:10px;color:var(--dim)}
+.ok{color:var(--up);border-color:#1f5a46}.bad{color:var(--dn);border-color:#6b2a35}.wn{color:var(--warn);border-color:#6b5320}
+nav{display:flex;gap:2px;padding:0 14px;border-bottom:1px solid var(--line)}nav button{background:none;border:0;color:var(--dim);padding:9px 16px;font:inherit;cursor:pointer;border-bottom:2px solid transparent;letter-spacing:.1em}
+nav button.on{color:var(--tx);border-color:var(--pin)}main{padding:12px 14px;display:grid;gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px;min-width:0}.panel h2{margin:0 0 8px;font-size:11px;color:var(--dim);letter-spacing:.14em;font-weight:600}
+table{border-collapse:collapse;width:100%}th,td{padding:3px 8px;text-align:right;white-space:nowrap}th{color:var(--dim);font-weight:500;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}
+tr.row{cursor:pointer}tr.row:hover,tr.sel{background:#18202a}.dim{color:var(--dim)}.up{color:var(--up)}.dn{color:var(--dn)}
+.grid2{display:grid;grid-template-columns:310px 1fr;gap:12px}@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+.list{max-height:70vh;overflow:auto}.g{padding:5px 6px;border-bottom:1px solid var(--line);cursor:pointer}.g:hover,.g.sel{background:#18202a}.g small{color:var(--dim)}
+canvas{width:100%;height:330px;display:block;background:#0e1216;border-radius:3px}
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}select,input[type=range],button.b{background:#0e1216;color:var(--tx);border:1px solid var(--line);font:inherit;padding:3px 6px;border-radius:3px}
+.leg span{margin-right:12px}.dot{display:inline-block;width:9px;height:9px;border-radius:5px;margin-right:4px}
+.stat{display:flex;gap:18px;flex-wrap:wrap}.stat div b{display:block;font-size:15px}
+.note{color:var(--dim);font-size:11px;margin-top:6px}
+</style></head><body>
+<header><h1>DIVERGENCE</h1><span id="pills"></span><span class="dim" id="clock"></span></header>
+<nav id="nav"><button data-m="live" class="on">LIVE</button><button data-m="fd">FANDUEL</button><button data-m="ka">KALSHI TAPE</button></nav>
+<main id="main"></main>
+<script>
+const $=s=>document.querySelector(s), fmt=(x,d=1)=>x==null?'–':(+x).toFixed(d), pc=x=>x==null?'–':(x*100).toFixed(1)
+const sgn=x=>x==null?'–':(x>0?'+':'')+x.toFixed(2), cls=x=>x==null?'':x>0?'up':x<0?'dn':''
+const ET=t=>new Date(t*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
+let mode='live', games=[], sel=null, data=null, tpos=null, period='fg', kal=null, timer=null, selKey=null
+const api=async p=>{const r=await fetch(p);if(!r.ok)throw new Error(p+' '+r.status+' '+(await r.text()).slice(0,200));return r.json()}
+const pill=(t,c)=>`<span class="pill ${c}">${t}</span>`
+
+async function health(){try{const h=await api('/api/health');const i=h.ingest;let s=''
+ s+=pill('index '+h.index.state+' · '+h.games+' games',h.index.state=='ready'?'ok':'wn')
+ if(!i)s+=pill('INGEST not running','bad');else{s+=pill('ingest '+(i.up?'UP':'STALE '+i.age_s+'s'),i.up?'ok':'bad')
+  s+=pill('pinnacle live '+i.live_status+' '+(i.live_age_ms==null?'':Math.round(i.live_age_ms/1000)+'s'),i.live_status=='fresh'?'ok':'wn')
+  const sv=Object.entries(i.sse||{}).map(([k,v])=>k+':'+v).join(' ');s+=pill('SSE '+sv,/open/.test(sv)&&!/EVICT|HTTP/.test(sv)?'ok':'bad')
+  s+=pill(i.live_events+' live / '+i.pre_events+' pre'); if(i.errors)s+=pill(i.errors+' err'+(i.last_error?': '+i.last_error:''),'wn')}
+ $('#pills').innerHTML=s}catch(e){$('#pills').innerHTML=pill('API down','bad')}}
+setInterval(()=>$('#clock').textContent=new Date().toISOString().slice(11,19)+'Z',500)
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');mode=b.dataset.m;render()})
+async function render(){clearInterval(timer);if(mode=='live'){await renderLive();timer=setInterval(renderLive,2000)}else await renderGames()}
+
+// ---------------- LIVE
+async function renderLive(){
+ if(mode!='live')return
+ const [L,D]=await Promise.all([api('/api/live'),api('/api/drops?limit=40')])
+ let h=`<div class="panel"><h2>PINNACLE FAIR (de-vigged, power) vs KALSHI WINNER MARKET · gap = Kalshi mid − Pinnacle, percentage points · board age ${fmt(L.board_age_s)}s ${L.kalshi_err?'· <span class=dn>kalshi '+L.kalshi_err+'</span>':''}${L.note?' · <span class=dn>'+L.note+'</span>':''}</h2>
+ <table><tr><th>game</th><th>state</th><th>score</th><th>Pin P(home)</th><th>spread</th><th>total</th><th>K bid</th><th>K ask</th><th>K last</th><th>gap pp</th><th>pin age</th></tr>`
+ for(const r of L.rows){h+=`<tr class="row" onclick="openGame('${r.key}')"><td>${r.away} @ ${r.home} <small class=dim>${r.league}</small></td>
+  <td>${r.live?(r.q?'Q'+r.q+' '+(r.clk||''):'LIVE'):'<span class=dim>'+ET(Date.parse(r.starts)/1000).slice(0,-3)+' ET</span>'}</td><td>${r.as??''}${r.hs!=null?' – '+r.hs:''}</td>
+  <td>${pc(r.pin_ml)}</td><td>${r.spread?fmt(r.spread.line,1)+' ('+pc(r.spread.p)+')':'–'}</td><td>${r.total?fmt(r.total.line,1)+' ('+pc(r.total.p)+')':'–'}</td>
+  <td>${r.k_bid!=null?pc(r.k_bid):'–'}</td><td>${r.k_ask!=null?pc(r.k_ask):'–'}</td><td>${r.k_last!=null?pc(r.k_last):'–'}</td><td class="${cls(r.gap_pp)}">${sgn(r.gap_pp)}</td><td class=dim>${fmt(r.pin_age_s)}s</td></tr>`}
+ h+=`</table><div class="note">Kalshi quotes are public REST (5 s cache); NCAAB has no Kalshi column. Click a game for its history (Pinnacle, FanDuel recordings, Kalshi tape).</div></div>`
+ h+=`<div class="panel"><h2>PINNACLE ODDS DROPS (SSE, NBA + NCAA)</h2><table><tr><th>time (ET)</th><th>game</th><th>market</th><th>side</th><th>line</th><th>from</th><th>to</th><th>drop %</th></tr>`
+ for(const d of D.drops)h+=`<tr><td>${ET(d.rt).slice(7)}</td><td>${d.away} @ ${d.home}</td><td>${d.market} p${d.period}</td><td>${d.side??''}</td><td>${d.points??''}</td><td>${d.from}</td><td>${d.to}</td><td>${fmt(d.pct,2)}</td></tr>`
+ h+=`</table>${D.drops.length?'':'<div class=note>No drops recorded yet.</div>'}</div>`
+ $('#main').innerHTML=h}
+function openGame(key){selKey=key;mode=document.querySelector('nav button.on').dataset.m=='live'?'fd':mode;document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.m==mode));render()}
+
+// ---------------- GAME VIEW (FANDUEL / KALSHI TAPE)
+async function renderGames(){
+ const gs=(await api('/api/games'+(mode=='fd'?'?fd_only=true':''))).games.filter(g=>mode=='fd'?g.fd_n:g.kalshi&&g.pin_n)
+ games=gs
+ $('#main').innerHTML=`<div class="grid2"><div class="panel"><h2>${mode=='fd'?'GAMES WITH FANDUEL + PINNACLE':'NBA GAMES WITH KALSHI TAPE'} (${gs.length})</h2><div class="list" id="gl"></div></div><div id="gv"><div class="panel dim">Select a game.</div></div></div>`
+ $('#gl').innerHTML=gs.map(g=>`<div class="g ${g.key==selKey?'sel':''}" data-k="${g.key}"><b>${g.away} @ ${g.home}</b><br><small>${g.league} · ${ET(Date.parse(g.starts)/1000).slice(0,-3)} ET</small></div>`).join('')
+ document.querySelectorAll('.g').forEach(e=>e.onclick=()=>{selKey=e.dataset.k;document.querySelectorAll('.g').forEach(x=>x.classList.toggle('sel',x==e));loadGame()})
+ if(selKey&&gs.find(g=>g.key==selKey))loadGame()}
+async function loadGame(){
+ const gv=$('#gv');gv.innerHTML='<div class="panel dim">loading…</div>'
+ data=await api(`/api/game/series?key=${encodeURIComponent(selKey)}&period=${period}`)
+ const g=data.game;kal=null;tpos=null
+ const [sum]=await Promise.all([api(`/api/game/summary?key=${encodeURIComponent(selKey)}&period=${period}`).catch(()=>({n:0}))])
+ if(g.kalshi&&data.t0){try{kal=await api(`/api/kalshi/trades?event=${g.kalshi}&t0=${data.t0}&t1=${data.t1}&home=${g.kalshi.slice(-3)}`)}catch(e){kal={err:String(e)}}}
+ gv.innerHTML=`<div class="panel"><h2>${g.away} @ ${g.home} · ${g.league} · ${ET(Date.parse(g.starts)/1000)} ET</h2>
+ <div class="ctl"><select id="per">${['fg','fh','sh','q1','q2','q3','q4'].map(p=>`<option ${p==period?'selected':''}>${p}</option>`).join('')}</select>
+ <span class="leg"><span><i class="dot" style="background:var(--pin)"></i>Pinnacle fair</span><span><i class="dot" style="background:var(--fd)"></i>FanDuel fair</span><span><i class="dot" style="background:var(--ka)"></i>Kalshi trades${g.kalshi?'':' (n/a)'}</span></span>
+ <span class="dim">P(home wins) · click chart to set time</span></div><canvas id="cv"></canvas>
+ <div class="stat" id="stat" style="margin-top:8px"></div></div><div class="panel" id="lines"></div>${mode=='ka'?'<div class="panel" id="tape"></div>':''}`
+ $('#per').onchange=e=>{period=e.target.value;loadGame()}
+ $('#stat').innerHTML=sum.n?`<div><b>${sum.n}</b>matched points</div><div><b class="${cls(sum.mean_gap_pp)}">${sgn(sum.mean_gap_pp)} pp</b>mean FD − Pin</div><div><b>${fmt(sum.mean_abs_gap_pp,2)} pp</b>mean |gap|</div><div><b>${fmt(sum.max_abs_gap_pp,2)} pp</b>max |gap| @ ${ET(sum.max_at).slice(7)}</div>`:'<span class=dim>No FanDuel overlap for this period.</span>'
+ const cv=$('#cv');cv.onclick=e=>{const r=cv.getBoundingClientRect();tpos=data.t0+(e.clientX-r.left)/r.width*(data.t1-data.t0);draw();loadLines()}
+ tpos=data.t0+(data.t1-data.t0)*0.6;draw();loadLines();if(mode=='ka')tape()}
+function draw(){
+ const cv=$('#cv');if(!cv||!data)return;const W=cv.width=cv.clientWidth*2,H=cv.height=cv.clientHeight*2,c=cv.getContext('2d');c.clearRect(0,0,W,H)
+ const t0=data.t0,t1=data.t1,X=t=>(t-t0)/(t1-t0)*(W-70)+50,Y=p=>H-30-p*(H-50)
+ c.strokeStyle='#222a33';c.fillStyle='#7d8a99';c.font='20px monospace';c.lineWidth=1
+ for(let p=0;p<=1.001;p+=.25){c.beginPath();c.moveTo(50,Y(p));c.lineTo(W-20,Y(p));c.stroke();c.fillText((p*100|0)+'%',4,Y(p)+6)}
+ for(let i=0;i<=5;i++){const t=t0+(t1-t0)*i/5;c.fillText(ET(t).slice(7,12),X(t)-20,H-6)}
+ const line=(arr,col)=>{c.strokeStyle=col;c.lineWidth=2;c.beginPath();arr.forEach(([t,p],i)=>i?c.lineTo(X(t),Y(p)):c.moveTo(X(t),Y(p)));c.stroke()}
+ line(data.pin,'#4da3ff');if(data.fd.length)line(data.fd,'#ffb020')
+ if(kal&&kal.home_implied){c.fillStyle='#34d399';for(const [t,p] of kal.home_implied){if(t<t0||t>t1)continue;c.fillRect(X(t)-1.5,Y(p)-1.5,3,3)}}
+ if(tpos){c.strokeStyle='#fff';c.setLineDash([4,4]);c.beginPath();c.moveTo(X(tpos),10);c.lineTo(X(tpos),H-30);c.stroke();c.setLineDash([])}}
+async function loadLines(){
+ const L=await api(`/api/game/lines?key=${encodeURIComponent(selKey)}&t=${tpos}&period=${period}`)
+ const rows=(a,u)=>a.map(r=>`<tr><td>${u}${r.line>0&&u=='home '?'+':''}${r.line}</td><td>${pc(r.pin)}</td><td>${pc(r.fd)}</td><td class="${cls(r.gap_pp)}">${sgn(r.gap_pp)}</td></tr>`).join('')
+ const top=[...L.spreads,...L.totals].filter(r=>r.gap_pp!=null).sort((a,b)=>Math.abs(b.gap_pp)-Math.abs(a.gap_pp)).slice(0,1)[0]
+ $('#lines').innerHTML=`<h2>LINES AT ${ET(tpos)} ET · period ${period} · Pinnacle ${L.pin_t?fmt(L.pin_age)+'s old':'none'} · FanDuel content ${L.fd_t?fmt(L.fd_age)+'s old':'none'} · gap = FanDuel fair − Pinnacle fair (pp)</h2>
+ <div class="stat"><div><b>${pc(L.ml.pin)}%</b>Pinnacle ML</div><div><b>${pc(L.ml.fd)}%</b>FanDuel ML</div><div><b class="${cls(L.ml.gap_pp)}">${sgn(L.ml.gap_pp)}</b>ML gap pp</div>${top?`<div><b class="${cls(top.gap_pp)}">${sgn(top.gap_pp)}</b>largest line gap (${top.line})</div>`:''}</div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:8px"><div><table><tr><th>spread (home h)</th><th>Pin</th><th>FD</th><th>gap</th></tr>${rows(L.spreads,'home ')}</table></div>
+ <div><table><tr><th>total (over N)</th><th>Pin</th><th>FD</th><th>gap</th></tr>${rows(L.totals,'o ')}</table></div></div>
+ <div class="note">Fair values only (FanDuel's vigged prices are not in the data; neither book's fair value is a bettable price). FanDuel content time = fetch time − CDN age.</div>`}
+function tape(){
+ const t=$('#tape');if(!kal){t.innerHTML='';return}if(kal.err){t.innerHTML='<h2>KALSHI TAPE</h2><span class=dn>'+kal.err+'</span>';return}
+ t.innerHTML=`<h2>KALSHI TRADES (cloud archive · normalized/trades) · ${kal.n} trades · ${fmt(kal.volume,0)} contracts · newest 400 shown</h2><div class="list" style="max-height:340px"><table><tr><th>time (ET)</th><th>team</th><th>YES ¢</th><th>contracts</th><th>taker</th></tr>${kal.trades.map(x=>`<tr><td>${ET(x.t)}</td><td>${x.team}</td><td>${(x.yes*100).toFixed(0)}</td><td>${fmt(x.n,2)}</td><td>${x.taker}</td></tr>`).join('')}</table></div>
+ <div class="note">Archive host syncs to S3 every ~15 min, so the tape trails the live market; the live comparison is on the LIVE tab (public REST quotes).</div>`}
+health();setInterval(health,3000);render();window.onresize=draw
+</script></body></html>

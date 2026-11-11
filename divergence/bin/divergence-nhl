@@ -1,0 +1,25 @@
+#!/bin/bash
+# DIVERGENCE NHL launcher.   divergence-nhl start|stop|status|api|bot|bot-dry|ingest|test
+#   terminal http://127.0.0.1:3902   data ~/MomentoArchive/divergence/nhl   pinnodds key ~/.momento/pinnodds.env (600)
+#   bot = Kalshi DEMO account only (key ~/.kalshi/demo-nhl.pem + demo-nhl.id, 600). Disarm: touch $DATA/DISARM
+#   ingest = pinnodds NHL recorder (sport_id 4). ONE ingestor per pinnodds key: never run it while another one (NBA) is up.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DATA="${NHL_DATA:-$HOME/MomentoArchive/divergence/nhl}"; RUN="$DATA/run"; mkdir -p "$RUN" "$DATA/bot"; export NHL_DATA="$DATA"
+UV="$(command -v uv || echo "$HOME/Projects/kalshi-desk/.tools/uv/uv")"; PORT="${NHL_API_PORT:-3902}"
+case "${1:-status}" in
+  api) cd "$HERE/nhl" && exec "$UV" run --quiet --python 3.12 --with fastapi --with uvicorn python app.py ;;
+  bot) exec "$HOME/MomentoArchive/apps/divergence_nhl/bin/nhl-h2" ;;      # normally run by launchd com.momento.divergence.nhl.bot
+  bot-dry) exec "$HOME/MomentoArchive/apps/divergence_nhl/bin/nhl-h2" --dry ;;
+  ingest) DIVERGENCE_DATA="$DATA/ingest" DIVERGENCE_SPORT_ID=4 DIVERGENCE_LEAGUES='^NHL$' DIVERGENCE_FOLDER=pinnacle_hockey exec python3 -I "$HERE/backend/divergence/ingest.py" ;;
+  start)
+    if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then echo "[nhl] terminal already on :$PORT"; else
+      (cd "$HERE/nhl"; nohup "$UV" run --quiet --python 3.12 --with fastapi --with uvicorn python app.py </dev/null >"$RUN/api.log" 2>&1 &)
+      for _ in $(seq 1 60); do lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 && break; sleep 0.5; done
+      echo "[nhl] terminal http://127.0.0.1:$PORT"; fi ;;
+  stop) pid=$(lsof -nP -tiTCP:"$PORT" -sTCP:LISTEN || true); [ -n "$pid" ] && kill "$pid" && echo stopped || echo "not running" ;;
+  status) lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1 && echo "terminal UP :$PORT" || echo "terminal DOWN"
+          [ -f "$DATA/bot/state.json" ] && python3 -I -c "import json,time;h=json.load(open('$DATA/bot/state.json')).get('hb');print('bot', h and ('age %.0fs dry=%s armed=%s err=%s'%(time.time()-h['ts'],h['dry'],h['armed'],h.get('err'))))" || echo "bot never ran" ;;
+  test) cd "$HERE" && python3 -I -m unittest discover -s nhl/tests -v ;;
+  *) echo "usage: divergence-nhl start|stop|status|api|bot|bot-dry|ingest|test"; exit 2 ;;
+esac
