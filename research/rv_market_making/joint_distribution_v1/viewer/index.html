@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joint-Distribution RV Replay</title>
+<style>
+:root{--bg:#0b0d10;--panel:#13161b;--line:#252a32;--ink:#e6e9ee;--mute:#8a93a1;--good:#3fb97a;--bad:#e5604f;--a:#5aa9e6;--b:#e6b85a;--c:#c08be8;--d:#7fd1c2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+header h1{font-size:14px;margin:0;letter-spacing:.08em}
+header span{color:var(--mute)}
+.wrap{display:grid;grid-template-columns:300px 1fr;min-height:calc(100vh - 50px)}
+nav{border-right:1px solid var(--line);overflow:auto;max-height:calc(100vh - 50px)}
+nav h2{font-size:11px;color:var(--mute);margin:14px 12px 6px;letter-spacing:.1em}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);padding:8px 12px;font:inherit;cursor:pointer}
+nav button.on{background:#1b2028}
+nav button small{display:block;color:var(--mute)}
+main{padding:16px;overflow:auto;max-height:calc(100vh - 50px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0}
+.card h3{margin:0 0 8px;font-size:11px;color:var(--mute);letter-spacing:.1em;font-weight:600}
+.kpis{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:12px}
+.kpi b{display:block;font-size:20px}
+.kpi span{color:var(--mute);font-size:11px}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:3px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:500}
+.scroll{overflow-x:auto}
+.kv td{white-space:normal;text-align:left}
+.kv td:first-child{color:var(--mute);width:42%}
+svg{width:100%;height:auto;display:block}
+.legend{color:var(--mute);font-size:11px;margin-top:4px}
+.legend i{display:inline-block;width:10px;height:3px;margin:0 4px 2px 10px;vertical-align:middle}
+.note{color:var(--mute);margin:6px 0 12px;max-width:110ch}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}nav{max-height:220px;border-right:0;border-bottom:1px solid var(--line)}main{max-height:none}}
+</style>
+</head>
+<body>
+<header><h1>JOINT-DISTRIBUTION RV · REPLAY</h1><span>research simulation · no orders · Kalshi NBA 2026-27 archive</span></header>
+<div class="wrap"><nav id="nav"></nav><main id="main"></main></div>
+<script>document.write('<script src="data.js?'+Date.now()+'"><\/script>')</script>
+<script>
+const J=window.JD||{views:[],arbs:[]};
+const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x==='class')e.className=y;else if(x==='html')e.innerHTML=y;else e.setAttribute(x,y)}k.flat().forEach(c=>e.append(c));return e};
+const f=(v,d=2)=>v==null||Number.isNaN(v)?'–':Number(v).toFixed(d);
+const money=v=>v==null?'–':(v<0?'−$':'$')+Math.abs(v).toFixed(2);
+const cls=v=>v>0?'pos':v<0?'neg':'';
+const short=t=>t.replace(/^KXNBA/,'').replace(/-\d\d[A-Z]{3}\d\d[A-Z]+-/,' ');
+const S=(w,h)=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox',`0 0 ${w} ${h}`);return s};
+const E=(s,t,a)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const[x,y]of Object.entries(a))e.setAttribute(x,y);s.append(e);return e};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function axes(s,W,H,m,x0,x1,y0,y1,xl,yl){
+  const X=v=>m.l+(v-x0)/(x1-x0||1)*(W-m.l-m.r),Y=v=>H-m.b-(v-y0)/(y1-y0||1)*(H-m.t-m.b);
+  for(let i=0;i<=4;i++){const yv=y0+(y1-y0)*i/4;E(s,'line',{x1:m.l,x2:W-m.r,y1:Y(yv),y2:Y(yv),stroke:css('--line')});const t=E(s,'text',{x:m.l-4,y:Y(yv)+3,'text-anchor':'end','font-size':9,fill:css('--mute')});t.textContent=f(yv,Math.abs(y1-y0)<5?1:0)}
+  for(let i=0;i<=4;i++){const xv=x0+(x1-x0)*i/4;const t=E(s,'text',{x:X(xv),y:H-m.b+11,'text-anchor':'middle','font-size':9,fill:css('--mute')});t.textContent=xl?xl(xv):f(xv,0)}
+  if(yl){const t=E(s,'text',{x:m.l,y:m.t-3,'font-size':9,fill:css('--mute')});t.textContent=yl}
+  return{X,Y}}
+const phi=z=>{const t=1/(1+.2316419*Math.abs(z)),d=.3989423*Math.exp(-z*z/2);let p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p};
+function marg(th,v){const[mH,mA,sH,sA,r]=th;if(v==='H')return[mH,sH];if(v==='A')return[mA,sA];const vT=sH*sH+sA*sA+2*r*sH*sA,vM=sH*sH+sA*sA-2*r*sH*sA;return v==='T'?[mH+mA,Math.sqrt(vT)]:[mH-mA,Math.sqrt(vM)]}
+function ladder(v,view){
+  const pts=view.strikes.filter(s=>s.var===v).map(s=>s.sign>0?{k:s.k,b:s.bid,a:s.ask,t:s.ticker}:{k:s.k,b:100-s.ask,a:100-s.bid,t:s.ticker});
+  const W=360,H=190,m={l:30,r:8,t:14,b:18},s=S(W,H);if(!pts.length)return s;
+  const ks=pts.map(p=>p.k),x0=Math.min(...ks)-1,x1=Math.max(...ks)+1,{X,Y}=axes(s,W,H,m,x0,x1,0,100,null,'P('+({T:'total',M:'home margin',H:'home pts',A:'away pts'})[v]+' > k), cents');
+  const curve=(th,col,dash)=>{if(!th||th.some(x=>x==null))return;const[mu,sd]=marg(th,v);let d='';for(let i=0;i<=60;i++){const k=x0+(x1-x0)*i/60;d+=(i?'L':'M')+X(k).toFixed(1)+' '+Y(100*phi((mu-k)/sd)).toFixed(1)}E(s,'path',{d,fill:'none',stroke:col,'stroke-width':1.4,'stroke-dasharray':dash||''})};
+  curve(view.theta.C,css('--c'));curve(view.theta.D,css('--d'),'4 3');
+  const held=new Set(view.legs.map(l=>l.ticker));
+  pts.forEach(p=>{E(s,'line',{x1:X(p.k),x2:X(p.k),y1:Y(p.b),y2:Y(p.a),stroke:held.has(p.t)?css('--b'):css('--a'),'stroke-width':held.has(p.t)?3:1.5});});
+  return s}
+function misp(view){
+  const W=740,H=200,m={l:30,r:8,t:14,b:18},s=S(W,H);const rows=view.strikes.filter(x=>x.fam!=='WINNER'&&(x.bid+x.ask)/2>4&&(x.bid+x.ask)/2<96);
+  if(!rows.length)return s;const n=rows.length,{X,Y}=axes(s,W,H,m,0,n,-10,10,()=>'', 'market mid − joint fit C (cents); grey = half-spread; order T · M · H · A by strike');
+  const order={A:3,H:2,M:1,T:0};rows.sort((a,b)=>order[a.var]-order[b.var]||a.k-b.k);const held=new Set(view.legs.map(l=>l.ticker));
+  rows.forEach((r,i)=>{const d=Math.max(-10,Math.min(10,(r.bid+r.ask)/2-r.C)),hs=(r.ask-r.bid)/2,x=X(i+.15),w=X(i+.85)-x;
+    E(s,'rect',{x,width:w,y:Y(Math.min(10,hs)),height:Y(-Math.min(10,hs))-Y(Math.min(10,hs)),fill:css('--line')});
+    E(s,'rect',{x:x+w*.2,width:w*.6,y:Math.min(Y(0),Y(d)),height:Math.abs(Y(d)-Y(0)),fill:held.has(r.ticker)?css('--b'):({T:css('--a'),M:css('--d'),H:css('--c'),A:css('--good')})[r.var]})});
+  return s}
+function series(view){
+  const z=view.series,W=740,H=210,m={l:30,r:34,t:14,b:18},s=S(W,H);
+  const x0=z.s[0],x1=z.s[z.s.length-1];const ds=[...z.dH,...z.dA].filter(v=>v!=null);const y1=Math.max(2.5,...ds.map(Math.abs));
+  const{X,Y}=axes(s,W,H,m,x0,x1,-y1,y1,v=>f(v,0)+'s','residual d (points): team-total mean minus total/margin-implied mean');
+  const line=(arr,col,Yf)=>{let d='',pen=false;arr.forEach((v,i)=>{if(v==null){pen=false;return}d+=(pen?'L':'M')+X(z.s[i]).toFixed(1)+' '+Yf(v).toFixed(1);pen=true});E(s,'path',{d,fill:'none',stroke:col,'stroke-width':1.3})};
+  line(z.dH,css('--a'),Y);line(z.dA,css('--d'),Y);
+  [view.thr,-view.thr].forEach(t=>E(s,'line',{x1:m.l,x2:W-m.r,y1:Y(t),y2:Y(t),stroke:css('--mute'),'stroke-dasharray':'2 3'}));
+  E(s,'line',{x1:X(0),x2:X(0),y1:m.t,y2:H-m.b,stroke:css('--b')});
+  if(z.exit_s!=null)E(s,'line',{x1:X(z.exit_s),x2:X(z.exit_s),y1:m.t,y2:H-m.b,stroke:css('--good'),'stroke-dasharray':'4 3'});
+  const p=z.pnl.filter(v=>v!=null);if(p.length){const a=Math.min(0,...p),b=Math.max(0,...p),pad=(b-a)*.1+.05,Yp=v=>H-m.b-(v-(a-pad))/((b+pad)-(a-pad))*(H-m.t-m.b);line(z.pnl,css('--b'),Yp);
+    [a,b].forEach(v=>{const t=E(s,'text',{x:W-m.r+3,y:Yp(v)+3,'font-size':9,fill:css('--b')});t.textContent=money(v)})}
+  return s}
+function basket(v){
+  const m=document.getElementById('main');m.innerHTML='';
+  m.append($('div',{class:'kpis'},
+    $('div',{class:'kpi'},$('b',{class:cls(v.pnl)},money(v.pnl)),$('span',{},'net P&L incl. fees, settled')),
+    $('div',{class:'kpi'},$('b',{},v.status),$('span',{},'primary filled '+f(100*v.fill_P,0)+'% · hedges '+(v.fill_H==null?'–':f(100*v.fill_H,0)+'%'))),
+    $('div',{class:'kpi'},$('b',{},v.away+' @ '+v.home),$('span',{},v.utc+' · '+v.clock+' · '+v.score[1]+'–'+v.score[0]+' (final '+v.final[1]+'–'+v.final[0]+')')),
+    $('div',{class:'kpi'},$('b',{},(v.d>0?'+':'')+f(v.d)+' pt'),$('span',{},(v.team==='H'?v.home:v.away)+' team total vs joint · z '+f(v.z,1)+' · '+(v.dir>0?'long':'short')+' team')),
+    $('div',{class:'kpi'},$('b',{},money(v.fees)),$('span',{},'fees · exit '+(v.exit_kind||'–')))));
+  m.append($('p',{class:'note'},v.strategy+' · fill scenario '+v.mode+'. Yellow = contracts in the basket. Purple curve = joint market fit C, dashed green = pregame-anchored live model D, blue bars = market bid–ask. Fills are simulated from public prints; a touch is not a fill.'));
+  const g=$('div',{class:'grid'});m.append(g);
+  ['T','M','H','A'].forEach(k=>g.append($('div',{class:'card'},$('h3',{},({T:'GAME TOTAL',M:'MARGIN (HOME − AWAY)',H:v.home+' TEAM TOTAL',A:v.away+' TEAM TOTAL'})[k]),ladder(k,v))));
+  m.append($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'MISPRICING BY STRIKE AT ENTRY'),misp(v)));
+  m.append($('div',{class:'card',style:'margin-top:12px'},$('h3',{},'CONVERGENCE AND BASKET P&L (yellow, right axis) · entry at 0 s'),series(v),$('div',{class:'legend',html:'<i style="background:var(--a)"></i>home residual<i style="background:var(--d)"></i>away residual<i style="background:var(--b)"></i>basket P&L at mid<i style="background:var(--good)"></i>exit trigger'})));
+  const t=$('table',{},$('tr',{},['contract','side','role','qty','bid','ask','fair C','order px','filled','avg px','maker','sold','sell px','fees','result','Δhome','Δaway'].map(h=>$('th',{},h))));
+  v.legs.forEach(l=>t.append($('tr',{},[short(l.ticker),l.side,l.role,l.qty,f(l.bid,0),f(l.ask,0),f(l.fair_c,1),f(l.join_price,0),f(l.filled,1),f(l.avg_px,1),l.maker_share==null?'–':f(100*l.maker_share,0)+'%',f(l.sold,1),f(l.sell_px,1),f(l.fees,3),(l.result||'–')+(l.result?(l.wins?' ✓':' ✗'):''),f(l.delta_H,3),f(l.delta_A,3)].map(x=>$('td',{},String(x))))));
+  m.append($('div',{class:'card scroll',style:'margin-top:12px'},$('h3',{},'BASKET · ORDERS · FILLS · HEDGE EXPOSURE ($ per point of each mean)'),t));
+  const p=v.paper||{},kv=[['pregame anchor',v.anchor?('total '+f(v.anchor.T0,1)+' · home margin '+f(v.anchor.M0,1)+' ('+v.anchor.source+')'):'–'],
+   ['joint fit C (μH, μA, σH, σA, ρ)',v.theta.C.map(x=>f(x)).join(' · ')],['live model D',v.theta.D?v.theta.D.map(x=>f(x)).join(' · '):'–'],
+   ['A: total μ/σ · margin μ/σ',v.theta.A.map(x=>f(x)).join(' · ')],['B: home μ/σ · away μ/σ',v.theta.B.map(x=>f(x)).join(' · ')],
+   ['intended basket: cost at mid / join / take',money(p.cost_mid)+' / '+money(p.cost_join)+' / '+money(p.cost_take)],['model edge at mid',money(p.edge_mid)],
+   ['intended Δhome · Δaway · vega',f(p.delta_H,3)+' · '+f(p.delta_A,3)+' · '+f(p.vega,2)],['unhedged primary Δ',f(p.unhedged_delta_H,3)+' · '+f(p.unhedged_delta_A,3)],
+   ['terminal: worst / best / model sd / P(loss)',money(p.worst_terminal)+' / '+money(p.best_terminal)+' / '+money(p.terminal_sd)+' / '+f(100*p.terminal_p_loss,0)+'%'],
+   ['frictionless (mid→mid) to convergence',money(p.dV)+' in '+f(p.conv_s,0)+' s (primary '+money(p.dV_P)+', hedges '+money(p.dV_H)+')'],
+   ['actual Δ after entry (home · away)',f(v.delta_after[0],3)+' · '+f(v.delta_after[1],3)],['capital used',money(v.capital)],['settlement value of what was held',money(v.settle_value)]];
+  const t2=$('table',{class:'kv'});kv.forEach(r=>t2.append($('tr',{},$('td',{},r[0]),$('td',{},r[1]))));
+  const t3=$('table',{},$('tr',{},['t (s)','contract','side','action','qty','px','type','fee'].map(h=>$('th',{},h))));
+  v.fills.forEach(x=>t3.append($('tr',{},[f(x.t,1),short(x.ticker),x.side,x.action,f(x.qty,1),f(x.px,0),x.maker?'maker':'taker',f(x.fee,4)].map(y=>$('td',{},String(y))))));
+  const g2=$('div',{class:'grid',style:'margin-top:12px'},$('div',{class:'card scroll'},$('h3',{},'RELATIONSHIP SHEET'),t2),$('div',{class:'card scroll'},$('h3',{},'FILLS ('+v.fills.length+')'),t3));m.append(g2)}
+function arb(e){
+  const m=document.getElementById('main');m.innerHTML='';
+  m.append($('div',{class:'kpis'},
+   $('div',{class:'kpi'},$('b',{class:cls(e.locked_profit)},money(e.locked_profit)),$('span',{},'locked per unit, exact fee')),
+   $('div',{class:'kpi'},$('b',{class:cls(e.locked_profit_fee_ceil)},money(e.locked_profit_fee_ceil)),$('span',{},'per unit, fee rounded up per leg')),
+   $('div',{class:'kpi'},$('b',{class:cls(e.locked_profit_at_displayed_units_fee_ceil)},money(e.locked_profit_at_displayed_units_fee_ceil)),$('span',{},e.units_at_displayed_size+' units at displayed size')),
+   $('div',{class:'kpi'},$('b',{},e.away+' @ '+e.home),$('span',{},e.utc.slice(0,19)+'Z · Q'+e.period+' '+f(e.clock_s,0)+'s left · '+e.score_away+'–'+e.score_home+' (final '+e.final[1]+'–'+e.final[0]+')')),
+   $('div',{class:'kpi'},$('b',{},money(e.cost)+' → '+money(e.min_settlement)),$('span',{},'cost incl. fees → minimum settlement over every feasible final score'))));
+  m.append($('p',{class:'note'},'Exact settlement arbitrage candidate ('+e.cls+', '+e.n_legs+' legs, visible '+f(e.window_s,0)+' s). Feasible scores: home ≥ '+(e.score_home-3)+', away ≥ '+(e.score_away-3)+', no tie. Worst scores: '+e.worst_scores.map(s=>s[1]+'–'+s[0]).join(', ')+'.'));
+  const t=$('table',{},$('tr',{},['contract','YES pays if','side','price','qty','displayed size','YES bid','YES ask','fee','result'].map(h=>$('th',{},h))));
+  e.legs.forEach(l=>t.append($('tr',{},[short(l.ticker),l.settles_yes_if,l.side,f(l.price_c,0),l.qty,f(l.displayed_size,0),f(l.yes_bid,0),f(l.yes_ask,0),f(l.taker_fee,4),l.result||'–'].map(x=>$('td',{},String(x))))));
+  m.append($('div',{class:'card scroll'},$('h3',{},'TRADE TICKET'),t));
+  const p=$('table',{},$('tr',{},['basket pays','legs that pay','home pts','away pts','total','margin','# scores'].map(h=>$('th',{},h))));
+  e.proof_regions.forEach(r=>p.append($('tr',{},['$'+f(r.payoff,0),r.legs_paying.join(' + ')||'none',r.H.join('–'),r.A.join('–'),r.T.join('–'),r.M.join('–'),r.n_scores].map(x=>$('td',{},String(x))))));
+  m.append($('div',{class:'card scroll',style:'margin-top:12px'},$('h3',{},'PROOF BY CASES ('+e.n_regions+' regions, lowest payoff first)'),p));
+  const x=$('table',{},$('tr',{},['route','legs filled','complete','cash','settlement','net P&L'].map(h=>$('th',{},h))));
+  [['IOC at detected price, 0.5 s','ioc_0p5s'],['IOC at detected price, 2 s','ioc_2s'],['scarcest leg first, rest only if it fills','ioc_scarce_first'],['all legs passive 60 s, conservative queue','maker_CONS'],['all legs passive 60 s, base queue','maker_BASE']].forEach(([n,k])=>{const r=e[k];x.append($('tr',{},[n,r.filled.join(' / '),r.complete?'yes':'no',money(r.cash),money(r.settlement),money(r.pnl)].map(y=>$('td',{},String(y)))))});
+  m.append($('div',{class:'card scroll',style:'margin-top:12px'},$('h3',{},'COULD IT BE ACQUIRED? (one unit, settled at the real result)'),x,$('p',{class:'note'},'Passive cost if every leg filled at the join price: '+money(e.maker_CONS.cost_if_all_filled_at_join)+'. Same-side taker volume in the next 10 s per leg: '+e.same_side_taker_volume_next_10s.map(v=>f(v,0)).join(' / ')+'.')))}
+function nav(){
+  const n=document.getElementById('nav');let first=null;
+  const add=(title,items,fn,label)=>{if(!items.length)return;n.append($('h2',{},title));items.forEach(v=>{const b=$('button',{},...label(v));b.onclick=()=>{n.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn(v)};n.append(b);first=first||b})};
+  const by={};J.views.forEach(v=>(by[v.strategy]=by[v.strategy]||[]).push(v));
+  Object.entries(by).forEach(([s,vs])=>add(s.replaceAll('|',' · '),vs,basket,v=>[$('span',{class:cls(v.pnl)},money(v.pnl)),' '+v.away+'@'+v.home,$('small',{},v.utc.slice(5,16)+' · '+v.clock+' · fill '+f(100*v.fill_P,0)+'%')]));
+  add('EXACT-ARBITRAGE TICKETS',J.arbs,arb,e=>[$('span',{class:cls(e.locked_profit_at_displayed_units_fee_ceil)},money(e.locked_profit_at_displayed_units_fee_ceil)),' '+e.away+'@'+e.home,$('small',{},e.utc.slice(5,19)+' · '+e.n_legs+' legs · '+e.cls)]);
+  if(first)first.click();else document.getElementById('main').textContent='No data: run scripts/s08_export_viewer.py'}
+nav();
+</script>
+</body>
+</html>

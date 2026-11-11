@@ -1,0 +1,2196 @@
+{
+"anchors": {
+"KXNBAGAME-26NOV01BKNIND": {
+"T0": 229.5,
+"M0": 3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 21.0,
+"sportsbook": {
+"t": "2026-11-01T21:59:39Z",
+"T0": 229.5,
+"M0": 3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 229.71517118751927,
+"M0": 2.6758387630361966
+}
+},
+"KXNBAGAME-26NOV01BOSORL": {
+"T0": 222.5,
+"M0": -7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 5.0,
+"sportsbook": {
+"t": "2026-11-01T20:29:55Z",
+"T0": 222.5,
+"M0": -7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 222.4055082023463,
+"M0": -7.41368198309614
+}
+},
+"KXNBAGAME-26NOV01LACGSW": {
+"T0": 220.5,
+"M0": 1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 10.0,
+"sportsbook": {
+"t": "2026-11-02T01:29:50Z",
+"T0": 220.5,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 220.22934036262674,
+"M0": 1.3254431851393917
+}
+},
+"KXNBAGAME-26NOV01TORLAL": {
+"T0": 223.5,
+"M0": 3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 26.0,
+"sportsbook": {
+"t": "2026-11-02T01:59:34Z",
+"T0": 223.5,
+"M0": 3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 224.79167240563697,
+"M0": 3.5811975942813064
+}
+},
+"KXNBAGAME-26NOV02ATLIND": {
+"T0": 227.5,
+"M0": -9.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 15.0,
+"sportsbook": {
+"t": "2026-11-03T00:29:45Z",
+"T0": 227.5,
+"M0": -9.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.00629227746577,
+"M0": -11.764966590323652
+}
+},
+"KXNBAGAME-26NOV02BKNNYK": {
+"T0": 218.5,
+"M0": 14.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 15.0,
+"sportsbook": {
+"t": "2026-11-03T00:29:45Z",
+"T0": 218.5,
+"M0": 14.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 218.58864968743708,
+"M0": 14.612022213516155
+}
+},
+"KXNBAGAME-26NOV02BOSHOU": {
+"T0": 215.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 15.0,
+"sportsbook": {
+"t": "2026-11-03T01:29:45Z",
+"T0": 215.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 215.96942341161514,
+"M0": 4.286536005547319
+}
+},
+"KXNBAGAME-26NOV02CHIPHI": {
+"T0": 239.5,
+"M0": 10.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 15.0,
+"sportsbook": {
+"t": "2026-11-03T00:29:45Z",
+"T0": 239.5,
+"M0": 10.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 240.36928946635737,
+"M0": 10.525799048839332
+}
+},
+"KXNBAGAME-26NOV02DETCHA": {
+"T0": 209.5,
+"M0": -5.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 15.0,
+"sportsbook": {
+"t": "2026-11-03T00:29:45Z",
+"T0": 209.5,
+"M0": -5.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 209.3573820288863,
+"M0": -5.757194760728936
+}
+},
+"KXNBAGAME-26NOV02MIALAL": {
+"T0": 237.5,
+"M0": 2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 3.0,
+"sportsbook": {
+"t": "2026-11-03T02:59:57Z",
+"T0": 237.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 237.73988163138503,
+"M0": 1.4151934949729537
+}
+},
+"KXNBAGAME-26NOV02MILMIN": {
+"T0": 232.5,
+"M0": 11.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-11-03T00:59:30Z",
+"T0": 232.5,
+"M0": 11.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 232.61469835794122,
+"M0": 11.274764784174707
+}
+},
+"KXNBAGAME-26NOV02NOPMEM": {
+"T0": 231.5,
+"M0": 5.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-11-03T00:59:30Z",
+"T0": 231.5,
+"M0": 5.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 231.6031475273113,
+"M0": 5.413571100109081
+}
+},
+"KXNBAGAME-26NOV02OKCCLE": {
+"T0": 229.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 29.0,
+"sportsbook": {
+"t": "2026-11-02T23:59:31Z",
+"T0": 229.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 229.25324239651513,
+"M0": 4.042481100451695
+}
+},
+"KXNBAGAME-26NOV02PHXGSW": {
+"T0": 227.5,
+"M0": 2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 3.0,
+"sportsbook": {
+"t": "2026-11-03T02:59:57Z",
+"T0": 227.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.6952314977363,
+"M0": 1.890511199550943
+}
+},
+"KXNBAGAME-26NOV02PORDEN": {
+"T0": 231.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-11-03T01:59:30Z",
+"T0": 231.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 231.7961254516596,
+"M0": 3.603924542363444
+}
+},
+"KXNBAGAME-26NOV02SACDAL": {
+"T0": 232.5,
+"M0": 7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-11-03T00:59:30Z",
+"T0": 232.5,
+"M0": 7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 232.58756313260312,
+"M0": 7.5488197873998075
+}
+},
+"KXNBAGAME-26NOV02TORLAC": {
+"T0": 219.5,
+"M0": -6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 3.0,
+"sportsbook": {
+"t": "2026-11-03T02:59:57Z",
+"T0": 219.5,
+"M0": -6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 220.30023719105083,
+"M0": -6.422412078952121
+}
+},
+"KXNBAGAME-26NOV02UTASAS": {
+"T0": 228.5,
+"M0": 16.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 15.0,
+"sportsbook": {
+"t": "2026-11-03T01:29:45Z",
+"T0": 228.5,
+"M0": 16.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.24241033163503,
+"M0": 16.308695727654495
+}
+},
+"KXNBAGAME-26NOV02WASORL": {
+"T0": 225.5,
+"M0": 2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 15.0,
+"sportsbook": {
+"t": "2026-11-03T00:29:45Z",
+"T0": 225.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 225.0042427388088,
+"M0": 2.377995239071595
+}
+},
+"KXNBAGAME-26NOV04ATLWAS": {
+"T0": 230.5,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 17.0,
+"sportsbook": {
+"t": "2026-11-04T23:59:43Z",
+"T0": 230.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 229.53251756752076,
+"M0": -1.6168058467052902
+}
+},
+"KXNBAGAME-26NOV04CHABKN": {
+"T0": 213.5,
+"M0": -3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 2.0,
+"sportsbook": {
+"t": "2026-11-05T00:29:58Z",
+"T0": 213.5,
+"M0": -3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 212.44144301367018,
+"M0": -3.791412534954418
+}
+},
+"KXNBAGAME-26NOV04CHINYK": {
+"T0": 234.0,
+"M0": 11.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 2.0,
+"sportsbook": {
+"t": "2026-11-05T00:29:58Z",
+"T0": 234.0,
+"M0": 11.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 233.87811238257126,
+"M0": 11.8398203008785
+}
+},
+"KXNBAGAME-26NOV04CLEOKC": {
+"T0": 226.5,
+"M0": 3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 18.0,
+"sportsbook": {
+"t": "2026-11-05T00:59:42Z",
+"T0": 226.5,
+"M0": 3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 226.4617582448384,
+"M0": 2.9795680663400645
+}
+},
+"KXNBAGAME-26NOV04DALSAS": {
+"T0": 226.5,
+"M0": 12.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 10.0,
+"sportsbook": {
+"t": "2026-11-05T02:29:50Z",
+"T0": 226.5,
+"M0": 12.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.14994302927624,
+"M0": 12.147710261670198
+}
+},
+"KXNBAGAME-26NOV04INDMEM": {
+"T0": 227.5,
+"M0": 6.0,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 18.0,
+"sportsbook": {
+"t": "2026-11-05T00:59:42Z",
+"T0": 227.5,
+"M0": 6.0,
+"n_books": 13
+},
+"kalshi": {
+"T0": 228.25136911149383,
+"M0": 5.484723196809583
+}
+},
+"KXNBAGAME-26NOV04LALSAC": {
+"T0": 233.5,
+"M0": -12.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 25.0,
+"sportsbook": {
+"t": "2026-11-05T02:59:35Z",
+"T0": 233.5,
+"M0": -12.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 234.06315626268315,
+"M0": -12.145694448809223
+}
+},
+"KXNBAGAME-26NOV04MIALAC": {
+"T0": 233.5,
+"M0": -6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 10.0,
+"sportsbook": {
+"t": "2026-11-05T03:29:50Z",
+"T0": 233.5,
+"M0": -6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 233.60383254339706,
+"M0": -5.726376144446675
+}
+},
+"KXNBAGAME-26NOV04MILBOS": {
+"T0": 222.5,
+"M0": 12.0,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 2.0,
+"sportsbook": {
+"t": "2026-11-05T00:29:58Z",
+"T0": 222.5,
+"M0": 12.0,
+"n_books": 13
+},
+"kalshi": {
+"T0": 222.35174123415533,
+"M0": 12.134155562319606
+}
+},
+"KXNBAGAME-26NOV04MINHOU": {
+"T0": 219.5,
+"M0": 7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 3.0,
+"sportsbook": {
+"t": "2026-11-05T01:29:57Z",
+"T0": 219.5,
+"M0": 7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 219.36129924895056,
+"M0": 7.551027711006057
+}
+},
+"KXNBAGAME-26NOV04PHIDET": {
+"T0": 219.5,
+"M0": 2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 17.0,
+"sportsbook": {
+"t": "2026-11-04T23:59:43Z",
+"T0": 219.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 219.44872734382187,
+"M0": 2.1635540239658013
+}
+},
+"KXNBAGAME-26NOV04PORPHX": {
+"T0": 227.5,
+"M0": -2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 18.0,
+"sportsbook": {
+"t": "2026-11-05T01:59:42Z",
+"T0": 227.5,
+"M0": -2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 228.11288470096315,
+"M0": -2.602182425750783
+}
+},
+"KXNBAGAME-26NOV04TORDEN": {
+"T0": 231.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 18.0,
+"sportsbook": {
+"t": "2026-11-05T01:59:42Z",
+"T0": 231.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 230.98042700814977,
+"M0": 4.041721500471496
+}
+},
+"KXNBAGAME-26NOV04UTANOP": {
+"T0": 232.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 18.0,
+"sportsbook": {
+"t": "2026-11-05T00:59:42Z",
+"T0": 232.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 232.32537232003156,
+"M0": 4.530373108500299
+}
+},
+"KXNBAGAME-26NOV05MIAGSW": {
+"T0": 236.5,
+"M0": 3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 8.0,
+"sportsbook": {
+"t": "2026-11-06T02:59:52Z",
+"T0": 236.5,
+"M0": 3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.74802517784892,
+"M0": 3.4930120983717927
+}
+},
+"KXNBAGAME-26NOV05ORLPHX": {
+"T0": 222.5,
+"M0": 1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 6.0,
+"sportsbook": {
+"t": "2026-11-06T01:59:54Z",
+"T0": 222.5,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 222.70416000059225,
+"M0": 0.854493441181333
+}
+},
+"KXNBAGAME-26NOV06BOSCHA": {
+"T0": 209.5,
+"M0": -10.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 4.0,
+"sportsbook": {
+"t": "2026-11-06T23:59:56Z",
+"T0": 209.5,
+"M0": -10.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 210.05283038187406,
+"M0": -11.021542882092646
+}
+},
+"KXNBAGAME-26NOV06MINNOP": {
+"T0": 230.5,
+"M0": -3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 5.0,
+"sportsbook": {
+"t": "2026-11-07T00:59:55Z",
+"T0": 230.5,
+"M0": -3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 230.0779059209579,
+"M0": -3.275480356755409
+}
+},
+"KXNBAGAME-26NOV06OKCMEM": {
+"T0": 224.5,
+"M0": -4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 5.0,
+"sportsbook": {
+"t": "2026-11-07T00:59:55Z",
+"T0": 224.5,
+"M0": -4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 224.39673471143547,
+"M0": -3.485732071266227
+}
+},
+"KXNBAGAME-26NOV06PHICLE": {
+"T0": 232.0,
+"M0": -2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 20.0,
+"sportsbook": {
+"t": "2026-11-07T00:29:40Z",
+"T0": 232.0,
+"M0": -2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 231.5945580472772,
+"M0": -2.3347713554157536
+}
+},
+"KXNBAGAME-26NOV06PORLAL": {
+"T0": 231.5,
+"M0": 3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 7.0,
+"sportsbook": {
+"t": "2026-11-07T02:59:53Z",
+"T0": 231.5,
+"M0": 3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 232.58125012056425,
+"M0": 3.2013799908803833
+}
+},
+"KXNBAGAME-26NOV06SASSAC": {
+"T0": 231.5,
+"M0": -17.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 7.0,
+"sportsbook": {
+"t": "2026-11-07T02:59:53Z",
+"T0": 231.5,
+"M0": -17.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 231.35934083747895,
+"M0": -17.73482706710125
+}
+},
+"KXNBAGAME-26NOV06TORMIL": {
+"T0": 228.5,
+"M0": -3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 5.0,
+"sportsbook": {
+"t": "2026-11-07T00:59:55Z",
+"T0": 228.5,
+"M0": -3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 228.57290138889434,
+"M0": -3.067592645960076
+}
+},
+"KXNBAGAME-26NOV06UTADAL": {
+"T0": 226.5,
+"M0": 6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 5.0,
+"sportsbook": {
+"t": "2026-11-07T00:59:55Z",
+"T0": 226.5,
+"M0": 6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 226.69279982990292,
+"M0": 6.308491466498467
+}
+},
+"KXNBAGAME-26NOV06WASATL": {
+"T0": 228.5,
+"M0": 8.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 4.0,
+"sportsbook": {
+"t": "2026-11-06T23:59:56Z",
+"T0": 228.5,
+"M0": 8.5,
+"n_books": 12
+},
+"kalshi": {
+"T0": 228.57419377991584,
+"M0": 8.075415680457496
+}
+},
+"KXNBAGAME-26NOV07BKNATL": {
+"T0": 226.5,
+"M0": 6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 2.0,
+"sportsbook": {
+"t": "2026-11-08T00:29:58Z",
+"T0": 226.5,
+"M0": 6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.51839817658598,
+"M0": 6.493980860185701
+}
+},
+"KXNBAGAME-26NOV07DENIND": {
+"T0": 229.5,
+"M0": -7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 15.0,
+"sportsbook": {
+"t": "2026-11-07T21:59:45Z",
+"T0": 229.5,
+"M0": -7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 229.68194398106982,
+"M0": -7.994874963355301
+}
+},
+"KXNBAGAME-26NOV07HOUPHX": {
+"T0": 223.5,
+"M0": -6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 18.0,
+"sportsbook": {
+"t": "2026-11-08T01:59:42Z",
+"T0": 223.5,
+"M0": -6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 223.68504258951964,
+"M0": -6.67721630796558
+}
+},
+"KXNBAGAME-26NOV07NYKCLE": {
+"T0": 222.5,
+"M0": -4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 17.0,
+"sportsbook": {
+"t": "2026-11-08T00:59:43Z",
+"T0": 222.5,
+"M0": -4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 223.32266121459713,
+"M0": -4.629511228613225
+}
+},
+"KXNBAGAME-26NOV07ORLGSW": {
+"T0": 220.5,
+"M0": 7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 3.0,
+"sportsbook": {
+"t": "2026-11-08T01:29:57Z",
+"T0": 220.5,
+"M0": 7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 219.9407251460217,
+"M0": 7.78177370829431
+}
+},
+"KXNBAGAME-26NOV07SASPOR": {
+"T0": 228.5,
+"M0": -5.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 19.0,
+"sportsbook": {
+"t": "2026-11-08T02:59:41Z",
+"T0": 228.5,
+"M0": -5.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 228.74630122522132,
+"M0": -5.459225974684685
+}
+},
+"KXNBAGAME-26NOV07WASOKC": {
+"T0": 224.5,
+"M0": 12.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 17.0,
+"sportsbook": {
+"t": "2026-11-08T00:59:43Z",
+"T0": 224.5,
+"M0": 12.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 224.0462643869164,
+"M0": 12.639676461701754
+}
+},
+"KXNBAGAME-26NOV08BKNDAL": {
+"T0": 223.5,
+"M0": 7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 13.0,
+"sportsbook": {
+"t": "2026-11-09T00:29:47Z",
+"T0": 223.5,
+"M0": 7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 223.60119039846182,
+"M0": 7.41449717462163
+}
+},
+"KXNBAGAME-26NOV08BOSMIL": {
+"T0": 222.5,
+"M0": -13.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 28.0,
+"sportsbook": {
+"t": "2026-11-09T00:59:32Z",
+"T0": 222.5,
+"M0": -13.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 222.77452632988465,
+"M0": -13.775419165219006
+}
+},
+"KXNBAGAME-26NOV08LALDET": {
+"T0": 216.5,
+"M0": 7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 26.0,
+"sportsbook": {
+"t": "2026-11-08T22:59:34Z",
+"T0": 216.5,
+"M0": 7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 217.13691887003893,
+"M0": 7.32108038074081
+}
+},
+"KXNBAGAME-26NOV08MIASAC": {
+"T0": 235.5,
+"M0": -11.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 29.0,
+"sportsbook": {
+"t": "2026-11-09T01:59:31Z",
+"T0": 235.5,
+"M0": -11.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 235.2433646906533,
+"M0": -11.643253622185426
+}
+},
+"KXNBAGAME-26NOV08NOPLAC": {
+"T0": 226.5,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 29.0,
+"sportsbook": {
+"t": "2026-11-09T01:59:31Z",
+"T0": 226.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 226.9804919397555,
+"M0": -1.1455835246695472
+}
+},
+"KXNBAGAME-26NOV08PHICHI": {
+"T0": 238.5,
+"M0": -9.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 9.0,
+"sportsbook": {
+"t": "2026-11-08T20:29:51Z",
+"T0": 238.5,
+"M0": -9.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 238.7732151261815,
+"M0": -9.693748733288743
+}
+},
+"KXNBAGAME-26NOV08UTAMIN": {
+"T0": 222.5,
+"M0": 12.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 27.0,
+"sportsbook": {
+"t": "2026-11-08T23:59:33Z",
+"T0": 222.5,
+"M0": 12.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 221.8450544399288,
+"M0": 12.549526359088944
+}
+},
+"KXNBAGAME-26NOV09CLECHA": {
+"T0": 215.5,
+"M0": -8.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 27.0,
+"sportsbook": {
+"t": "2026-11-09T23:59:33Z",
+"T0": 215.5,
+"M0": -8.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 215.87203569833957,
+"M0": -8.342190109135586
+}
+},
+"KXNBAGAME-26NOV09DENHOU": {
+"T0": 223.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 13.0,
+"sportsbook": {
+"t": "2026-11-10T01:29:47Z",
+"T0": 223.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 224.75877143377426,
+"M0": 4.694591752648975
+}
+},
+"KXNBAGAME-26NOV09INDDAL": {
+"T0": 227.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 28.0,
+"sportsbook": {
+"t": "2026-11-10T00:59:32Z",
+"T0": 227.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.92896358639564,
+"M0": 4.424034460870061
+}
+},
+"KXNBAGAME-26NOV09LALATL": {
+"T0": 233.5,
+"M0": 2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 27.0,
+"sportsbook": {
+"t": "2026-11-09T23:59:33Z",
+"T0": 233.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 234.31673964040812,
+"M0": 2.073959151877048
+}
+},
+"KXNBAGAME-26NOV09MEMTOR": {
+"T0": 225.5,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 12.0,
+"sportsbook": {
+"t": "2026-11-10T00:29:48Z",
+"T0": 225.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 226.36714601310024,
+"M0": -1.1494060546788063
+}
+},
+"KXNBAGAME-26NOV09NOPGSW": {
+"T0": 228.5,
+"M0": 11.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 29.0,
+"sportsbook": {
+"t": "2026-11-10T02:59:31Z",
+"T0": 228.5,
+"M0": 11.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 228.52348150608725,
+"M0": 11.222073272808146
+}
+},
+"KXNBAGAME-26NOV09SASPHX": {
+"T0": 225.5,
+"M0": -9.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 28.0,
+"sportsbook": {
+"t": "2026-11-10T01:59:32Z",
+"T0": 225.5,
+"M0": -9.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 225.1388517465642,
+"M0": -9.056861651802649
+}
+},
+"KXNBAGAME-26NOV09WASDET": {
+"T0": 218.5,
+"M0": 9.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 27.0,
+"sportsbook": {
+"t": "2026-11-09T23:59:33Z",
+"T0": 218.5,
+"M0": 9.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 219.37881516379372,
+"M0": 9.4923373268239
+}
+},
+"KXNBAGAME-26NOV10BOSPHI": {
+"T0": 217.5,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 8.0,
+"sportsbook": {
+"t": "2026-11-11T00:59:52Z",
+"T0": 217.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 217.46921115308749,
+"M0": -1.2469686601329784
+}
+},
+"KXNBAGAME-26NOV10LACPHX": {
+"T0": 224.5,
+"M0": 3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 8.0,
+"sportsbook": {
+"t": "2026-11-11T01:59:52Z",
+"T0": 224.5,
+"M0": 3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 224.6106968037633,
+"M0": 3.3317411639631445
+}
+},
+"KXNBAGAME-26NOV10MIAUTA": {
+"T0": 227.5,
+"M0": -8.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 8.0,
+"sportsbook": {
+"t": "2026-11-11T01:59:52Z",
+"T0": 227.5,
+"M0": -8.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.35399144869953,
+"M0": -8.603765460457026
+}
+},
+"KXNBAGAME-26NOV10MILNYK": {
+"T0": 221.5,
+"M0": 16.0,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 23.0,
+"sportsbook": {
+"t": "2026-11-11T00:29:37Z",
+"T0": 221.5,
+"M0": 16.0,
+"n_books": 13
+},
+"kalshi": {
+"T0": 222.19693426518796,
+"M0": 15.563743067117827
+}
+},
+"KXNBAGAME-26OCT20BOSDET": {
+"T0": 221.0,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 723.0,
+"sportsbook": {
+"t": "2026-10-20T18:47:57Z",
+"T0": 221.0,
+"M0": -1.5,
+"n_books": 14
+},
+"kalshi": {
+"T0": 220.6584222019199,
+"M0": -0.8722520066477983
+}
+},
+"KXNBAGAME-26OCT20OKCSAS": {
+"T0": 230.5,
+"M0": -1.25,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 24.0,
+"sportsbook": {
+"t": "2026-10-21T01:49:36Z",
+"T0": 230.5,
+"M0": -1.25,
+"n_books": 14
+},
+"kalshi": {
+"T0": 230.42555409400927,
+"M0": -0.253626108331531
+}
+},
+"KXNBAGAME-26OCT20PHINYK": {
+"T0": 231.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 36.0,
+"sportsbook": {
+"t": "2026-10-20T22:59:24Z",
+"T0": 231.5,
+"M0": 4.5,
+"n_books": 14
+},
+"kalshi": {
+"T0": 231.86287423892782,
+"M0": 4.195618017162474
+}
+},
+"KXNBAGAME-26OCT21ATLORL": {
+"T0": 236.38069009047894,
+"M0": 6.032138976845204,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-21T21:53:28Z",
+"T0": 233.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.38069009047894,
+"M0": 6.032138976845204
+}
+},
+"KXNBAGAME-26OCT21CHABKN": {
+"T0": 220.10819498628126,
+"M0": 0.33447725451236465,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-21T21:53:28Z",
+"T0": 220.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 220.10819498628126,
+"M0": 0.33447725451236465
+}
+},
+"KXNBAGAME-26OCT21CHITOR": {
+"T0": 238.4224402084722,
+"M0": 10.827949886190893,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-21T21:53:28Z",
+"T0": 237.5,
+"M0": 10.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 238.4224402084722,
+"M0": 10.827949886190893
+}
+},
+"KXNBAGAME-26OCT21DALHOU": {
+"T0": 230.5,
+"M0": 9.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 900.0,
+"sportsbook": {
+"t": "2026-10-22T00:15:00Z",
+"T0": 230.5,
+"M0": 9.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 230.41579132481945,
+"M0": 10.27762934964484
+}
+},
+"KXNBAGAME-26OCT21GSWLAL": {
+"T0": 233.5,
+"M0": 6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 184.0,
+"sportsbook": {
+"t": "2026-10-22T01:56:56Z",
+"T0": 233.5,
+"M0": 6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 233.6644740216102,
+"M0": 6.299716178914778
+}
+},
+"KXNBAGAME-26OCT21INDNOP": {
+"T0": 238.5,
+"M0": -3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 257.0,
+"sportsbook": {
+"t": "2026-10-21T23:55:43Z",
+"T0": 238.5,
+"M0": -3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 239.28901975102727,
+"M0": -2.0203723990560434
+}
+},
+"KXNBAGAME-26OCT21MILWAS": {
+"T0": 233.31787202675406,
+"M0": 3.9039352911869543,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-21T21:53:28Z",
+"T0": 238.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 233.31787202675406,
+"M0": 3.9039352911869543
+}
+},
+"KXNBAGAME-26OCT21MINMIA": {
+"T0": 243.34519000085396,
+"M0": 1.4664292455889836,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-21T21:53:28Z",
+"T0": 240.5,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 243.34519000085396,
+"M0": 1.4664292455889836
+}
+},
+"KXNBAGAME-26OCT21PHXPOR": {
+"T0": 232.5,
+"M0": 3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 184.0,
+"sportsbook": {
+"t": "2026-10-22T01:56:56Z",
+"T0": 232.5,
+"M0": 3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 232.92856920830468,
+"M0": 3.528735520157298
+}
+},
+"KXNBAGAME-26OCT21SACLAC": {
+"T0": 226.5,
+"M0": 5.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 1.0,
+"sportsbook": {
+"t": "2026-10-22T02:29:59Z",
+"T0": 226.5,
+"M0": 5.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.0163687054373,
+"M0": 4.5119787504893765
+}
+},
+"KXNBAGAME-26OCT21UTAMEM": {
+"T0": 241.5,
+"M0": 1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 257.0,
+"sportsbook": {
+"t": "2026-10-21T23:55:43Z",
+"T0": 241.5,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 241.83315523829452,
+"M0": 1.4386314040006738
+}
+},
+"KXNBAGAME-26OCT22CLEPHI": {
+"T0": 236.95968412425256,
+"M0": 1.7917122258113807,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-22T19:50:12Z",
+"T0": 236.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.95968412425256,
+"M0": 1.7917122258113807
+}
+},
+"KXNBAGAME-26OCT22DENOKC": {
+"T0": 236.5,
+"M0": 8.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 31.0,
+"sportsbook": {
+"t": "2026-10-23T01:29:29Z",
+"T0": 236.5,
+"M0": 8.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.8512257928316,
+"M0": 7.782452777250384
+}
+},
+"KXNBAGAME-26OCT23ATLCHA": {
+"T0": 226.5,
+"M0": -2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-10-23T22:59:30Z",
+"T0": 226.5,
+"M0": -2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 226.82632780668197,
+"M0": -2.024251228107488
+}
+},
+"KXNBAGAME-26OCT23CHIMIL": {
+"T0": 240.5,
+"M0": 1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 14.0,
+"sportsbook": {
+"t": "2026-10-23T19:59:46Z",
+"T0": 240.5,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 241.13873723524966,
+"M0": 1.2409272229259898
+}
+},
+"KXNBAGAME-26OCT23DALIND": {
+"T0": 241.5,
+"M0": 7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-10-23T22:59:30Z",
+"T0": 241.5,
+"M0": 7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 242.51019292492086,
+"M0": 5.5072717165674305
+}
+},
+"KXNBAGAME-26OCT23DETMIA": {
+"T0": 235.5,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 5.0,
+"sportsbook": {
+"t": "2026-10-23T23:59:55Z",
+"T0": 235.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 235.55797664011305,
+"M0": -1.4521004370648711
+}
+},
+"KXNBAGAME-26OCT23HOUSAS": {
+"T0": 224.5467749657407,
+"M0": 4.775360416444215,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-24T00:24:22Z",
+"T0": 224.5,
+"M0": 5.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 224.5467749657407,
+"M0": 4.775360416444215
+}
+},
+"KXNBAGAME-26OCT23LACLAL": {
+"T0": 225.82685488805788,
+"M0": 8.935849901433471,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-24T00:24:22Z",
+"T0": 225.5,
+"M0": 8.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 225.82685488805788,
+"M0": 8.935849901433471
+}
+},
+"KXNBAGAME-26OCT23MEMGSW": {
+"T0": 236.83819051439627,
+"M0": 3.692032839819504,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-24T00:24:22Z",
+"T0": 236.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.83819051439627,
+"M0": 3.692032839819504
+}
+},
+"KXNBAGAME-26OCT23MINORL": {
+"T0": 234.5,
+"M0": 1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-10-23T22:59:30Z",
+"T0": 234.5,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 234.39508037988318,
+"M0": 0.5731226402994878
+}
+},
+"KXNBAGAME-26OCT23NOPUTA": {
+"T0": 239.24687344715886,
+"M0": 0.1251022633304757,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-24T00:24:22Z",
+"T0": 239.0,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 239.24687344715886,
+"M0": 0.1251022633304757
+}
+},
+"KXNBAGAME-26OCT23NYKBOS": {
+"T0": 220.5,
+"M0": 2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-10-23T22:59:30Z",
+"T0": 220.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 220.43931089994737,
+"M0": 3.9173461314523905
+}
+},
+"KXNBAGAME-26OCT23PORSAC": {
+"T0": 232.62573789615448,
+"M0": -10.570761150731727,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-24T00:24:22Z",
+"T0": 232.5,
+"M0": -9.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 232.62573789615448,
+"M0": -10.570761150731727
+}
+},
+"KXNBAGAME-26OCT23TORWAS": {
+"T0": 236.5,
+"M0": -8.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 30.0,
+"sportsbook": {
+"t": "2026-10-23T22:59:30Z",
+"T0": 236.5,
+"M0": -8.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.0891982846301,
+"M0": -9.135069196686885
+}
+},
+"KXNBAGAME-26OCT24BKNCLE": {
+"T0": 228.5,
+"M0": 11.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 1622.0,
+"sportsbook": {
+"t": "2026-10-24T23:02:58Z",
+"T0": 228.5,
+"M0": 11.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 229.15104786770758,
+"M0": 12.434460017088767
+}
+},
+"KXNBAGAME-26OCT24GSWPHX": {
+"T0": 221.5,
+"M0": 9.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 84.0,
+"sportsbook": {
+"t": "2026-10-25T01:58:36Z",
+"T0": 221.5,
+"M0": 9.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 224.1024484995777,
+"M0": 9.860342767756677
+}
+},
+"KXNBAGAME-26OCT24HOUATL": {
+"T0": 227.5,
+"M0": -0.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 424.0,
+"sportsbook": {
+"t": "2026-10-25T00:22:56Z",
+"T0": 227.5,
+"M0": -0.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.32608037973262,
+"M0": 4.0490742395302135
+}
+},
+"KXNBAGAME-26OCT24MIACHA": {
+"T0": 228.0,
+"M0": -3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 1474.0,
+"sportsbook": {
+"t": "2026-10-24T21:35:26Z",
+"T0": 228.0,
+"M0": -3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 228.1588686337845,
+"M0": -4.405770618571083
+}
+},
+"KXNBAGAME-26OCT24MILPHI": {
+"T0": 234.5,
+"M0": 12.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 1622.0,
+"sportsbook": {
+"t": "2026-10-24T23:02:58Z",
+"T0": 234.5,
+"M0": 12.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 234.58589520243436,
+"M0": 12.951892806372072
+}
+},
+"KXNBAGAME-26OCT24NOPDEN": {
+"T0": 239.5,
+"M0": 11.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 59.0,
+"sportsbook": {
+"t": "2026-10-25T00:59:01Z",
+"T0": 239.5,
+"M0": 11.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 239.51107943070804,
+"M0": 11.142706290883538
+}
+},
+"KXNBAGAME-26OCT24SASDAL": {
+"T0": 229.5,
+"M0": -14.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 537.0,
+"sportsbook": {
+"t": "2026-10-24T23:51:03Z",
+"T0": 229.5,
+"M0": -14.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.79060042872192,
+"M0": -14.853410902167823
+}
+},
+"KXNBAGAME-26OCT24WASCHI": {
+"T0": 244.5,
+"M0": 1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 537.0,
+"sportsbook": {
+"t": "2026-10-24T23:51:03Z",
+"T0": 244.5,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 245.1039173468153,
+"M0": 1.536538545892455
+}
+},
+"KXNBAGAME-26OCT25DETPHI": {
+"T0": 228.5,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 22.0,
+"sportsbook": {
+"t": "2026-10-25T23:29:38Z",
+"T0": 228.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 227.76411069617316,
+"M0": -1.921790026295838
+}
+},
+"KXNBAGAME-26OCT25INDBKN": {
+"T0": 231.5,
+"M0": -5.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 6.0,
+"sportsbook": {
+"t": "2026-10-25T21:59:54Z",
+"T0": 231.5,
+"M0": -5.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 230.83095665065082,
+"M0": -6.026694062106088
+}
+},
+"KXNBAGAME-26OCT25LACOKC": {
+"T0": 222.75,
+"M0": 16.0,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 17.0,
+"sportsbook": {
+"t": "2026-10-25T22:59:43Z",
+"T0": 222.75,
+"M0": 16.0,
+"n_books": 13
+},
+"kalshi": {
+"T0": 222.31434386153987,
+"M0": 16.977908260143266
+}
+},
+"KXNBAGAME-26OCT25LALUTA": {
+"T0": 238.2511631341078,
+"M0": -5.996503226704434,
+"source": "KALSHI_PREGAME_FIT",
+"age_s": 60.0,
+"sportsbook": {
+"t": "2026-10-25T03:26:55Z",
+"T0": 236.5,
+"M0": -5.75,
+"n_books": 12
+},
+"kalshi": {
+"T0": 238.2511631341078,
+"M0": -5.996503226704434
+}
+},
+"KXNBAGAME-26OCT25MEMSAC": {
+"T0": 235.5,
+"M0": -3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 10.0,
+"sportsbook": {
+"t": "2026-10-26T00:59:50Z",
+"T0": 235.5,
+"M0": -3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.21278743242019,
+"M0": -4.897683961977378
+}
+},
+"KXNBAGAME-26OCT25ORLNYK": {
+"T0": 224.5,
+"M0": 6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 17.0,
+"sportsbook": {
+"t": "2026-10-25T22:59:43Z",
+"T0": 224.5,
+"M0": 6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 216.68726929547648,
+"M0": 11.330157407451352
+}
+},
+"KXNBAGAME-26OCT25TORMIN": {
+"T0": 228.5,
+"M0": 3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 17.0,
+"sportsbook": {
+"t": "2026-10-25T22:59:43Z",
+"T0": 228.5,
+"M0": 3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 225.09801177434912,
+"M0": 5.128215156130992
+}
+},
+"KXNBAGAME-26OCT27BKNBOS": {
+"T0": 223.5,
+"M0": 12.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 14.0,
+"sportsbook": {
+"t": "2026-10-27T23:29:46Z",
+"T0": 223.5,
+"M0": 12.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 223.6511851648212,
+"M0": 11.876829339232245
+}
+},
+"KXNBAGAME-26OCT27DETNYK": {
+"T0": 220.5,
+"M0": 4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 28.0,
+"sportsbook": {
+"t": "2026-10-27T23:59:32Z",
+"T0": 220.5,
+"M0": 4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 220.41068916548375,
+"M0": 3.8153620101130485
+}
+},
+"KXNBAGAME-26OCT27PORLAL": {
+"T0": 233.5,
+"M0": 1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 38.0,
+"sportsbook": {
+"t": "2026-10-28T02:59:22Z",
+"T0": 233.5,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 235.26112321890452,
+"M0": 0.5693431822069073
+}
+},
+"KXNBAGAME-26OCT27SACSAS": {
+"T0": 232.5,
+"M0": 19.0,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 28.0,
+"sportsbook": {
+"t": "2026-10-27T23:59:32Z",
+"T0": 232.5,
+"M0": 19.0,
+"n_books": 13
+},
+"kalshi": {
+"T0": 232.02522841962463,
+"M0": 19.107111807876677
+}
+},
+"KXNBAGAME-26OCT29CLEATL": {
+"T0": 238.0,
+"M0": 1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 793.0,
+"sportsbook": {
+"t": "2026-10-29T23:46:47Z",
+"T0": 238.0,
+"M0": 1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 237.77817466226207,
+"M0": 0.626797995816716
+}
+},
+"KXNBAGAME-26OCT29MEMPOR": {
+"T0": 232.5,
+"M0": 8.0,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 28.0,
+"sportsbook": {
+"t": "2026-10-30T01:59:32Z",
+"T0": 232.5,
+"M0": 8.0,
+"n_books": 13
+},
+"kalshi": {
+"T0": 233.3027166076489,
+"M0": 7.694742145675988
+}
+},
+"KXNBAGAME-26OCT29SACNOP": {
+"T0": 235.0,
+"M0": 6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 793.0,
+"sportsbook": {
+"t": "2026-10-29T23:46:47Z",
+"T0": 235.0,
+"M0": 6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 235.01680015616887,
+"M0": 6.280029490047724
+}
+},
+"KXNBAGAME-26OCT30CHAWAS": {
+"T0": 218.5,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 25.0,
+"sportsbook": {
+"t": "2026-10-30T22:59:35Z",
+"T0": 218.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 218.85334106314286,
+"M0": -0.8227197010467222
+}
+},
+"KXNBAGAME-26OCT30CHIBOS": {
+"T0": 236.0,
+"M0": 14.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 9.0,
+"sportsbook": {
+"t": "2026-10-30T23:29:51Z",
+"T0": 236.0,
+"M0": 14.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.38690979475388,
+"M0": 14.249042170716322
+}
+},
+"KXNBAGAME-26OCT30DENPHX": {
+"T0": 231.5,
+"M0": -4.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 22.0,
+"sportsbook": {
+"t": "2026-10-31T01:59:38Z",
+"T0": 231.5,
+"M0": -4.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 231.51333596568625,
+"M0": -3.9155544644383724
+}
+},
+"KXNBAGAME-26OCT30DETBKN": {
+"T0": 221.5,
+"M0": -7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 9.0,
+"sportsbook": {
+"t": "2026-10-30T23:29:51Z",
+"T0": 221.5,
+"M0": -7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 222.24283854073028,
+"M0": -8.127802208235153
+}
+},
+"KXNBAGAME-26OCT30HOUDAL": {
+"T0": 223.5,
+"M0": -5.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 24.0,
+"sportsbook": {
+"t": "2026-10-30T23:59:36Z",
+"T0": 223.5,
+"M0": -5.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 223.56808420261316,
+"M0": -5.507165765129628
+}
+},
+"KXNBAGAME-26OCT30INDMIA": {
+"T0": 237.5,
+"M0": 8.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 24.0,
+"sportsbook": {
+"t": "2026-10-30T23:59:36Z",
+"T0": 237.5,
+"M0": 8.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 236.85768102929808,
+"M0": 8.574513117499706
+}
+},
+"KXNBAGAME-26OCT30LACMIN": {
+"T0": 223.5,
+"M0": 7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 24.0,
+"sportsbook": {
+"t": "2026-10-30T23:59:36Z",
+"T0": 223.5,
+"M0": 7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 223.28129542603853,
+"M0": 6.570864495039743
+}
+},
+"KXNBAGAME-26OCT30LALGSW": {
+"T0": 234.5,
+"M0": -3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 22.0,
+"sportsbook": {
+"t": "2026-10-31T01:59:38Z",
+"T0": 234.5,
+"M0": -3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 235.13641224125917,
+"M0": -2.3501344013664465
+}
+},
+"KXNBAGAME-26OCT30NYKPHI": {
+"T0": 224.5,
+"M0": -3.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 9.0,
+"sportsbook": {
+"t": "2026-10-30T23:29:51Z",
+"T0": 224.5,
+"M0": -3.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 224.52007929816364,
+"M0": -2.8165849815428885
+}
+},
+"KXNBAGAME-26OCT30ORLTOR": {
+"T0": 227.0,
+"M0": 5.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 9.0,
+"sportsbook": {
+"t": "2026-10-30T23:29:51Z",
+"T0": 227.0,
+"M0": 5.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 226.74432271443018,
+"M0": 5.832806451926388
+}
+},
+"KXNBAGAME-26OCT31ATLNOP": {
+"T0": 239.5,
+"M0": -5.0,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 14.0,
+"sportsbook": {
+"t": "2026-10-31T22:59:46Z",
+"T0": 239.5,
+"M0": -5.0,
+"n_books": 13
+},
+"kalshi": {
+"T0": 239.72151429753666,
+"M0": -4.835660617503265
+}
+},
+"KXNBAGAME-26OCT31CLEMIL": {
+"T0": 235.5,
+"M0": -9.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 14.0,
+"sportsbook": {
+"t": "2026-10-31T23:59:46Z",
+"T0": 235.5,
+"M0": -9.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 235.21536957311622,
+"M0": -8.820932975318172
+}
+},
+"KXNBAGAME-26OCT31MINSAS": {
+"T0": 229.5,
+"M0": 12.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 14.0,
+"sportsbook": {
+"t": "2026-10-31T23:59:46Z",
+"T0": 229.5,
+"M0": 12.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 229.39055236200932,
+"M0": 12.689421959960129
+}
+},
+"KXNBAGAME-26OCT31OKCHOU": {
+"T0": 219.5,
+"M0": 2.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 29.0,
+"sportsbook": {
+"t": "2026-11-01T00:29:31Z",
+"T0": 219.5,
+"M0": 2.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 219.71141750589322,
+"M0": 2.9458018127245538
+}
+},
+"KXNBAGAME-26OCT31PHICHA": {
+"T0": 212.5,
+"M0": -1.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 14.0,
+"sportsbook": {
+"t": "2026-10-31T21:59:46Z",
+"T0": 212.5,
+"M0": -1.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 211.78678113712877,
+"M0": -0.6326543783538909
+}
+},
+"KXNBAGAME-26OCT31PORUTA": {
+"T0": 233.5,
+"M0": -6.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 4.0,
+"sportsbook": {
+"t": "2026-10-31T18:59:56Z",
+"T0": 233.5,
+"M0": -6.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 232.9304129832858,
+"M0": -6.856358905383047
+}
+},
+"KXNBAGAME-26OCT31SACMEM": {
+"T0": 227.5,
+"M0": 7.5,
+"source": "SPORTSBOOK_CONSENSUS",
+"age_s": 14.0,
+"sportsbook": {
+"t": "2026-10-31T23:59:46Z",
+"T0": 227.5,
+"M0": 7.5,
+"n_books": 13
+},
+"kalshi": {
+"T0": 229.30865106298523,
+"M0": 7.552318025989479
+}
+}
+}
+}

@@ -1,0 +1,155 @@
+{
+ "games_scanned": 6,
+ "games_skipped": 0,
+ "snapshots_10s": 6017,
+ "lp_solved": 5999,
+ "unit_cost_quantiles": {
+  "q": [
+   0.001,
+   0.01,
+   0.1,
+   0.5,
+   0.9,
+   0.99
+  ],
+  "v": [
+   0.9934,
+   1.0027,
+   1.0115,
+   1.0121,
+   1.0147,
+   1.0232
+  ]
+ },
+ "hits": 21,
+ "hits_live": 21,
+ "hit_share": 0.003500583430571762,
+ "hit_classes": {
+  "SAME_VARIABLE_A": 15,
+  "SAME_VARIABLE_M": 3,
+  "SAME_VARIABLE_T": 1,
+  "SAME_VARIABLE_H": 2
+ },
+ "games_with_hits": 4,
+ "windows": 9,
+ "score_decreases_seen": 2,
+ "bounds_cents": {
+  "T": {
+   "n": 168,
+   "L_all_minus_bid_med": -8.6405,
+   "ask_minus_U_all_med": -8.6725,
+   "L_cross_minus_bid_med": -39.073,
+   "ask_minus_U_cross_med": -39.694,
+   "spread_med": 1.0,
+   "cross_bound_width_med": 80.342,
+   "all_bound_width_med": 17.922,
+   "share_L_all_above_bid": 0.011904761904761904,
+   "share_L_cross_above_bid": 0.0
+  },
+  "M": {
+   "n": 168,
+   "L_all_minus_bid_med": -6.735999999999997,
+   "ask_minus_U_all_med": -6.725000000000001,
+   "L_cross_minus_bid_med": -43.048,
+   "ask_minus_U_cross_med": -44.298,
+   "spread_med": 1.0,
+   "cross_bound_width_med": 88.578,
+   "all_bound_width_med": 14.4575,
+   "share_L_all_above_bid": 0.005952380952380952,
+   "share_L_cross_above_bid": 0.0
+  },
+  "H": {
+   "n": 168,
+   "L_all_minus_bid_med": -11.631999999999998,
+   "ask_minus_U_all_med": -10.665,
+   "L_cross_minus_bid_med": -41.373999999999995,
+   "ask_minus_U_cross_med": -41.455,
+   "spread_med": 3.0,
+   "cross_bound_width_med": 86.092,
+   "all_bound_width_med": 25.325,
+   "share_L_all_above_bid": 0.023809523809523808,
+   "share_L_cross_above_bid": 0.011904761904761904
+  },
+  "A": {
+   "n": 167,
+   "L_all_minus_bid_med": -11.570999999999998,
+   "ask_minus_U_all_med": -10.716000000000001,
+   "L_cross_minus_bid_med": -41.618,
+   "ask_minus_U_cross_med": -41.43000000000001,
+   "spread_med": 3.0,
+   "cross_bound_width_med": 86.799,
+   "all_bound_width_med": 25.296,
+   "share_L_all_above_bid": 0.005988023952095809,
+   "share_L_cross_above_bid": 0.0
+  }
+ },
+ "maker_all_join": {
+  "n": 204,
+  "locked_if_all_fill_med_c": 6.0,
+  "classes": {
+   "ONE_LEG_DETERMINED": 201,
+   "SAME_VARIABLE_H": 1,
+   "SAME_VARIABLE_A": 2
+  }
+ },
+ "windows_summary": {
+  "n": 9,
+  "locked_positive": 9,
+  "locked_positive_fee_ceil": 0,
+  "locked_positive_without_buffer_only": 0,
+  "total_locked_at_displayed_units_fee_ceil": 0.0,
+  "n_positive_at_displayed_units_fee_ceil": 0,
+  "median_locked_per_unit": 0.0066,
+  "median_legs": 2.0,
+  "le4_legs": 9,
+  "median_window_s": 20.0,
+  "by_period": {
+   "3.0": 4,
+   "4.0": 5
+  },
+  "last2min_or_ot": 1,
+  "by_split": {
+   "forward": 9
+  },
+  "ioc_0p5s": {
+   "n": 9,
+   "complete": 0,
+   "total_pnl": -0.285,
+   "mean_pnl": -0.0317,
+   "worst": -0.063,
+   "losers": 9
+  },
+  "ioc_2s": {
+   "n": 9,
+   "complete": 0,
+   "total_pnl": -0.175,
+   "mean_pnl": -0.0194,
+   "worst": -0.063,
+   "losers": 7
+  },
+  "ioc_scarce_first": {
+   "n": 9,
+   "complete": 0,
+   "total_pnl": 0.003,
+   "mean_pnl": 0.0003,
+   "worst": 0.0,
+   "losers": 0
+  },
+  "maker_CONS": {
+   "n": 9,
+   "complete": 0,
+   "total_pnl": -0.111,
+   "mean_pnl": -0.0124,
+   "worst": -0.051,
+   "losers": 3
+  },
+  "maker_BASE": {
+   "n": 9,
+   "complete": 0,
+   "total_pnl": -0.111,
+   "mean_pnl": -0.0124,
+   "worst": -0.051,
+   "losers": 3
+  }
+ }
+}

@@ -1,0 +1,2018 @@
+[
+ {
+  "game": "KXNBAGAME-26NOV10LACPHX",
+  "split": "forward",
+  "home": "PHX",
+  "away": "LAC",
+  "t_ns": 1794368664488765763,
+  "utc": "2026-11-11T03:44:24.488766Z",
+  "period": 3.0,
+  "clock_s": 219.0,
+  "score_home": 91,
+  "score_away": 59,
+  "final": [
+   133.0,
+   110.0
+  ],
+  "cls": "SAME_VARIABLE_A",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC116",
+    "side": "YES",
+    "settles_yes_if": "away points > 115.5",
+    "price_c": 2.0,
+    "qty": 1,
+    "displayed_size": 2802.35,
+    "yes_bid": 1.0,
+    "yes_ask": 2.0,
+    "taker_fee": 0.00137,
+    "result": "no"
+   },
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+    "side": "NO",
+    "settles_yes_if": "away points > 117.5",
+    "price_c": 97.0,
+    "qty": 1,
+    "displayed_size": 0.01,
+    "yes_bid": 3.0,
+    "yes_ask": 4.0,
+    "taker_fee": 0.00204,
+    "result": "no"
+   }
+  ],
+  "cost": 0.9934,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.0066,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.0066,
+  "worst_scores": [
+   [
+    88,
+    56
+   ],
+   [
+    88,
+    57
+   ],
+   [
+    88,
+    58
+   ],
+   [
+    88,
+    59
+   ],
+   [
+    88,
+    60
+   ],
+   [
+    88,
+    61
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 51092,
+    "legs_paying": [
+     "LAC116:YES"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     118,
+     329
+    ],
+    "T": [
+     206,
+     657
+    ],
+    "M": [
+     -241,
+     211
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 14492,
+    "legs_paying": [
+     "LAC118:NO"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     56,
+     115
+    ],
+    "T": [
+     144,
+     444
+    ],
+    "M": [
+     -27,
+     273
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 482,
+    "legs_paying": [
+     "LAC116:YES",
+     "LAC118:NO"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     116,
+     117
+    ],
+    "T": [
+     204,
+     446
+    ],
+    "M": [
+     -29,
+     213
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 10.0,
+  "window_hits": 1,
+  "max_leg_quote_age_s": 2.113335976,
+  "lp_value": 0.99341,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.0066,
+  "ioc_0p5s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_2s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.0,
+    0.01
+   ],
+   "first_leg": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+   "complete": false,
+   "cash": -0.0097,
+   "settlement": 0.01,
+   "pnl": 0.0003
+  },
+  "same_side_taker_volume_next_10s": [
+   0.0,
+   0.0
+  ],
+  "maker_CONS": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  },
+  "maker_BASE": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  }
+ },
+ {
+  "game": "KXNBAGAME-26NOV10LACPHX",
+  "split": "forward",
+  "home": "PHX",
+  "away": "LAC",
+  "t_ns": 1794368714488765763,
+  "utc": "2026-11-11T03:45:14.488766Z",
+  "period": 3.0,
+  "clock_s": 193.0,
+  "score_home": 91,
+  "score_away": 59,
+  "final": [
+   133.0,
+   110.0
+  ],
+  "cls": "SAME_VARIABLE_A",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC112",
+    "side": "YES",
+    "settles_yes_if": "away points > 111.5",
+    "price_c": 2.0,
+    "qty": 1,
+    "displayed_size": 2000.0,
+    "yes_bid": 1.0,
+    "yes_ask": 2.0,
+    "taker_fee": 0.00137,
+    "result": "no"
+   },
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+    "side": "NO",
+    "settles_yes_if": "away points > 117.5",
+    "price_c": 97.0,
+    "qty": 1,
+    "displayed_size": 0.01,
+    "yes_bid": 3.0,
+    "yes_ask": 4.0,
+    "taker_fee": 0.00204,
+    "result": "no"
+   }
+  ],
+  "cost": 0.9934,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.0066,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.0066,
+  "worst_scores": [
+   [
+    88,
+    56
+   ],
+   [
+    88,
+    57
+   ],
+   [
+    88,
+    58
+   ],
+   [
+    88,
+    59
+   ],
+   [
+    88,
+    60
+   ],
+   [
+    88,
+    61
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 51092,
+    "legs_paying": [
+     "LAC112:YES"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     118,
+     329
+    ],
+    "T": [
+     206,
+     657
+    ],
+    "M": [
+     -241,
+     211
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 13528,
+    "legs_paying": [
+     "LAC118:NO"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     56,
+     111
+    ],
+    "T": [
+     144,
+     440
+    ],
+    "M": [
+     -23,
+     273
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 1446,
+    "legs_paying": [
+     "LAC112:YES",
+     "LAC118:NO"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     112,
+     117
+    ],
+    "T": [
+     200,
+     446
+    ],
+    "M": [
+     -29,
+     217
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 20.0,
+  "window_hits": 2,
+  "max_leg_quote_age_s": 3.038941644,
+  "lp_value": 0.99341,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.0066,
+  "ioc_0p5s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_2s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.0,
+    0.01
+   ],
+   "first_leg": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+   "complete": false,
+   "cash": -0.0097,
+   "settlement": 0.01,
+   "pnl": 0.0003
+  },
+  "same_side_taker_volume_next_10s": [
+   0.0,
+   0.0
+  ],
+  "maker_CONS": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  },
+  "maker_BASE": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  }
+ },
+ {
+  "game": "KXNBAGAME-26NOV10LACPHX",
+  "split": "forward",
+  "home": "PHX",
+  "away": "LAC",
+  "t_ns": 1794368774488765763,
+  "utc": "2026-11-11T03:46:14.488766Z",
+  "period": 3.0,
+  "clock_s": 157.0,
+  "score_home": 91,
+  "score_away": 62,
+  "final": [
+   133.0,
+   110.0
+  ],
+  "cls": "SAME_VARIABLE_A",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC116",
+    "side": "YES",
+    "settles_yes_if": "away points > 115.5",
+    "price_c": 2.0,
+    "qty": 1,
+    "displayed_size": 2252.0,
+    "yes_bid": 1.0,
+    "yes_ask": 2.0,
+    "taker_fee": 0.00137,
+    "result": "no"
+   },
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+    "side": "NO",
+    "settles_yes_if": "away points > 117.5",
+    "price_c": 97.0,
+    "qty": 1,
+    "displayed_size": 0.01,
+    "yes_bid": 3.0,
+    "yes_ask": 5.0,
+    "taker_fee": 0.00204,
+    "result": "no"
+   }
+  ],
+  "cost": 0.9934,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.0066,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.0066,
+  "worst_scores": [
+   [
+    88,
+    59
+   ],
+   [
+    88,
+    60
+   ],
+   [
+    88,
+    61
+   ],
+   [
+    88,
+    62
+   ],
+   [
+    88,
+    63
+   ],
+   [
+    88,
+    64
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 51092,
+    "legs_paying": [
+     "LAC116:YES"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     118,
+     329
+    ],
+    "T": [
+     206,
+     657
+    ],
+    "M": [
+     -241,
+     211
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 13766,
+    "legs_paying": [
+     "LAC118:NO"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     59,
+     115
+    ],
+    "T": [
+     147,
+     444
+    ],
+    "M": [
+     -27,
+     270
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 482,
+    "legs_paying": [
+     "LAC116:YES",
+     "LAC118:NO"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     116,
+     117
+    ],
+    "T": [
+     204,
+     446
+    ],
+    "M": [
+     -29,
+     213
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 10.0,
+  "window_hits": 1,
+  "max_leg_quote_age_s": 2.337391315,
+  "lp_value": 0.99341,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.0066,
+  "ioc_0p5s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_2s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.0,
+    0.01
+   ],
+   "first_leg": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+   "complete": false,
+   "cash": -0.0097,
+   "settlement": 0.01,
+   "pnl": 0.0003
+  },
+  "same_side_taker_volume_next_10s": [
+   0.0,
+   0.0
+  ],
+  "maker_CONS": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.96,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  },
+  "maker_BASE": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.96,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  }
+ },
+ {
+  "game": "KXNBAGAME-26NOV10LACPHX",
+  "split": "forward",
+  "home": "PHX",
+  "away": "LAC",
+  "t_ns": 1794368844488765763,
+  "utc": "2026-11-11T03:47:24.488766Z",
+  "period": 3.0,
+  "clock_s": 146.0,
+  "score_home": 91,
+  "score_away": 62,
+  "final": [
+   133.0,
+   110.0
+  ],
+  "cls": "SAME_VARIABLE_A",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC116",
+    "side": "YES",
+    "settles_yes_if": "away points > 115.5",
+    "price_c": 2.0,
+    "qty": 1,
+    "displayed_size": 2000.0,
+    "yes_bid": 1.0,
+    "yes_ask": 2.0,
+    "taker_fee": 0.00137,
+    "result": "no"
+   },
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+    "side": "NO",
+    "settles_yes_if": "away points > 117.5",
+    "price_c": 97.0,
+    "qty": 1,
+    "displayed_size": 0.01,
+    "yes_bid": 3.0,
+    "yes_ask": 4.0,
+    "taker_fee": 0.00204,
+    "result": "no"
+   }
+  ],
+  "cost": 0.9934,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.0066,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.0066,
+  "worst_scores": [
+   [
+    88,
+    59
+   ],
+   [
+    88,
+    60
+   ],
+   [
+    88,
+    61
+   ],
+   [
+    88,
+    62
+   ],
+   [
+    88,
+    63
+   ],
+   [
+    88,
+    64
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 51092,
+    "legs_paying": [
+     "LAC116:YES"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     118,
+     329
+    ],
+    "T": [
+     206,
+     657
+    ],
+    "M": [
+     -241,
+     211
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 13766,
+    "legs_paying": [
+     "LAC118:NO"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     59,
+     115
+    ],
+    "T": [
+     147,
+     444
+    ],
+    "M": [
+     -27,
+     270
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 482,
+    "legs_paying": [
+     "LAC116:YES",
+     "LAC118:NO"
+    ],
+    "H": [
+     88,
+     329
+    ],
+    "A": [
+     116,
+     117
+    ],
+    "T": [
+     204,
+     446
+    ],
+    "M": [
+     -29,
+     213
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 130.0,
+  "window_hits": 9,
+  "max_leg_quote_age_s": 2.561868408,
+  "lp_value": 0.99341,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.0066,
+  "ioc_0p5s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_2s": {
+   "filled": [
+    0.0,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0097,
+   "settlement": 0.01,
+   "pnl": 0.0003
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.0,
+    0.01
+   ],
+   "first_leg": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+   "complete": false,
+   "cash": -0.0097,
+   "settlement": 0.01,
+   "pnl": 0.0003
+  },
+  "same_side_taker_volume_next_10s": [
+   0.0,
+   0.0
+  ],
+  "maker_CONS": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  },
+  "maker_BASE": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  }
+ },
+ {
+  "game": "KXNBAGAME-26NOV10LACPHX",
+  "split": "forward",
+  "home": "PHX",
+  "away": "LAC",
+  "t_ns": 1794370244488765763,
+  "utc": "2026-11-11T04:10:44.488766Z",
+  "period": 4.0,
+  "clock_s": 401.0,
+  "score_home": 115,
+  "score_away": 89,
+  "final": [
+   133.0,
+   110.0
+  ],
+  "cls": "SAME_VARIABLE_A",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC116",
+    "side": "YES",
+    "settles_yes_if": "away points > 115.5",
+    "price_c": 2.0,
+    "qty": 1,
+    "displayed_size": 2000.0,
+    "yes_bid": 1.0,
+    "yes_ask": 2.0,
+    "taker_fee": 0.00137,
+    "result": "no"
+   },
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+    "side": "NO",
+    "settles_yes_if": "away points > 117.5",
+    "price_c": 97.0,
+    "qty": 1,
+    "displayed_size": 0.01,
+    "yes_bid": 3.0,
+    "yes_ask": 4.0,
+    "taker_fee": 0.00204,
+    "result": "no"
+   }
+  ],
+  "cost": 0.9934,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.0066,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.0066,
+  "worst_scores": [
+   [
+    112,
+    86
+   ],
+   [
+    112,
+    87
+   ],
+   [
+    112,
+    88
+   ],
+   [
+    112,
+    89
+   ],
+   [
+    112,
+    90
+   ],
+   [
+    112,
+    91
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 46004,
+    "legs_paying": [
+     "LAC116:YES"
+    ],
+    "H": [
+     112,
+     329
+    ],
+    "A": [
+     118,
+     329
+    ],
+    "T": [
+     230,
+     657
+    ],
+    "M": [
+     -217,
+     211
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 6536,
+    "legs_paying": [
+     "LAC118:NO"
+    ],
+    "H": [
+     112,
+     329
+    ],
+    "A": [
+     86,
+     115
+    ],
+    "T": [
+     198,
+     444
+    ],
+    "M": [
+     -3,
+     243
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 434,
+    "legs_paying": [
+     "LAC116:YES",
+     "LAC118:NO"
+    ],
+    "H": [
+     112,
+     329
+    ],
+    "A": [
+     116,
+     117
+    ],
+    "T": [
+     228,
+     446
+    ],
+    "M": [
+     -5,
+     213
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 20.0,
+  "window_hits": 2,
+  "max_leg_quote_age_s": 1.93790251,
+  "lp_value": 0.99341,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.0066,
+  "ioc_0p5s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_2s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0311,
+   "settlement": 0.01,
+   "pnl": -0.0211
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.0,
+    0.01
+   ],
+   "first_leg": "KXNBATEAMTOTAL-26NOV10LACPHX-LAC118",
+   "complete": false,
+   "cash": -0.0097,
+   "settlement": 0.01,
+   "pnl": 0.0003
+  },
+  "same_side_taker_volume_next_10s": [
+   0.0,
+   0.0
+  ],
+  "maker_CONS": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  },
+  "maker_BASE": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  }
+ },
+ {
+  "game": "KXNBAGAME-26NOV10MIAUTA",
+  "split": "forward",
+  "home": "UTA",
+  "away": "MIA",
+  "t_ns": 1794371484944909789,
+  "utc": "2026-11-11T04:31:24.944910Z",
+  "period": 4.0,
+  "clock_s": 149.0,
+  "score_home": 99,
+  "score_away": 110,
+  "final": [
+   109.0,
+   115.0
+  ],
+  "cls": "SAME_VARIABLE_M",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBASPREAD-26NOV10MIAUTA-MIA17",
+    "side": "NO",
+    "settles_yes_if": "away team wins by more than 16.5 (home minus away < -16.5)",
+    "price_c": 96.0,
+    "qty": 1,
+    "displayed_size": 0.01,
+    "yes_bid": 4.0,
+    "yes_ask": 5.0,
+    "taker_fee": 0.00269,
+    "result": "no"
+   },
+   {
+    "ticker": "KXNBASPREAD-26NOV10MIAUTA-MIA16",
+    "side": "YES",
+    "settles_yes_if": "away team wins by more than 15.5 (home minus away < -15.5)",
+    "price_c": 3.0,
+    "qty": 1,
+    "displayed_size": 26.99,
+    "yes_bid": 1.0,
+    "yes_ask": 3.0,
+    "taker_fee": 0.00204,
+    "result": "no"
+   }
+  ],
+  "cost": 0.9947,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.0053,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.0053,
+  "worst_scores": [
+   [
+    96,
+    107
+   ],
+   [
+    96,
+    108
+   ],
+   [
+    96,
+    109
+   ],
+   [
+    96,
+    110
+   ],
+   [
+    96,
+    111
+   ],
+   [
+    96,
+    113
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 28088,
+    "legs_paying": [
+     "MIA17:NO"
+    ],
+    "H": [
+     96,
+     329
+    ],
+    "A": [
+     107,
+     329
+    ],
+    "T": [
+     203,
+     657
+    ],
+    "M": [
+     -15,
+     222
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 23653,
+    "legs_paying": [
+     "MIA16:YES"
+    ],
+    "H": [
+     96,
+     312
+    ],
+    "A": [
+     113,
+     329
+    ],
+    "T": [
+     209,
+     641
+    ],
+    "M": [
+     -233,
+     -17
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 218,
+    "legs_paying": [
+     "MIA17:NO",
+     "MIA16:YES"
+    ],
+    "H": [
+     96,
+     313
+    ],
+    "A": [
+     112,
+     329
+    ],
+    "T": [
+     208,
+     642
+    ],
+    "M": [
+     -16,
+     -16
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 20.0,
+  "window_hits": 2,
+  "max_leg_quote_age_s": 0.181358287,
+  "lp_value": 0.99472,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.0053,
+  "ioc_0p5s": {
+   "filled": [
+    0.01,
+    1
+   ],
+   "complete": false,
+   "cash": -0.0417,
+   "settlement": 0.01,
+   "pnl": -0.0317
+  },
+  "ioc_2s": {
+   "filled": [
+    0.01,
+    1
+   ],
+   "complete": false,
+   "cash": -0.0417,
+   "settlement": 0.01,
+   "pnl": -0.0317
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.01,
+    0.0
+   ],
+   "first_leg": "KXNBASPREAD-26NOV10MIAUTA-MIA17",
+   "complete": false,
+   "cash": -0.0096,
+   "settlement": 0.01,
+   "pnl": 0.0004
+  },
+  "same_side_taker_volume_next_10s": [
+   0.0,
+   20.0
+  ],
+  "maker_CONS": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.96,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  },
+  "maker_BASE": {
+   "filled": [
+    0,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.96,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  }
+ },
+ {
+  "game": "KXNBAGAME-26NOV10MILNYK",
+  "split": "forward",
+  "home": "NYK",
+  "away": "MIL",
+  "t_ns": 1794364622703889369,
+  "utc": "2026-11-11T02:37:02.703889Z",
+  "period": 4.0,
+  "clock_s": 430.0,
+  "score_home": 103,
+  "score_away": 78,
+  "final": [
+   117.0,
+   85.0
+  ],
+  "cls": "SAME_VARIABLE_M",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBASPREAD-26NOV10MILNYK-NYK16",
+    "side": "YES",
+    "settles_yes_if": "home minus away points > 15.5",
+    "price_c": 93.0,
+    "qty": 1,
+    "displayed_size": 0.01,
+    "yes_bid": 92.0,
+    "yes_ask": 93.0,
+    "taker_fee": 0.00456,
+    "result": "yes"
+   },
+   {
+    "ticker": "KXNBASPREAD-26NOV10MILNYK-NYK17",
+    "side": "NO",
+    "settles_yes_if": "home minus away points > 16.5",
+    "price_c": 6.0,
+    "qty": 1,
+    "displayed_size": 1999.0,
+    "yes_bid": 94.0,
+    "yes_ask": 95.0,
+    "taker_fee": 0.00395,
+    "result": "yes"
+   }
+  ],
+  "cost": 0.9985,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.0015,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.0015,
+  "worst_scores": [
+   [
+    100,
+    75
+   ],
+   [
+    100,
+    76
+   ],
+   [
+    100,
+    77
+   ],
+   [
+    100,
+    78
+   ],
+   [
+    100,
+    79
+   ],
+   [
+    100,
+    80
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 29785,
+    "legs_paying": [
+     "NYK17:NO"
+    ],
+    "H": [
+     100,
+     329
+    ],
+    "A": [
+     85,
+     329
+    ],
+    "T": [
+     185,
+     657
+    ],
+    "M": [
+     -229,
+     15
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 28405,
+    "legs_paying": [
+     "NYK16:YES"
+    ],
+    "H": [
+     100,
+     329
+    ],
+    "A": [
+     75,
+     312
+    ],
+    "T": [
+     175,
+     641
+    ],
+    "M": [
+     17,
+     254
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 230,
+    "legs_paying": [
+     "NYK16:YES",
+     "NYK17:NO"
+    ],
+    "H": [
+     100,
+     329
+    ],
+    "A": [
+     84,
+     313
+    ],
+    "T": [
+     184,
+     642
+    ],
+    "M": [
+     16,
+     16
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 10.0,
+  "window_hits": 1,
+  "max_leg_quote_age_s": 0.580816548,
+  "lp_value": 0.99851,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.0015,
+  "ioc_0p5s": {
+   "filled": [
+    0.01,
+    1
+   ],
+   "complete": false,
+   "cash": -0.0733,
+   "settlement": 0.01,
+   "pnl": -0.0633
+  },
+  "ioc_2s": {
+   "filled": [
+    0.01,
+    1
+   ],
+   "complete": false,
+   "cash": -0.0733,
+   "settlement": 0.01,
+   "pnl": -0.0633
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.01,
+    0.0
+   ],
+   "first_leg": "KXNBASPREAD-26NOV10MILNYK-NYK16",
+   "complete": false,
+   "cash": -0.0093,
+   "settlement": 0.01,
+   "pnl": 0.0007
+  },
+  "same_side_taker_volume_next_10s": [
+   30.630000000000003,
+   903.99
+  ],
+  "maker_CONS": {
+   "filled": [
+    0,
+    1
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": -0.0508,
+   "settlement": 0.0,
+   "pnl": -0.0508
+  },
+  "maker_BASE": {
+   "filled": [
+    0,
+    1
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": -0.0508,
+   "settlement": 0.0,
+   "pnl": -0.0508
+  }
+ },
+ {
+  "game": "KXNBAGAME-26NOV10MILNYK",
+  "split": "forward",
+  "home": "NYK",
+  "away": "MIL",
+  "t_ns": 1794365452703889369,
+  "utc": "2026-11-11T02:50:52.703889Z",
+  "period": 4.0,
+  "clock_s": 53.3,
+  "score_home": 117,
+  "score_away": 85,
+  "final": [
+   117.0,
+   85.0
+  ],
+  "cls": "SAME_VARIABLE_T",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBATOTAL-26NOV10MILNYK-211",
+    "side": "YES",
+    "settles_yes_if": "home + away points > 210.5",
+    "price_c": 4.0,
+    "qty": 1,
+    "displayed_size": 500.0,
+    "yes_bid": 3.0,
+    "yes_ask": 4.0,
+    "taker_fee": 0.00269,
+    "result": "no"
+   },
+   {
+    "ticker": "KXNBATOTAL-26NOV10MILNYK-215",
+    "side": "NO",
+    "settles_yes_if": "home + away points > 214.5",
+    "price_c": 95.0,
+    "qty": 1,
+    "displayed_size": 0.1,
+    "yes_bid": 5.0,
+    "yes_ask": 6.0,
+    "taker_fee": 0.00333,
+    "result": "no"
+   }
+  ],
+  "cost": 0.996,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.004,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.004,
+  "worst_scores": [
+   [
+    114,
+    82
+   ],
+   [
+    114,
+    83
+   ],
+   [
+    114,
+    84
+   ],
+   [
+    114,
+    85
+   ],
+   [
+    114,
+    86
+   ],
+   [
+    114,
+    87
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 53162,
+    "legs_paying": [
+     "211:YES"
+    ],
+    "H": [
+     114,
+     329
+    ],
+    "A": [
+     82,
+     329
+    ],
+    "T": [
+     215,
+     657
+    ],
+    "M": [
+     -215,
+     247
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 120,
+    "legs_paying": [
+     "215:NO"
+    ],
+    "H": [
+     114,
+     128
+    ],
+    "A": [
+     82,
+     96
+    ],
+    "T": [
+     196,
+     210
+    ],
+    "M": [
+     18,
+     46
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 70,
+    "legs_paying": [
+     "211:YES",
+     "215:NO"
+    ],
+    "H": [
+     114,
+     132
+    ],
+    "A": [
+     82,
+     100
+    ],
+    "T": [
+     211,
+     214
+    ],
+    "M": [
+     14,
+     50
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 10.0,
+  "window_hits": 1,
+  "max_leg_quote_age_s": 0.024378608,
+  "lp_value": 0.99601,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.004,
+  "ioc_0p5s": {
+   "filled": [
+    1,
+    0.0
+   ],
+   "complete": false,
+   "cash": -0.0427,
+   "settlement": 0.0,
+   "pnl": -0.0427
+  },
+  "ioc_2s": {
+   "filled": [
+    0.0,
+    1
+   ],
+   "complete": false,
+   "cash": -0.9533,
+   "settlement": 1.0,
+   "pnl": 0.0467
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.0,
+    0.0
+   ],
+   "first_leg": "KXNBATOTAL-26NOV10MILNYK-215",
+   "complete": false,
+   "cash": 0,
+   "settlement": 0.0,
+   "pnl": 0.0
+  },
+  "same_side_taker_volume_next_10s": [
+   234.25,
+   106.15000000000002
+  ],
+  "maker_CONS": {
+   "filled": [
+    1,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": -0.0305,
+   "settlement": 0.0,
+   "pnl": -0.0305
+  },
+  "maker_BASE": {
+   "filled": [
+    1,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": -0.0305,
+   "settlement": 0.0,
+   "pnl": -0.0305
+  }
+ },
+ {
+  "game": "KXNBAGAME-26NOV10ORLSAC",
+  "split": "forward",
+  "home": "SAC",
+  "away": "ORL",
+  "t_ns": 1794374172693822355,
+  "utc": "2026-11-11T05:16:12.693822Z",
+  "period": 4.0,
+  "clock_s": 188.0,
+  "score_home": 90,
+  "score_away": 101,
+  "final": [
+   100.0,
+   107.0
+  ],
+  "cls": "SAME_VARIABLE_H",
+  "n_legs": 2,
+  "integer_weights": true,
+  "legs": [
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10ORLSAC-SAC104",
+    "side": "YES",
+    "settles_yes_if": "home points > 103.5",
+    "price_c": 4.0,
+    "qty": 1,
+    "displayed_size": 2261.86,
+    "yes_bid": 3.0,
+    "yes_ask": 4.0,
+    "taker_fee": 0.00269,
+    "result": "no"
+   },
+   {
+    "ticker": "KXNBATEAMTOTAL-26NOV10ORLSAC-SAC108",
+    "side": "NO",
+    "settles_yes_if": "home points > 107.5",
+    "price_c": 95.0,
+    "qty": 1,
+    "displayed_size": 0.01,
+    "yes_bid": 5.0,
+    "yes_ask": 6.0,
+    "taker_fee": 0.00333,
+    "result": "no"
+   }
+  ],
+  "cost": 0.996,
+  "cost_fee_ceil_cent": 1.01,
+  "min_settlement": 1.0,
+  "min_settlement_no_buffer": 1.0,
+  "locked_profit": 0.004,
+  "locked_profit_fee_ceil": -0.01,
+  "locked_profit_no_buffer": 0.004,
+  "worst_scores": [
+   [
+    87,
+    98
+   ],
+   [
+    87,
+    99
+   ],
+   [
+    87,
+    100
+   ],
+   [
+    87,
+    101
+   ],
+   [
+    87,
+    102
+   ],
+   [
+    87,
+    103
+   ]
+  ],
+  "proof_regions": [
+   {
+    "payoff": 1.0,
+    "n_scores": 51282,
+    "legs_paying": [
+     "SAC104:YES"
+    ],
+    "H": [
+     108,
+     329
+    ],
+    "A": [
+     98,
+     329
+    ],
+    "T": [
+     206,
+     657
+    ],
+    "M": [
+     -221,
+     231
+    ]
+   },
+   {
+    "payoff": 1.0,
+    "n_scores": 3938,
+    "legs_paying": [
+     "SAC108:NO"
+    ],
+    "H": [
+     87,
+     103
+    ],
+    "A": [
+     98,
+     329
+    ],
+    "T": [
+     185,
+     432
+    ],
+    "M": [
+     -242,
+     5
+    ]
+   },
+   {
+    "payoff": 2.0,
+    "n_scores": 924,
+    "legs_paying": [
+     "SAC104:YES",
+     "SAC108:NO"
+    ],
+    "H": [
+     104,
+     107
+    ],
+    "A": [
+     98,
+     329
+    ],
+    "T": [
+     202,
+     436
+    ],
+    "M": [
+     -225,
+     9
+    ]
+   }
+  ],
+  "n_regions": 3,
+  "units_at_displayed_size": 0.0,
+  "locked_profit_at_displayed_units_fee_ceil": null,
+  "window_s": 20.0,
+  "window_hits": 2,
+  "max_leg_quote_age_s": 3.362420805,
+  "lp_value": 0.99601,
+  "full_basket_settlement": 1.0,
+  "full_basket_pnl_if_filled_at_detected": 0.004,
+  "ioc_0p5s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0522,
+   "settlement": 0.01,
+   "pnl": -0.0422
+  },
+  "ioc_2s": {
+   "filled": [
+    1,
+    0.01
+   ],
+   "complete": false,
+   "cash": -0.0522,
+   "settlement": 0.01,
+   "pnl": -0.0422
+  },
+  "ioc_scarce_first": {
+   "filled": [
+    0.0,
+    0.01
+   ],
+   "first_leg": "KXNBATEAMTOTAL-26NOV10ORLSAC-SAC108",
+   "complete": false,
+   "cash": -0.0095,
+   "settlement": 0.01,
+   "pnl": 0.0005
+  },
+  "same_side_taker_volume_next_10s": [
+   26.83,
+   0.0
+  ],
+  "maker_CONS": {
+   "filled": [
+    1,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": -0.03,
+   "settlement": 0.0,
+   "pnl": -0.03
+  },
+  "maker_BASE": {
+   "filled": [
+    1,
+    0
+   ],
+   "rejected": [
+    false,
+    false
+   ],
+   "complete": false,
+   "cost_if_all_filled_at_join": 0.97,
+   "cash": -0.03,
+   "settlement": 0.0,
+   "pnl": -0.03
+  }
+ }
+]

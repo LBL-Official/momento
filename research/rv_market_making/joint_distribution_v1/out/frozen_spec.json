@@ -1,0 +1,80 @@
+{
+ "frozen": [
+  {
+   "tag": "best_maker_only",
+   "strategy": "SENSBAL|SIMUL|NONE|PASSIVE_SETTLE",
+   "thr": 2.0,
+   "dev_mean": 0.032290045016077164,
+   "dev_lo": -0.0697219292299851,
+   "dev_hi": 0.13132652520005775,
+   "dev_n": 311
+  },
+  {
+   "tag": "best_mixed_maker_taker",
+   "strategy": "SENSBAL|TAKER_P|TAKER_HEDGE|SETTLE",
+   "thr": 2.0,
+   "dev_mean": 0.15111694835369774,
+   "dev_lo": -0.10692578828446876,
+   "dev_hi": 0.4520731831551686,
+   "dev_n": 311
+  },
+  {
+   "tag": "best_all_taker",
+   "strategy": "SINGLE|TAKER|NONE|PASSIVE_SETTLE",
+   "thr": 2.0,
+   "dev_mean": 0.06279236964630225,
+   "dev_lo": -0.1410286268812399,
+   "dev_hi": 0.26515758032162695,
+   "dev_n": 311
+  },
+  {
+   "tag": "declared_primary",
+   "strategy": "SENSBAL|SIMUL|NONE|PASSIVE_SETTLE",
+   "thr": 1.0,
+   "dev_mean": -0.07189418189258752,
+   "dev_lo": -0.13040551367148281,
+   "dev_hi": -0.0121013437043266,
+   "dev_n": 1457
+  },
+  {
+   "tag": "declared_primary",
+   "strategy": "JDOPT|SIMUL|NONE|PASSIVE_SETTLE",
+   "thr": 1.0,
+   "dev_mean": -0.28419603913349345,
+   "dev_lo": -0.49499076871597397,
+   "dev_hi": -0.08458246728236683,
+   "dev_n": 1457
+  },
+  {
+   "tag": "declared_primary",
+   "strategy": "SENSBAL|TAKER_P|TAKER_HEDGE|PASSIVE_TAKER",
+   "thr": 1.0,
+   "dev_mean": -0.48549578131640353,
+   "dev_lo": -0.5443774321278158,
+   "dev_hi": -0.43025224859811206,
+   "dev_n": 1457
+  }
+ ],
+ "selection": "highest mean net $ per initiated basket on train+validation, BASE fill scenario; no parameter is changed after this",
+ "success_criterion": "game-clustered 95% CI lower bound of net per initiated basket > 0 under BASE and CONS on unseen games, >= 60 games and >= 150 episodes, before any promotion; a second disjoint block is required after that",
+ "engine": {
+  "signal": "|mu_X(B) - mu_X(A)| >= thr pts and z >= 2, in play, tau > 2/48; re-arm < thr/2 and 300 s",
+  "entry_window_s": 120,
+  "stage_s": 60,
+  "exit_band": "|d| <= 0.25 thr or sign flip",
+  "exit_window_s": 300,
+  "latency_s": 0.5,
+  "primary_qty": 10,
+  "jdopt": {
+   "max_legs": 4,
+   "cap": 40,
+   "leg_cap": 20,
+   "delta_lim": 0.04,
+   "vega_lim": 0.6,
+   "loss_frac": 0.6,
+   "strikes_per_ladder": 6
+  },
+  "fees": "taker 0.07 P(1-P); maker 0.0175 P(1-P) on KXNBASPREAD/KXNBATOTAL/KXNBAGAME, 0 on KXNBATEAMTOTAL"
+ },
+ "multiple_testing": "93 strategy x threshold cells were compared on dev"
+}
