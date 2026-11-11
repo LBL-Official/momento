@@ -1,13 +1,16 @@
-//! nhl-h2: local NHL goal-shock tracker + Pinnacle-led maker bot. SHADOW / DEMO ONLY.
-//! Orders go to demo-api.kalshi.co (hard-coded). Decisions use PRODUCTION public Kalshi quotes, the ESPN NHL scoreboard (verified score,
-//! period, clock: slow) and the pinnodds ingestor board (Pinnacle de-vigged fair: the fast signal). Rules: rules.rs.
-//! Always records (even with --dry): a 1 Hz tape of live games, every Pinnacle shock, every ESPN score change with its category, and
-//! post-signal markouts. State/journal in $NHL_DATA/bot: state.json, live.json, decisions.jsonl, tape/YYYYMMDD.jsonl.
-//! Controls: --dry (no orders), file $NHL_DATA/DISARM (no new orders), NHL_BOT_USD (default 10 per game).
+//! FASTPUCK Goal Shock (nhl-h2): local Pinnacle-led NHL maker engine. SHADOW by default; Kalshi DEMO orders only with an explicit switch; production unreachable.
+//! Signal = Pinnacle repricing of the pregame underdog (ingestor board, fast). ESPN (slow) only supplies the pre-shock verified score and confirms later.
+//! Kalshi decisions use PRODUCTION public quotes; demo orders go to demo-api.kalshi.co (hard-coded). Modules: fees, policy (quote A/B/C, exits, ledger math), rules.
+//! Always records: 1 Hz tape, every Pinnacle shock, every ESPN score change with category, markouts 1/5/10/30/60/180 s, shadow fills/exits, final ledger.
+//! Files in $NHL_DATA/bot: state.json, live.json, decisions.jsonl, ledger.jsonl, tape/YYYYMMDD.jsonl. Kill switches: file $NHL_DATA/DISARM, stale Pinnacle/Kalshi feeds.
+//! Env (frozen per experiment): NHL_SHOCK_PP, NHL_MIN_DIV, NHL_NET_EDGE_C, NHL_BUFFER_C, NHL_MAKER_FEE_RATE, NHL_QUOTE_POLICY(A|B|C), NHL_EXIT_POLICY, NHL_EXEC_LATENCY_MS, NHL_BOT_USD (<= 10).
+mod fees;
+mod policy;
 mod rules;
 use base64::Engine;
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use ed25519_dalek::{pkcs8::DecodePrivateKey, Signer, SigningKey};
+use policy::*;
 use rules::*;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -65,7 +68,7 @@ impl Demo {
     fn call(&self, method: &str, path: &str, body: Option<&Value>) -> (u16, Value) {
         let full = format!("/trade-api/v2{path}");
         let ts = format!("{}", (now() * 1000.0) as u64);
-        let sig = base64::engine::general_purpose::STANDARD.encode(self.key.sign(format!("{ts}{method}{full}").as_bytes()).to_bytes());
+        let sig = base64::engine::general_purpose::STANDARD.encode(self.key.sign(format!("{ts}{method}{}", full.split('?').next().unwrap()).as_bytes()).to_bytes());
         let req = self.agent.request(method, &format!("{DEMO_HOST}{full}")).set("KALSHI-ACCESS-KEY", &self.id)
             .set("KALSHI-ACCESS-TIMESTAMP", &ts).set("KALSHI-ACCESS-SIGNATURE", &sig).set("Accept", "application/json").set("User-Agent", "momento-nhl-h2/1.0");
         let res = match body { Some(b) => req.set("Content-Type", "application/json").send_string(&b.to_string()), None => req.call() };
@@ -179,12 +182,14 @@ fn read_pin(data: &Path) -> Pin {
 }
 
 // ---------------------------------------------------------------- context
+struct Cfg { p: Params, demo: bool, latency_s: f64, exit_policy: &'static str }
+
 struct Ctx {
-    data: PathBuf, bot: PathBuf, dry: bool, usd: f64, demo: Option<Demo>, agent: ureq::Agent, state: Value,
+    data: PathBuf, bot: PathBuf, cfg: Cfg, demo: Option<Demo>, agent: ureq::Agent, state: Value,
     games: Vec<Game>, last_espn: f64, espn_ok: Option<f64>, prev_scores: HashMap<String, (i64, i64)>,
     quotes: Quotes, last_kq: f64, kq_ok: Option<f64>,
     hist: HashMap<String, Vec<(f64, f64)>>, last_rt: HashMap<String, f64>, last_shock: HashMap<String, f64>,
-    last_log: HashMap<String, f64>, last_orders: HashMap<String, f64>, last_trades: HashMap<String, f64>,
+    last_log: HashMap<String, f64>, last_orders: HashMap<String, f64>, last_trades: HashMap<String, f64>, need_reconcile: bool,
 }
 
 impl Ctx {
@@ -192,7 +197,7 @@ impl Ctx {
         row["ts"] = json!((now() * 1000.0).round() / 1000.0);
         row["kind"] = json!(kind);
         if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(self.bot.join("decisions.jsonl")) { let _ = writeln!(f, "{row}"); }
-        println!("[nhl-h2] {kind} {}", row.as_object().map(|o| o.iter().filter(|(k, _)| !["ts", "kind", "tape"].contains(&k.as_str())).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")).unwrap_or_default());
+        println!("[fastpuck] {kind} {}", row.as_object().map(|o| o.iter().filter(|(k, _)| !["ts", "kind", "tape"].contains(&k.as_str())).map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")).unwrap_or_default());
     }
     fn throttled(&mut self, key: &str, secs: f64) -> bool {
         let t = now();
@@ -208,18 +213,22 @@ impl Ctx {
         let _ = fs::create_dir_all(&dir);
         if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{day}.jsonl"))) { let _ = writeln!(f, "{row}"); }
     }
-    fn game(&self, key: &str) -> Option<Game> { self.games.iter().find(|g| g.key == key).cloned() }
     fn opp_quote(&self, g: &Game, dog: Side) -> Option<Quote> {
         let opp = if dog == Side::Home { &g.away } else { &g.home };
         self.quotes.get(&g.key).and_then(|m| m.get(opp)).cloned()
     }
     fn side_code<'a>(&self, g: &'a Game, s: Side) -> &'a str { if s == Side::Home { &g.home } else { &g.away } }
+    fn stage(&mut self, key: &str, st: &str) {
+        if self.state["games"][key]["stage"] != json!(st) { self.state["games"][key]["stage"] = json!(st); self.journal("STAGE", json!({"game": key, "stage": st})); }
+    }
+    fn g(&self, key: &str) -> &Value { &self.state["games"][key] }
 }
 
 fn qj(q: &Option<Quote>) -> Value { q.as_ref().map_or(Value::Null, |q| json!({"b": q.bid_c, "a": q.ask_c, "bs": q.bid_sz, "as": q.ask_sz})) }
 fn opp_of(q: &Option<Quote>) -> Option<Opp> { q.as_ref().map(|q| Opp { yes_bid_c: q.bid_c, yes_ask_c: q.ask_c }) }
 fn fair_dog(p_home: f64, dog: Side) -> f64 { if dog == Side::Home { p_home } else { 1.0 - p_home } }
 fn parse_iso(s: &str) -> Option<f64> { DateTime::parse_from_rfc3339(s).ok().map(|d| d.timestamp_millis() as f64 / 1000.0) }
+fn f64_of(v: &Value) -> Option<f64> { v.as_str().and_then(|s| s.parse::<f64>().ok()).or(v.as_f64()) }
 
 // ---------------------------------------------------------------- score changes: catalog rows for the A/B study
 fn score_change(c: &mut Ctx, g: &Game, prev: (i64, i64), pin_p: Option<(f64, f64)>) {
@@ -244,98 +253,156 @@ fn score_change(c: &mut Ctx, g: &Game, prev: (i64, i64), pin_p: Option<(f64, f64
     c.journal("SCORE_CHANGE", row);
 }
 
-// ---------------------------------------------------------------- order helpers
+// ---------------------------------------------------------------- demo order mechanics (only when demo orders are enabled)
 fn refresh_order(c: &mut Ctx, key: &str, force: bool) {
     let t = now();
     if !force && c.last_orders.get(key).map_or(false, |l| t - l < 5.0) { return; }
     c.last_orders.insert(key.into(), t);
-    let Some(oid) = c.state["games"][key]["order_id"].as_str().map(String::from) else { return };
+    let Some(oid) = c.g(key)["order_id"].as_str().map(String::from) else { return };
     let Some(demo) = c.demo.as_ref() else { return };
     let (code, resp) = demo.order(&oid);
     if code != 200 { return; }
     let o = &resp["order"];
-    let fill = o["fill_count_fp"].as_str().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-    let old = c.state["games"][key]["fill"].as_f64().unwrap_or(0.0);
+    let fill = f64_of(&o["fill_count_fp"]).unwrap_or(0.0);
+    let old = c.g(key)["fill"].as_f64().unwrap_or(0.0);
     c.state["games"][key]["status"] = json!(o["status"].as_str().unwrap_or(""));
     c.state["games"][key]["fill"] = json!(fill);
     if fill > old {
-        c.journal("FILL_DEMO", json!({"game": key, "fill": fill, "note": "demo fill = API mechanics only, not evidence"}));
-        post_exit(c, key, fill - old);
+        c.journal("FILL_DEMO", json!({"game": key, "fill": fill, "count": c.g(key)["count"], "note": "demo fill = API mechanics only, not evidence"}));
+        post_demo_exit(c, key, fill - old);
     }
 }
 
-/// After a (demo) fill: rest a passive exit for the newly filled quantity at the convergence target. Exits never chase and never cross.
-fn post_exit(c: &mut Ctx, key: &str, qty: f64) {
-    let (Some(bid), Some(fair)) = (c.state["games"][key]["bid_c"].as_i64(), c.state["games"][key]["fair_no"].as_f64()) else { return };
-    let fair_now = c.state["games"][key]["fair_now"].as_f64().unwrap_or(fair);
-    let Some(exit_c) = exit_no_price_c(bid, fair_now.max(fair)) else { c.journal("EXIT_SKIPPED", json!({"game": key, "why": "no room: hold to settlement"})); return };
-    let ticker = c.state["games"][key]["ticker"].as_str().unwrap_or("").to_string();
-    let coid = format!("nhl-gx-{}-{}", (now() * 1000.0) as u64, exit_c);
+fn post_demo_exit(c: &mut Ctx, key: &str, qty: f64) {
+    let (Some(bid), Some(fair)) = (c.g(key)["bid_c"].as_i64(), c.g(key)["fair_no"].as_f64()) else { return };
+    let fair_now = c.g(key)["fair_now"].as_f64().unwrap_or(fair);
+    let pol = EXIT_POLICIES.iter().find(|p| p.name == c.cfg.exit_policy).unwrap_or(&EXIT_POLICIES[1]);
+    let Some(exit_c) = exit_target_c(pol, bid, fair_now) else { c.journal("EXIT_SKIPPED", json!({"game": key, "policy": pol.name, "why": "no room: hold to settlement"})); return };
+    let ticker = c.g(key)["ticker"].as_str().unwrap_or("").to_string();
     let n = qty.floor() as i64;
     if n < 1 { return; }
     let Some(demo) = c.demo.as_ref() else { return };
-    let (code, resp) = demo.sell_no_passive(&ticker, exit_c, n, &coid);
-    let rec = json!({"exit_no_c": exit_c, "count": n, "http": code, "order_id": resp["order_id"], "resp": if code == 200 || code == 201 { Value::Null } else { resp.clone() }, "ts": now()});
+    let (code, resp) = demo.sell_no_passive(&ticker, exit_c, n, &format!("nhl-gx-{}-{}", (now() * 1000.0) as u64, exit_c));
+    let rec = json!({"policy": pol.name, "exit_no_c": exit_c, "count": n, "http": code, "order_id": resp["order_id"], "resp": if code == 200 || code == 201 { Value::Null } else { resp.clone() }, "ts": now()});
     if let Some(a) = c.state["games"][key]["exits"].as_array_mut() { a.push(rec.clone()); } else { c.state["games"][key]["exits"] = json!([rec.clone()]); }
-    c.journal("EXIT_POSTED", json!({"game": key, "exit_no_c": exit_c, "count": n, "http": code, "order_id": resp["order_id"], "resp": rec["resp"]}));
+    c.journal("EXIT_POSTED", json!({"game": key, "policy": pol.name, "exit_no_c": exit_c, "count": n, "http": code, "order_id": resp["order_id"], "resp": rec["resp"]}));
+    c.stage(key, "PASSIVE_EXIT");
 }
 
 fn cancel_order(c: &mut Ctx, key: &str, reason: &str) {
     let mut call = None;
-    if let (Some(oid), Some(demo)) = (c.state["games"][key]["order_id"].as_str().map(String::from), c.demo.as_ref()) {
-        let st = c.state["games"][key]["status"].as_str().unwrap_or("").to_string();
+    if let (Some(oid), Some(demo)) = (c.g(key)["order_id"].as_str().map(String::from), c.demo.as_ref()) {
+        let st = c.g(key)["status"].as_str().unwrap_or("").to_string();
         if !matches!(st.as_str(), "canceled" | "executed") { call = Some(demo.cancel(&oid).0); }
     }
     c.state["games"][key]["cancelled"] = json!({"reason": reason, "ts": now(), "http": call});
     c.state["games"][key]["closed"] = json!(true);
-    c.journal("CANCEL", json!({"game": key, "reason": reason, "http": call}));
+    c.journal("CANCEL", json!({"game": key, "reason": reason, "http": call, "shadow": c.demo.is_none()}));
     refresh_order(c, key, true);
+    let filled = c.g(key)["fill"].as_f64().unwrap_or(0.0) > 0.0 || c.g(key)["sim_qty"].as_f64().unwrap_or(0.0) > 0.0;
+    c.stage(key, if filled { "POSITION_OPEN" } else { "CANCELED" });
 }
 
-/// Optimistic simulated fill from PRODUCTION public prints: a taker buying YES of the opponent at >= our ask-equivalent price would have hit us (queue ignored).
-fn poll_sim_fill(c: &mut Ctx, key: &str) {
+/// Reconcile exchange (demo) resting orders with persisted state: adopt acknowledged-late orders, cancel (with a journal row) orphans of our own prefix.
+fn reconcile(c: &mut Ctx) {
+    c.need_reconcile = false;
+    let Some(demo) = c.demo.as_ref() else { return };
+    let (code, resp) = demo.call("GET", "/portfolio/orders?status=resting&limit=200", None);
+    if code != 200 { c.journal("RECONCILE_ERROR", json!({"http": code})); return; }
+    let orders = resp["orders"].as_array().cloned().unwrap_or_default();
+    let known: Vec<String> = c.state["games"].as_object().map(|o| o.values().flat_map(|g| {
+        let mut v = vec![g["order_id"].as_str().unwrap_or("").to_string()];
+        if let Some(ex) = g["exits"].as_array() { v.extend(ex.iter().map(|x| x["order_id"].as_str().unwrap_or("").to_string())); }
+        v }).collect()).unwrap_or_default();
+    let (mut adopt, mut orphans) = (vec![], vec![]);
+    for o in &orders {
+        let (oid, coid) = (o["order_id"].as_str().unwrap_or(""), o["client_order_id"].as_str().unwrap_or(""));
+        if !coid.starts_with("nhl-g") || known.iter().any(|k| k == oid) { continue; }
+        let hit = c.state["games"].as_object().and_then(|m| m.iter().find(|(_, g)| g["client_order_id"] == json!(coid)).map(|(k, _)| k.clone()));
+        match hit {
+            Some(k) => adopt.push((k, oid.to_string())),
+            None => { let r = demo.cancel(oid); orphans.push(json!({"order_id": oid, "client_order_id": coid, "ticker": o["ticker"], "http": r.0})); }
+        }
+    }
+    let mut adopted = vec![];
+    for (k, oid) in adopt { c.state["games"][&k]["order_id"] = json!(oid); c.state["games"][&k]["status"] = json!("resting"); adopted.push(k); }
+    for o in orphans { c.journal("ORPHAN_ORDER_CANCELLED", o); }
+    c.journal("RECONCILE", json!({"resting": orders.len(), "adopted": adopted}));
+}
+
+// ---------------------------------------------------------------- shadow fills / exits from PRODUCTION public prints (optimistic: queue ignored)
+fn poll_sim(c: &mut Ctx, key: &str, force: bool) {
     let t = now();
-    if c.last_trades.get(key).map_or(false, |l| t - l < 3.0) { return; }
+    if !force && c.last_trades.get(key).map_or(false, |l| t - l < 3.0) { return; }
     c.last_trades.insert(key.into(), t);
-    let g = &c.state["games"][key];
-    let (Some(ticker), Some(posted), Some(bid)) = (g["ticker"].as_str().map(String::from), g["posted_ts"].as_f64(), g["bid_c"].as_i64()) else { return };
+    let g = c.g(key).clone();
+    let (Some(ticker), Some(eff), Some(bid), Some(count)) = (g["ticker"].as_str().map(String::from), g["eff_post_ts"].as_f64(), g["bid_c"].as_i64(), g["count"].as_i64()) else { return };
+    let fair = g["fair_no"].as_f64().unwrap_or(0.0);
+    let cancelled_ts = g["cancelled"]["ts"].as_f64();
+    let Ok(d) = http_get(&c.agent, &format!("{PROD_PUBLIC}/markets/trades?ticker={ticker}&min_ts={}&limit=500", eff.floor() as i64)) else { return };
+    let trades: Vec<(i64, f64, f64, String)> = d["trades"].as_array().unwrap_or(&vec![]).iter().map(|tr| (
+        f64_of(&tr["yes_price_dollars"]).map(|x| (x * 100.0).round() as i64).unwrap_or(0), parse_iso(tr["created_time"].as_str().unwrap_or("")).unwrap_or(0.0),
+        f64_of(&tr["count_fp"]).unwrap_or(0.0), tr["taker_side"].as_str().unwrap_or("").to_string())).collect();
+    // entry: our resting NO bid is a YES ask at ycut; a taker BUYING YES at >= ycut would have hit it, only while the order was alive
     let ycut = order_yes_price_c(bid);
-    let Ok(d) = http_get(&c.agent, &format!("{PROD_PUBLIC}/markets/trades?ticker={ticker}&min_ts={}&limit=200", posted.floor() as i64)) else { return };
     let (mut qty, mut first) = (0.0, f64::MAX);
-    for tr in d["trades"].as_array().unwrap_or(&vec![]) {
-        let yp = tr["yes_price_dollars"].as_str().and_then(|s| s.parse::<f64>().ok()).map(|x| (x * 100.0).round() as i64).unwrap_or(0);
-        let ts = tr["created_time"].as_str().and_then(parse_iso).unwrap_or(0.0);
-        if tr["taker_side"] == "yes" && yp >= ycut && ts >= posted {
-            qty += tr["count_fp"].as_str().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
-            first = first.min(ts);
-        }
+    for (yp, ts, n, side) in &trades {
+        if side == "yes" && *yp >= ycut && *ts >= eff && cancelled_ts.map_or(true, |ct| *ts <= ct) { qty += n; first = first.min(*ts); }
     }
-    // simulated passive exit after the simulated fill: a taker SELLING YES of the opponent at <= our exit YES price would have hit our resting bid
-    if let (Some(sf), Some(fair)) = (c.state["games"][key]["sim_first_ts"].as_f64(), c.state["games"][key]["fair_no"].as_f64()) {
-        if let Some(exit_c) = exit_no_price_c(bid, fair) {
-            let yx = order_yes_price_c(exit_c);
-            let mut xq = 0.0;
-            for tr in d["trades"].as_array().unwrap_or(&vec![]) {
-                let yp = tr["yes_price_dollars"].as_str().and_then(|s| s.parse::<f64>().ok()).map(|x| (x * 100.0).round() as i64).unwrap_or(0);
-                let ts = tr["created_time"].as_str().and_then(parse_iso).unwrap_or(0.0);
-                if tr["taker_side"] == "no" && yp <= yx && ts > sf { xq += tr["count_fp"].as_str().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0); }
-            }
-            let oldx = c.state["games"][key]["sim_exit_qty"].as_f64().unwrap_or(0.0);
-            if xq > oldx { c.state["games"][key]["sim_exit_qty"] = json!(xq); c.journal("SIM_EXIT_PRINT", json!({"game": key, "exit_no_c": exit_c, "print_qty": xq, "entry_no_c": bid, "gross_c_per_contract": exit_c - bid, "note": "optimistic: queue ignored; fees not included"})); }
-        }
-    }
-    let old = c.state["games"][key]["sim_qty"].as_f64().unwrap_or(0.0);
+    let qty = qty.min(count as f64);
+    let old = g["sim_qty"].as_f64().unwrap_or(0.0);
     if qty > old {
         c.state["games"][key]["sim_qty"] = json!(qty);
         if old == 0.0 { c.state["games"][key]["sim_first_ts"] = json!(first); }
-        c.journal("SIM_FILL_PRINT", json!({"game": key, "print_qty": qty, "first_print_after_post_s": first - posted, "note": "optimistic: queue position ignored"}));
+        c.journal("SIM_FILL_PRINT", json!({"game": key, "qty": qty, "of": count, "first_after_post_s": first - eff, "note": "optimistic: queue position ignored"}));
+        c.stage(key, if qty < count as f64 { "PARTIAL" } else { "POSITION_OPEN" });
     }
+    // exits: every research policy is simulated in parallel; a taker SELLING YES (buying NO) at <= our exit YES price would have hit our resting exit bid
+    let sf = c.g(key)["sim_first_ts"].as_f64();
+    let sq = c.g(key)["sim_qty"].as_f64().unwrap_or(0.0);
+    if let (Some(sf), true) = (sf, sq > 0.0) {
+        for pol in EXIT_POLICIES.iter() {
+            let Some(exit_c) = exit_target_c(pol, bid, fair) else { continue };
+            let yx = order_yes_price_c(exit_c);
+            let (mut xq, mut xf) = (0.0, f64::MAX);
+            for (yp, ts, n, side) in &trades { if side == "no" && *yp <= yx && *ts > sf + c.cfg.latency_s { xq += n; xf = xf.min(*ts); } }
+            let xq = xq.min(sq);
+            let oldx = c.g(key)["sim_exits"][pol.name]["qty"].as_f64().unwrap_or(0.0);
+            if xq > oldx {
+                c.state["games"][key]["sim_exits"][pol.name] = json!({"exit_no_c": exit_c, "qty": xq, "first_ts": xf});
+                c.journal("SIM_EXIT_PRINT", json!({"game": key, "policy": pol.name, "exit_no_c": exit_c, "qty": xq, "entry_no_c": bid, "gross_c": exit_c - bid, "note": "optimistic: queue ignored; fees applied in LEDGER"}));
+                c.stage(key, "PASSIVE_EXIT");
+            }
+        }
+    }
+}
+
+/// Final ledger: one row per entered game, net of maker fees on both legs, per exit policy plus hold-to-settlement.
+fn ledger(c: &mut Ctx, key: &str, g: &Game) {
+    poll_sim(c, key, true);
+    let st = c.g(key).clone();
+    let (Some(bid), Some(count)) = (st["bid_c"].as_i64(), st["count"].as_i64()) else { return };
+    let dog_home = st["dog_home"] == json!(true);
+    let dog_won = if dog_home { g.hs > g.as_ } else { g.as_ > g.hs };
+    let qty = st["sim_qty"].as_f64().unwrap_or(0.0).floor() as i64;
+    let mut pols = json!({});
+    for pol in EXIT_POLICIES.iter() {
+        let x = &st["sim_exits"][pol.name];
+        let ex = x["exit_no_c"].as_i64().map(|ec| (ec, x["qty"].as_f64().unwrap_or(0.0).floor() as i64)).filter(|(_, q)| *q > 0);
+        pols[pol.name] = json!({"net_pnl_c": net_pnl_c(bid, qty, ex, dog_won), "exit": x});
+    }
+    let row = json!({"game": key, "underdog": st["underdog"], "underdog_won": dog_won, "final": [g.hs, g.as_], "entry_no_c": bid, "ordered": count, "sim_filled": qty,
+        "hold_net_pnl_c": net_pnl_c(bid, qty, None, dog_won), "policies": pols, "cancel": st["cancelled"], "demo_fill": st["fill"], "markouts": st["markouts"],
+        "fair_no_at_signal": st["fair_no"], "note": "simulated on production prints, queue ignored, assumed maker fees; demo fills are not evidence"});
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(c.bot.join("ledger.jsonl")) { let _ = writeln!(f, "{row}"); }
+    c.journal("LEDGER", row);
+    c.state["games"][key]["ledger_done"] = json!(now());
+    c.stage(key, "SETTLED_CLOSED");
 }
 
 // ---------------------------------------------------------------- tick
 fn tick(c: &mut Ctx) -> Result<(), String> {
     let t = now();
-    // ---- ESPN (slow, verified score)
     if t - c.last_espn >= ESPN_EVERY_S {
         c.last_espn = t;
         match espn_games(&c.agent) {
@@ -345,8 +412,7 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
                 for g in &games {
                     if let Some(prev) = c.prev_scores.get(&g.key).copied() {
                         if prev != (g.hs, g.as_) && g.state == "in" {
-                            let pk = (g.home.clone(), g.away.clone());
-                            let pp = pin.live.get(&pk).map(|p| (p.p_home, t - p.rt));
+                            let pp = pin.live.get(&(g.home.clone(), g.away.clone())).map(|p| (p.p_home, t - p.rt));
                             score_change(c, g, prev, pp);
                         }
                     }
@@ -358,9 +424,7 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
         }
     }
     let espn_age = c.espn_ok.map(|x| t - x);
-    // ---- Pinnacle (fast)
     let pin = read_pin(&c.data);
-    // ---- Kalshi production quotes (1 Hz) + tape
     if t - c.last_kq >= KALSHI_EVERY_S {
         c.last_kq = t;
         match kalshi_quotes(&c.agent) {
@@ -369,8 +433,7 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
         }
         let games = c.games.clone();
         for g in games.iter().filter(|g| g.state == "in") {
-            let pk = (g.home.clone(), g.away.clone());
-            let lv = pin.live.get(&pk);
+            let lv = pin.live.get(&(g.home.clone(), g.away.clone()));
             let evq = c.quotes.get(&g.key);
             let qq = |code: &str| qj(&evq.and_then(|m| m.get(code)).cloned());
             let row = json!({"t": t, "ev": g.key, "st": g.state, "p": g.period, "clk": g.remaining, "hs": g.hs, "as": g.as_, "espn_age": espn_age,
@@ -379,11 +442,12 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
             c.tape(&row);
         }
     }
+    if c.need_reconcile { reconcile(c); }
+    let kalshi_age = c.kq_ok.map(|x| t - x);
     let games = c.games.clone();
     let mut rows = vec![];
     for g in &games {
         let pk = (g.home.clone(), g.away.clone());
-        // pregame closing line: last prematch Pinnacle fair before the game starts (frozen once live)
         if g.state == "pre" || c.state["pre"].get(&g.key).is_none() {
             if let Some(p) = pin.pre.get(&pk) { c.state["pre"][&g.key] = json!({"p_home": p, "ts": t}); }
         }
@@ -402,55 +466,77 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
         let pin_age = live.as_ref().map(|l| t - l.rt);
         let dog = pre.and_then(underdog);
         let entered = c.state["games"].get(&g.key).is_some();
-        let mut reason = if g.state != "in" { format!("GAME_{}", g.state.to_uppercase()) } else { "WATCH".to_string() };
+        let mut reason = if g.state != "in" { format!("GAME_{}", g.state.to_uppercase()) } else { "WATCHING".to_string() };
         let mut shock_dbg = Value::Null;
+        let mut stage_now = if entered { c.g(&g.key)["stage"].as_str().unwrap_or("").to_string() } else { "WATCHING".to_string() };
 
-        // ---- shocks (journal every one, any side; this is the A/B sample)
+        // ---- Pinnacle shocks: journal every one (both sides, >= 3pp); trade only the underdog side above the configured threshold
         if g.state == "in" {
             let hist = c.hist.get(&g.key).cloned().unwrap_or_default();
             for side in [Side::Home, Side::Away] {
-                let Some(sh) = shock(&hist, side) else { continue };
+                let Some(sh) = shock(&hist, side, SHOCK_LOG_PP) else { continue };
                 shock_dbg = json!({"side": c.side_code(g, side), "delta_pp": (sh.delta * 1000.0).round() / 10.0, "dt_s": sh.dt_s});
+                if !entered { stage_now = "PINNACLE_SHOCK".into(); }
                 let is_dog = dog == Some(side);
-                let inputs = Inputs { period: g.period, remaining_s: g.remaining, pre_p_home: pre, hs: g.hs, as_: g.as_, shock_side: Some(side),
+                let trade_shock = sh.delta >= c.cfg.p.shock_pp - 1e-9;
+                let inputs = Inputs { period: g.period, remaining_s: g.remaining, pre_p_home: pre, hs: g.hs, as_: g.as_, shock_side: if trade_shock { Some(side) } else { None },
                     fair_underdog: live.as_ref().map(|l| fair_dog(l.p_home, dog.unwrap_or(side))), pin_age_s: pin_age, opp: dog.and_then(|d| opp_of(&c.opp_quote(g, d))) };
-                let ev = evaluate(&inputs, c.usd);
-                let stale_espn = espn_age.map_or(true, |a| a > ESPN_MAX_AGE_S);
+                let ev = evaluate(&inputs, &c.cfg.p);
                 let kkey = format!("{}:{}", g.key, c.side_code(g, side));
                 if c.last_shock.get(&kkey).map_or(true, |l| t - l >= SHOCK_COOLDOWN_S) {
                     c.last_shock.insert(kkey.clone(), t);
                     let tape = json!({"hist": hist.iter().rev().take(12).collect::<Vec<_>>()});
                     c.journal("PIN_SHOCK", json!({"game": g.key, "side": c.side_code(g, side), "is_underdog": is_dog, "from": sh.from, "to": sh.to, "delta_pp": sh.delta * 100.0,
-                        "dt_s": sh.dt_s, "pin_rt": live.as_ref().map(|l| l.rt), "pin_age_s": pin_age, "pin_score": live.as_ref().and_then(|l| l.pscore), "espn_score": [g.hs, g.as_],
-                        "period": g.period, "remaining_s": g.remaining, "espn_age_s": espn_age, "eligible": ev.reason, "dog_quote_opp": qj(&dog.and_then(|d| c.opp_quote(g, d))), "tape": tape}));
+                        "ge3": sh.delta >= 0.03 - 1e-9, "ge5": sh.delta >= 0.05 - 1e-9, "ge7": sh.delta >= 0.07 - 1e-9, "dt_s": sh.dt_s,
+                        "pin_rt": live.as_ref().map(|l| l.rt), "pin_age_s": pin_age, "pin_score": live.as_ref().and_then(|l| l.pscore), "espn_score": [g.hs, g.as_],
+                        "period": g.period, "remaining_s": g.remaining, "espn_age_s": espn_age, "eligible": ev.reason, "traded_threshold": c.cfg.p.shock_pp,
+                        "opp_quote": qj(&dog.and_then(|d| c.opp_quote(g, d))), "tape": tape}));
                 }
-                if !is_dog || entered { continue; }
-                reason = if stale_espn { "ESPN_STALE".into() } else { ev.reason.clone() };
-                if !ev.ok || stale_espn { continue; }
-                // ---- candidate: confirm on a FRESH production book before posting
-                if let Ok(q) = kalshi_quotes(&c.agent) { c.quotes = q; c.kq_ok = Some(now()); }
+                if !is_dog || entered || !trade_shock { continue; }
+                reason = if espn_age.map_or(true, |a| a > ESPN_MAX_AGE_S) { "ESPN_STALE".into() } else { ev.reason.clone() };
+                if !ev.ok || espn_age.map_or(true, |a| a > ESPN_MAX_AGE_S) { continue; }
+                stage_now = "DIVERGENCE_CONFIRMED".into();
+                // confirm on a FRESH production book (kill switch: if the fetch fails we do nothing)
+                match kalshi_quotes(&c.agent) { Ok(q) => { c.quotes = q; c.kq_ok = Some(now()); } Err(_) => continue }
                 let d = dog.unwrap();
                 let opp_q = c.opp_quote(g, d);
                 let inputs2 = Inputs { opp: opp_of(&opp_q), pin_age_s: live.as_ref().map(|l| now() - l.rt), ..inputs.clone() };
-                let ev2 = evaluate(&inputs2, c.usd);
-                if !ev2.ok { reason = format!("FRESH_{}", ev2.reason); c.journal("SKIP", json!({"game": g.key, "reason": reason, "first": ev.reason})); continue; }
+                let ev2 = evaluate(&inputs2, &c.cfg.p);
+                if !ev2.ok {
+                    reason = format!("FRESH_{}", ev2.reason);
+                    if c.throttled(&format!("{}:missed", g.key), 10.0) {
+                        c.journal("MISSED", json!({"game": g.key, "reason": ev2.reason, "first": ev.reason, "fair_no": ev2.fair_no, "div": ev2.div, "max_bid_c": ev2.max_bid_c,
+                            "quotes": ev2.quotes.map(|q| json!({"A": q.a_join, "B": q.b_improve, "C": q.c_cap})), "opp_quote": qj(&opp_q)}));
+                    }
+                    continue;
+                }
                 let bid = ev2.bid_c.unwrap();
                 let oq = opp_q.clone().unwrap();
-                let plan = json!({"ticker": oq.ticker, "underdog": c.side_code(g, d), "opponent": c.side_code(g, d.other()), "no_bid_c": bid, "yes_price_c": order_yes_price_c(bid), "count": ev2.count,
-                    "fair_no": ev2.fair_no, "div_pp": ev2.div.map(|x| x * 100.0), "opp_yes_bid": oq.bid_c, "opp_yes_ask": oq.ask_c, "no_bid_best": 100 - oq.ask_c, "no_ask_best": 100 - oq.bid_c,
-                    "shock": shock_dbg, "pin_age_s": inputs2.pin_age_s, "signal_ts": t, "usd": c.usd, "policy": "C: fair - 2c, capped passive"});
+                let qc = ev2.quotes.unwrap();
+                let plan = json!({"ticker": oq.ticker, "underdog": c.side_code(g, d), "opponent": c.side_code(g, d.other()), "policy": c.cfg.p.policy.to_string(),
+                    "no_bid_c": bid, "yes_price_c": order_yes_price_c(bid), "count": ev2.count, "fair_no": ev2.fair_no, "max_bid_c": ev2.max_bid_c,
+                    "quotes": {"A_join": qc.a_join, "B_improve": qc.b_improve, "C_cap": qc.c_cap}, "gross_c": ev2.gross_c, "net_est_c": ev2.net_c, "div_pp": ev2.div.map(|x| x * 100.0),
+                    "book": {"opp_yes_bid": oq.bid_c, "opp_yes_ask": oq.ask_c, "no_bid": 100 - oq.ask_c, "no_ask": 100 - oq.bid_c, "bid_sz": oq.bid_sz, "ask_sz": oq.ask_sz},
+                    "shock": shock_dbg, "pin_age_s": inputs2.pin_age_s, "signal_ts": t, "usd": c.cfg.p.usd, "demo_orders": c.demo.is_some(),
+                    "params": {"shock_pp": c.cfg.p.shock_pp, "min_div": c.cfg.p.min_div, "net_edge_c": c.cfg.p.net_edge_c, "buffer_c": c.cfg.p.buffer_c, "maker_rate": c.cfg.p.maker_rate}});
                 if Path::new(&c.data.join("DISARM")).exists() {
                     if c.throttled(&format!("{}:DISARM", g.key), 30.0) { c.journal("SKIP", json!({"game": g.key, "reason": "DISARM", "plan": plan})); }
                     continue;
                 }
                 let tsend = now();
                 c.state["games"][&g.key] = json!({"ticker": oq.ticker, "underdog": c.side_code(g, d), "opponent": c.side_code(g, d.other()), "dog_home": d == Side::Home,
-                    "posted_ts": tsend, "signal_ts": t, "bid_c": bid, "count": ev2.count, "fair_no": ev2.fair_no, "lead_at_post": 1, "confirmed_ts": null,
-                    "markouts": [], "dry": c.dry, "closed": c.dry, "status": "pending", "fill": 0.0});
+                    "posted_ts": tsend, "eff_post_ts": tsend + c.cfg.latency_s, "signal_ts": t, "bid_c": bid, "count": ev2.count, "fair_no": ev2.fair_no, "lead_at_post": lead(d, g.hs, g.as_),
+                    "confirmed_ts": null, "markouts": [], "closed": false, "status": "pending", "fill": 0.0, "stage": "POST_ONLY_ENTRY", "shadow": c.demo.is_none()});
                 c.save();
-                if c.dry { c.journal("WOULD_BUY_NO", plan); continue; }
+                if c.demo.is_none() {
+                    c.journal("SHADOW_BUY_NO", plan);
+                    c.state["games"][&g.key]["status"] = json!("shadow_resting");
+                    c.stage(&g.key, "WAITING_FOR_FILL");
+                    continue;
+                }
                 c.journal("BUY_NO", plan);
                 let coid = format!("nhl-gs-{}-{}", (tsend * 1000.0) as u64, bid);
+                c.state["games"][&g.key]["client_order_id"] = json!(coid);
                 let (code, resp) = c.demo.as_ref().unwrap().buy_no(&oq.ticker, bid, ev2.count, &coid);
                 let tack = now();
                 c.state["games"][&g.key]["send_ts"] = json!(tsend);
@@ -459,90 +545,113 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
                 if (code == 200 || code == 201) && resp["order_id"].is_string() {
                     c.state["games"][&g.key]["order_id"] = resp["order_id"].clone();
                     c.state["games"][&g.key]["status"] = json!("resting");
+                    c.stage(&g.key, "WAITING_FOR_FILL");
+                } else if code == 0 || code >= 500 {
+                    c.state["games"][&g.key]["status"] = json!("ack_uncertain");
+                    c.need_reconcile = true;
+                    c.stage(&g.key, "ACK_UNCERTAIN");
                 } else {
                     c.state["games"][&g.key]["status"] = json!("rejected"); c.state["games"][&g.key]["closed"] = json!(true); c.state["games"][&g.key]["resp"] = resp.clone();
+                    c.stage(&g.key, "REJECTED");
                 }
-                c.journal("BUY_NO_SENT", json!({"game": g.key, "http": code, "order_id": resp["order_id"], "ack_ms": ((tack - tsend) * 1000.0).round(), "signal_to_send_ms": ((tsend - t) * 1000.0).round()}));
+                c.journal("BUY_NO_SENT", json!({"game": g.key, "http": code, "order_id": resp["order_id"], "ack_ms": ((tack - tsend) * 1000.0).round(), "signal_to_send_ms": ((tsend - t) * 1000.0).round(), "resp": if code == 200 || code == 201 { Value::Null } else { resp.clone() }}));
                 c.save();
             }
         }
 
-        // ---- manage the position (also while dry: shadow markouts)
-        let entered_now = c.state["games"].get(&g.key).is_some();
-        if entered_now {
-            let posted = c.state["games"][&g.key]["posted_ts"].as_f64().unwrap_or(t);
-            let d = if c.state["games"][&g.key]["dog_home"] == json!(true) { Side::Home } else { Side::Away };
+        // ---- manage the (shadow or demo) position
+        if c.state["games"].get(&g.key).is_some() {
+            let posted = c.g(&g.key)["posted_ts"].as_f64().unwrap_or(t);
+            let d = if c.g(&g.key)["dog_home"] == json!(true) { Side::Home } else { Side::Away };
             let lead_now = lead(d, g.hs, g.as_);
-            if c.state["games"][&g.key]["confirmed_ts"].is_null() && lead_now == 2 {
+            if c.g(&g.key)["confirmed_ts"].is_null() && lead_now == 2 {
                 c.state["games"][&g.key]["confirmed_ts"] = json!(t);
                 c.journal("ESPN_CONFIRMED", json!({"game": g.key, "espn_lag_after_post_s": t - posted, "espn_age_s": espn_age}));
             }
             let opp_q = c.opp_quote(g, d);
             let fair = live.as_ref().map(|l| fair_dog(l.p_home, d));
-            let bid_c = c.state["games"][&g.key]["bid_c"].as_i64().unwrap_or(0);
             if let Some(f) = fair { c.state["games"][&g.key]["fair_now"] = json!(f); }
-            let open = c.state["games"][&g.key]["closed"] != json!(true);
+            let open = c.g(&g.key)["closed"] != json!(true);
             if open {
-                let m = ManageInputs { now: t, posted_ts: posted, bid_c, game_state: g.state.clone(), period: g.period, remaining_s: g.remaining, lead_now,
-                    lead_at_post: c.state["games"][&g.key]["lead_at_post"].as_i64().unwrap_or(1), confirmed_ts: c.state["games"][&g.key]["confirmed_ts"].as_f64(),
-                    fair_underdog: fair, pin_age_s: pin_age, opp: opp_of(&opp_q) };
-                if let Some(r) = cancel_reason(&m) { cancel_order(c, &g.key, r); } else { refresh_order(c, &g.key, false); poll_sim_fill(c, &g.key); }
-            }
-            // shadow bookkeeping continues after the entry is cancelled/dry (sim fills and exits are measured on production prints)
-            if !open && t - posted < 1900.0 && g.state != "post" { poll_sim_fill(c, &g.key); }
-            if g.state == "post" && c.state["games"][&g.key]["exits_cancelled"].is_null() {
-                if let Some(arr) = c.state["games"][&g.key]["exits"].as_array().cloned() {
-                    for x in arr { if let (Some(oid), Some(d)) = (x["order_id"].as_str(), c.demo.as_ref()) { let _ = d.cancel(oid); } }
+                if c.g(&g.key)["stage"] == json!("ACK_UNCERTAIN") && c.g(&g.key)["order_id"].is_null() {
+                    if t - posted > 30.0 { c.state["games"][&g.key]["closed"] = json!(true); c.journal("ACK_UNRESOLVED", json!({"game": g.key})); }
+                    else if c.throttled(&format!("{}:recon", g.key), 3.0) { c.need_reconcile = true; }
+                } else {
+                    let m = ManageInputs { now: t, posted_ts: posted, game_state: g.state.clone(), period: g.period, remaining_s: g.remaining, lead_now,
+                        lead_at_post: c.g(&g.key)["lead_at_post"].as_i64().unwrap_or(1), confirmed_ts: c.g(&g.key)["confirmed_ts"].as_f64(),
+                        fair_underdog: fair, pin_age_s: pin_age, kalshi_age_s: kalshi_age, opp: opp_of(&opp_q) };
+                    if let Some(r) = cancel_reason(&m) { cancel_order(c, &g.key, r); } else { refresh_order(c, &g.key, false); poll_sim(c, &g.key, false); }
                 }
-                c.state["games"][&g.key]["exits_cancelled"] = json!(t);
+            } else if g.state != "post" && c.g(&g.key)["sim_qty"].as_f64().unwrap_or(0.0) > 0.0 { poll_sim(c, &g.key, false); }   // carry the simulated inventory to settlement
+            if g.state == "post" {
+                if c.g(&g.key)["exits_cancelled"].is_null() {
+                    if let Some(arr) = c.g(&g.key)["exits"].as_array().cloned() { for x in arr { if let (Some(oid), Some(dm)) = (x["order_id"].as_str(), c.demo.as_ref()) { let _ = dm.cancel(oid); } } }
+                    c.state["games"][&g.key]["exits_cancelled"] = json!(t);
+                }
+                if c.g(&g.key)["closed"] != json!(true) { cancel_order(c, &g.key, "FINAL"); }
+                if c.g(&g.key)["ledger_done"].is_null() { ledger(c, &g.key, g); }
             }
             // post-signal markouts (production quotes), regardless of order outcome
+            let sig = c.g(&g.key)["signal_ts"].as_f64().unwrap_or(posted);
+            let bid_c = c.g(&g.key)["bid_c"].as_i64().unwrap_or(0);
             for h in MARKOUT_S {
-                let done = c.state["games"][&g.key]["markouts"].as_array().map_or(false, |a| a.iter().any(|x| x["h"].as_f64() == Some(h)));
-                let sig = c.state["games"][&g.key]["signal_ts"].as_f64().unwrap_or(posted);
+                let done = c.g(&g.key)["markouts"].as_array().map_or(false, |a| a.iter().any(|x| x["h"].as_f64() == Some(h)));
                 if !done && t - sig >= h && t - sig < h + 5.0 {
                     let row = json!({"h": h, "t": t, "opp": qj(&opp_q), "no_mid": opp_of(&opp_q).filter(|o| o.valid()).map(|o| o.no_mid()), "fair_dog": fair, "bid_c": bid_c});
                     if let Some(a) = c.state["games"][&g.key]["markouts"].as_array_mut() { a.push(row.clone()); }
                     c.journal("MARKOUT", json!({"game": g.key, "h": h, "no_mid": row["no_mid"], "fair_dog": fair, "bid_c": bid_c, "opp": row["opp"]}));
                 }
             }
+            stage_now = c.g(&g.key)["stage"].as_str().unwrap_or("").to_string();
         }
+        let entered_now = c.state["games"].get(&g.key).is_some();
         rows.push(json!({"event": g.key, "home": g.home, "away": g.away, "state": g.state, "period": g.period, "clock": g.clock, "hs": g.hs, "as": g.as_,
             "underdog": dog.map(|d| c.side_code(g, d)), "pre_p_home": pre, "pin_fair_home": live.as_ref().map(|l| l.p_home), "pin_age_s": pin_age,
-            "pin_score": live.as_ref().and_then(|l| l.pscore), "shock": shock_dbg, "reason": if entered_now { "ENTERED".to_string() } else { reason }, "entered": entered_now}));
+            "pin_score": live.as_ref().and_then(|l| l.pscore), "shock": shock_dbg, "stage": stage_now, "reason": if entered_now { "ENTERED".to_string() } else { reason }, "entered": entered_now}));
     }
     let tmp = c.bot.join("live.tmp");
-    if fs::write(&tmp, json!({"ts": t, "espn_age_s": espn_age, "kalshi_age_s": c.kq_ok.map(|x| t - x), "games": rows}).to_string()).is_ok() { let _ = fs::rename(&tmp, c.bot.join("live.json")); }
+    if fs::write(&tmp, json!({"ts": t, "espn_age_s": espn_age, "kalshi_age_s": kalshi_age, "games": rows}).to_string()).is_ok() { let _ = fs::rename(&tmp, c.bot.join("live.json")); }
     Ok(())
 }
 
+fn env_f(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d) }
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let dry = args.iter().any(|a| a == "--dry");
     let home = PathBuf::from(std::env::var("HOME").expect("HOME"));
     let data = PathBuf::from(std::env::var("NHL_DATA").unwrap_or_else(|_| format!("{}/MomentoArchive/divergence/nhl", home.display())));
     let bot = data.join("bot");
     fs::create_dir_all(&bot).unwrap();
-    let usd: f64 = std::env::var("NHL_BOT_USD").ok().and_then(|s| s.parse().ok()).unwrap_or(10.0);
+    // shadow simulation is the DEFAULT; demo orders need an explicit switch (--demo or NHL_DEMO_ORDERS=1). Production is not reachable from this binary.
+    let want_demo = (args.iter().any(|a| a == "--demo") || std::env::var("NHL_DEMO_ORDERS").map_or(false, |v| v == "1")) && !args.iter().any(|a| a == "--shadow");
+    let d0 = Params::default();
+    let p = Params { usd: env_f("NHL_BOT_USD", d0.usd).min(10.0), shock_pp: env_f("NHL_SHOCK_PP", d0.shock_pp), min_div: env_f("NHL_MIN_DIV", d0.min_div),
+        net_edge_c: env_f("NHL_NET_EDGE_C", d0.net_edge_c), buffer_c: env_f("NHL_BUFFER_C", d0.buffer_c), maker_rate: env_f("NHL_MAKER_FEE_RATE", d0.maker_rate),
+        policy: std::env::var("NHL_QUOTE_POLICY").ok().and_then(|s| s.chars().next()).filter(|c| "ABC".contains(*c)).unwrap_or(d0.policy),
+        require_lead1: std::env::var("NHL_REQUIRE_ESPN_LEAD1").map_or(true, |v| v != "0") };
+    let exit_policy = EXIT_POLICIES.iter().find(|e| Some(e.name.to_string()) == std::env::var("NHL_EXIT_POLICY").ok()).map(|e| e.name).unwrap_or("GAIN_2C");
+    let cfg = Cfg { p: p.clone(), demo: want_demo, latency_s: env_f("NHL_EXEC_LATENCY_MS", 300.0) / 1000.0, exit_policy };
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build();
-    let demo = if dry { None } else {
+    let demo = if !want_demo { None } else {
         let d = Demo::load(&home).unwrap_or_else(|e| { eprintln!("{e}"); std::process::exit(1) });
         let (code, b) = d.call("GET", "/portfolio/balance", None);
         if code != 200 { eprintln!("demo auth failed: {code} {b}"); std::process::exit(1); }
-        println!("[nhl-h2] start mode=DEMO balance={} usd_per_position={usd}", b["balance_dollars"]);
+        println!("[fastpuck] DEMO orders enabled, balance={}", b["balance_dollars"]);
         Some(d)
     };
-    if dry { println!("[nhl-h2] start mode=DRY usd_per_position={usd}"); }
+    println!("[fastpuck] start mode={} params={:?} latency_ms={} exit_policy={}", if want_demo { "DEMO" } else { "SHADOW" }, p, cfg.latency_s * 1000.0, exit_policy);
     let state: Value = fs::read_to_string(bot.join("state.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({}));
-    let mut c = Ctx { data, bot, dry, usd, demo, agent, state, games: vec![], last_espn: 0.0, espn_ok: None, prev_scores: HashMap::new(), quotes: HashMap::new(),
-        last_kq: 0.0, kq_ok: None, hist: HashMap::new(), last_rt: HashMap::new(), last_shock: HashMap::new(), last_log: HashMap::new(), last_orders: HashMap::new(), last_trades: HashMap::new() };
+    let mut c = Ctx { data, bot, cfg, demo, agent, state, games: vec![], last_espn: 0.0, espn_ok: None, prev_scores: HashMap::new(), quotes: HashMap::new(),
+        last_kq: 0.0, kq_ok: None, hist: HashMap::new(), last_rt: HashMap::new(), last_shock: HashMap::new(), last_log: HashMap::new(), last_orders: HashMap::new(),
+        last_trades: HashMap::new(), need_reconcile: true };
     for k in ["games", "pre"] { if !c.state[k].is_object() { c.state[k] = json!({}); } }
     let _ = VecDeque::<u8>::new();
     let mut errs = 0u32;
     loop {
         let r = tick(&mut c);
         let last_err = match r { Ok(()) => { errs = 0; None } Err(e) => { errs += 1; if matches!(errs, 1 | 10 | 100) { c.journal("ERROR", json!({"err": e})); } Some(e) } };
-        c.state["hb"] = json!({"ts": now(), "pid": std::process::id(), "dry": c.dry, "armed": !c.data.join("DISARM").exists(), "err": last_err, "engine": "nhl-h2-goalshock-rust"});
+        c.state["hb"] = json!({"ts": now(), "pid": std::process::id(), "dry": c.demo.is_none(), "mode": if c.demo.is_some() { "DEMO" } else { "SHADOW" }, "armed": !c.data.join("DISARM").exists(),
+            "err": last_err, "engine": "fastpuck-goalshock-rust"});
         c.save();
         std::thread::sleep(Duration::from_secs_f64(if errs == 0 { TICK_S } else { (TICK_S * 2.0 * errs as f64).min(30.0) }));
     }
@@ -554,4 +663,6 @@ mod tests {
     #[test] fn teams() { assert_eq!(team_code("Tampa Bay Lightning"), Some("TB")); assert_eq!(team_code("Utah Mammoth"), Some("UTA")); assert_eq!(team_code("Quebec Remparts"), None); assert_eq!(espn_code("UTAH"), "UTA"); }
     #[test] fn ticker() { assert_eq!(event_ticker("BUF", "TB", "2026-11-12T00:00Z").unwrap(), "KXNHLGAME-26NOV11TBBUF"); }
     #[test] fn fair() { assert!((fair_dog(0.3, Side::Home) - 0.3).abs() < 1e-12); assert!((fair_dog(0.3, Side::Away) - 0.7).abs() < 1e-12); }
+    #[test] fn timestamps_parse() { assert!((parse_iso("2026-11-12T00:00:01.500Z").unwrap() - 1794441601.5).abs() < 1e-6); }
+    #[test] fn demo_host_is_hardcoded_and_never_production() { assert_eq!(DEMO_HOST, "https://demo-api.kalshi.co"); assert!(!DEMO_HOST.contains("elections")); }
 }

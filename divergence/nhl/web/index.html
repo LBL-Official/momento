@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DIVERGENCE NHL</title>
+<title>FASTPUCK · DIVERGENCE NHL</title>
 <style>
 :root{--bg:#0b0d10;--panel:#12161b;--line:#222a33;--tx:#d5dde6;--dim:#7d8a99;--pin:#4da3ff;--ka:#34d399;--up:#34d399;--dn:#ff5d73;--warn:#ffb020}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -11,13 +11,19 @@ main{padding:12px 14px;display:grid;gap:12px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:10px;min-width:0;overflow:auto}.panel h2{margin:0 0 8px;font-size:11px;color:var(--dim);letter-spacing:.14em;font-weight:600}
 table{border-collapse:collapse;width:100%}th,td{padding:3px 8px;text-align:right;white-space:nowrap}th{color:var(--dim);font-weight:500;border-bottom:1px solid var(--line)}td:first-child,th:first-child,td.l,th.l{text-align:left}
 tr.int td{background:#1a2230}.dim{color:var(--dim)}.up{color:var(--up)}.dn{color:var(--dn)}.sig{background:#12382c;color:var(--up);border-radius:3px;padding:0 5px}
-.note{color:var(--dim);font-size:11px;margin-top:6px}
+button,select{background:#0e1216;color:var(--tx);border:1px solid var(--line);font:inherit;padding:3px 8px;border-radius:3px}.stat{margin:4px 0}.note{color:var(--dim);font-size:11px;margin-top:6px}
 </style></head><body>
-<header><h1>DIVERGENCE · NHL</h1><span id="pills"></span><span class="dim" id="rule"></span></header>
+<header><h1>FASTPUCK · NHL GOAL SHOCK</h1><span id="pills"></span><span class="dim" id="rule"></span></header>
 <main>
 <div class="panel"><h2>GAMES — PINNACLE DE-VIGGED FAIR vs KALSHI (production quotes) · gap = fair − mid, cents</h2><div id="games"></div>
 <div class="note">Goal-shock tracker (Rust bot nhl-h2, Kalshi DEMO, shadow): when Pinnacle's live fair for the pregame-closing-line underdog jumps ≥ 6pp inside 20 s while ESPN still shows the underdog up exactly one goal (period 2, minute 30–40), post a post-only BUY NO on the opponent at Pinnacle fair − 2c (never crossing), $10, one per game; passive exit toward fair. Every Pinnacle shock, ESPN score change and 1 Hz tape row is recorded for the A/B study.</div></div>
-<div class="panel"><h2>DEMO BIDDER</h2><div id="bot"></div></div>
+<div class="panel"><h2>TIMELINE · PINNACLE SHOCK vs KALSHI REPRICING (live tape or replay of any recorded game)</h2>
+ <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><select id="tg"></select>
+ <button id="play">▶ replay</button><input id="sl" type="range" min="0" max="1000" value="1000" style="flex:1;min-width:200px"><span id="cur" class="dim"></span></div>
+ <svg id="chart" viewBox="0 0 1000 300" style="width:100%;height:300px;background:#0e1216;border-radius:3px"></svg>
+ <div id="cursor" class="note"></div><div id="evs" class="note"></div></div>
+<div class="panel"><h2>SELECTED GAME · DIVERGENCE · EXECUTION · LATENCY · P&L</h2><div id="detail"></div></div>
+<div class="panel"><h2>POSITIONS (shadow and demo) · FINAL LEDGER</h2><div id="bot"></div><div id="ledger"></div></div>
 <div class="panel"><h2>DECISION LOG</h2><div id="log"></div></div>
 </main>
 <script>
@@ -35,7 +41,7 @@ async function tick(){
   if(i){const sv=Object.entries(i.sse||{}).map(([k,v])=>k+':'+v).join(' ');p+=pill('SSE '+sv,/open/.test(sv)&&!/EVICT|HTTP/.test(sv)?'ok':'wn');p+=pill(i.live_events+' live / '+i.pre_events+' pre NHL')}
   p+=pill('board '+(d.board_age_s==null?'–':d.board_age_s+'s'),d.board_age_s!=null&&d.board_age_s<10?'ok':'bad')
   Object.entries(d.errors||{}).forEach(([k,v])=>p+=pill(k+' err '+v,'bad'))
-  $('#pills').innerHTML=p;const r=d.rule;$('#rule').textContent=`Pinnacle shock ≥ ${r.shock_pp}pp / ${r.window_s}s on the pregame underdog · maker BUY NO opponent at fair − ${r.buffer_c}c · divergence ≥ ${r.min_div_pp}pp · $${r.usd}/position`
+  $('#pills').innerHTML=p;const r=d.rule;$('#rule').textContent=`Pinnacle shock ≥ ${r.shock_pp}pp / ${r.window_s}s on the pregame underdog · maker BUY NO opponent under a fee-aware cap (${r.buffer_c} + fee + buffer) · divergence ≥ ${r.min_div_pp}pp · $${r.usd}/position`
   let h='<table><tr><th>GAME</th><th>PHASE</th><th>SCORE</th><th>PIN</th><th class="l">side</th><th>fair%</th><th>K bid/ask</th><th>gap c</th><th class="l">H2 rule</th></tr>'
   for(const g of d.rows){const ph=g.phase+(g.period?' P'+g.period:'')+(g.clock&&g.phase!='PRE'&&g.phase!='FINAL'?' '+g.clock:'')
    const pin=g.pin_age_s==null?'<span class="dn">none</span>':(g.pin_live?'live ':'pre ')+g.pin_age_s+'s'
@@ -46,13 +52,60 @@ async function tick(){
    h+=`<tr${c}>`+side(g.sides.home).replace('<td>','<td class="l">')+'</tr>'}
   $('#games').innerHTML=h+'</table>'}catch(e){$('#pills').innerHTML=pill('API down','bad')}
  try{const b=await api('/api/bot'),hb=b.hb;let h=''
-  h+=hb?pill('bot '+(hb.age_s<10?'RUNNING':'STALE '+hb.age_s+'s'),hb.age_s<10?'ok':'bad')+pill((hb.engine||'bot')+' · '+(hb.dry?'DRY RUN (no orders)':'DEMO account'),hb.dry?'wn':'ok'):pill('bot not running','bad')
+  h+=hb?pill('bot '+(hb.age_s<10?'RUNNING':'STALE '+hb.age_s+'s'),hb.age_s<10?'ok':'bad')+pill((hb.engine||'bot')+' · '+(hb.mode||(hb.dry?'SHADOW':'DEMO')),hb.mode=='SHADOW'||hb.dry?'wn':'ok'):pill('bot not running','bad')
   h+=pill(b.disarmed?'DISARMED (no new orders)':'armed',b.disarmed?'wn':'ok');if(hb&&hb.err)h+=pill('err '+hb.err,'wn')
-  const gs=Object.entries(b.games);h+='<table style="margin-top:8px"><tr><th>GAME</th><th class="l">underdog / opp NO</th><th>NO bid</th><th>fair NO</th><th>qty</th><th class="l">status</th><th class="l">sim fill / exit (prints)</th><th class="l">cancelled</th></tr>'
+  const gs=Object.entries(b.games);h+='<table style="margin-top:8px"><tr><th>GAME</th><th class="l">underdog / opp NO</th><th>NO bid</th><th>fair NO</th><th>qty</th><th class="l">stage / status</th><th class="l">sim fill / exit (prints)</th><th class="l">cancelled</th></tr>'
   for(const [k,g] of gs.reverse()){
-   h+=`<tr><td>${esc(k)}${g.dry?' (dry)':''}</td><td class="l">${esc(g.underdog)} / ${esc(g.opponent)}</td><td>${g.bid_c??'–'}</td><td>${pc(g.fair_no)}</td><td>${g.count}</td><td class="l">${esc(g.status)}${g.fill?' fill '+g.fill:''}${g.confirmed_ts?' · ESPN confirmed':''}</td><td class="l">${g.sim_qty??0} / ${g.sim_exit_qty??0}</td><td class="l">${g.cancelled?esc(g.cancelled.reason):''}</td></tr>`}
+   h+=`<tr><td>${esc(k)}${g.dry?' (dry)':''}</td><td class="l">${esc(g.underdog)} / ${esc(g.opponent)}</td><td>${g.bid_c??'–'}</td><td>${pc(g.fair_no)}</td><td>${g.count}</td><td class="l">${esc(g.stage||'')} · ${esc(g.status)}${g.fill?' fill '+g.fill:''}${g.confirmed_ts?' · ESPN confirmed':''}</td><td class="l">${g.sim_qty??0} / ${g.sim_exits?Object.keys(g.sim_exits).length+' policies':0}</td><td class="l">${g.cancelled?esc(g.cancelled.reason):''}</td></tr>`}
   $('#bot').innerHTML=h+'</table>'
   $('#log').innerHTML='<table>'+b.log.map(r=>{const {ts,kind,...x}=r;return `<tr><td class="l dim">${ET(ts)}</td><td class="l">${esc(kind)}</td><td class="l dim">${esc(JSON.stringify(x)).slice(0,260)}</td></tr>`}).join('')+'</table>'}catch(e){$('#bot').textContent='bot api error'}
 }
 tick();setInterval(tick,2000)
+let TL=null, SEL=null, playing=null
+const COL={pin:'#4da3ff',dogmid:'#34d399',noask:'#ff5d73',nobid:'#ffb020'}
+async function loadGames(){try{const gs=await api('/api/tape_games');const sel=$('#tg');const cur=sel.value||SEL
+  sel.innerHTML=gs.map(g=>`<option value="${esc(g.ev)}">${esc(g.ev)} (${g.n} rows)</option>`).join('')||'<option value="">no tape yet (starts at puck drop)</option>'
+  if(cur&&gs.some(g=>g.ev==cur))sel.value=cur; SEL=sel.value; if(SEL)loadTL()}catch(e){}}
+async function loadTL(){if(!SEL)return;try{TL=await api('/api/timeline?game='+encodeURIComponent(SEL));drawTL(+$('#sl').value/1000)}catch(e){}}
+function drawTL(frac){const svg=$('#chart');if(!TL||!TL.rows.length){svg.innerHTML='<text x="20" y="40" fill="#7d8a99">no tape for this game yet</text>';return}
+ const R=TL.rows,t0=R[0].t,t1=R[R.length-1].t,W=1000,H=300,m=36,x=t=>m+(W-2*m)*(t-t0)/Math.max(1,t1-t0)
+ const dogHome=TL.pre!=null&&TL.pre<0.5, dk=dogHome?'home':'away', ok=dogHome?'away':'home'
+ const fair=r=>r.pin?(dogHome?r.pin.p_home:1-r.pin.p_home):null
+ const mid=q=>q&&q.b>0&&q.a>q.b?(q.a+q.b)/200:null
+ const noA=r=>{const q=r.k[ok];return q&&q.b>0?1-q.b/100:null}, noB=r=>{const q=r.k[ok];return q&&q.a>0&&q.a<100?1-q.a/100:null}
+ const vals=R.flatMap(r=>[fair(r),mid(r.k[dk]),noA(r),noB(r)]).filter(v=>v!=null),lo=Math.max(0,Math.min(...vals)-0.03),hi=Math.min(1,Math.max(...vals)+0.03)
+ const y=v=>H-m-(H-2*m)*(v-lo)/Math.max(0.01,hi-lo)
+ const line=(f,c,w=1.5)=>{let d='';R.forEach(r=>{const v=f(r);if(v!=null)d+=(d?'L':'M')+x(r.t).toFixed(1)+','+y(v).toFixed(1)});return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}"/>`}
+ let out=''
+ for(let g=Math.ceil(lo*20)/20;g<=hi;g+=0.05)out+=`<line x1="${m}" x2="${W-m}" y1="${y(g)}" y2="${y(g)}" stroke="#1b232c"/><text x="2" y="${y(g)+4}" fill="#7d8a99" font-size="10">${(g*100).toFixed(0)}</text>`
+ out+=line(noA,COL.noask,1)+line(noB,COL.nobid,1)+line(r=>mid(r.k[dk]),COL.dogmid)+line(fair,COL.pin,2)
+ const mark={PIN_SHOCK:'#4da3ff',SCORE_CHANGE:'#ff9f43',SHADOW_BUY_NO:'#34d399',BUY_NO:'#34d399',SIM_FILL_PRINT:'#e056fd',FILL_DEMO:'#e056fd',SIM_EXIT_PRINT:'#f9ca24',CANCEL:'#ff5d73'}
+ for(const e of TL.events){const c=mark[e.kind];if(!c||e.ts<t0||e.ts>t1)continue;const t=e.kind=='PIN_SHOCK'&&e.pin_rt?e.pin_rt:e.ts
+  out+=`<line x1="${x(t)}" x2="${x(t)}" y1="${m-10}" y2="${H-m}" stroke="${c}" stroke-dasharray="${e.kind=='PIN_SHOCK'?'':'3 3'}" opacity=".8"/><text x="${x(t)+3}" y="${m-2}" fill="${c}" font-size="9">${e.kind.replace('SHADOW_','').slice(0,10)}</text>`}
+ const tc=t0+frac*(t1-t0);out+=`<line x1="${x(tc)}" x2="${x(tc)}" y1="${m-10}" y2="${H-m}" stroke="#fff"/>`
+ out+=`<g font-size="10"><text x="${m}" y="${H-6}" fill="${COL.pin}">— Pinnacle fair (underdog)</text><text x="${m+170}" y="${H-6}" fill="${COL.dogmid}">— Kalshi underdog mid</text><text x="${m+330}" y="${H-6}" fill="${COL.noask}">— opponent NO ask</text><text x="${m+450}" y="${H-6}" fill="${COL.nobid}">— opponent NO bid</text></g>`
+ svg.innerHTML=out
+ const r=R.reduce((b,r)=>Math.abs(r.t-tc)<Math.abs(b.t-tc)?r:b,R[0])
+ $('#cur').textContent=ET(r.t)+' ET'
+ $('#cursor').innerHTML=`<b>${esc(TL.game)}</b> · P${r.p} ${Math.floor(r.clk/60)}:${String(Math.floor(r.clk%60)).padStart(2,'0')} · score ${r.as}-${r.hs} (away-home, ESPN age ${r.espn_age==null?'–':r.espn_age.toFixed(1)}s) · Pinnacle dog fair ${pc(fair(r))} (age ${r.pin?r.pin.age.toFixed(1):'–'}s) · Kalshi dog ${r.k[dk]?r.k[dk].b+'/'+r.k[dk].a:'–'} · opp NO ${noB(r)==null?'–':(noB(r)*100).toFixed(0)}/${noA(r)==null?'–':(noA(r)*100).toFixed(0)} · depth bid ${r.k[ok]?Math.round(r.k[ok].bs):'–'} ask ${r.k[ok]?Math.round(r.k[ok].as):'–'}`
+ const near=TL.events.filter(e=>e.ts<=tc+30&&e.ts>=tc-30).map(e=>`${ET(e.ts)} ${e.kind}${e.category?' '+e.category:''}${e.delta_pp?' +'+(+e.delta_pp).toFixed(1)+'pp':''}${e.reason?' '+e.reason:''}`)
+ $('#evs').innerHTML=near.length?'events ±30 s: '+near.map(esc).join(' · '):'<span class="dim">no recorded events within ±30 s of the cursor</span>'}
+$('#sl').addEventListener('input',()=>{if(playing){clearInterval(playing);playing=null}drawTL(+$('#sl').value/1000)})
+$('#tg').addEventListener('change',()=>{SEL=$('#tg').value;loadTL()})
+$('#play').addEventListener('click',()=>{if(playing){clearInterval(playing);playing=null;return};$('#sl').value=0;playing=setInterval(()=>{let v=+$('#sl').value+4;if(v>=1000){v=1000;clearInterval(playing);playing=null};$('#sl').value=v;drawTL(v/1000)},50)})
+async function detail(){try{const d=await api('/api/live'),b=await api('/api/bot');const g=d.rows.find(r=>r.event==SEL);let h='';if(!g){$('#detail').innerHTML='<span class="dim">select a game with tape</span>';return}
+ const dv=g.div,st=b.games[g.event],ru=g.rule||{}
+ h+=`<div class="stat">MATCH <b>${esc(g.away)} @ ${esc(g.home)}</b> · underdog ${esc(ru.underdog||'–')} · ${esc(g.phase)} P${g.period||'–'} ${esc(g.clock||'')} · ${g.as}-${g.hs} · stage <b>${esc(ru.stage||'WATCHING')}</b></div>`
+ h+=`<div class="stat">PINNACLE age ${g.pin_age_s==null?'–':g.pin_age_s}s ${g.pin_live?'live':'pre'} · last shock ${ru.shock&&ru.shock.side?esc(ru.shock.side)+' +'+ru.shock.delta_pp+'pp':'–'} · pin score ${ru.pin_score?ru.pin_score.join('-'):'–'}</div>`
+ h+=`<div class="stat">DIVERGENCE fair NO ${dv?pc(dv.fair_no):'–'} · Kalshi NO ${dv?(dv.no_bid*100).toFixed(0)+'/'+(dv.no_ask*100).toFixed(0):'–'} · gross ${dv?sgn(dv.gross_c)+'c':'–'} (mid)</div>`
+ if(st){const lat=st.send_ts?`signal→send ${Math.round((st.send_ts-st.signal_ts)*1000)} ms · ack ${Math.round((st.ack_ts-st.send_ts)*1000)} ms`:'shadow (no API call)'
+  const sx=st.sim_exits?Object.entries(st.sim_exits).map(([k,v])=>`${k} ${v.exit_no_c}c×${v.qty}`).join(' · '):'–'
+  h+=`<div class="stat">EXECUTION NO bid <b>${st.bid_c}c</b> × ${st.count} · ${esc(st.status)} · demo fill ${st.fill||0} · sim fill ${st.sim_qty||0} · ${st.shadow?'SHADOW':'DEMO'} · ${st.cancelled?'cancelled '+esc(st.cancelled.reason):'working'}</div>`
+  h+=`<div class="stat">LATENCY ${lat} · ESPN confirmed ${st.confirmed_ts?'+'+(st.confirmed_ts-st.posted_ts).toFixed(1)+'s after post':'no'}</div>`
+  h+=`<div class="stat">P&L entry ${st.bid_c}c · Pinnacle ref fair NO ${st.fair_now!=null?pc(st.fair_now):pc(st.fair_no)} · sim passive exits ${esc(sx)} · markouts ${(st.markouts||[]).map(m=>m.h+'s:'+(m.no_mid==null?'–':(m.no_mid*100).toFixed(1))).join(' ')||'–'}</div>`}
+ else h+='<div class="stat dim">no position for this game</div>'
+ $('#detail').innerHTML=h}catch(e){}}
+async function ledger(){try{const L=await api('/api/ledger');$('#ledger').innerHTML=L.length?'<table style="margin-top:8px"><tr><th>GAME</th><th>entry</th><th>sim fill</th><th>underdog won</th><th>hold net c</th><th class="l">policies (net c)</th></tr>'+L.map(r=>`<tr><td>${esc(r.game)}</td><td>${r.entry_no_c}</td><td>${r.sim_filled}/${r.ordered}</td><td>${r.underdog_won}</td><td>${r.hold_net_pnl_c}</td><td class="l">${Object.entries(r.policies).map(([k,v])=>k+' '+v.net_pnl_c).join(' · ')}</td></tr>`).join('')+'</table>':''}catch(e){}}
+loadGames();setInterval(loadGames,15000);setInterval(()=>{if(!playing&&+$('#sl').value>=995)loadTL()},5000);setInterval(detail,2000);setInterval(ledger,10000);ledger()
+
 </script></body></html>

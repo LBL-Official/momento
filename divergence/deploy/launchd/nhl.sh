@@ -22,4 +22,5 @@ plist() { # label, log, env..., -- args...
   launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$label.plist"; echo "installed $label"
 }
 plist $L1 "$DATA/logs/ingest.log" DIVERGENCE_DATA="$DATA/ingest" DIVERGENCE_SPORT_ID=4 'DIVERGENCE_LEAGUES=^NHL$' DIVERGENCE_FOLDER=pinnacle_hockey DIVERGENCE_LIVE_EVERY=0.5 -- "$(command -v python3)" -I "$APP/ingest.py"
-plist $L2 "$DATA/logs/bot.log" NHL_DATA="$DATA" -- /usr/bin/caffeinate -i "$APP/bin/nhl-h2"
+# demo orders are an explicit opt-in (NHL_DEMO_ORDERS=1); remove it for pure shadow simulation. Parameters are frozen per experiment here.
+plist $L2 "$DATA/logs/bot.log" NHL_DATA="$DATA" NHL_DEMO_ORDERS=1 NHL_SHOCK_PP=0.05 NHL_MIN_DIV=0.02 NHL_NET_EDGE_C=2 NHL_BUFFER_C=1 NHL_QUOTE_POLICY=C NHL_EXIT_POLICY=GAIN_2C NHL_EXEC_LATENCY_MS=300 -- /usr/bin/caffeinate -i "$APP/bin/nhl-h2"

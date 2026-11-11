@@ -29,6 +29,7 @@ stopped + disabled (one SSE client per key: never run two). The NBA terminal/web
 Install / remove the local stack: `deploy/launchd/nhl.sh [uninstall]` (copies the binary + ingestor to `~/MomentoArchive/apps/divergence_nhl`).
 Terminal `http://127.0.0.1:3902` (`bin/divergence-nhl start|stop|status|test`): Pinnacle ML fair vs Kalshi production quotes, ESPN game state, bot status + journal.
 
+**FASTPUCK Goal Shock V1 (latest): see `research/fastpuck_goal_shock_v1/README.md` (modules fees/policy/rules, shadow default, demo orders opt-in, stage machine, A/B/C quote policies, passive exit policies, ledger, terminal timeline/replay). The paragraph below is the first version of the same engine.**
 **Bot `nhl-h2/`** (Rust, own Cargo workspace + lockfile, never part of the root workspace; launchd `com.momento.divergence.nhl.bot`; Kalshi DEMO host only, key
 `~/.kalshi/demo-nhl.pem` + `demo-nhl.id`, 600). **Goal Shock V1** (protocol: `research/nhl_goal_shock_v1/hypothesis_and_protocol.md`; rules + 12 tests in `nhl-h2/src/rules.rs`):
 Pinnacle (fast) leads, ESPN (slow) confirms. When Pinnacle's live de-vigged fair for the pregame-closing-line UNDERDOG jumps >= 6pp inside 20 s while the last ESPN score
