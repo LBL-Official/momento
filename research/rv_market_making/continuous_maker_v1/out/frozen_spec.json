@@ -1,0 +1,60 @@
+{
+ "frozen": [
+  {
+   "tag": "best_dev_CONS",
+   "policy": "SKEW_CANCEL_INV",
+   "dev_pnl_per_game": 0.003959801501845088,
+   "lo": -3.59544511128804,
+   "hi": 3.8544789377794975
+  },
+  {
+   "tag": "declared_S1_residual_aware",
+   "policy": "FULL",
+   "dev_pnl_per_game": -0.021991182617365806,
+   "lo": -3.463357623541837,
+   "hi": 3.582820379852678
+  },
+  {
+   "tag": "declared_S2_fair_value",
+   "policy": "FV_c3",
+   "dev_pnl_per_game": -11.88258921628179,
+   "lo": -15.984254001314545,
+   "hi": -8.236074719731985
+  },
+  {
+   "tag": "declared_S4_combined",
+   "policy": "COMBINED_HEDGE",
+   "dev_pnl_per_game": -7.8761450244062665,
+   "lo": -10.865126408997313,
+   "hi": -4.774656746278581
+  }
+ ],
+ "baselines": [
+  "FIX_JOIN",
+  "INV",
+  "INV_SHOCK",
+  "FV_c3~nosignal"
+ ],
+ "n_policies_compared": 27,
+ "selection": "highest net $ per game on train + validation under the conservative fill rule (CONS); nothing is changed afterwards",
+ "execution": "100% post-only. No taker order of any kind. Unfilled exits are held to settlement inside the caps.",
+ "parameters": {
+  "decision_clock_s": 1,
+  "order_latency_s": 0.5,
+  "size": 5,
+  "inv_soft": 5,
+  "inv_cap": 15,
+  "quoting_band_c": [
+   20,
+   80
+  ],
+  "theta_c": 1.5,
+  "back_ticks": 2,
+  "shock_pause_s": 10,
+  "run_off": "last 2 minutes: inventory-reducing quotes only",
+  "signal": "x = -slope * delta_flex (cents), 15 s distribution rows",
+  "fees": "team totals: no maker fee; total / spread hedges: 0.0175 P (1 - P)"
+ },
+ "success_criterion": "on >= 60 unseen games: game-clustered 95% CI lower bound of net $ per game > 0 under CONS, and the paired difference (policy minus its matched baseline) CI lower bound > 0 under CONS. A second disjoint block is required before any live discussion.",
+ "not_validated_by_this": "queue priority; fills of quotes placed inside the touch; other makers' reaction. Only real resting orders can measure those."
+}

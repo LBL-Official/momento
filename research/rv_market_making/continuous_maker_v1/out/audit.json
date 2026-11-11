@@ -1,0 +1,241 @@
+{
+ "hour_files": 15,
+ "trades": 1256629,
+ "book_rows": 94172709,
+ "A_receipt_minus_exchange_ms": {
+  "SPREAD": {
+   "n": 250531,
+   "q": {
+    "p01": 9.24,
+    "p50": 12.35,
+    "p95": 17.24,
+    "p99": 26.39,
+    "p999": 71.01
+   },
+   "negative_share": 0.0
+  },
+  "TEAM_TOTAL": {
+   "n": 29753,
+   "q": {
+    "p01": 9.23,
+    "p50": 12.24,
+    "p95": 16.56,
+    "p99": 24.06,
+    "p999": 58.16
+   },
+   "negative_share": 0.0
+  },
+  "TOTAL": {
+   "n": 222091,
+   "q": {
+    "p01": 9.23,
+    "p50": 12.32,
+    "p95": 17.83,
+    "p99": 29.04,
+    "p999": 56.4
+   },
+   "negative_share": 0.0
+  },
+  "WINNER": {
+   "n": 754254,
+   "q": {
+    "p01": 9.19,
+    "p50": 12.38,
+    "p95": 16.91,
+    "p99": 26.0,
+    "p999": 78.22
+   },
+   "negative_share": 0.0
+  }
+ },
+ "A_note": "Top-of-book rows carry only the collector receipt time; trades carry both. Every simulator clock is receipt time.",
+ "B_print_vs_preceding_book": {
+  "SPREAD": {
+   "n": 250531,
+   "yes_at_ask": 0.3243,
+   "yes_above_ask": 0.0196,
+   "yes_inside": 0.1378,
+   "yes_at_or_below_bid": 0.0279,
+   "no_at_bid": 0.2959,
+   "no_below_bid": 0.0189,
+   "no_inside": 0.1384,
+   "no_at_or_above_ask": 0.0234,
+   "no_book": 0.0506
+  },
+  "TEAM_TOTAL": {
+   "n": 29753,
+   "yes_at_ask": 0.315,
+   "yes_above_ask": 0.0223,
+   "yes_inside": 0.1434,
+   "yes_at_or_below_bid": 0.0412,
+   "no_at_bid": 0.2803,
+   "no_below_bid": 0.0159,
+   "no_inside": 0.1249,
+   "no_at_or_above_ask": 0.0146,
+   "no_book": 0.0751
+  },
+  "TOTAL": {
+   "n": 222091,
+   "yes_at_ask": 0.2993,
+   "yes_above_ask": 0.022,
+   "yes_inside": 0.1393,
+   "yes_at_or_below_bid": 0.0285,
+   "no_at_bid": 0.2992,
+   "no_below_bid": 0.0204,
+   "no_inside": 0.157,
+   "no_at_or_above_ask": 0.018,
+   "no_book": 0.0498
+  },
+  "WINNER": {
+   "n": 754254,
+   "yes_at_ask": 0.6493,
+   "yes_above_ask": 0.0108,
+   "yes_inside": 0.0655,
+   "yes_at_or_below_bid": 0.0218,
+   "no_at_bid": 0.1979,
+   "no_below_bid": 0.0056,
+   "no_inside": 0.0292,
+   "no_at_or_above_ask": 0.0197,
+   "no_book": 0.0239
+  }
+ },
+ "C_ms_between_print_and_book_rows": {
+  "SPREAD": {
+   "print_minus_previous_book": {
+    "p10": 0.02,
+    "p50": 0.11,
+    "p90": 60.81
+   },
+   "next_book_minus_print": {
+    "p10": 0.12,
+    "p50": 6.43,
+    "p90": 371.94
+   },
+   "book_row_within_50ms_before_print": 0.8951506999133839
+  },
+  "TEAM_TOTAL": {
+   "print_minus_previous_book": {
+    "p10": 0.01,
+    "p50": 0.1,
+    "p90": 190.46
+   },
+   "next_book_minus_print": {
+    "p10": 0.11,
+    "p50": 6.56,
+    "p90": 393.11
+   },
+   "book_row_within_50ms_before_print": 0.8662319766074009
+  },
+  "TOTAL": {
+   "print_minus_previous_book": {
+    "p10": 0.02,
+    "p50": 0.11,
+    "p90": 81.19
+   },
+   "next_book_minus_print": {
+    "p10": 0.12,
+    "p50": 6.47,
+    "p90": 279.27
+   },
+   "book_row_within_50ms_before_print": 0.8876046305343305
+  },
+  "WINNER": {
+   "print_minus_previous_book": {
+    "p10": 0.01,
+    "p50": 0.1,
+    "p90": 13.14
+   },
+   "next_book_minus_print": {
+    "p10": 0.09,
+    "p50": 6.55,
+    "p90": 195.67
+   },
+   "book_row_within_50ms_before_print": 0.9356914249046078
+  }
+ },
+ "D_size_removed_at_unchanged_best": {
+  "SPREAD:A": {
+   "events": 1370444,
+   "contracts_removed": 549751268,
+   "explained_by_prints": 11659167,
+   "share_by_prints": 0.0212,
+   "events_with_a_print": 0.0897
+  },
+  "SPREAD:B": {
+   "events": 1169933,
+   "contracts_removed": 407027822,
+   "explained_by_prints": 10891036,
+   "share_by_prints": 0.0268,
+   "events_with_a_print": 0.0957
+  },
+  "TEAM_TOTAL:A": {
+   "events": 647557,
+   "contracts_removed": 286652299,
+   "explained_by_prints": 588439,
+   "share_by_prints": 0.0021,
+   "events_with_a_print": 0.0189
+  },
+  "TEAM_TOTAL:B": {
+   "events": 650887,
+   "contracts_removed": 220036744,
+   "explained_by_prints": 353220,
+   "share_by_prints": 0.0016,
+   "events_with_a_print": 0.0155
+  },
+  "TOTAL:A": {
+   "events": 1122695,
+   "contracts_removed": 536394935,
+   "explained_by_prints": 10964341,
+   "share_by_prints": 0.0204,
+   "events_with_a_print": 0.0875
+  },
+  "TOTAL:B": {
+   "events": 1033159,
+   "contracts_removed": 435050275,
+   "explained_by_prints": 10577707,
+   "share_by_prints": 0.0243,
+   "events_with_a_print": 0.0971
+  },
+  "WINNER:A": {
+   "events": 1189955,
+   "contracts_removed": 737074884,
+   "explained_by_prints": 123825591,
+   "share_by_prints": 0.168,
+   "events_with_a_print": 0.6922
+  },
+  "WINNER:B": {
+   "events": 592667,
+   "contracts_removed": 309975613,
+   "explained_by_prints": 42918197,
+   "share_by_prints": 0.1385,
+   "events_with_a_print": 0.4555
+  }
+ },
+ "D_prints_at_best_that_take_the_whole_displayed_size": {
+  "SPREAD": {
+   "n": 155390,
+   "share": 0.1375
+  },
+  "TEAM_TOTAL": {
+   "n": 17711,
+   "share": 0.1954
+  },
+  "TOTAL": {
+   "n": 132919,
+   "share": 0.164
+  },
+  "WINNER": {
+   "n": 639033,
+   "share": 0.0226
+  }
+ },
+ "E_integrity": {
+  "duplicate_trade_ids": 0,
+  "block_trades": 0,
+  "untrusted_book_rows_share": 1.3730092441112637e-05,
+  "crossed_or_locked_rows_share": 0.0,
+  "fractional_contract_prints_share": 0.5959730357965637,
+  "prints_under_one_contract_share": 0.06589613959251299
+ },
+ "team_total_prints_per_traded_contract_per_hour": 13.671587340852343
+}

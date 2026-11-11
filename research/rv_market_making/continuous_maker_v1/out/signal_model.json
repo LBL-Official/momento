@@ -1,0 +1,7 @@
+{
+ "estimator": "flex",
+ "kappa60": 0.21130311370357469,
+ "kappa180": 0.3310985637555936,
+ "trained_on": "train split",
+ "note": "x = -slope * delta (cents)"
+}

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuous Maker Terminal</title>
+<style>
+:root{--bg:#0b0d10;--panel:#13161b;--line:#252a32;--ink:#e6e9ee;--mute:#8a93a1;--good:#3fb97a;--bad:#e5604f;--a:#5aa9e6;--b:#e6b85a;--c:#c08be8;--d:#7fd1c2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+header h1{font-size:14px;margin:0;letter-spacing:.08em}header span{color:var(--mute)}
+.wrap{display:grid;grid-template-columns:280px 1fr;min-height:calc(100vh - 50px)}
+nav{border-right:1px solid var(--line);overflow:auto;max-height:calc(100vh - 50px)}
+nav h2{font-size:11px;color:var(--mute);margin:14px 12px 6px;letter-spacing:.1em}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);padding:9px 12px;font:inherit;cursor:pointer}
+nav button.on{background:#1b2028}nav button small{display:block;color:var(--mute)}
+main{padding:16px;overflow:auto;max-height:calc(100vh - 50px)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;min-width:0;margin-bottom:12px}
+.card h3{margin:0 0 8px;font-size:11px;color:var(--mute);letter-spacing:.1em;font-weight:600}
+.kpis{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:10px}.kpi b{display:block;font-size:19px}.kpi span{color:var(--mute);font-size:11px}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:3px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:500}
+td.w{white-space:normal;text-align:left;min-width:260px}
+.scroll{overflow-x:auto}svg{width:100%;height:auto;display:block}
+.legend{color:var(--mute);font-size:11px;margin-top:4px}.legend i{display:inline-block;width:10px;height:3px;margin:0 4px 2px 10px;vertical-align:middle}
+.note{color:var(--mute);margin:4px 0 12px;max-width:120ch}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}nav{max-height:200px;border-right:0;border-bottom:1px solid var(--line)}main{max-height:none}}
+</style>
+</head>
+<body>
+<header><h1>CONTINUOUS MAKER · RESEARCH TERMINAL</h1><span>historical replay · post-only simulation · no orders · Kalshi NBA team totals 2026-27</span></header>
+<div class="wrap"><nav id="nav"></nav><main id="main"></main></div>
+<script>document.write('<script src="data.js?'+Date.now()+'"><\/script>')</script>
+<script>
+const D=window.CM||{cases:[]};
+const $=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,y]of Object.entries(a)){if(x==='class')e.className=y;else if(x==='html')e.innerHTML=y;else e.setAttribute(x,y)}k.flat().forEach(c=>e.append(c));return e};
+const f=(v,d=2)=>v==null||Number.isNaN(v)?'–':Number(v).toFixed(d);
+const money=v=>v==null?'–':(v<0?'−$':'$')+Math.abs(v).toFixed(2);
+const cls=v=>v>0?'pos':v<0?'neg':'';
+const short=t=>t?t.replace(/^KXNBA/,'').replace(/-\d\d[A-Z]{3}\d\d[A-Z]+-/,' '):'–';
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const NSV='http://www.w3.org/2000/svg';
+const S=(w,h)=>{const s=document.createElementNS(NSV,'svg');s.setAttribute('viewBox',`0 0 ${w} ${h}`);return s};
+const E=(s,t,a,txt)=>{const e=document.createElementNS(NSV,t);for(const[x,y]of Object.entries(a))e.setAttribute(x,y);if(txt!=null)e.textContent=txt;s.append(e);return e};
+function frame(s,W,H,m,x0,x1,y0,y1,title,xfmt){
+  const X=v=>m.l+(v-x0)/(x1-x0||1)*(W-m.l-m.r),Y=v=>H-m.b-(v-y0)/(y1-y0||1)*(H-m.t-m.b);
+  for(let i=0;i<=4;i++){const yv=y0+(y1-y0)*i/4;E(s,'line',{x1:m.l,x2:W-m.r,y1:Y(yv),y2:Y(yv),stroke:css('--line')});E(s,'text',{x:m.l-4,y:Y(yv)+3,'text-anchor':'end','font-size':9,fill:css('--mute')},f(yv,Math.abs(y1-y0)<8?1:0))}
+  for(let i=0;i<=6;i++){const xv=x0+(x1-x0)*i/6;E(s,'text',{x:X(xv),y:H-m.b+11,'text-anchor':'middle','font-size':9,fill:css('--mute')},xfmt?xfmt(xv):f(xv,0)+'s')}
+  if(title)E(s,'text',{x:m.l,y:m.t-4,'font-size':9,fill:css('--mute')},title);
+  return{X,Y}}
+function path(s,xs,ys,X,Y,col,w=1.3,dash=''){let d='',pen=false;ys.forEach((v,i)=>{if(v==null){pen=false;return}d+=(pen?'L':'M')+X(xs[i]).toFixed(1)+' '+Y(v).toFixed(1);pen=true});E(s,'path',{d,fill:'none',stroke:col,'stroke-width':w,'stroke-dasharray':dash})}
+function book(c){
+  const W=980,H=300,m={l:34,r:10,t:16,b:18},s=S(W,H);
+  const vals=[...c.bid,...c.ask,...c.orders.map(o=>o.px),...c.prints.map(p=>p.px)].filter(v=>v!=null);
+  const y0=Math.min(...vals)-1,y1=Math.max(...vals)+1,x0=c.s[0],x1=c.s[c.s.length-1];
+  const{X,Y}=frame(s,W,H,m,x0,x1,y0,y1,'YES price (cents) · '+short(c.ticker)+' · 0 s = the event');
+  let d='';c.s.forEach((t,i)=>{if(c.ask[i]!=null)d+=(d?'L':'M')+X(t).toFixed(1)+' '+Y(c.ask[i]).toFixed(1)});
+  for(let i=c.s.length-1;i>=0;i--)if(c.bid[i]!=null)d+='L'+X(c.s[i]).toFixed(1)+' '+Y(c.bid[i]).toFixed(1);
+  E(s,'path',{d:d+'Z',fill:css('--a'),opacity:.13});
+  path(s,c.s,c.bid,X,Y,css('--a'),1);path(s,c.s,c.ask,X,Y,css('--a'),1);path(s,c.s,c.fair,X,Y,css('--c'),1.2,'4 3');
+  c.shock.forEach(t=>E(s,'line',{x1:X(t),x2:X(t),y1:m.t,y2:H-m.b,stroke:css('--mute'),'stroke-dasharray':'1 4'}));
+  c.orders.forEach(o=>{const a=Math.max(o.s0,x0),b=Math.min(o.s1,x1);if(b<a)return;E(s,'line',{x1:X(a),x2:X(Math.max(b,a+.6)),y1:Y(o.px),y2:Y(o.px),stroke:o.side==='bid'?css('--good'):css('--bad'),'stroke-width':o.filled?3:1.6,opacity:o.end.startsWith('rejected')?.4:1})});
+  c.prints.forEach(p=>E(s,'circle',{cx:X(p.s),cy:Y(p.px),r:Math.min(5,1.5+Math.sqrt(p.qty)/6),fill:'none',stroke:p.taker==='buy'?css('--d'):css('--b'),'stroke-width':1}));
+  c.fills.forEach(fl=>{const x=X(fl.s),y=Y(fl.yes_px),u=fl.side==='YES';E(s,'path',{d:`M${x-5} ${y+(u?7:-7)}L${x+5} ${y+(u?7:-7)}L${x} ${y}Z`,fill:u?css('--good'):css('--bad')})});
+  E(s,'line',{x1:X(0),x2:X(0),y1:m.t,y2:H-m.b,stroke:css('--b'),opacity:.5});
+  return s}
+function lines(c,series,title,h=150){
+  const W=980,H=h,m={l:34,r:10,t:16,b:18},s=S(W,H);const all=series.flatMap(z=>z.y).filter(v=>v!=null);if(!all.length)return s;
+  const lo=Math.min(...all),hi=Math.max(...all),pad=(hi-lo)*.1+.3;const{X,Y}=frame(s,W,H,m,c.s[0],c.s[c.s.length-1],lo-pad,hi+pad,title);
+  if(lo<0&&hi>0)E(s,'line',{x1:m.l,x2:W-m.r,y1:Y(0),y2:Y(0),stroke:css('--mute'),'stroke-dasharray':'2 3'});
+  series.forEach(z=>path(s,c.s,z.y,X,Y,z.c,1.3));c.shock.forEach(t=>E(s,'line',{x1:X(t),x2:X(t),y1:m.t,y2:H-m.b,stroke:css('--mute'),'stroke-dasharray':'1 4'}));
+  E(s,'line',{x1:X(0),x2:X(0),y1:m.t,y2:H-m.b,stroke:css('--b'),opacity:.5});return s}
+const tbl=(heads,rows)=>{const t=$('table',{},$('tr',{},heads.map(h=>$('th',{},h))));rows.forEach(r=>t.append($('tr',{},r.map((x,i)=>$('td',typeof x==='object'&&x&&x.w?{class:'w'}:{},String(typeof x==='object'&&x&&x.w?x.w:x))))));return t};
+function showCase(c){
+  const m=document.getElementById('main');m.innerHTML='';
+  m.append($('div',{class:'kpis'},
+   $('div',{class:'kpi'},$('b',{},c.title),$('span',{},'policy '+c.policy+' · fill rule BASE')),
+   $('div',{class:'kpi'},$('b',{},c.away+' @ '+c.home),$('span',{},c.utc+' · score '+c.score[1]+'–'+c.score[0])),
+   $('div',{class:'kpi'},$('b',{},short(c.ticker)),$('span',{},c.contract+' · settled '+c.result.toUpperCase())),
+   $('div',{class:'kpi'},$('b',{class:cls(c.game_pnl)},money(c.game_pnl)),$('span',{},'whole-game net for this policy')),
+   $('div',{class:'kpi'},$('b',{},money(c.worst_case)),$('span',{},'worst-case settlement of the final book · '+f(c.open_contracts,0)+' contracts open'))));
+  m.append($('p',{class:'note'},c.note));
+  m.append($('div',{class:'card'},$('h3',{},'TEAM-TOTAL BOOK · OUR QUOTES · PRINTS · SIMULATED FILLS'),book(c),$('div',{class:'legend',html:'<i style="background:var(--a)"></i>market bid–ask<i style="background:var(--c)"></i>joint fair value (mid + 0.33 × residual)<i style="background:var(--good)"></i>our bid (thick = filled)<i style="background:var(--bad)"></i>our offer<i style="background:var(--d)"></i>○ taker buy<i style="background:var(--b)"></i>○ taker sell · ▲▼ our fill · dotted = score change'})));
+  m.append($('div',{class:'card'},$('h3',{},'RELATIVE-VALUE RESIDUAL (cents the YES mid would move at full convergence)'),lines(c,[{y:c.x,c:css('--c')}],'residual x, cents')));
+  m.append($('div',{class:'card'},$('h3',{},'GAME TOTAL '+short(c.tot.ticker)+' AND MARGIN '+short(c.mar.ticker)+' (at-the-money mids)'),lines(c,[{y:c.tot.mid,c:css('--a')},{y:c.mar.mid,c:css('--d')}],'YES mid, cents'),$('div',{class:'legend',html:'<i style="background:var(--a)"></i>total<i style="background:var(--d)"></i>margin'})));
+  m.append($('div',{class:'card'},$('h3',{},'INVENTORY IN THIS CONTRACT (YES − NO) AND GAME EQUITY AT MID ($)'),lines(c,[{y:c.inv,c:css('--b')}],'net contracts',120),lines(c,[{y:c.eq,c:css('--good')}],'equity, $',120)));
+  m.append($('div',{class:'card scroll'},$('h3',{},'QUOTE DECISIONS — WHY ('+c.decisions.length+')'),tbl(['t (s)','bid','offer','residual ¢','net inv','reason'],c.decisions.map(d=>[d.s,d.pb??'—',d.pa??'—',f(d.x,1),f(d.net,0),{w:d.why}]))));
+  const g=$('div',{class:'grid2'});
+  g.append($('div',{class:'card scroll'},$('h3',{},'ORDER LIFECYCLE ('+c.orders.length+')'),tbl(['side','px','placed','ended','queue ahead','vs touch','filled','end'],c.orders.slice(0,60).map(o=>[o.side,f(o.px,0),o.s0,o.s1,o.queue0==null?'—':f(o.queue0,0),o.level>0?'inside':o.level<0?'behind':'join',o.filled?'yes':'',o.end]))));
+  g.append($('div',{class:'card scroll'},$('h3',{},'FILLS ('+c.fills.length+') — mark-outs in cents, + = in our favour'),tbl(['t (s)','side','qty','paid','edge','15s','30s','60s','120s','300s','queue','age s','res. placed','res. filled'],c.fills.map(x=>[x.s,x.side,f(x.qty,1),f(x.paid,0),f(x.edge,1),f(x.mark['15'],1),f(x.mark['30'],1),f(x.mark['60'],1),f(x.mark['120'],1),f(x.mark['300'],1),x.queue0==null?'—':f(x.queue0,0),f(x.age,0),f(x.x_place,1),f(x.x_fill,1)]))));
+  m.append(g);
+  if(c.hedge_orders.length||c.hedge_fills.length){const h=$('div',{class:'grid2'});
+   h.append($('div',{class:'card scroll'},$('h3',{},'HEDGE ORDERS (post-only, total / margin)'),tbl(['contract','side','px','placed','ended','queue ahead','filled','end'],c.hedge_orders.map(o=>[short(o.ticker),o.side,f(o.px,0),o.s0,o.s1,o.queue0==null?'—':f(o.queue0,0),o.filled?'yes':'',o.end]))));
+   h.append($('div',{class:'card scroll'},$('h3',{},'HEDGE FILLS'),tbl(['t (s)','contract','side','qty','paid','60s mark'],c.hedge_fills.map(x=>[x.s,short(x.ticker),x.side,f(x.qty,1),f(x.paid,0),f(x.mark['60'],1)]))));m.append(h)}
+  const pos=c.positions.filter(p=>p.yes||p.no).sort((a,b)=>Math.abs(b.yes-b.no)-Math.abs(a.yes-a.no)).slice(0,40);
+  m.append($('div',{class:'card scroll'},$('h3',{},'PORTFOLIO AT THE END OF THE GAME ('+c.positions.length+' contracts held)'),tbl(['contract','YES','NO','net','avg YES ¢','avg NO ¢','locked pairs','result','settled $'],pos.map(p=>[short(p.ticker),f(p.yes,1),f(p.no,1),f(p.yes-p.no,1),p.yes?f(100*p.cost_yes/p.yes,1):'–',p.no?f(100*p.cost_no/p.no,1):'–',f(Math.min(p.yes,p.no),1),p.result,f(p.settle,2)]))))}
+function showCompare(){
+  const m=document.getElementById('main');m.innerHTML='';
+  m.append($('p',{class:'note'},'Five strategies on identical games, contracts, sizes and inventory caps. All intervals are game-clustered. Every game here is research-exposed: nothing on this page is out-of-sample evidence.'));
+  ['CONS','BASE','OPT'].forEach(mode=>{const rows=Object.entries(D.five).map(([n,v])=>{const r=v[mode];return r?[n,f(r.pnl_per_game)+' ('+f(r.pg_lo)+', '+f(r.pg_hi)+')',f(r.edge300_per_game)+' ('+f(r.e3_lo)+', '+f(r.e3_hi)+')',f(r.pnl_per_quote_hour),f(r.contracts_per_game,0),f(100*r.fill_rate,2)+'%',f(r.spread_captured_c),f(r.adverse_60s_c),f(r.adverse_300s_c),f(r.carry_per_game),f(r.max_drawdown_mean),f(r.worst_game),f(r.open_at_settlement,0),f(r.capital_peak_mean,0)]:[n]});
+   m.append($('div',{class:'card scroll'},$('h3',{},'FILL RULE '+mode),tbl(['strategy','net $/game (95% CI)','edge to 300 s $/game (CI)','$/quote-hour','contracts/game','fill rate','spread ¢','adverse 60s ¢','adverse 300s ¢','carry $/game','mean drawdown','worst game','open at settle','peak capital $'],rows)))});
+  const W=980,H=280,mg={l:44,r:10,t:16,b:18},s=S(W,H);const all=Object.values(D.cum).flat();const n=Math.max(...Object.values(D.cum).map(v=>v.length));
+  const{X,Y}=frame(s,W,H,mg,0,n,Math.min(0,...all),Math.max(0,...all),'cumulative net $, games in chronological order, conservative fills',v=>f(v,0));
+  const cols=[css('--mute'),css('--c'),css('--a'),css('--d'),css('--b'),css('--good')];
+  Object.entries(D.cum).forEach(([k,v],i)=>path(s,v.map((_,j)=>j+1),v,X,Y,cols[i%6],1.4));E(s,'line',{x1:mg.l,x2:W-mg.r,y1:Y(0),y2:Y(0),stroke:css('--mute'),'stroke-dasharray':'2 3'});
+  m.append($('div',{class:'card'},$('h3',{},'CUMULATIVE P&L'),s,$('div',{class:'legend',html:Object.keys(D.cum).map((k,i)=>`<i style="background:${cols[i%6]}"></i>${k}`).join('')})));
+  if(D.power)m.append($('div',{class:'card scroll'},$('h3',{},'POWER: GAMES NEEDED FOR A 95% INTERVAL TO EXCLUDE ZERO (80% POWER)'),tbl(['quantity','sd per game $','seen here','$0.5','$1','$2','$5','CI half-width at 60 games'],Object.entries(D.power).map(([k,v])=>[k,f(v.sd_per_game??v.sd_of_difference),f(v.observed_mean??v.observed),...Object.values(v.games_needed_to_detect),'±'+f(v.ci_half_width_with_60_games)]))))}
+function showMicro(){
+  const m=document.getElementById('main');m.innerHTML='';
+  m.append($('p',{class:'note'},'What REAL resting orders earned. Every public print is somebody\'s maker fill; the maker\'s result is the mid h seconds later minus the trade price (mirror for a maker who sold). No queue model is involved. The residual is aligned with the maker\'s side: favourable = the cross-market reference says the maker bought cheap.'));
+  const a=D.real_all;m.append($('div',{class:'card scroll'},$('h3',{},'ALL TEAM-TOTAL MAKER FILLS IN THE 20–80¢ BAND (cents per contract, 95% CI)'),tbl(['vs pre-trade mid','15 s','30 s','60 s','120 s','300 s','settlement'],[['edge','m15','m30','m60','m120','m300','settle'].map(k=>f(a[k].mean)+' ('+f(a[k].lo)+', '+f(a[k].hi)+')')])));
+  m.append($('div',{class:'card scroll'},$('h3',{},'BY RESIDUAL ALIGNED WITH THE MAKER\'S SIDE'),tbl(['residual','prints','contracts/game','share','half-spread ¢','15 s','60 s (CI)','300 s (CI)','settlement (CI)','$/game at 300 s'],Object.entries(D.real).map(([k,v])=>[k,v.prints,f(v.contracts_per_game,0),f(100*v.share_of_contracts,0)+'%',f(v.half_spread_c),f(v.m15.mean),f(v.m60.mean)+' ('+f(v.m60.lo)+', '+f(v.m60.hi)+')',f(v.m300.mean)+' ('+f(v.m300.lo)+', '+f(v.m300.hi)+')',f(v.settle.mean)+' ('+f(v.settle.lo)+', '+f(v.settle.hi)+')',f(v.dollars_per_game_at_300s,0)]))));
+  if(D.imp)m.append($('div',{class:'card scroll'},$('h3',{},'THE SAME FLOW ONE TICK INSIDE THE TOUCH (maker pays 1¢ more; assumes the flow and the incumbents do not change)'),tbl(['flow','contracts/game','60 s − 1¢ (CI)','300 s − 1¢ (CI)','settlement − 1¢ (CI)','$/game at 1% of the flow'],Object.entries(D.imp).map(([k,v])=>[k,v.contracts_per_game,v.m60_minus_1c.map(x=>f(x)).join(' / '),v.m300_minus_1c.map(x=>f(x)).join(' / '),v.settle_minus_1c.map(x=>f(x)).join(' / '),f(v.dollars_per_game_if_1pct_of_flow)]))));
+  Object.entries(D.probe).forEach(([k,v])=>{const rows=Object.entries(v).filter(([n,x])=>x&&typeof x==='object').map(([n,x])=>[n,f(x.order_hours_per_game,1),f(x.contracts_per_order_hour,2),f(x.edge_c),f(x.m15_c),f(x.m60_c),f(x.m300_c),f(x.net60_c),f(x.net300_c),f(x.ev_cents_per_order_hour_300s,1),f(x.contracts_per_game,0)]);
+   m.append($('div',{class:'card scroll'},$('h3',{},'SIMULATED PROBE '+k+' — always quoting both sides, '+v.games+' games'),tbl(['state','order-hours/game','contracts per order-hour','edge ¢','15 s ¢','60 s ¢','300 s ¢','net 60 s ¢','net 300 s ¢','EV ¢ per order-hour','contracts/game'],rows)))})}
+function nav(){
+  const n=document.getElementById('nav');let first=null;
+  const add=(label,sub,fn)=>{const b=$('button',{},label,$('small',{},sub));b.onclick=()=>{n.querySelectorAll('button').forEach(x=>x.classList.remove('on'));b.classList.add('on');fn()};n.append(b);first=first||b};
+  n.append($('h2',{},'RESULTS'));
+  if(D.five)add('Strategy comparison','S0–S4, same games and risk limits',showCompare);
+  if(D.real)add('Microstructure','real maker fills · probes · queue',showMicro);
+  n.append($('h2',{},'REPLAYS'));
+  D.cases.forEach(c=>add(c.title,c.away+'@'+c.home+' · '+short(c.ticker)+' · '+c.utc.slice(5,16),()=>showCase(c)));
+  if(first)first.click();else document.getElementById('main').textContent='No data: run scripts/s07_cases.py'}
+nav();
+</script>
+</body>
+</html>

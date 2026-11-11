@@ -1,0 +1,21 @@
+{
+ "frozen_utc": "2026-11-11T11:27:44Z",
+ "eligible_games": "NBA games tipping after 2026-11-11T12:00:00Z",
+ "excluded": "133 development games and the six games of 2026-11-10",
+ "files": {
+  "cm/mm.py": "78201e517104b84b6dcdd95e8a7f830a5e0bf1ac47b7f31413b0a0330086426b",
+  "cm/flex.py": "01c315e0af9983ca56f8bacfc340c65136c69c396bebabae7b57d466767df018",
+  "scripts/s02_prep.py": "d2323f181eea7417fbd96d06605c327caaa2db983a200324bd60559c7cdc7f6f",
+  "scripts/s04_backtest.py": "22fbba7c5e64bc70f32a3cef38686066a1f4fa5375d02b20f68e0dfd9a7e45e0",
+  "scripts/s05_report.py": "f3e788525138539dd9c0968b558be61c2bb5f6983ccfe78081e4f8a7a2775942",
+  "scripts/s06_micro.py": "5777cf3ad481d10b947e59307a074b2089fb8406b5b67b6b73d9c13f37fddd24",
+  "scripts/s06b_real_fill_checks.py": "aac452b5789b7f55e0845274e6ab60f7749f6839a51e80956647bed7f4d7c9a4",
+  "out/frozen_spec.json": "80acebf272d218e9f84479484c724f42471b4fa59aa2c1b50eaeefd1712f4e2d",
+  "out/signal_model.json": "7b19d069e008bcd11d9237bb2ac4095ba8da9914a61db4eb2ce1b2974d4ed026",
+  "FORWARD_PROTOCOL.md": "3a94f714a3ec38e795ba52d3b71f2e1e50d029211c75e1cac7b69e6be0253331",
+  "../joint_distribution_v1/jd/common.py": "22f556c8599f2abd3b0c3dfa120ec9436277f8dd634b1b3ba1c6b5b25c54b225",
+  "../joint_distribution_v1/jd/dist.py": "7f4fae32ee18cc29d892c3f35b86dccc9c9112ccf61e3c8007ac1357cfc2f03f",
+  "../joint_distribution_v1/jd/payoff.py": "1da485b5b02921c28b5c596cdc649bef2681dd54ac1131f1bf5e524fdd348ea2",
+  "../joint_distribution_v1/scripts/s03_fit.py": "eb1a0127e0935a2383198433246557b5858987fe80f4f319650bf2044917e6ee"
+ }
+}
