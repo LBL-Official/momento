@@ -26,6 +26,7 @@ FOLDER = os.environ.get("DIVERGENCE_FOLDER", "pinnacle_basketball")
 LIVE_EVERY = float(os.environ.get("DIVERGENCE_LIVE_EVERY", "1.0"))
 PRE_EVERY = float(os.environ.get("DIVERGENCE_PRE_EVERY", "30"))
 STOP = threading.Event()
+BOARD_VER = [0]               # bumped after every board poll; the main loop rewrites run/board.json at once (speed: <=0.2 s after a poll)
 BOARD: dict[tuple, dict] = {}   # (kind, event_id) -> latest event, dumped to run/board.json for the terminal
 
 
@@ -137,6 +138,7 @@ def board_poller(key: str, kind: str, w: HourlyGz, st: Status):
             live_ids = {e["event_id"] for e in evs}
             for gone in [i for i in seen if i not in live_ids]:
                 del seen[gone]
+            BOARD_VER[0] += 1
             st.inc(f"{kind}_polls"); st.inc(f"{kind}_rows", n); st.set(**{f"{kind}_events": len(evs)})
             backoff = 1.0
         except urllib.error.HTTPError as ex:
@@ -219,20 +221,24 @@ def main():
     for t in ths:
         t.start()
     print(f"[divergence-ingest] pid {os.getpid()} -> {DATA}", flush=True)
-    last_health = 0.0
+    last_health, last_slow, last_ver = 0.0, 0.0, -1
     while not STOP.is_set():
-        STOP.wait(1.0)
-        book.flush(); drops.flush()
+        STOP.wait(0.2)
         now = time.time()
+        if BOARD_VER[0] != last_ver:
+            last_ver = BOARD_VER[0]
+            tmp = DATA / "run" / "board.tmp"
+            tmp.write_text(json.dumps({"now": now, "events": list(BOARD.values())}, separators=(",", ":")))
+            tmp.replace(DATA / "run" / "board.json")
+        if now - last_slow < 1.0:
+            continue
+        last_slow = now
+        book.flush(); drops.flush()
         if now - last_health >= 60:
             last_health = now
             book.write(now, {"k": "health", "rt": round(now, 3), "live_write_age_ms": st.d.get("live_age_ms"),
                              "live_status": st.d.get("live_status"), "live_events": st.d["live_events"], "errors": st.d["errors"]})
         st.dump()
-        if int(now) % 2 == 0:
-            tmp = DATA / "run" / "board.tmp"
-            tmp.write_text(json.dumps({"now": now, "events": list(BOARD.values())}, separators=(",", ":")))
-            tmp.replace(DATA / "run" / "board.json")
     book.flush(); drops.flush(); st.dump()
     pidf.unlink(missing_ok=True)
 

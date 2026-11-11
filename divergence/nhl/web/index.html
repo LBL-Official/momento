@@ -16,7 +16,7 @@ tr.int td{background:#1a2230}.dim{color:var(--dim)}.up{color:var(--up)}.dn{color
 <header><h1>DIVERGENCE · NHL</h1><span id="pills"></span><span class="dim" id="rule"></span></header>
 <main>
 <div class="panel"><h2>GAMES — PINNACLE DE-VIGGED FAIR vs KALSHI (production quotes) · gap = fair − mid, cents</h2><div id="games"></div>
-<div class="note">Rule (Rust bot nhl-h2, Kalshi DEMO, shadow): pregame-closing-line underdog leads by exactly 2 goals in game minute 30-40, best ask 81-90c, Pinnacle live fair ≥ Kalshi mid + 0.5pp → post-only bid ladder 80-84c (rungs below the ask), $10/game, one per game. Cancel at ask ≥ 90c, 15 min, next goal, end of regulation. Hold to settlement.</div></div>
+<div class="note">Goal-shock tracker (Rust bot nhl-h2, Kalshi DEMO, shadow): when Pinnacle's live fair for the pregame-closing-line underdog jumps ≥ 6pp inside 20 s while ESPN still shows the underdog up exactly one goal (period 2, minute 30–40), post a post-only BUY NO on the opponent at Pinnacle fair − 2c (never crossing), $10, one per game; passive exit toward fair. Every Pinnacle shock, ESPN score change and 1 Hz tape row is recorded for the A/B study.</div></div>
 <div class="panel"><h2>DEMO BIDDER</h2><div id="bot"></div></div>
 <div class="panel"><h2>DECISION LOG</h2><div id="log"></div></div>
 </main>
@@ -35,22 +35,22 @@ async function tick(){
   if(i){const sv=Object.entries(i.sse||{}).map(([k,v])=>k+':'+v).join(' ');p+=pill('SSE '+sv,/open/.test(sv)&&!/EVICT|HTTP/.test(sv)?'ok':'wn');p+=pill(i.live_events+' live / '+i.pre_events+' pre NHL')}
   p+=pill('board '+(d.board_age_s==null?'–':d.board_age_s+'s'),d.board_age_s!=null&&d.board_age_s<10?'ok':'bad')
   Object.entries(d.errors||{}).forEach(([k,v])=>p+=pill(k+' err '+v,'bad'))
-  $('#pills').innerHTML=p;const r=d.rule;$('#rule').textContent=`underdog up 2, P2 min 30-40, ask ${r.ask[0]}-${r.ask[1]}c · bid ladder ${r.rungs.join('/')}c · Pinnacle ≥ +${r.min_div_pp}pp · $${r.usd}/game`
+  $('#pills').innerHTML=p;const r=d.rule;$('#rule').textContent=`Pinnacle shock ≥ ${r.shock_pp}pp / ${r.window_s}s on the pregame underdog · maker BUY NO opponent at fair − ${r.buffer_c}c · divergence ≥ ${r.min_div_pp}pp · $${r.usd}/position`
   let h='<table><tr><th>GAME</th><th>PHASE</th><th>SCORE</th><th>PIN</th><th class="l">side</th><th>fair%</th><th>K bid/ask</th><th>gap c</th><th class="l">H2 rule</th></tr>'
   for(const g of d.rows){const ph=g.phase+(g.period?' P'+g.period:'')+(g.clock&&g.phase!='PRE'&&g.phase!='FINAL'?' '+g.clock:'')
    const pin=g.pin_age_s==null?'<span class="dn">none</span>':(g.pin_live?'live ':'pre ')+g.pin_age_s+'s'
    const c=(g.rule&&g.rule.entered)?' class="int"':''
    h+=`<tr${c}><td class="l" rowspan="2">${esc(g.away)} @ ${esc(g.home)}</td><td rowspan="2">${esc(ph)}</td><td rowspan="2">${g.as??'–'}–${g.hs??'–'}</td><td rowspan="2">${pin}</td>`
-   const rl=g.rule||{},rt=`<td class="l" rowspan="2">${rl.entered?'<span class="sig">ENTERED</span>':esc(rl.reason||'')}${rl.leader?' · lead '+esc(rl.leader)+(rl.underdog==null?'':rl.underdog?' (dog)':' (fav)'):''}${rl.div_pp!=null?' · div '+rl.div_pp+'pp':''}</td>`
+   const rl=g.rule||{},rt=`<td class="l" rowspan="2">${rl.entered?'<span class="sig">ENTERED</span>':esc(rl.reason||'')}${rl.underdog?' · dog '+esc(rl.underdog):''}${rl.shock&&rl.shock.side?' · <b>SHOCK '+esc(rl.shock.side)+' +'+rl.shock.delta_pp+'pp</b>':''}${rl.pin_score?' · pin score '+rl.pin_score.join('-'):''}</td>`
    h+=side(g.sides.away).replace('<td>','<td class="l">')+rt+'</tr>'
    h+=`<tr${c}>`+side(g.sides.home).replace('<td>','<td class="l">')+'</tr>'}
   $('#games').innerHTML=h+'</table>'}catch(e){$('#pills').innerHTML=pill('API down','bad')}
  try{const b=await api('/api/bot'),hb=b.hb;let h=''
   h+=hb?pill('bot '+(hb.age_s<10?'RUNNING':'STALE '+hb.age_s+'s'),hb.age_s<10?'ok':'bad')+pill((hb.engine||'bot')+' · '+(hb.dry?'DRY RUN (no orders)':'DEMO account'),hb.dry?'wn':'ok'):pill('bot not running','bad')
   h+=pill(b.disarmed?'DISARMED (no new orders)':'armed',b.disarmed?'wn':'ok');if(hb&&hb.err)h+=pill('err '+hb.err,'wn')
-  const gs=Object.entries(b.games);h+='<table style="margin-top:8px"><tr><th>GAME</th><th class="l">leader</th><th>ask</th><th>pin fair</th><th class="l">ladder (price x count: status/fill)</th><th class="l">cancelled</th></tr>'
-  for(const [k,g] of gs.reverse()){const lad=(g.ladder||[]).map(r=>`${r.price_c}c×${r.count}: ${esc(r.status)}${r.fill?'/'+r.fill:''}`).join(' · ')
-   h+=`<tr><td>${esc(k)}${g.dry?' (dry)':''}</td><td class="l">${esc(g.leader)}</td><td>${g.ask_c??'–'}</td><td>${pc(g.pin_fair)}</td><td class="l">${lad}</td><td class="l">${g.cancelled?esc(g.cancelled.reason):''}</td></tr>`}
+  const gs=Object.entries(b.games);h+='<table style="margin-top:8px"><tr><th>GAME</th><th class="l">underdog / opp NO</th><th>NO bid</th><th>fair NO</th><th>qty</th><th class="l">status</th><th class="l">sim fill / exit (prints)</th><th class="l">cancelled</th></tr>'
+  for(const [k,g] of gs.reverse()){
+   h+=`<tr><td>${esc(k)}${g.dry?' (dry)':''}</td><td class="l">${esc(g.underdog)} / ${esc(g.opponent)}</td><td>${g.bid_c??'–'}</td><td>${pc(g.fair_no)}</td><td>${g.count}</td><td class="l">${esc(g.status)}${g.fill?' fill '+g.fill:''}${g.confirmed_ts?' · ESPN confirmed':''}</td><td class="l">${g.sim_qty??0} / ${g.sim_exit_qty??0}</td><td class="l">${g.cancelled?esc(g.cancelled.reason):''}</td></tr>`}
   $('#bot').innerHTML=h+'</table>'
   $('#log').innerHTML='<table>'+b.log.map(r=>{const {ts,kind,...x}=r;return `<tr><td class="l dim">${ET(ts)}</td><td class="l">${esc(kind)}</td><td class="l dim">${esc(JSON.stringify(x)).slice(0,260)}</td></tr>`}).join('')+'</table>'}catch(e){$('#bot').textContent='bot api error'}
 }

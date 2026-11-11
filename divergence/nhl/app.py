@@ -65,10 +65,10 @@ def live():
                            "gap_c": None if (p is None or not q or not q["mid"]) else round((p - q["mid"]) * 100, 2)}
         r = rule.get(g["event"]) or {}
         rows.append({**g, "pin_age_s": pin and pin["age_s"], "pin_live": pin and pin["live"], "sides": sides,
-                     "rule": {k: r.get(k) for k in ("reason", "leader", "underdog", "div_pp", "ladder", "entered")}})
+                     "rule": {k: r.get(k) for k in ("reason", "underdog", "shock", "entered", "pin_score")}})
     return j({"now": now, "rows": rows, "board_age_s": round(now - board["now"], 1) if board else None,
               "ingest": ingest_status(), "errors": errs, "bot_live_age_s": bt and round(now - bt["ts"], 1),
-              "rule": {"ask": [81, 90], "rungs": [80, 81, 82, 83, 84], "min_div_pp": 0.5, "usd": 10}})
+              "rule": {"shock_pp": 6, "window_s": 20, "min_div_pp": 2, "buffer_c": 2, "usd": 10}})
 
 
 @app.get("/api/bot")

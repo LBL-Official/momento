@@ -30,12 +30,13 @@ Install / remove the local stack: `deploy/launchd/nhl.sh [uninstall]` (copies th
 Terminal `http://127.0.0.1:3902` (`bin/divergence-nhl start|stop|status|test`): Pinnacle ML fair vs Kalshi production quotes, ESPN game state, bot status + journal.
 
 **Bot `nhl-h2/`** (Rust, own Cargo workspace + lockfile, never part of the root workspace; launchd `com.momento.divergence.nhl.bot`; Kalshi DEMO host only, key
-`~/.kalshi/demo-nhl.pem` + `demo-nhl.id`, 600). Rules in `nhl-h2/src/rules.rs` (13 tests): the pregame-closing-line (last prematch Pinnacle fair) UNDERDOG leads by exactly
-2 goals in game minute 30-40 (period 2, 0 < clock <= 10:00 + 5 s) per the ESPN scoreboard, leader best ask in [81c, 90c) (ask < 81 or >= 90 = no entry), spread <= 4c,
-Pinnacle live de-vigged fair >= Kalshi mid + 0.5pp (age <= 20 s) -> post-only GTC bid ladder at 80/81/82/83/84c, only rungs strictly below the ask, $10 per game
-(uniform count then +1 from the top rung), one entry per game (persisted before sending), hard cap 25 contracts. Cancels at best ask >= 90c, 15 min, next goal + 5 s, end of
-regulation or final. No exits: filled positions are held to settlement. Decisions use PRODUCTION public quotes; demo fills are API mechanics only. Controls: `--dry`, file
-`~/MomentoArchive/divergence/nhl/DISARM`, `NHL_BOT_USD`. Files: `bot/state.json`, `bot/live.json` (per-game rule status), `bot/decisions.jsonl` (journal incl. 120 s quote history).
-Gaps vs the h2_rules_v1 brief: the 1->2 trigger / jump gate / taker and maker variants are NOT used (owner's rule is a 2-goal state + 0.5pp divergence); the production trade-print
-fetch for offline re-simulation is not implemented yet. Pregame line is lost if the bot is not running before the game (reason NO_PRE_LINE).
-Older Python bot (`nhl/bot.py`, `nhl/kalshi_demo.py`) is retired (stubs; safe to delete).
+`~/.kalshi/demo-nhl.pem` + `demo-nhl.id`, 600). **Goal Shock V1** (protocol: `research/nhl_goal_shock_v1/hypothesis_and_protocol.md`; rules + 12 tests in `nhl-h2/src/rules.rs`):
+Pinnacle (fast) leads, ESPN (slow) confirms. When Pinnacle's live de-vigged fair for the pregame-closing-line UNDERDOG jumps >= 6pp inside 20 s while the last ESPN score
+(<= 15 s old) shows the underdog up exactly one goal (period 2, minute 30-40), and Kalshi's NO mid on the OPPONENT is >= 2pp below Pinnacle fair (fresh production book),
+the bot rests a post-only BUY NO on the opponent at `min(floor(fair) - 2c, NO ask - 1c)`, $10, one per game (persisted first). Cancels on unexpected score, no ESPN
+confirmation in 90 s, stale Pinnacle, divergence < 0.5pp, 5 min TTL, end of regulation/final. After a fill it rests a passive reduce-only exit toward fair (never taker, no stops).
+It ALWAYS records, even with `--dry`: 1 Hz tape (`bot/tape/`), every Pinnacle shock (the control sample), every ESPN score change with its category, markouts at
+1/5/10/30/60/180 s, simulated fills/exits from production prints. Analysis: `research/nhl_goal_shock_v1/analyze.py`. The ingestor writes `board.json` right after each poll (live
+every 0.5 s via `DIVERGENCE_LIVE_EVERY`). Controls: `--dry`, file `~/MomentoArchive/divergence/nhl/DISARM`, `NHL_BOT_USD`.
+Limits: Kalshi book is public REST at 1 s (no WebSocket), so sub-second reaction and queue position are unobservable; the exit order's reduce-only acceptance on demo is untested.
+The earlier underdog-up-2 ladder rule and the Python bot are superseded (the Python files are retired stubs, safe to delete).

@@ -9,6 +9,7 @@ if [ "${1:-}" = uninstall ]; then for l in $L1 $L2; do launchctl bootout "gui/$(
 mkdir -p "$APP/bin" "$DATA/logs" "$DATA/bot"
 (cd "$HERE/nhl-h2" && cargo build --release --quiet)
 for l in $L1 $L2; do launchctl bootout "gui/$(id -u)/$l" 2>/dev/null || true; done
+sleep 3
 cp "$HERE/nhl-h2/target/release/nhl-h2" "$APP/bin/nhl-h2"; cp "$HERE/backend/divergence/ingest.py" "$APP/ingest.py"
 plist() { # label, log, env..., -- args...
   local label=$1 log=$2; shift 2; local envs=(); while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
@@ -20,5 +21,5 @@ plist() { # label, log, env..., -- args...
     for e in "${envs[@]}"; do echo "<key>${e%%=*}</key><string>${e#*=}</string>"; done; echo "</dict></dict></plist>"; } >"$HOME/Library/LaunchAgents/$label.plist"
   launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$label.plist"; echo "installed $label"
 }
-plist $L1 "$DATA/logs/ingest.log" DIVERGENCE_DATA="$DATA/ingest" DIVERGENCE_SPORT_ID=4 'DIVERGENCE_LEAGUES=^NHL$' DIVERGENCE_FOLDER=pinnacle_hockey -- "$(command -v python3)" -I "$APP/ingest.py"
+plist $L1 "$DATA/logs/ingest.log" DIVERGENCE_DATA="$DATA/ingest" DIVERGENCE_SPORT_ID=4 'DIVERGENCE_LEAGUES=^NHL$' DIVERGENCE_FOLDER=pinnacle_hockey DIVERGENCE_LIVE_EVERY=0.5 -- "$(command -v python3)" -I "$APP/ingest.py"
 plist $L2 "$DATA/logs/bot.log" NHL_DATA="$DATA" -- /usr/bin/caffeinate -i "$APP/bin/nhl-h2"
