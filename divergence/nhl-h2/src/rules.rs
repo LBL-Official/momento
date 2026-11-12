@@ -18,6 +18,8 @@ pub const MAX_NO_SPREAD_C: i64 = 8;
 pub const WINDOW_S: f64 = 600.0 + 5.0;    // period 2, game minute 30-40 (+5 s slack for a lagging ESPN clock)
 pub const CONFIRM_DEADLINE_S: f64 = 90.0;
 pub const TTL_S: f64 = 300.0;
+pub const ESPN_FRESH_S: f64 = 15.0;
+pub const UNVERIFIED_MIN_SHOCK: f64 = 0.07;   // an unverified-state trade (opt-in) needs at least a 7pp shock
 pub const MARKOUT_S: [f64; 6] = [1.0, 5.0, 10.0, 30.0, 60.0, 180.0];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,10 +36,11 @@ pub struct Params {
     pub buffer_c: f64,        // execution / adverse-selection buffer, cents
     pub maker_rate: f64,
     pub policy: char,         // A join / B improve / C cap
-    pub require_lead1: bool,  // verified score (<= 15 s old) must show the underdog up exactly one
+    pub require_lead1: bool,  // game-state check on (default); off = pure market-first trigger
+    pub allow_unverified: bool, // opt-in: trade when ESPN is stale but Pinnacle's own live score shows the underdog up two (shock >= 7pp)
 }
 impl Default for Params {
-    fn default() -> Self { Params { usd: 10.0, shock_pp: 0.05, min_div: 0.02, net_edge_c: 2.0, buffer_c: 1.0, maker_rate: fees::MAKER_RATE, policy: 'C', require_lead1: true } }
+    fn default() -> Self { Params { usd: 10.0, shock_pp: 0.05, min_div: 0.02, net_edge_c: 2.0, buffer_c: 1.0, maker_rate: fees::MAKER_RATE, policy: 'C', require_lead1: true, allow_unverified: false } }
 }
 
 pub fn devig_power(o1: f64, o2: f64) -> Option<f64> {
@@ -59,6 +62,18 @@ pub fn underdog(pre_p_home: f64) -> Option<Side> {
     if pre_p_home < 0.5 { Some(Side::Home) } else if pre_p_home > 0.5 { Some(Side::Away) } else { None }
 }
 pub fn lead(side: Side, hs: i64, as_: i64) -> i64 { if side == Side::Home { hs - as_ } else { as_ - hs } }
+/// How much we know about the game state at the moment of the Pinnacle shock. A stale ESPN score is never proof of the present score.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StateConf { Verified, TooLate, Contradicted, UnverifiedConsistent, Unverified }
+impl StateConf { pub fn name(&self) -> &'static str { match self { StateConf::Verified => "VERIFIED", StateConf::TooLate => "ESPN_TOO_LATE", StateConf::Contradicted => "ESPN_CONTRADICTS", StateConf::UnverifiedConsistent => "UNVERIFIED_PIN_SCORE_CONSISTENT", StateConf::Unverified => "STATE_UNVERIFIED" } } }
+/// `espn_lead` = underdog lead on the last ESPN poll; `pin_score_lead` = underdog lead on Pinnacle's own live score if the feed supplied one.
+pub fn state_conf(espn_age_s: Option<f64>, espn_lead: i64, pin_score_lead: Option<i64>) -> StateConf {
+    match espn_age_s {
+        Some(a) if a <= ESPN_FRESH_S => match espn_lead { 1 => StateConf::Verified, 2 => StateConf::TooLate, _ => StateConf::Contradicted },
+        _ => if pin_score_lead == Some(2) { StateConf::UnverifiedConsistent } else { StateConf::Unverified },
+    }
+}
+
 pub fn in_window(period: i64, remaining_s: f64) -> bool { period == 2 && remaining_s > 0.0 && remaining_s <= WINDOW_S }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +98,9 @@ pub struct Inputs {
     pub hs: i64,
     pub as_: i64,
     pub shock_side: Option<Side>,
+    pub shock_delta: Option<f64>,
+    pub espn_age_s: Option<f64>,
+    pub pin_score_lead: Option<i64>,
     pub fair_underdog: Option<f64>,
     pub pin_age_s: Option<f64>,
     pub opp: Option<Opp>,
@@ -101,17 +119,26 @@ pub struct Eval {
     pub count: i64,
     pub gross_c: Option<f64>,
     pub net_c: Option<f64>,
+    pub conf: Option<StateConf>,
 }
 
 fn skip(r: &str, mut e: Eval) -> Eval { e.reason = r.into(); e }
 
 pub fn evaluate(i: &Inputs, p: &Params) -> Eval {
-    let mut e = Eval { ok: false, reason: String::new(), underdog: None, fair_no: None, div: None, max_bid_c: None, quotes: None, bid_c: None, count: 0, gross_c: None, net_c: None };
+    let mut e = Eval { ok: false, reason: String::new(), underdog: None, fair_no: None, div: None, max_bid_c: None, quotes: None, bid_c: None, count: 0, gross_c: None, net_c: None, conf: None };
     let Some(pre) = i.pre_p_home else { return skip("NO_PRE_LINE", e) };
     let Some(dog) = underdog(pre) else { return skip("NO_UNDERDOG", e) };
     e.underdog = Some(dog);
     if !in_window(i.period, i.remaining_s) { return skip("OUTSIDE_WINDOW", e); }
-    if p.require_lead1 && lead(dog, i.hs, i.as_) != 1 { return skip("ESPN_LEAD_NOT_1", e); }
+    let conf = state_conf(i.espn_age_s, lead(dog, i.hs, i.as_), i.pin_score_lead);
+    e.conf = Some(conf);
+    if p.require_lead1 {
+        match conf {
+            StateConf::Verified => {}
+            StateConf::UnverifiedConsistent if p.allow_unverified && i.shock_delta.map_or(false, |d| d >= UNVERIFIED_MIN_SHOCK - 1e-9) => {}
+            c => return skip(c.name(), e),
+        }
+    }
     if i.shock_side != Some(dog) { return skip("NO_UNDERDOG_SHOCK", e); }
     let (Some(fair), Some(age)) = (i.fair_underdog, i.pin_age_s) else { return skip("NO_PIN_LIVE", e) };
     if age > MAX_PIN_AGE_S { return skip("PIN_STALE", e); }
@@ -181,7 +208,7 @@ mod tests {
     fn opp(b: i64, a: i64) -> Option<Opp> { Some(Opp { yes_bid_c: b, yes_ask_c: a }) }
     fn base() -> Inputs {
         // home pregame 62% -> AWAY is the underdog, ESPN (stale) shows away +1, Pinnacle just repriced away to 82%; opponent (home) YES 21/24 -> NO 76/79
-        Inputs { period: 2, remaining_s: 400.0, pre_p_home: Some(0.62), hs: 0, as_: 1, shock_side: Some(Side::Away), fair_underdog: Some(0.82), pin_age_s: Some(1.0), opp: opp(21, 24) }
+        Inputs { period: 2, remaining_s: 400.0, pre_p_home: Some(0.62), hs: 0, as_: 1, shock_side: Some(Side::Away), shock_delta: Some(0.20), espn_age_s: Some(1.0), pin_score_lead: None, fair_underdog: Some(0.82), pin_age_s: Some(1.0), opp: opp(21, 24) }
     }
     #[test] fn devig() { assert!((devig_power(2.0, 2.0).unwrap() - 0.5).abs() < 1e-6); let p = devig_power(1.5, 2.6).unwrap(); assert!(p > 0.60 && p < 0.66); assert!(devig_power(1.0, 2.0).is_none());
         // vig is removed: two-way fair probabilities sum to 1
@@ -225,12 +252,28 @@ mod tests {
         let mut p = Params::default(); p.net_edge_c = 9.0; assert_eq!(evaluate(&base(), &p).bid_c, Some(71));            // cap = 82 - 9 - fee - 1 -> 71
         let mut p = Params::default(); p.require_lead1 = false; let mut i = base(); i.hs = 0; i.as_ = 0; assert!(evaluate(&i, &p).ok);
     }
+    #[test] fn state_confidence_ladder() {
+        assert_eq!(state_conf(Some(2.0), 1, None), StateConf::Verified);
+        assert_eq!(state_conf(Some(2.0), 2, None), StateConf::TooLate);
+        assert_eq!(state_conf(Some(2.0), 0, Some(2)), StateConf::Contradicted);            // fresh ESPN wins over the Pinnacle score
+        assert_eq!(state_conf(Some(40.0), 1, None), StateConf::Unverified);               // a stale score proves nothing
+        assert_eq!(state_conf(None, 0, Some(2)), StateConf::UnverifiedConsistent);
+        let p = Params::default();
+        let mut i = base(); i.espn_age_s = Some(40.0); assert_eq!(evaluate(&i, &p).reason, "STATE_UNVERIFIED");        // default: not tradable, still a logged candidate
+        let mut i = base(); i.espn_age_s = None; i.pin_score_lead = Some(2); assert_eq!(evaluate(&i, &p).reason, "UNVERIFIED_PIN_SCORE_CONSISTENT");
+        let mut q = p.clone(); q.allow_unverified = true;
+        assert!(evaluate(&i, &q).ok);                                                      // opt-in + consistent Pinnacle score + shock 20pp
+        let mut j = i.clone(); j.shock_delta = Some(0.05); assert_eq!(evaluate(&j, &q).reason, "UNVERIFIED_PIN_SCORE_CONSISTENT");   // too small a shock
+        let mut k = base(); k.espn_age_s = Some(40.0); assert_eq!(evaluate(&k, &q).reason, "STATE_UNVERIFIED");        // no corroboration
+        let mut m = p.clone(); m.require_lead1 = false; let mut z = base(); z.espn_age_s = None; assert!(evaluate(&z, &m).ok);   // market-first mode
+    }
     #[test] fn gates() {
         let p = Params::default();
         let mut i = base(); i.pre_p_home = None; assert_eq!(evaluate(&i, &p).reason, "NO_PRE_LINE");
         let mut i = base(); i.period = 1; assert_eq!(evaluate(&i, &p).reason, "OUTSIDE_WINDOW");
         let mut i = base(); i.remaining_s = 700.0; assert_eq!(evaluate(&i, &p).reason, "OUTSIDE_WINDOW");
-        let mut i = base(); i.as_ = 2; assert_eq!(evaluate(&i, &p).reason, "ESPN_LEAD_NOT_1");
+        let mut i = base(); i.as_ = 2; assert_eq!(evaluate(&i, &p).reason, "ESPN_TOO_LATE");          // ESPN already shows 2: the goal was seen, too late for this rule
+        let mut i = base(); i.hs = 1; i.as_ = 1; assert_eq!(evaluate(&i, &p).reason, "ESPN_CONTRADICTS");
         let mut i = base(); i.shock_side = Some(Side::Home); assert_eq!(evaluate(&i, &p).reason, "NO_UNDERDOG_SHOCK");
         let mut i = base(); i.pin_age_s = Some(6.0); assert_eq!(evaluate(&i, &p).reason, "PIN_STALE");     // feed freshness
         let mut i = base(); i.opp = opp(0, 24); assert_eq!(evaluate(&i, &p).reason, "NO_QUOTE");

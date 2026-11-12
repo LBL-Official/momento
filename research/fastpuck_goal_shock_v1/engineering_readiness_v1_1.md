@@ -1,0 +1,46 @@
+# FASTPUCK V1.1: engineering readiness report (2026-11-11, before the first live game)
+
+No live NHL game had started when this was written (first puck drop 00:00Z), so **nothing here is a measured market result**. This report separates what was tested from what is still untested live.
+Mode: SHADOW (demo orders disabled until the lifecycle is validated end to end on live games). The binary has no production order code: the demo host is a constant; the only
+production URL is the public market-data GET.
+
+## First live slate (2026-11-11 evening, recorded in SHADOW; details in `exploratory/README.md`)
+- Recording worked end to end: 6 games, 20k tape rows, 17 goals labelled, 142 Pinnacle shocks journaled, SSE moneyline frames with live scores captured. **No target event (underdog 1->2) occurred, so no candidate, no order, no ledger row.**
+- The production WebSocket book was enabled AFTER the games (key: the archive's second production key via `NHL_WS_SECRET`; `ws-observe` 60 s: 104 markets, ~1,900 top changes and ~7,900 deltas, 0 gaps/corrupt, 102/104 agreeing with REST; REST first saw changes a median ~1.3 s after the socket on the 6 comparable changes) and is now connected in the engine.
+- **Headline for the hypothesis:** on non-target goals Kalshi moved ~32 s before ESPN, and Pinnacle's quoted price re-priced a median ~34 s AFTER Kalshi (no seconds-scale Pinnacle price lead). Pinnacle's market SUSPENSION preceded 11 of 13 Kalshi >= 5c moves by ~19 s, but only 37% of suspensions were followed by such a move, and a suspension has no direction. Small n, exploratory, one evening.
+
+## Tested (automated or on the Kalshi demo exchange)
+| Area | Evidence |
+|---|---|
+| WebSocket order book (Priority 1) | `nhl-h2 ws-check` on the DEMO host with the demo key: authenticated handshake, `orderbook_delta` + `trade` subscribed (one sid each), snapshot applied, our own 1c bid appeared as a +1.00 delta **244 ms after the send / ~5 ms after the order ack**, the cancel produced a -1.00 delta 50 ms after the cancel request (ack 48 ms): the socket publishes at ack time. Sequence numbers were contiguous. 13 unit tests: fixed-point parsing, YES/NO conversion (YES ask = 1 - best NO bid), delta/removal/negative-level refusal, empty-side snapshots, sequence gap -> blocked deltas until a fresh snapshot, `ok` replies consume seq, reconnect reset, trades, observation-only commands |
+| Order semantics (Priority 4) on demo | **buy NO = ASK on the market ticker at YES price (100 - NO price)** (`outcome_side=no`, `no_price = 1 - yes_price`); a plain YES buy nets the NO position to zero (`position_fp -1 -> 0`); **`reduce_only` is accepted only on IOC orders**, so the passive exit is a plain post-only GTC bid (quantity capped to the filled NO inventory, cancelled at game end), which was accepted and rested; **a post-only bid at the ask is refused ("post only cross")**; buy-NO taker fill and flatten confirmed with order, fee and position fields. This corrected a design error (GTC reduce-only exits are invalid) that earlier code had |
+| Fees | demo taker fills of 1 @ 0.28 and 1 @ 0.33 paid 0.0142 and 0.0155: fee = ceil to 1e-4 dollars of 0.07 x count x p x (1-p) (fractional cents, not whole cents); fee model rewritten and tested against those fills. **Maker fee rate (assumed 0.0175 = taker/4) is NOT verified** (no maker fill available on demo); series metadata says `fee_type quadratic, multiplier 1`; ticks are 1 cent (`linear_cent`) |
+| Pinnacle SSE schema (Priority 2) | real recorded frames: `sect "Moneyline"`, `outcome Home/Away`, `period 0`, `from_price/to_price`, `price_x` (the dropped outcome's new price) / `price_y` (other side), `nvp`, provider stamps `alerted_ms/dispatched_ms/flushed_ms`, live `home_score/away_score`. Parsed in Rust (unit test on a real frame); the ingestor writes each moneyline drop with our wall + monotonic receipt time; on that frame **our receipt was 103 ms after the provider's alert stamp**. The feed announces price DROPS of one outcome only (the other side's rise is implied) |
+| Game state off the critical path (Priority 3) | `state_conf`: ESPN fresh and underdog +1 = VERIFIED; fresh +2 = TOO_LATE; fresh anything else = CONTRADICTS; stale ESPN = UNVERIFIED (never treated as proof); stale ESPN + Pinnacle's own live score showing +2 = UNVERIFIED_PIN_SCORE_CONSISTENT, tradable only with `NHL_ALLOW_UNVERIFIED=1` and a >= 7pp shock. Every shock is journaled with its eligibility reason so coverage is measurable. `NHL_REQUIRE_ESPN_LEAD1=0` = pure market-first mode |
+| Order lifecycle (Priority 4) | 14 deterministic scenarios in `lifecycle.rs`: accepted, partial and full entry fills, rejected, cancelled, fills racing the cancel ack, delayed cancel ack, lost ack (no blind retry), connection loss, restart reconciliation (adopt exchange inventory, no duplicate exit cover), passive exit partial/complete, unfilled exit inventory carried to settlement and scored, $10 cap never exceeded, no-room exits held |
+| Tick-level replay (Priority 5) | `nhl-h2 replay`: same `rules` / `policy` / `lifecycle` code as the live engine; thresholds 3/5/7 pp x latencies 100/300/500/1000/2000 ms x 4 exit policies; deterministic (tested equal on repeat); causality tested (a 300 ms decision cannot see a book update 800 ms after the shock; a 1000 ms decision does and returns ALREADY_ADJUSTED); shadow fills only, from recorded trade prints; unfilled exits carry to settlement |
+| Telemetry (Priority 6) | per shock >= 3pp: first source (SSE vs REST) and receipt times (`FEED_COMPARE`), first matching Kalshi repricing and the receipt-time difference (`SHOCK_RESOLVED`), divergence, post-only possibility, shadow entry/exit, markouts 1-180 s, ESPN label; the evidence table (`evidence_table.csv`, `evidence_execution.json`) is produced by `analyze.py` (tested on synthetic rows) |
+| Terminal (Priority 7) | candidates table (all cohorts), per-candidate stage timeline with +ms per stage, per-game timeline/replay, ledger; the generated demonstration is a separate source selector labelled SYNTHETIC and never mixes with real data |
+| Safety | 57 Rust tests, Python tests, `run_all.sh`; demo host hard-coded; shadow default; DISARM file; stale-feed cancels; tick panics are caught and journaled so the recorder survives |
+
+## NOT tested live (first game will be the first test)
+1. The live shock path end to end (SSE drop -> shock -> fresh book -> shadow order -> prints -> ledger) has only run on synthetic/replay data. No `Moneyline` live frame has been seen yet; hockey live frames may differ (score fields, event types).
+2. (UPDATE: production WebSocket observation is now running with the archive's `archiver-2` key, handshake only, no order commands in that path; the paragraph below is the state before that.) **Production Kalshi WebSocket observation was NOT running.** The WS client is verified only on the demo host with the demo key. A production observation credential has to come from you (suggested path `~/.kalshi/ws-observe.{pem,id}`, a read-only key if Kalshi offers one; I did not borrow the archive collector's key). Until then decisions use the 1 Hz public REST book, the REST-vs-WS benchmark is not populated, and fills are the optimistic shadow model. Enable with `NHL_WS_ENV=prod` after that.
+3. The REST vs SSE receipt comparison needs live games; the demo-host check above is the only latency benchmark so far (order ack ~ WS delta).
+4. Maker fees; queue position (invisible without a real book); the passive exit as a resting GTC bid has been accepted by the venue but never filled (no counterparty on demo); the DEMO order path inside the engine (`buy_no`, `post_demo_exit`, `reconcile`) was exercised earlier (order placed, cancel acked) but not through a full fill cycle, which is why it stays off.
+5. Kalshi suspension / reopening behavior around goals; whether NHL books are thin enough that post-only quotes are always available.
+6. The ESPN-independent mode (`NHL_REQUIRE_ESPN_LEAD1=0`, `NHL_ALLOW_UNVERIFIED=1`) has unit tests but no live coverage data yet.
+
+## Launch
+```bash
+divergence/deploy/launchd/nhl.sh                 # builds and (re)installs ingestor + engine (SHADOW); the ingestor now also writes run/drops.jsonl
+divergence/bin/divergence-nhl start              # terminal http://127.0.0.1:3902
+divergence/nhl-h2/target/release/nhl-h2 ws-check # demo-host WebSocket verification (places and cancels one 1c demo bid)
+divergence/nhl-h2/target/release/nhl-h2 replay --out research/fastpuck_goal_shock_v1/out/replay_results.jsonl
+research/fastpuck_goal_shock_v1/run_all.sh       # all tests + replay + study tables
+touch ~/MomentoArchive/divergence/nhl/DISARM     # kill switch
+```
+Env (frozen per experiment, set in `nhl.sh`): `NHL_SHOCK_PP` 0.03/0.05/0.07, `NHL_MIN_DIV`, `NHL_NET_EDGE_C`, `NHL_BUFFER_C`, `NHL_QUOTE_POLICY`, `NHL_EXIT_POLICY`, `NHL_EXEC_LATENCY_MS`, `NHL_DEMO_ORDERS` (off), `NHL_WS_ENV` (off), `NHL_REQUIRE_ESPN_LEAD1`, `NHL_ALLOW_UNVERIFIED`.
+
+## What the first games must show (success table, from `evidence_table.csv`)
+Pinnacle->Kalshi lead (ms, median/p25/p75, % Pinnacle first); divergence at detection (c); signal->order-ack (ms; demo only); maker fill rate (shadow, optimistic); post-fill 10/30/60 s markout (c); net P&L after passive exits per exit policy. Until real rows exist these cells are empty by design.

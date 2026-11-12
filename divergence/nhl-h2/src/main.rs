@@ -4,9 +4,14 @@
 //! Always records: 1 Hz tape, every Pinnacle shock, every ESPN score change with category, markouts 1/5/10/30/60/180 s, shadow fills/exits, final ledger.
 //! Files in $NHL_DATA/bot: state.json, live.json, decisions.jsonl, ledger.jsonl, tape/YYYYMMDD.jsonl. Kill switches: file $NHL_DATA/DISARM, stale Pinnacle/Kalshi feeds.
 //! Env (frozen per experiment): NHL_SHOCK_PP, NHL_MIN_DIV, NHL_NET_EDGE_C, NHL_BUFFER_C, NHL_MAKER_FEE_RATE, NHL_QUOTE_POLICY(A|B|C), NHL_EXIT_POLICY, NHL_EXEC_LATENCY_MS, NHL_BOT_USD (<= 10).
+mod book;
 mod fees;
+mod lifecycle;
 mod policy;
+mod replay;
 mod rules;
+mod ws;
+mod wsio;
 use base64::Engine;
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use ed25519_dalek::{pkcs8::DecodePrivateKey, Signer, SigningKey};
@@ -23,7 +28,8 @@ const DEMO_HOST: &str = "https://demo-api.kalshi.co";
 const PROD_PUBLIC: &str = "https://api.elections.kalshi.com/trade-api/v2";
 const ESPN: &str = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard";
 const MONTHS: [&str; 12] = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
-const TICK_S: f64 = 0.5;
+const TICK_S: f64 = 0.1;          // event loop period: SSE drops and WebSocket frames are consumed at this cadence
+const WS_FRESH_S: f64 = 3.0;
 const ESPN_EVERY_S: f64 = 2.0;
 const KALSHI_EVERY_S: f64 = 1.0;
 const ESPN_MAX_AGE_S: f64 = 15.0;
@@ -85,11 +91,19 @@ impl Demo {
             "time_in_force": "good_till_canceled", "self_trade_prevention_type": "taker_at_cross", "post_only": true, "reduce_only": false});
         self.call("POST", "/portfolio/events/orders", Some(&b))
     }
-    /// Passive exit of a NO position: a post-only, reduce-only BID (buy YES) at YES price 100 - exit NO price. Never takes liquidity.
+    /// Passive exit of a NO position: a post-only GTC BID (buy YES) at YES price 100 - exit NO price. VERIFIED on demo: `reduce_only` is accepted ONLY on IOC orders (a GTC
+    /// reduce-only order is refused), a plain YES buy nets the NO position (netting off: position_fp -1 -> 0), and a post-only bid at/over the ask is refused ("post only cross").
+    /// Quantity is therefore capped to the filled NO quantity by the caller; the order is cancelled at game end so it can never open a YES position.
     fn sell_no_passive(&self, ticker: &str, exit_no_c: i64, count: i64, coid: &str) -> (u16, Value) {
         let b = json!({"ticker": ticker, "client_order_id": coid, "side": "bid", "count": format!("{count}.00"),
             "price": format!("{:.4}", order_yes_price_c(exit_no_c) as f64 / 100.0),
-            "time_in_force": "good_till_canceled", "self_trade_prevention_type": "taker_at_cross", "post_only": true, "reduce_only": true});
+            "time_in_force": "good_till_canceled", "self_trade_prevention_type": "taker_at_cross", "post_only": true, "reduce_only": false});
+        self.call("POST", "/portfolio/events/orders", Some(&b))
+    }
+    /// check/diagnostic only: plain YES bid
+    fn bid_yes(&self, ticker: &str, price_c: i64, count: i64, coid: &str) -> (u16, Value) {
+        let b = json!({"ticker": ticker, "client_order_id": coid, "side": "bid", "count": format!("{count}.00"), "price": format!("{:.4}", price_c as f64 / 100.0),
+            "time_in_force": "good_till_canceled", "self_trade_prevention_type": "taker_at_cross", "post_only": true, "reduce_only": false});
         self.call("POST", "/portfolio/events/orders", Some(&b))
     }
     fn cancel(&self, oid: &str) -> (u16, Value) { self.call("DELETE", &format!("/portfolio/events/orders/{oid}"), None) }
@@ -128,7 +142,7 @@ fn espn_games(agent: &ureq::Agent) -> Result<Vec<Game>, String> {
 }
 
 #[derive(Clone, Debug)]
-struct Quote { ticker: String, bid_c: i64, ask_c: i64, bid_sz: f64, ask_sz: f64 }
+struct Quote { ticker: String, bid_c: i64, ask_c: i64, bid_sz: f64, ask_sz: f64, src: &'static str }
 type Quotes = HashMap<String, HashMap<String, Quote>>;
 
 fn kalshi_quotes(agent: &ureq::Agent) -> Result<Quotes, String> {
@@ -142,7 +156,7 @@ fn kalshi_quotes(agent: &ureq::Agent) -> Result<Quotes, String> {
             let t = m["ticker"].as_str().unwrap_or("");
             out.entry(m["event_ticker"].as_str().unwrap_or("").into()).or_default().insert(t.rsplit('-').next().unwrap_or("").to_string(),
                 Quote { ticker: t.into(), bid_c: (f("yes_bid_dollars") * 100.0).round() as i64, ask_c: (f("yes_ask_dollars") * 100.0).round() as i64,
-                        bid_sz: f("yes_bid_size_fp"), ask_sz: f("yes_ask_size_fp") });
+                        bid_sz: f("yes_bid_size_fp"), ask_sz: f("yes_ask_size_fp"), src: "rest" });
         }
         cursor = d["cursor"].as_str().unwrap_or("").to_string();
         if cursor.is_empty() { break; }
@@ -152,7 +166,8 @@ fn kalshi_quotes(agent: &ureq::Agent) -> Result<Quotes, String> {
 
 #[derive(Clone, Debug)]
 struct PinLive { p_home: f64, rt: f64, pscore: Option<(i64, i64)> }
-struct Pin { live: HashMap<(String, String), PinLive>, pre: HashMap<(String, String), f64> }
+#[derive(Clone)]
+struct Pin { live: HashMap<(String, String), PinLive>, pre: HashMap<(String, String), f64>, susp: std::collections::HashSet<(String, String)> }
 
 fn read_pin(data: &Path) -> Pin {
     let mut best: Option<(SystemTime, Value)> = None;
@@ -162,15 +177,18 @@ fn read_pin(data: &Path) -> Pin {
             if let (Ok(m), Ok(v)) = (md.modified(), serde_json::from_str::<Value>(&s)) { if best.as_ref().map_or(true, |b| m > b.0) { best = Some((m, v)); } }
         }
     }
-    let mut pin = Pin { live: HashMap::new(), pre: HashMap::new() };
+    let mut pin = Pin { live: HashMap::new(), pre: HashMap::new(), susp: std::collections::HashSet::new() };
     let Some((_, board)) = best else { return pin };
     for ev in board["events"].as_array().unwrap_or(&vec![]) {
         if ev["league_name"] != "NHL" { continue; }
         let (Some(h), Some(a)) = (team_code(ev["home"].as_str().unwrap_or("")), team_code(ev["away"].as_str().unwrap_or(""))) else { continue };
         let p0 = &ev["periods"]["num_0"];
         let ml = &p0["money_line"];
-        let (Some(oh), Some(oa)) = (ml["home"].as_f64(), ml["away"].as_f64()) else { continue };
-        if p0["status"] != "open" { continue; }
+        let (Some(oh), Some(oa), true) = (ml["home"].as_f64(), ml["away"].as_f64(), p0["status"] == "open") else {
+            // a LIVE game whose full-game market is closed or has no moneyline = Pinnacle has suspended it (goal, penalty, review, stoppage...)
+            if ev["event_type"] == "live" { pin.susp.insert((h.to_string(), a.to_string())); }
+            continue
+        };
         let Some(p) = devig_power(oh, oa) else { continue };
         let key = (h.to_string(), a.to_string());
         if ev["event_type"] == "live" {
@@ -182,6 +200,16 @@ fn read_pin(data: &Path) -> Pin {
 }
 
 // ---------------------------------------------------------------- context
+struct Tracker { id: String, game: String, team: String, ticker: String, t_pin: f64, src_first: String, delta: f64, base_mid: Option<f64>, is_dog: bool, eligible: String, div_pp: Option<f64>, postonly_c: Option<i64>, detect_ts: f64, traded: bool }
+
+struct SuspTracker { id: String, game: String, onset: f64, base_home: Option<f64>, base_away: Option<f64>, home: String, away: String }
+
+/// which side's mid moved by at least `thr` cents since the suspension began
+fn susp_moved(base: (Option<f64>, Option<f64>), now: (Option<f64>, Option<f64>), thr: f64) -> Option<&'static str> {
+    match (base.0, now.0) { (Some(b), Some(n)) if (n - b).abs() >= thr => return Some("home"), _ => {} }
+    match (base.1, now.1) { (Some(b), Some(n)) if (n - b).abs() >= thr => Some("away"), _ => None }
+}
+
 struct Cfg { p: Params, demo: bool, latency_s: f64, exit_policy: &'static str }
 
 struct Ctx {
@@ -190,6 +218,11 @@ struct Ctx {
     quotes: Quotes, last_kq: f64, kq_ok: Option<f64>,
     hist: HashMap<String, Vec<(f64, f64)>>, last_rt: HashMap<String, f64>, last_shock: HashMap<String, f64>,
     last_log: HashMap<String, f64>, last_orders: HashMap<String, f64>, last_trades: HashMap<String, f64>, need_reconcile: bool,
+    pin_cache: Option<((SystemTime, u64, SystemTime, u64), Pin)>, drops_off: Option<u64>, sse_pscore: HashMap<(String, String), (i64, i64, f64)>,
+    src_log: HashMap<String, Vec<(f64, f64, &'static str)>>, trackers: Vec<Tracker>, qhist: HashMap<String, Vec<(f64, i64, i64)>>,
+    ws_rx: Option<std::sync::mpsc::Receiver<wsio::Out>>, ws_tx: Option<std::sync::mpsc::Sender<Vec<String>>>, ws_tickers: Vec<String>, ws_state: String,
+    wtop: HashMap<String, (Quote, f64, f64)>, wchange: HashMap<String, f64>, rest_top: HashMap<String, (i64, i64)>, bench_lag_ms: Vec<f64>, drops_seen: u64, ev_day: String,
+    susp_prev: HashMap<String, bool>, susp_trackers: Vec<SuspTracker>,
 }
 
 impl Ctx {
@@ -215,7 +248,21 @@ impl Ctx {
     }
     fn opp_quote(&self, g: &Game, dog: Side) -> Option<Quote> {
         let opp = if dog == Side::Home { &g.away } else { &g.home };
-        self.quotes.get(&g.key).and_then(|m| m.get(opp)).cloned()
+        self.quote_of(&g.key, opp)
+    }
+    /// best available quote for one team's market: a fresh WebSocket book beats the 1 Hz REST snapshot
+    fn quote_of(&self, key: &str, code: &str) -> Option<Quote> {
+        let q = self.quotes.get(key).and_then(|m| m.get(code)).cloned()?;
+        if let Some((w, _, recv)) = self.wtop.get(&q.ticker) { if now() - recv <= WS_FRESH_S { return Some(w.clone()); } }
+        Some(q)
+    }
+    /// replay input: typed event log (pin / kbook / ktrade / espn), local receipt clocks
+    fn ev(&mut self, row: Value) {
+        let day = Utc::now().format("%Y%m%d").to_string();
+        let dir = self.bot.join("events");
+        let _ = fs::create_dir_all(&dir);
+        self.ev_day = day.clone();
+        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{day}.jsonl"))) { let _ = writeln!(f, "{row}"); }
     }
     fn side_code<'a>(&self, g: &'a Game, s: Side) -> &'a str { if s == Side::Home { &g.home } else { &g.away } }
     fn stage(&mut self, key: &str, st: &str) {
@@ -224,11 +271,154 @@ impl Ctx {
     fn g(&self, key: &str) -> &Value { &self.state["games"][key] }
 }
 
-fn qj(q: &Option<Quote>) -> Value { q.as_ref().map_or(Value::Null, |q| json!({"b": q.bid_c, "a": q.ask_c, "bs": q.bid_sz, "as": q.ask_sz})) }
+fn qj(q: &Option<Quote>) -> Value { q.as_ref().map_or(Value::Null, |q| json!({"b": q.bid_c, "a": q.ask_c, "bs": q.bid_sz, "as": q.ask_sz, "src": q.src})) }
 fn opp_of(q: &Option<Quote>) -> Option<Opp> { q.as_ref().map(|q| Opp { yes_bid_c: q.bid_c, yes_ask_c: q.ask_c }) }
 fn fair_dog(p_home: f64, dog: Side) -> f64 { if dog == Side::Home { p_home } else { 1.0 - p_home } }
 fn parse_iso(s: &str) -> Option<f64> { DateTime::parse_from_rfc3339(s).ok().map(|d| d.timestamp_millis() as f64 / 1000.0) }
 fn f64_of(v: &Value) -> Option<f64> { v.as_str().and_then(|s| s.parse::<f64>().ok()).or(v.as_f64()) }
+
+fn file_sig(p: &Path) -> (SystemTime, u64) { fs::metadata(p).map(|m| (m.modified().unwrap_or(UNIX_EPOCH), m.len())).unwrap_or((UNIX_EPOCH, 0)) }
+
+fn pin_now(c: &mut Ctx) -> Pin {
+    let a = file_sig(&c.data.join("ingest/run/board.json")); let b = file_sig(&c.data.join("hz/run/board.json"));
+    let sig = (a.0, a.1, b.0, b.1);
+    if let Some((s, p)) = &c.pin_cache { if *s == sig { return p.clone(); } }
+    let p = read_pin(&c.data);
+    c.pin_cache = Some((sig, p.clone()));
+    p
+}
+
+/// insert a Pinnacle sample in receipt-time order (SSE and REST both feed the same series); remember which source showed it
+fn insert_sample(c: &mut Ctx, key: &str, rt: f64, p_home: f64, src: &'static str) {
+    let h = c.hist.entry(key.to_string()).or_default();
+    if h.iter().any(|x| (x.0 - rt).abs() < 1e-6 && (x.1 - p_home).abs() < 1e-9) { return; }
+    let pos = h.iter().rposition(|x| x.0 <= rt).map_or(0, |i| i + 1);
+    h.insert(pos, (rt, p_home));
+    while h.first().map_or(false, |x| rt - x.0 > 180.0) { h.remove(0); }
+    let l = c.src_log.entry(key.to_string()).or_default();
+    l.push((rt, p_home, src));
+    while l.first().map_or(false, |x| rt - x.0 > 180.0) { l.remove(0); }
+    c.ev(json!({"src": "pin", "feed": src, "key": key, "p_home": p_home, "rt": rt}));
+}
+
+/// One SSE moneyline drop -> (home code, away code, de-vigged P(home) from the two current prices, our receipt time, price_x, price_y). price_x is the dropped outcome's NEW price.
+fn parse_drop(d: &Value) -> Option<(&'static str, &'static str, f64, f64, f64, f64)> {
+    if d["league"] != "NHL" { return None; }
+    let (h, a) = (team_code(d["home"].as_str()?)?, team_code(d["away"].as_str()?)?);
+    let (px, py) = (d["price_x"].as_f64()?, d["price_y"].as_f64()?);
+    let po = devig_power(px, py)?;
+    let p_home = match d["outcome"].as_str()? { "Home" => po, "Away" => 1.0 - po, _ => return None };
+    Some((h, a, p_home, d["recv"].as_f64().unwrap_or_else(now), px, py))
+}
+
+/// Tail run/drops.jsonl (SSE moneyline drops written by the ingestor at receipt). Starts at the END of the file: history is never replayed into live decisions.
+fn poll_drops(c: &mut Ctx) {
+    let path = c.data.join("ingest/run/drops.jsonl");
+    let Ok(md) = fs::metadata(&path) else { return };
+    let len = md.len();
+    let off = match c.drops_off { Some(o) if o <= len => o, Some(_) => 0, None => { c.drops_off = Some(len); return } };
+    if len == off { return; }
+    let Ok(mut f) = fs::File::open(&path) else { return };
+    use std::io::{Read, Seek, SeekFrom};
+    if f.seek(SeekFrom::Start(off)).is_err() { return; }
+    let mut buf = String::new();
+    if f.take(len - off).read_to_string(&mut buf).is_err() { return; }
+    let upto = buf.rfind('\n').map_or(0, |i| i + 1);                 // only complete lines
+    c.drops_off = Some(off + upto as u64);
+    for line in buf[..upto].lines() {
+        let Ok(d) = serde_json::from_str::<Value>(line) else { continue };
+        let Some((h, a, p_home, rt, px, py)) = parse_drop(&d) else { continue };
+        c.drops_seen += 1;
+        if let (Some(hs), Some(as_)) = (d["home_score"].as_i64(), d["away_score"].as_i64()) { c.sse_pscore.insert((h.to_string(), a.to_string()), (hs, as_, rt)); }
+        let key = c.games.iter().find(|g| g.home == h && g.away == a).map(|g| g.key.clone());
+        let Some(key) = key else { continue };
+        c.ev(json!({"src": "sse_raw", "key": key, "outcome": d["outcome"], "from": d["from_price"], "to": d["to_price"], "px": px, "py": py, "nvp": d["nvp"], "alerted_ms": d["alerted_ms"],
+            "dispatched_ms": d["dispatched_ms"], "flushed_ms": d["flushed_ms"], "recv": rt, "mono": d["mono"], "score": [d["home_score"].clone(), d["away_score"].clone()]}));
+        if c.games.iter().any(|g| g.key == key && g.state == "in") { insert_sample(c, &key, rt, p_home, "sse"); }
+    }
+}
+
+/// consume WebSocket frames (if the observation socket is enabled): keep the freshest top of book per ticker
+fn poll_ws(c: &mut Ctx) {
+    let Some(rx) = c.ws_rx.as_ref() else { return };
+    let outs: Vec<wsio::Out> = rx.try_iter().collect();
+    for o in outs {
+        match o {
+            wsio::Out::Conn(s) => {
+                c.ws_state = s.clone();
+                if s.contains("disconnect") || s.contains("closed") || s.contains("silent") { c.wtop.clear(); }     // stale books are never served
+                c.journal("WS_CONN", json!({"state": s}));
+            }
+            wsio::Out::Ws { ev, recv, .. } => match ev {
+                ws::WsEvent::Top { ticker, top, seq, exch_ts, snapshot } => {
+                    c.wchange.insert(ticker.clone(), recv);
+                    match top.and_then(|t| t.cents().map(|(b, a)| (t, b, a))) {
+                        Some((t, b, a)) => {
+                            c.wtop.insert(ticker.clone(), (Quote { ticker: ticker.clone(), bid_c: b, ask_c: a, bid_sz: t.yes_bid_qty_h as f64 / 100.0, ask_sz: t.yes_ask_qty_h as f64 / 100.0, src: "ws" }, seq as f64, recv));
+                            c.ev(json!({"src": "kbook", "feed": "ws", "ticker": ticker, "bid_c": b, "ask_c": a, "bq": t.yes_bid_qty_h, "aq": t.yes_ask_qty_h, "seq": seq, "exch_ts": exch_ts, "recv": recv, "snapshot": snapshot}));
+                        }
+                        None => { c.wtop.remove(&ticker); }
+                    }
+                }
+                ws::WsEvent::Trade { ticker, yes_price_e4, count_h, taker_side, exch_ts } => c.ev(json!({"src": "ktrade", "ticker": ticker, "yes_e4": yes_price_e4, "count_h": count_h, "taker": taker_side, "exch_ts": exch_ts, "recv": recv})),
+                ws::WsEvent::Gap { sid, expected, got } => c.journal("WS_GAP", json!({"sid": sid, "expected": expected, "got": got, "action": "get_snapshot sent"})),
+                ws::WsEvent::Corrupt { ticker, why } => c.journal("WS_CORRUPT", json!({"ticker": ticker, "why": why})),
+                ws::WsEvent::Error(e) => c.journal("WS_ERROR", json!({"err": e})),
+                ws::WsEvent::Subscribed { .. } | ws::WsEvent::Delta { .. } => {}
+            },
+        }
+    }
+    // keep the socket subscribed to every market of today's games
+    if let Some(tx) = c.ws_tx.as_ref() {
+        let mut want: Vec<String> = c.games.iter().filter(|g| g.state != "post").flat_map(|g| c.quotes.get(&g.key).map(|m| m.values().map(|q| q.ticker.clone()).collect::<Vec<_>>()).unwrap_or_default()).collect();
+        want.sort(); want.dedup();
+        if want != c.ws_tickers && !want.is_empty() { let _ = tx.send(want.clone()); c.ws_tickers = want; }
+    }
+}
+
+/// REST vs WebSocket: when REST first shows a top-of-book change for a ticker, how long ago did the WebSocket show it? (ms; positive = WebSocket was earlier)
+fn bench_rest_vs_ws(c: &mut Ctx, t_rest: f64) {
+    let snapshot: Vec<Quote> = c.quotes.values().flat_map(|m| m.values().cloned()).collect();
+    for q in snapshot {
+        let cur = (q.bid_c, q.ask_c);
+        if let Some(prev) = c.rest_top.insert(q.ticker.clone(), cur) {
+            if prev != cur {
+                c.ev(json!({"src": "kbook", "feed": "rest", "ticker": q.ticker, "bid_c": q.bid_c, "ask_c": q.ask_c, "bq": (q.bid_sz * 100.0) as i64, "aq": (q.ask_sz * 100.0) as i64, "recv": t_rest}));
+                if let Some(w) = c.wchange.get(&q.ticker).copied() { if t_rest - w >= 0.0 && t_rest - w < 5.0 { c.bench_lag_ms.push((t_rest - w) * 1000.0); } }
+            }
+        }
+    }
+    let n = c.bench_lag_ms.len(); if n > 500 { c.bench_lag_ms.drain(..n - 500); }
+}
+
+/// first time each source showed the move: (sse_first, rest_first) receipt times of a sample at/after the shock's base level
+fn first_by_source(log: &[(f64, f64, &'static str)], side: Side, base_t: f64, thr: f64) -> (Option<f64>, Option<f64>) {
+    let f = |p: f64| if side == Side::Home { p } else { 1.0 - p };
+    let base = log.iter().filter(|x| x.0 <= base_t + 1e-9).map(|x| f(x.1)).fold(f64::MAX, f64::min);
+    let first = |src: &str| log.iter().filter(|x| x.2 == src && x.0 >= base_t - 1e-9 && f(x.1) - base >= thr - 1e-9).map(|x| x.0).fold(None, |a: Option<f64>, t| Some(a.map_or(t, |v| v.min(t))));
+    (first("sse"), first("rest"))
+}
+
+/// resolve shock trackers: when did the shocked team's own Kalshi market first reprice (>= 3c)? Measured on OUR receipt clock (WS frame or REST fetch).
+fn track_shocks(c: &mut Ctx) {
+    let t = now();
+    let mut done = vec![];
+    for (i, tr) in c.trackers.iter().enumerate() {
+        let q = c.games.iter().find(|g| g.key == tr.game).and_then(|g| c.quote_of(&g.key, &tr.team));
+        let recv = q.as_ref().map(|q| if q.src == "ws" { c.wtop.get(&q.ticker).map_or(t, |x| x.2) } else { c.kq_ok.unwrap_or(t) }).unwrap_or(t);
+        let mid = q.as_ref().filter(|q| q.bid_c > 0 && q.ask_c > q.bid_c).map(|q| (q.bid_c + q.ask_c) as f64 / 2.0);
+        let moved = matches!((mid, tr.base_mid), (Some(m), Some(b)) if (m - b).abs() >= 3.0);
+        if moved || t - tr.detect_ts > 120.0 { done.push((i, moved, recv, mid, q.map(|q| q.src))); }
+    }
+    for (i, moved, recv, mid, src) in done.into_iter().rev() {
+        let tr = c.trackers.remove(i);
+        let kal_ms = if moved { Some((recv - tr.t_pin) * 1000.0) } else { None };
+        c.journal("SHOCK_RESOLVED", json!({"id": tr.id, "game": tr.game, "team": tr.team, "is_underdog": tr.is_dog, "delta_pp": tr.delta * 100.0, "pin_first_src": tr.src_first,
+            "t_pin_rt": tr.t_pin, "detect_lag_ms": (tr.detect_ts - tr.t_pin) * 1000.0, "kalshi_moved": moved, "kalshi_first_reprice_recv": if moved { Some(recv) } else { None },
+            "kalshi_minus_pin_ms": kal_ms, "pin_first": kal_ms.map(|m| m >= 0.0), "quote_src": src, "base_mid": tr.base_mid, "mid_at_resolve": mid, "eligible": tr.eligible,
+            "div_pp_at_detect": tr.div_pp, "postonly_policy_c_cents": tr.postonly_c, "traded": tr.traded, "resolution": "tape-clock; REST quotes are 1 s granular, WebSocket frames are not"}));
+    }
+}
 
 // ---------------------------------------------------------------- score changes: catalog rows for the A/B study
 fn score_change(c: &mut Ctx, g: &Game, prev: (i64, i64), pin_p: Option<(f64, f64)>) {
@@ -417,6 +607,7 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
                         }
                     }
                     c.prev_scores.insert(g.key.clone(), (g.hs, g.as_));
+                    if g.state != "pre" { c.ev(json!({"src": "espn", "key": g.key, "home": g.home, "away": g.away, "state": g.state, "hs": g.hs, "as": g.as_, "period": g.period, "clk": g.remaining, "recv": t})); }
                 }
                 c.games = games;
             }
@@ -424,18 +615,21 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
         }
     }
     let espn_age = c.espn_ok.map(|x| t - x);
-    let pin = read_pin(&c.data);
-    if t - c.last_kq >= KALSHI_EVERY_S {
+    poll_drops(c);
+    poll_ws(c);
+    let pin = pin_now(c);
+    let rest_every = if c.ws_rx.is_some() && c.ws_state == "connected" { 5.0 } else { KALSHI_EVERY_S };
+    if t - c.last_kq >= rest_every {
         c.last_kq = t;
         match kalshi_quotes(&c.agent) {
-            Ok(q) => { c.quotes = q; c.kq_ok = Some(t); }
+            Ok(q) => { c.quotes = q; c.kq_ok = Some(t); bench_rest_vs_ws(c, t); }
             Err(e) => { if c.throttled("k_err", 30.0) { c.journal("ERROR", json!({"err": e, "src": "kalshi"})); } }
         }
         let games = c.games.clone();
+        for g in games.iter() { for code in [&g.home, &g.away] { if let Some(q) = c.quote_of(&g.key, code) { let h = c.qhist.entry(q.ticker.clone()).or_default(); h.push((t, q.bid_c, q.ask_c)); while h.first().map_or(false, |x| t - x.0 > 300.0) { h.remove(0); } } } }
         for g in games.iter().filter(|g| g.state == "in") {
             let lv = pin.live.get(&(g.home.clone(), g.away.clone()));
-            let evq = c.quotes.get(&g.key);
-            let qq = |code: &str| qj(&evq.and_then(|m| m.get(code)).cloned());
+            let qq = |code: &str| qj(&c.quote_of(&g.key, code));
             let row = json!({"t": t, "ev": g.key, "st": g.state, "p": g.period, "clk": g.remaining, "hs": g.hs, "as": g.as_, "espn_age": espn_age,
                 "pre": c.state["pre"][&g.key]["p_home"], "pin": lv.map(|p| json!({"p_home": p.p_home, "rt": p.rt, "age": t - p.rt, "ps": p.pscore})),
                 "k": {"home": qq(&g.home), "away": qq(&g.away)}});
@@ -449,7 +643,11 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
     for g in &games {
         let pk = (g.home.clone(), g.away.clone());
         if g.state == "pre" || c.state["pre"].get(&g.key).is_none() {
-            if let Some(p) = pin.pre.get(&pk) { c.state["pre"][&g.key] = json!({"p_home": p, "ts": t}); }
+            if let Some(p) = pin.pre.get(&pk) {
+                let changed = c.state["pre"][&g.key]["p_home"].as_f64().map_or(true, |x| (x - p).abs() > 1e-9);
+                c.state["pre"][&g.key] = json!({"p_home": p, "ts": t});
+                if changed { c.ev(json!({"src": "pre", "key": g.key, "home": g.home, "away": g.away, "p_home": p, "recv": t})); }
+            }
         }
         let pre = c.state["pre"][&g.key]["p_home"].as_f64();
         let live = pin.live.get(&pk).cloned();
@@ -457,13 +655,27 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
             if let Some(l) = &live {
                 if c.last_rt.get(&g.key).map_or(true, |r| l.rt > *r) {
                     c.last_rt.insert(g.key.clone(), l.rt);
-                    let h = c.hist.entry(g.key.clone()).or_default();
-                    h.push((l.rt, l.p_home));
-                    while h.first().map_or(false, |x| l.rt - x.0 > 120.0) { h.remove(0); }
+                    insert_sample(c, &g.key, l.rt, l.p_home, "rest");
                 }
             }
         }
         let pin_age = live.as_ref().map(|l| t - l.rt);
+        if g.state == "in" {
+            let s_now = pin.susp.contains(&pk);
+            let was = c.susp_prev.get(&g.key).copied().unwrap_or(false);
+            if s_now != was {
+                c.susp_prev.insert(g.key.clone(), s_now);
+                let (qh, qa) = (c.quote_of(&g.key, &g.home), c.quote_of(&g.key, &g.away));
+                let mid_of = |q: &Option<Quote>| q.as_ref().filter(|q| q.bid_c > 0 && q.ask_c > q.bid_c).map(|q| (q.bid_c + q.ask_c) as f64 / 2.0);
+                c.ev(json!({"src": "psusp", "key": g.key, "suspended": s_now, "recv": t}));
+                if s_now {
+                    c.journal("SUSPEND_ONSET", json!({"game": g.key, "espn_score": [g.hs, g.as_], "period": g.period, "remaining_s": g.remaining, "espn_age_s": espn_age, "quote_home": qj(&qh), "quote_away": qj(&qa), "pin_score": live.as_ref().and_then(|l| l.pscore)}));
+                    c.susp_trackers.push(SuspTracker { id: format!("{}-{}", g.key, (t * 1000.0) as u64), game: g.key.clone(), onset: t, base_home: mid_of(&qh), base_away: mid_of(&qa), home: g.home.clone(), away: g.away.clone() });
+                } else {
+                    c.journal("SUSPEND_REOPEN", json!({"game": g.key, "espn_score": [g.hs, g.as_], "pin_fair_home_after": live.as_ref().map(|l| l.p_home)}));
+                }
+            }
+        }
         let dog = pre.and_then(underdog);
         let entered = c.state["games"].get(&g.key).is_some();
         let mut reason = if g.state != "in" { format!("GAME_{}", g.state.to_uppercase()) } else { "WATCHING".to_string() };
@@ -479,12 +691,24 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
                 if !entered { stage_now = "PINNACLE_SHOCK".into(); }
                 let is_dog = dog == Some(side);
                 let trade_shock = sh.delta >= c.cfg.p.shock_pp - 1e-9;
-                let inputs = Inputs { period: g.period, remaining_s: g.remaining, pre_p_home: pre, hs: g.hs, as_: g.as_, shock_side: if trade_shock { Some(side) } else { None },
+                let inputs = Inputs { period: g.period, remaining_s: g.remaining, pre_p_home: pre, hs: g.hs, as_: g.as_, shock_side: if trade_shock { Some(side) } else { None }, shock_delta: Some(sh.delta), espn_age_s: espn_age,
+                    pin_score_lead: pin_score_lead(c, g, dog, &live),
                     fair_underdog: live.as_ref().map(|l| fair_dog(l.p_home, dog.unwrap_or(side))), pin_age_s: pin_age, opp: dog.and_then(|d| opp_of(&c.opp_quote(g, d))) };
                 let ev = evaluate(&inputs, &c.cfg.p);
                 let kkey = format!("{}:{}", g.key, c.side_code(g, side));
                 if c.last_shock.get(&kkey).map_or(true, |l| t - l >= SHOCK_COOLDOWN_S) {
                     c.last_shock.insert(kkey.clone(), t);
+                    let (sse_first, rest_first) = first_by_source(&c.src_log.get(&g.key).cloned().unwrap_or_default(), side, t - sh.dt_s - 1e-3 - 0.0, SHOCK_LOG_PP);
+                    let t_pin = [sse_first, rest_first].iter().flatten().cloned().fold(f64::MAX, f64::min);
+                    let t_pin = if t_pin == f64::MAX { live.as_ref().map_or(t, |l| l.rt) } else { t_pin };
+                    let team_code_ = c.side_code(g, side).to_string();
+                    let tq = c.quote_of(&g.key, &team_code_);
+                    let ticker_ = tq.as_ref().map(|q| q.ticker.clone()).unwrap_or_default();
+                    let base_mid = c.qhist.get(&ticker_).and_then(|h| h.iter().rev().find(|x| x.0 <= t_pin).map(|x| (x.1 + x.2) as f64 / 2.0)).or(tq.as_ref().filter(|q| q.bid_c > 0 && q.ask_c > q.bid_c).map(|q| (q.bid_c + q.ask_c) as f64 / 2.0));
+                    c.trackers.push(Tracker { id: format!("{}-{}-{}", g.key, team_code_, (t * 1000.0) as u64), game: g.key.clone(), team: team_code_, ticker: ticker_, t_pin,
+                        src_first: match (sse_first, rest_first) { (Some(a), Some(b)) => if a <= b { "sse".into() } else { "rest".into() }, (Some(_), None) => "sse".into(), (None, Some(_)) => "rest".into(), _ => "unknown".into() },
+                        delta: sh.delta, base_mid, is_dog, eligible: ev.reason.clone(), div_pp: ev.div.map(|d| d * 100.0), postonly_c: ev.quotes.and_then(|q| q.c_cap), detect_ts: t, traded: false });
+                    c.journal("FEED_COMPARE", json!({"game": g.key, "side": c.side_code(g, side), "sse_first_rt": sse_first, "rest_first_rt": rest_first, "sse_minus_rest_ms": match (sse_first, rest_first) { (Some(a), Some(b)) => Some((a - b) * 1000.0), _ => None }}));
                     let tape = json!({"hist": hist.iter().rev().take(12).collect::<Vec<_>>()});
                     c.journal("PIN_SHOCK", json!({"game": g.key, "side": c.side_code(g, side), "is_underdog": is_dog, "from": sh.from, "to": sh.to, "delta_pp": sh.delta * 100.0,
                         "ge3": sh.delta >= 0.03 - 1e-9, "ge5": sh.delta >= 0.05 - 1e-9, "ge7": sh.delta >= 0.07 - 1e-9, "dt_s": sh.dt_s,
@@ -493,14 +717,15 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
                         "opp_quote": qj(&dog.and_then(|d| c.opp_quote(g, d))), "tape": tape}));
                 }
                 if !is_dog || entered || !trade_shock { continue; }
-                reason = if espn_age.map_or(true, |a| a > ESPN_MAX_AGE_S) { "ESPN_STALE".into() } else { ev.reason.clone() };
-                if !ev.ok || espn_age.map_or(true, |a| a > ESPN_MAX_AGE_S) { continue; }
+                reason = ev.reason.clone();
+                if !ev.ok { continue; }
                 stage_now = "DIVERGENCE_CONFIRMED".into();
                 // confirm on a FRESH production book (kill switch: if the fetch fails we do nothing)
-                match kalshi_quotes(&c.agent) { Ok(q) => { c.quotes = q; c.kq_ok = Some(now()); } Err(_) => continue }
+                if c.opp_quote(g, dog.unwrap()).map_or(true, |q| q.src != "ws") { match kalshi_quotes(&c.agent) { Ok(q) => { c.quotes = q; c.kq_ok = Some(now()); } Err(_) => continue } }   // a fresh WebSocket book needs no REST re-fetch
                 let d = dog.unwrap();
                 let opp_q = c.opp_quote(g, d);
                 let inputs2 = Inputs { opp: opp_of(&opp_q), pin_age_s: live.as_ref().map(|l| now() - l.rt), ..inputs.clone() };
+                if let Some(tr) = c.trackers.iter_mut().rev().find(|x| x.game == g.key) { tr.traded = true; }
                 let ev2 = evaluate(&inputs2, &c.cfg.p);
                 if !ev2.ok {
                     reason = format!("FRESH_{}", ev2.reason);
@@ -609,9 +834,155 @@ fn tick(c: &mut Ctx) -> Result<(), String> {
             "underdog": dog.map(|d| c.side_code(g, d)), "pre_p_home": pre, "pin_fair_home": live.as_ref().map(|l| l.p_home), "pin_age_s": pin_age,
             "pin_score": live.as_ref().and_then(|l| l.pscore), "shock": shock_dbg, "stage": stage_now, "reason": if entered_now { "ENTERED".to_string() } else { reason }, "entered": entered_now}));
     }
+    {
+        let t = now();
+        let mut done = vec![];
+        for (i, tr) in c.susp_trackers.iter().enumerate() {
+            let mid_of = |q: Option<Quote>| q.filter(|q| q.bid_c > 0 && q.ask_c > q.bid_c).map(|q| (q.bid_c + q.ask_c) as f64 / 2.0);
+            let (nh, na) = (mid_of(c.quote_of(&tr.game, &tr.home)), mid_of(c.quote_of(&tr.game, &tr.away)));
+            let src = c.quote_of(&tr.game, &tr.home).map(|q| q.src);
+            let mv = susp_moved((tr.base_home, tr.base_away), (nh, na), 5.0);
+            if mv.is_some() || t - tr.onset > 120.0 { done.push((i, mv, t, nh, na, src)); }
+        }
+        for (i, mv, tk, nh, na, src) in done.into_iter().rev() {
+            let tr = c.susp_trackers.remove(i);
+            c.journal("SUSPEND_RESOLVED", json!({"id": tr.id, "game": tr.game, "kalshi_moved_5c": mv.is_some(), "side": mv, "kalshi_minus_suspend_ms": mv.map(|_| (tk - tr.onset) * 1000.0),
+                "base_home": tr.base_home, "base_away": tr.base_away, "mid_home": nh, "mid_away": na, "quote_src": src, "note": "REST quotes are 1 s granular; WebSocket frames are not"}));
+        }
+    }
+    track_shocks(c);
+    let bench_med: Option<f64> = { let mut v = c.bench_lag_ms.clone(); v.sort_by(|a, b| a.partial_cmp(b).unwrap()); v.get(v.len() / 2).copied() };
     let tmp = c.bot.join("live.tmp");
-    if fs::write(&tmp, json!({"ts": t, "espn_age_s": espn_age, "kalshi_age_s": kalshi_age, "games": rows}).to_string()).is_ok() { let _ = fs::rename(&tmp, c.bot.join("live.json")); }
+    if fs::write(&tmp, json!({"ts": t, "espn_age_s": espn_age, "kalshi_age_s": kalshi_age, "ws": {"state": c.ws_state, "tops": c.wtop.len()}, "sse_drops_seen": c.drops_seen, "bench_rest_minus_ws_ms_median": bench_med, "games": rows}).to_string()).is_ok() { let _ = fs::rename(&tmp, c.bot.join("live.json")); }
     Ok(())
+}
+
+/// `nhl-h2 ws-check`: verify the WebSocket book on the DEMO host with the demo key. Places and cancels one 1-cent demo bid and measures how long the exchange
+/// takes to publish the resulting book deltas on the socket (order ack -> first WS delta), then compares the WS book with REST.
+fn ws_check(home: &Path) {
+    use std::sync::mpsc::channel;
+    let demo = Demo::load(home).expect("demo creds");
+    let creds = wsio::load_creds(home, wsio::Env::Demo).expect("demo ws creds");
+    let ticker = std::env::var("NHL_WS_CHECK_TICKER").unwrap_or_else(|_| "KXNHLGAME-26NOV12NYILA-NYI".to_string());
+    let (ttx, trx) = channel::<Vec<String>>();
+    let (otx, orx) = channel::<wsio::Out>();
+    wsio::spawn(creds, trx, otx);
+    ttx.send(vec![ticker.clone()]).unwrap();
+    let mut feed = ws::Feed::default();
+    let mut events: Vec<(f64, std::time::Instant, ws::WsEvent)> = vec![];
+    let t0 = std::time::Instant::now();
+    let pump = |feed: &mut ws::Feed, ev: &mut Vec<(f64, std::time::Instant, ws::WsEvent)>, secs: f64| {
+        let end = std::time::Instant::now() + Duration::from_secs_f64(secs);
+        while std::time::Instant::now() < end {
+            match orx.recv_timeout(Duration::from_millis(50)) {
+                Ok(wsio::Out::Ws { ev: e, recv, mono }) => { let _ = feed; ev.push((recv, mono, e)); }
+                Ok(wsio::Out::Conn(s)) => println!("[ws-check] conn: {s}"),
+                Err(_) => {}
+            }
+        }
+    };
+    pump(&mut feed, &mut events, 6.0);
+    let snaps = events.iter().filter(|(_, _, e)| matches!(e, ws::WsEvent::Top { snapshot: true, .. })).count();
+    println!("[ws-check] after {:.1}s: {} frames, {} snapshots, subscribed={:?}", t0.elapsed().as_secs_f64(),
+        events.len(), snaps, events.iter().filter_map(|(_, _, e)| if let ws::WsEvent::Subscribed { channel, sid } = e { Some((channel.clone(), *sid)) } else { None }).collect::<Vec<_>>());
+    let mark = events.len();
+    let (ts, tm) = (now(), std::time::Instant::now());
+    let (code, resp) = demo.bid_yes(&ticker, 1, 1, &format!("nhl-gc-{}", (ts * 1000.0) as u64));
+    let ack_ms = tm.elapsed().as_secs_f64() * 1000.0;
+    println!("[ws-check] bid 1c http={code} ack_ms={ack_ms:.0}");
+    pump(&mut feed, &mut events, 3.0);
+    let d1 = events[mark..].iter().find(|(_, _, e)| matches!(e, ws::WsEvent::Delta { .. })).map(|(r, m, e)| (m.duration_since(tm).as_secs_f64() * 1000.0, r - ts, e.clone()));
+    println!("[ws-check] first book event after order send: {:?}", d1.map(|(ms, wall, e)| format!("{ms:.0} ms mono / {wall:.3}s wall: {e:?}")));
+    let mark2 = events.len();
+    if let Some(oid) = resp["order_id"].as_str() {
+        let tm2 = std::time::Instant::now();
+        let (cc, _) = demo.cancel(oid);
+        println!("[ws-check] cancel http={cc} ack_ms={:.0}", tm2.elapsed().as_secs_f64() * 1000.0);
+        pump(&mut feed, &mut events, 3.0);
+        let d2 = events[mark2..].iter().find(|(_, _, e)| matches!(e, ws::WsEvent::Delta { .. })).map(|(_, m, e)| (m.duration_since(tm2).as_secs_f64() * 1000.0, e.clone()));
+        println!("[ws-check] first book event after cancel: {:?}", d2);
+    }
+    for (_, _, e) in events.iter() { if matches!(e, ws::WsEvent::Gap { .. } | ws::WsEvent::Corrupt { .. } | ws::WsEvent::Error(_)) { println!("[ws-check] PROBLEM {e:?}"); } }
+    println!("[ws-check] total events {}", events.len());
+}
+
+/// underdog lead on Pinnacle's own live score (SSE drops carry home_score/away_score; the REST board may too), if fresh
+fn pin_score_lead(c: &Ctx, g: &Game, dog: Option<Side>, live: &Option<PinLive>) -> Option<i64> {
+    let d = dog?;
+    if let Some((hs, as_, t)) = c.sse_pscore.get(&(g.home.clone(), g.away.clone())) { if now() - t <= 60.0 { return Some(lead(d, *hs, *as_)); } }
+    live.as_ref().and_then(|l| l.pscore).map(|(hs, as_)| lead(d, hs, as_))
+}
+
+/// `nhl-h2 replay [events.jsonl ...] [--out results.jsonl]`: deterministic tick-level replay of recorded events over thresholds 3/5/7 pp x latencies 100/300/500/1000/2000 ms x 4 exit policies.
+fn replay_cmd(home: &Path, args: &[String]) {
+    let data = PathBuf::from(std::env::var("NHL_DATA").unwrap_or_else(|_| format!("{}/MomentoArchive/divergence/nhl", home.display())));
+    let mut files: Vec<PathBuf> = vec![];
+    let mut out: Option<PathBuf> = None;
+    let mut it = args.iter().skip_while(|a| *a != "replay").skip(1);
+    while let Some(a) = it.next() { if a == "--out" { out = it.next().map(PathBuf::from); } else { files.push(PathBuf::from(a)); } }
+    if files.is_empty() { if let Ok(rd) = fs::read_dir(data.join("bot/events")) { files = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().map_or(false, |x| x == "jsonl")).collect(); files.sort(); } }
+    let mut events: Vec<Value> = vec![];
+    for f in &files { if let Ok(s) = fs::read_to_string(f) { events.extend(s.lines().filter_map(|l| serde_json::from_str(l).ok())); } }
+    let rows = replay::run_all(&events, &Params::default());
+    let lines: Vec<String> = rows.iter().map(|r| replay::to_json(r).to_string()).collect();
+    match &out { Some(p) => { let _ = fs::write(p, lines.join("\n") + "\n"); } None => { for l in &lines { println!("{l}"); } } }
+    eprintln!("[replay] {} events from {} files -> {} candidate rows (shadow fills only)", events.len(), files.len(), rows.len());
+}
+
+/// `nhl-h2 ws-observe [seconds]`: PRODUCTION market-data observation with the key named by NHL_WS_SECRET (handshake signing only; no order code is reachable from this path).
+/// Subscribes to every open KXNHLGAME market, then reports frame counts, sequence problems, WS-vs-REST top-of-book agreement and the REST-minus-WS change lag.
+fn ws_observe(home: &Path, secs: f64) {
+    use std::sync::mpsc::channel;
+    let creds = wsio::load_creds(home, wsio::Env::Prod).unwrap_or_else(|e| { eprintln!("{e}"); std::process::exit(1) });
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build();
+    let quotes = kalshi_quotes(&agent).expect("rest quotes");
+    let tickers: Vec<String> = quotes.values().flat_map(|m| m.values().map(|q| q.ticker.clone())).collect();
+    println!("[ws-observe] {} open KXNHLGAME markets", tickers.len());
+    let (ttx, trx) = channel::<Vec<String>>();
+    let (otx, orx) = channel::<wsio::Out>();
+    wsio::spawn(creds, trx, otx);
+    ttx.send(tickers.clone()).unwrap();
+    let mut tops: HashMap<String, (i64, i64, f64)> = HashMap::new();
+    let (mut snaps, mut tops_n, mut deltas, mut trades, mut gaps, mut corrupt, mut errors) = (0, 0, 0, 0, 0, 0, 0);
+    let mut rest_prev: HashMap<String, (i64, i64)> = quotes.values().flat_map(|m| m.values().map(|q| (q.ticker.clone(), (q.bid_c, q.ask_c)))).collect();
+    let mut wchange: HashMap<String, f64> = HashMap::new();
+    let mut lags: Vec<f64> = vec![];
+    let end = std::time::Instant::now() + Duration::from_secs_f64(secs);
+    let mut last_rest = std::time::Instant::now();
+    while std::time::Instant::now() < end {
+        match orx.recv_timeout(Duration::from_millis(100)) {
+            Ok(wsio::Out::Conn(s)) => println!("[ws-observe] conn: {s}"),
+            Ok(wsio::Out::Ws { ev, recv, .. }) => match ev {
+                ws::WsEvent::Top { ticker, top, snapshot, .. } => {
+                    if snapshot { snaps += 1; } else { tops_n += 1; }
+                    wchange.insert(ticker.clone(), recv);
+                    if let Some((b, a)) = top.and_then(|t| t.cents()) { tops.insert(ticker, (b, a, recv)); } else { tops.remove(&ticker); }
+                }
+                ws::WsEvent::Delta { .. } => deltas += 1, ws::WsEvent::Trade { .. } => trades += 1,
+                ws::WsEvent::Gap { .. } => gaps += 1, ws::WsEvent::Corrupt { .. } => corrupt += 1, ws::WsEvent::Error(e) => { errors += 1; println!("[ws-observe] error {e}"); }
+                ws::WsEvent::Subscribed { channel, sid } => println!("[ws-observe] subscribed {channel} sid {sid}"),
+            },
+            Err(_) => {}
+        }
+        if last_rest.elapsed() >= Duration::from_secs(1) {
+            last_rest = std::time::Instant::now();
+            if let Ok(q) = kalshi_quotes(&agent) {
+                let t = now();
+                for qq in q.values().flat_map(|m| m.values()) {
+                    let cur = (qq.bid_c, qq.ask_c);
+                    if rest_prev.insert(qq.ticker.clone(), cur).map_or(false, |p| p != cur) { if let Some(w) = wchange.get(&qq.ticker) { if t - w >= 0.0 && t - w < 5.0 { lags.push((t - w) * 1000.0); } } }
+                }
+            }
+        }
+    }
+    let rest_now = kalshi_quotes(&agent).unwrap_or_default();
+    let (mut both, mut same) = (0, 0);
+    for q in rest_now.values().flat_map(|m| m.values()) { if let Some((b, a, _)) = tops.get(&q.ticker) { both += 1; if *b == q.bid_c && *a == q.ask_c { same += 1; } } }
+    lags.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    println!("[ws-observe] snapshots={snaps} top_changes={tops_n} deltas={deltas} trades={trades} gaps={gaps} corrupt={corrupt} errors={errors}");
+    println!("[ws-observe] WS tops for {} / {} markets; REST agreement {same}/{both} at the end", tops.len(), tickers.len());
+    println!("[ws-observe] REST-first-seen minus WS-change lag (ms): n={} median={:?} max={:?} (positive = WebSocket earlier; REST is a 1 Hz snapshot so it can only lag)",
+        lags.len(), lags.get(lags.len() / 2), lags.last());
 }
 
 fn env_f(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|s| s.parse().ok()).unwrap_or(d) }
@@ -619,6 +990,9 @@ fn env_f(k: &str, d: f64) -> f64 { std::env::var(k).ok().and_then(|s| s.parse().
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let home = PathBuf::from(std::env::var("HOME").expect("HOME"));
+    if args.iter().any(|a| a == "ws-check") { ws_check(&home); return; }
+    if args.iter().any(|a| a == "ws-observe") { ws_observe(&home, args.iter().filter_map(|a| a.parse::<f64>().ok()).next().unwrap_or(60.0)); return; }
+    if args.iter().any(|a| a == "replay") { replay_cmd(&home, &args); return; }
     let data = PathBuf::from(std::env::var("NHL_DATA").unwrap_or_else(|_| format!("{}/MomentoArchive/divergence/nhl", home.display())));
     let bot = data.join("bot");
     fs::create_dir_all(&bot).unwrap();
@@ -628,7 +1002,7 @@ fn main() {
     let p = Params { usd: env_f("NHL_BOT_USD", d0.usd).min(10.0), shock_pp: env_f("NHL_SHOCK_PP", d0.shock_pp), min_div: env_f("NHL_MIN_DIV", d0.min_div),
         net_edge_c: env_f("NHL_NET_EDGE_C", d0.net_edge_c), buffer_c: env_f("NHL_BUFFER_C", d0.buffer_c), maker_rate: env_f("NHL_MAKER_FEE_RATE", d0.maker_rate),
         policy: std::env::var("NHL_QUOTE_POLICY").ok().and_then(|s| s.chars().next()).filter(|c| "ABC".contains(*c)).unwrap_or(d0.policy),
-        require_lead1: std::env::var("NHL_REQUIRE_ESPN_LEAD1").map_or(true, |v| v != "0") };
+        require_lead1: std::env::var("NHL_REQUIRE_ESPN_LEAD1").map_or(true, |v| v != "0"), allow_unverified: std::env::var("NHL_ALLOW_UNVERIFIED").map_or(false, |v| v == "1") };
     let exit_policy = EXIT_POLICIES.iter().find(|e| Some(e.name.to_string()) == std::env::var("NHL_EXIT_POLICY").ok()).map(|e| e.name).unwrap_or("GAIN_2C");
     let cfg = Cfg { p: p.clone(), demo: want_demo, latency_s: env_f("NHL_EXEC_LATENCY_MS", 300.0) / 1000.0, exit_policy };
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build();
@@ -643,16 +1017,30 @@ fn main() {
     let state: Value = fs::read_to_string(bot.join("state.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(json!({}));
     let mut c = Ctx { data, bot, cfg, demo, agent, state, games: vec![], last_espn: 0.0, espn_ok: None, prev_scores: HashMap::new(), quotes: HashMap::new(),
         last_kq: 0.0, kq_ok: None, hist: HashMap::new(), last_rt: HashMap::new(), last_shock: HashMap::new(), last_log: HashMap::new(), last_orders: HashMap::new(),
-        last_trades: HashMap::new(), need_reconcile: true };
+        last_trades: HashMap::new(), need_reconcile: true, pin_cache: None, drops_off: None, sse_pscore: HashMap::new(), src_log: HashMap::new(), trackers: vec![], qhist: HashMap::new(),
+        ws_rx: None, ws_tx: None, ws_tickers: vec![], ws_state: "off".into(), wtop: HashMap::new(), wchange: HashMap::new(), rest_top: HashMap::new(), bench_lag_ms: vec![], drops_seen: 0, ev_day: String::new(), susp_prev: HashMap::new(), susp_trackers: vec![] };
+    // optional Kalshi WebSocket observation: NHL_WS_ENV=demo (verification) | prod (needs ~/.kalshi/ws-observe.{pem,id}, provided by the owner). Never used for orders.
+    if let Ok(e) = std::env::var("NHL_WS_ENV") {
+        let env = if e == "prod" { wsio::Env::Prod } else { wsio::Env::Demo };
+        match wsio::load_creds(&home, env) {
+            Ok(cr) => { let (ttx, trx) = std::sync::mpsc::channel(); let (otx, orx) = std::sync::mpsc::channel(); wsio::spawn(cr, trx, otx); c.ws_tx = Some(ttx); c.ws_rx = Some(orx); c.ws_state = "starting".into(); }
+            Err(err) => { c.ws_state = format!("disabled: {err}"); c.journal("WS_DISABLED", json!({"env": e, "err": err})); }
+        }
+    }
     for k in ["games", "pre"] { if !c.state[k].is_object() { c.state[k] = json!({}); } }
     let _ = VecDeque::<u8>::new();
     let mut errs = 0u32;
+    let mut last_hb = 0.0f64;
     loop {
-        let r = tick(&mut c);
+        // a panic in one tick (e.g. an unexpected feed shape at the first live game) is journaled and survived: the recorder must not die at puck drop
+        let r = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tick(&mut c))) { Ok(r) => r, Err(_) => Err("PANIC in tick (see log)".to_string()) };
         let last_err = match r { Ok(()) => { errs = 0; None } Err(e) => { errs += 1; if matches!(errs, 1 | 10 | 100) { c.journal("ERROR", json!({"err": e})); } Some(e) } };
-        c.state["hb"] = json!({"ts": now(), "pid": std::process::id(), "dry": c.demo.is_none(), "mode": if c.demo.is_some() { "DEMO" } else { "SHADOW" }, "armed": !c.data.join("DISARM").exists(),
-            "err": last_err, "engine": "fastpuck-goalshock-rust"});
-        c.save();
+        if now() - last_hb >= 1.0 {
+            last_hb = now();
+            c.state["hb"] = json!({"ts": now(), "pid": std::process::id(), "dry": c.demo.is_none(), "mode": if c.demo.is_some() { "DEMO" } else { "SHADOW" }, "armed": !c.data.join("DISARM").exists(),
+                "err": last_err, "engine": "fastpuck-goalshock-rust-v1.1", "ws": c.ws_state});
+            c.save();
+        }
         std::thread::sleep(Duration::from_secs_f64(if errs == 0 { TICK_S } else { (TICK_S * 2.0 * errs as f64).min(30.0) }));
     }
 }
@@ -662,6 +1050,30 @@ mod tests {
     use super::*;
     #[test] fn teams() { assert_eq!(team_code("Tampa Bay Lightning"), Some("TB")); assert_eq!(team_code("Utah Mammoth"), Some("UTA")); assert_eq!(team_code("Quebec Remparts"), None); assert_eq!(espn_code("UTAH"), "UTA"); }
     #[test] fn ticker() { assert_eq!(event_ticker("BUF", "TB", "2026-11-12T00:00Z").unwrap(), "KXNHLGAME-26NOV11TBBUF"); }
+    #[test] fn sse_moneyline_drop_schema_is_parsed() {
+        // a REAL frame recorded from the pinnodds SSE odds-drop feed on 2026-11-11 (price_x = dropped outcome's new price, price_y = other side)
+        let d: Value = serde_json::from_str(r#"{"id":1639984921,"home":"Edmonton Oilers","away":"Philadelphia Flyers","league":"NHL","outcome":"Home","from_price":1.555,"to_price":1.537,"price_x":1.537,"price_y":2.66,"nvp":1.5647673334836913,"alerted_ms":1794436410716,"dispatched_ms":null,"flushed_ms":null,"home_score":null,"away_score":null,"starts":1794449220,"interval":9834,"src":"prematch","recv":1794436410.819,"mono":1.0}"#).unwrap();
+        let (h, a, p, rt, px, py) = parse_drop(&d).unwrap();
+        assert_eq!((h, a), ("EDM", "PHI")); assert!((rt - 1794436410.819).abs() < 1e-9); assert_eq!((px, py), (1.537, 2.66));
+        assert!(p > 0.60 && p < 0.66 && (p - 1.0 / 1.5647673334836913).abs() < 0.02, "{p}");           // close to the provider's own no-vig price
+        let mut away = d.clone(); away["outcome"] = json!("Away"); assert!((parse_drop(&away).unwrap().2 - (1.0 - p)).abs() < 1e-12);       // the Away outcome maps to 1 - P(home)
+        let mut other = d.clone(); other["league"] = json!("KHL"); assert!(parse_drop(&other).is_none());
+        let mut bad = d.clone(); bad["outcome"] = json!("Over"); assert!(parse_drop(&bad).is_none());
+        // local receipt vs the provider's alert stamp: 103 ms on this frame
+        assert!(((rt * 1000.0) - 1794436410716.0 - 103.0).abs() < 1.0);
+    }
+    #[test] fn first_by_source_attributes_the_earlier_receipt() {
+        let log = vec![(10.0, 0.40, "rest"), (20.0, 0.40, "rest"), (21.30, 0.52, "sse"), (22.10, 0.52, "rest")];
+        let (sse, rest) = first_by_source(&log, Side::Home, 20.0, 0.05);
+        assert_eq!((sse, rest), (Some(21.30), Some(22.10)));                                 // SSE showed the +12pp move 0.8 s before REST
+        let (sse2, rest2) = first_by_source(&log, Side::Away, 20.0, 0.05); assert_eq!((sse2, rest2), (None, None));    // the away side did not rise
+    }
+    #[test] fn suspension_follow_through_detection() {
+        assert_eq!(susp_moved((Some(60.0), Some(38.0)), (Some(61.0), Some(37.5)), 5.0), None);
+        assert_eq!(susp_moved((Some(60.0), Some(38.0)), (Some(72.0), Some(26.0)), 5.0), Some("home"));
+        assert_eq!(susp_moved((Some(60.0), Some(38.0)), (Some(60.5), Some(31.0)), 5.0), Some("away"));
+        assert_eq!(susp_moved((None, Some(38.0)), (Some(70.0), Some(38.0)), 5.0), None);       // no baseline, no claim
+    }
     #[test] fn fair() { assert!((fair_dog(0.3, Side::Home) - 0.3).abs() < 1e-12); assert!((fair_dog(0.3, Side::Away) - 0.7).abs() < 1e-12); }
     #[test] fn timestamps_parse() { assert!((parse_iso("2026-11-12T00:00:01.500Z").unwrap() - 1794441601.5).abs() < 1e-6); }
     #[test] fn demo_host_is_hardcoded_and_never_production() { assert_eq!(DEMO_HOST, "https://demo-api.kalshi.co"); assert!(!DEMO_HOST.contains("elections")); }

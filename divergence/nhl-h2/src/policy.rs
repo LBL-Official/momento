@@ -39,16 +39,16 @@ pub fn exit_target_c(p: &ExitPolicy, entry_c: i64, fair_no: f64) -> Option<i64> 
     if t > entry_c && t <= 98 { Some(t) } else { None }
 }
 
-/// Net cash P&L in cents for one policy: entry filled `qty` at `entry_c` (maker fee), `exit_qty` of it sold passively at `exit_c` (maker fee), the rest
-/// carried to settlement (NO of the opponent pays 100c if the underdog won, else 0; no settlement fee).
-pub fn net_pnl_c(entry_c: i64, qty: i64, exit: Option<(i64, i64)>, underdog_won: bool) -> i64 {
-    if qty <= 0 { return 0; }
+/// Net cash P&L in CENTS (f64) for one policy: entry filled `qty` at `entry_c` (maker fee), `exit_qty` of it sold passively at `exit_c` (maker fee), the rest carried to
+/// settlement (NO of the opponent pays 100c if the underdog won, else 0; no settlement fee). Maker rate is ASSUMED (see fees.rs).
+pub fn net_pnl_c(entry_c: i64, qty: i64, exit: Option<(i64, i64)>, underdog_won: bool) -> f64 {
+    if qty <= 0 { return 0.0; }
     let mut pnl = -fee_total_c(MAKER_RATE, qty, entry_c);
     let (xc, xq) = exit.map(|(c, q)| (c, q.min(qty))).unwrap_or((0, 0));
-    if xq > 0 { pnl += xq * (xc - entry_c) - fee_total_c(MAKER_RATE, xq, xc); }
+    if xq > 0 { pnl += (xq * (xc - entry_c)) as f64 - fee_total_c(MAKER_RATE, xq, xc); }
     let rem = qty - xq;
-    if rem > 0 { pnl += if underdog_won { rem * (100 - entry_c) } else { -rem * entry_c }; }
-    pnl
+    if rem > 0 { pnl += if underdog_won { (rem * (100 - entry_c)) as f64 } else { -((rem * entry_c) as f64) }; }
+    (pnl * 100.0).round() / 100.0
 }
 
 #[cfg(test)]
@@ -78,12 +78,12 @@ mod tests {
         assert_eq!(exit_target_c(&EXIT_POLICIES[2], 96, 0.99), None);       // 99 > 98 cap
     }
     #[test] fn ledger() {
-        // 10 @ 78c: exit all 10 @ 80c: gross 20c, fees: entry ceil(3.003)=4c, exit ceil(2.8)=3c -> 13c
-        assert_eq!(net_pnl_c(78, 10, Some((80, 10)), false), 13);
-        // no exit, underdog wins: 10*22 - 4 = 216 ; loses: -780 - 4
-        assert_eq!(net_pnl_c(78, 10, None, true), 216); assert_eq!(net_pnl_c(78, 10, None, false), -784);
-        // partial exit 4 @ 80 then settlement of 6 (underdog lost)
-        assert_eq!(net_pnl_c(78, 10, Some((80, 4)), false), 8 - 4 - fee_total_c(MAKER_RATE, 4, 80) - 468);
-        assert_eq!(net_pnl_c(78, 0, None, true), 0);
+        let near = |a: f64, b: f64| assert!((a - b).abs() < 0.011, "{a} vs {b}");
+        // 10 @ 78c, exit all 10 @ 80c: gross 20c; fees entry ceil(.0175*10*.78*.22*1e4)=301 -> 3.01c, exit 2.80c -> 14.19c
+        near(net_pnl_c(78, 10, Some((80, 10)), false), 14.19);
+        near(net_pnl_c(78, 10, None, true), 220.0 - 3.01); near(net_pnl_c(78, 10, None, false), -780.0 - 3.01);
+        // partial exit 4 @ 80c, 6 carried to settlement (underdog lost)
+        near(net_pnl_c(78, 10, Some((80, 4)), false), 8.0 - 3.01 - fee_total_c(MAKER_RATE, 4, 80) - 468.0);
+        assert_eq!(net_pnl_c(78, 0, None, true), 0.0);
     }
 }

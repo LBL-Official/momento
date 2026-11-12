@@ -22,6 +22,8 @@ research/fastpuck_goal_shock_v1/run_all.sh  # all tests, then the study over wha
 Frozen parameters per experiment are environment variables (see the header of `main.rs` and `deploy/launchd/nhl.sh`): `NHL_SHOCK_PP` (0.03/0.05/0.07), `NHL_MIN_DIV`,
 `NHL_NET_EDGE_C`, `NHL_BUFFER_C`, `NHL_MAKER_FEE_RATE`, `NHL_QUOTE_POLICY` (A/B/C), `NHL_EXIT_POLICY`, `NHL_EXEC_LATENCY_MS`. Change them only by starting a new experiment.
 
+> **V1.1 update:** engine now SHADOW-only by default (demo orders off), Pinnacle SSE moneyline drops feed the strategy, optional Kalshi WebSocket book (`NHL_WS_ENV`), tick-level `replay`, lifecycle state machine, candidates drill-down. See `engineering_readiness_v1_1.md` (tested vs untested) and run `run_all.sh`.
+
 ## State machine (per game, persisted in `bot/state.json`, journaled as STAGE rows)
 WATCHING -> PINNACLE_SHOCK -> DIVERGENCE_CONFIRMED -> POST_ONLY_ENTRY -> WAITING_FOR_FILL -> POSITION_OPEN (PARTIAL) -> PASSIVE_EXIT -> SETTLED_CLOSED,
 plus REJECTED, CANCELED, ACK_UNCERTAIN (no retry; `reconcile` adopts the order by client id within 30 s or gives up and logs). On start the engine reconciles resting demo

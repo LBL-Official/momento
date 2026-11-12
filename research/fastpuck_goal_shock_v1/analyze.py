@@ -79,6 +79,38 @@ def group_of(goal):
     return {"TARGET_DOG_1_TO_2": "A_TARGET", "FAV_1_TO_2": "B_FAV_1_TO_2", "DOG_TAKES_LEAD": "B_DOG_TAKES_LEAD", "TIES": "B_TIES"}.get(goal["category"], "B_OTHER_GOAL")
 
 
+def pct(xs, q):
+    xs = sorted(x for x in xs if x is not None)
+    return None if not xs else round(xs[min(len(xs) - 1, int(q * (len(xs) - 1) + 0.5))], 1)
+
+
+def evidence(dec, led):
+    """The success table, per shock cohort (3/5/7 pp kept separate) and for ESPN-confirmed target events, from actual observations only."""
+    res = [d for d in dec if d["kind"] == "SHOCK_RESOLVED"]
+    shocks = {(d["game"], d["side"]): d for d in dec if d["kind"] == "PIN_SHOCK"}
+    sent = [d for d in dec if d["kind"] == "BUY_NO_SENT"]
+    marks = [d for d in dec if d["kind"] == "MARKOUT"]
+    rows = []
+    for name, sel in (("shock>=3pp", lambda d: d["delta_pp"] >= 3), ("shock>=5pp", lambda d: d["delta_pp"] >= 5), ("shock>=7pp", lambda d: d["delta_pp"] >= 7), ("underdog shock>=5pp", lambda d: d["is_underdog"] and d["delta_pp"] >= 5)):
+        g = [d for d in res if sel(d)]
+        moved = [d for d in g if d["kalshi_moved"]]
+        lead = [d["kalshi_minus_pin_ms"] for d in moved]
+        rows.append({"cohort": name, "shocks": len(g), "kalshi_moved_pct": round(100 * len(moved) / len(g), 1) if g else None, "pinnacle_first_pct": round(100 * sum(1 for x in lead if x >= 0) / len(lead), 1) if lead else None,
+                     "lead_ms_p25": pct(lead, .25), "lead_ms_median": pct(lead, .5), "lead_ms_p75": pct(lead, .75), "divergence_pp_median": pct([d["div_pp_at_detect"] for d in g], .5),
+                     "postonly_possible_pct": round(100 * sum(1 for d in g if d.get("postonly_policy_c_cents") is not None) / len(g), 1) if g else None, "traded": sum(1 for d in g if d["traded"])})
+    ex = {"signal_to_send_ms_median": pct([d.get("signal_to_send_ms") for d in sent], .5), "order_ack_ms_median": pct([d.get("ack_ms") for d in sent], .5), "demo_orders": len(sent),
+          "sim_orders": len(led), "sim_fill_rate_pct": round(100 * sum(1 for r in led if r["sim_filled"] > 0) / len(led), 1) if led else None}
+    for h in (10, 30, 60):
+        v = [round(m["no_mid"] * 100 - m["bid_c"], 2) for m in marks if m["h"] == h and m.get("no_mid") is not None and m.get("bid_c")]
+        ex[f"markout_{h}s_c_median"] = pct(v, .5); ex[f"markout_{h}s_n"] = len(v)
+    pol = {}
+    for r in led:
+        for k, v in r["policies"].items():
+            if r["sim_filled"] > 0: pol.setdefault(k, []).append(v["net_pnl_c"])
+    for k, v in pol.items(): ex[f"net_pnl_c_{k}_mean"] = round(sum(v) / len(v), 2); ex[f"net_pnl_c_{k}_n"] = len(v)
+    return rows, ex
+
+
 def main():
     tape, dec, led = load()
     OUT.mkdir(exist_ok=True)
@@ -156,6 +188,9 @@ def main():
         sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=Path(__file__).parent).stdout.strip()
     except Exception:
         sha = None
+    ev_rows, ex = evidence(dec, led)
+    dump("evidence_table.csv", ev_rows)
+    (OUT / "evidence_execution.json").write_text(json.dumps(ex, indent=1))
     summary = {"generated": time.time(), "git": sha, "events": len(cat), "target_dog_1_to_2": sum(1 for c in cat if c["category"] == "TARGET_DOG_1_TO_2"), "pin_shocks": len(shocks),
                "ledger_rows": len(led), "tape_games": len(tape), "tape_rows": sum(len(v) for v in tape.values())}
     (OUT / "manifest.json").write_text(json.dumps(summary, indent=1))

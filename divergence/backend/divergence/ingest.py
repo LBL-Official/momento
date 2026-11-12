@@ -26,6 +26,28 @@ FOLDER = os.environ.get("DIVERGENCE_FOLDER", "pinnacle_basketball")
 LIVE_EVERY = float(os.environ.get("DIVERGENCE_LIVE_EVERY", "1.0"))
 PRE_EVERY = float(os.environ.get("DIVERGENCE_PRE_EVERY", "30"))
 STOP = threading.Event()
+DROPS_FH = [None]
+ML_SECTS = {"Moneyline", "Money Line", "MoneyLine"}
+
+
+def emit_ml_drops(items, src: str, recv_wall: float, recv_mono: float):
+    """Append game-moneyline SSE drops (period 0) to run/drops.jsonl the moment they are received, so the strategy process can trigger on them.
+    Fields are the provider's own (price_x = this outcome's new price, price_y = the other side, nvp = provider no-vig price, alerted/dispatched/flushed ms = provider stamps)
+    plus OUR receipt clocks (wall + monotonic). The SSE feed only announces price DROPS of one outcome; the other side's rise is implied."""
+    try:
+        if DROPS_FH[0] is None:
+            (DATA / "run").mkdir(parents=True, exist_ok=True)
+            DROPS_FH[0] = open(DATA / "run" / "drops.jsonl", "a", buffering=1)
+        for x in items:
+            if x.get("sect") in ML_SECTS and x.get("period") == 0:
+                row = {k: x.get(k) for k in ("id", "home", "away", "league", "outcome", "from_price", "to_price", "price_x", "price_y", "nvp", "alerted_ms", "dispatched_ms",
+                                              "flushed_ms", "home_score", "away_score", "starts", "interval")}
+                row.update(src=src, recv=round(recv_wall, 4), mono=round(recv_mono, 4))
+                DROPS_FH[0].write(json.dumps(row, separators=(",", ":")) + "\n")
+    except OSError:
+        pass
+
+
 BOARD_VER = [0]               # bumped after every board poll; the main loop rewrites run/board.json at once (speed: <=0.2 s after a poll)
 BOARD: dict[tuple, dict] = {}   # (kind, event_id) -> latest event, dumped to run/board.json for the terminal
 
@@ -179,7 +201,7 @@ def sse_consumer(key: str, endpoint: str, src: str, w: HourlyGz, st: Status):
                         p = json.loads(line[5:].strip())
                     except ValueError:
                         continue
-                    rt = time.time()
+                    rt = time.time(); rm = time.monotonic()
                     if isinstance(p, dict) and p.get("type") == "evicted":
                         st.d["sse"][src] = "EVICTED (another client uses this key)"; st.set(last_error=f"{src} SSE evicted")
                         w.write(rt, {"k": "drop", "src": src, "rt": round(rt, 3), "d": p}); return
@@ -190,6 +212,7 @@ def sse_consumer(key: str, endpoint: str, src: str, w: HourlyGz, st: Status):
                     items = p if isinstance(p, list) else [p]
                     bb = [x for x in items if isinstance(x, dict) and (LEAGUE_RE.match(str(x.get('league') or '')) or (SPORT_ID != 3 and 'league' not in x))]
                     if bb:
+                        emit_ml_drops(bb, src, rt, rm)
                         w.write(rt, {"k": "drop", "src": src, "rt": round(rt, 3), "d": bb}); st.inc("drops", len(bb)); st.set(last_drop_ts=rt)
                     else:
                         st.set(last_drop_ts=rt)

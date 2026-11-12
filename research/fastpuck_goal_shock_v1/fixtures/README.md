@@ -1,0 +1,1 @@
+SYNTHETIC demonstration data only (generated, not recorded). The terminal shows it only when the source selector is set to SYNTHETIC; real recordings live in ~/MomentoArchive/divergence/nhl/bot and are never mixed with these files.

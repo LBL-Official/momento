@@ -11,8 +11,12 @@ ureq = "2"
 serde_json = "1"
 ed25519-dalek = { version = "2", features = ["pkcs8", "pem"] }
 base64 = "0.22"
+rsa = { version = "0.9", features = ["pem", "sha2"] }
+sha2 = "0.10"
+rand = "0.8"
 chrono = "0.4"
 chrono-tz = "0.10"
+tungstenite = { version = "0.26.2", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 
 [profile.release]
 opt-level = 2

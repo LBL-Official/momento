@@ -17,6 +17,9 @@ button,select{background:#0e1216;color:var(--tx);border:1px solid var(--line);fo
 <main>
 <div class="panel"><h2>GAMES — PINNACLE DE-VIGGED FAIR vs KALSHI (production quotes) · gap = fair − mid, cents</h2><div id="games"></div>
 <div class="note">Goal-shock tracker (Rust bot nhl-h2, Kalshi DEMO, shadow): when Pinnacle's live fair for the pregame-closing-line underdog jumps ≥ 6pp inside 20 s while ESPN still shows the underdog up exactly one goal (period 2, minute 30–40), post a post-only BUY NO on the opponent at Pinnacle fair − 2c (never crossing), $10, one per game; passive exit toward fair. Every Pinnacle shock, ESPN score change and 1 Hz tape row is recorded for the A/B study.</div></div>
+<div class="panel"><h2>CANDIDATES · every Pinnacle shock ≥ 3pp (3/5/7 cohorts kept separate; controls and false positives included) · click for the execution timeline</h2>
+ <div style="margin-bottom:6px">data source <select id="src"><option value="real">REAL recordings</option><option value="synthetic">SYNTHETIC demo (generated, not real)</option></select> <span id="srcnote" class="dim"></span></div>
+ <div id="cands"></div><div id="cdetail" style="margin-top:8px"></div></div>
 <div class="panel"><h2>TIMELINE · PINNACLE SHOCK vs KALSHI REPRICING (live tape or replay of any recorded game)</h2>
  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><select id="tg"></select>
  <button id="play">▶ replay</button><input id="sl" type="range" min="0" max="1000" value="1000" style="flex:1;min-width:200px"><span id="cur" class="dim"></span></div>
@@ -31,7 +34,8 @@ const $=s=>document.querySelector(s), pc=x=>x==null?'–':(x*100).toFixed(1), sg
 const cls=x=>x==null?'':x>0?'up':x<0?'dn':''
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 const ET=t=>new Date(t*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour12:false})
-const api=async p=>{const r=await fetch(p);if(!r.ok)throw new Error(p+' '+r.status);return r.json()}
+let SRC='real'
+const api=async p=>{p=p+(p.startsWith('/api/live')||p.startsWith('/api/bot')?'':(p.includes('?')?'&':'?')+'source='+SRC);const r=await fetch(p);if(!r.ok)throw new Error(p+' '+r.status);return r.json()}
 const pill=(t,c)=>`<span class="pill ${c||''}">${esc(t)}</span>`
 function side(s){const q=s.bid==null?'–':(s.bid*100).toFixed(0)+'/'+(s.ask*100).toFixed(0)
  return `<td>${esc(s.code)}</td><td>${pc(s.fair)}</td><td>${q}</td><td class="${cls(s.gap_c)}">${sgn(s.gap_c)}</td>`}
@@ -106,6 +110,15 @@ async function detail(){try{const d=await api('/api/live'),b=await api('/api/bot
  else h+='<div class="stat dim">no position for this game</div>'
  $('#detail').innerHTML=h}catch(e){}}
 async function ledger(){try{const L=await api('/api/ledger');$('#ledger').innerHTML=L.length?'<table style="margin-top:8px"><tr><th>GAME</th><th>entry</th><th>sim fill</th><th>underdog won</th><th>hold net c</th><th class="l">policies (net c)</th></tr>'+L.map(r=>`<tr><td>${esc(r.game)}</td><td>${r.entry_no_c}</td><td>${r.sim_filled}/${r.ordered}</td><td>${r.underdog_won}</td><td>${r.hold_net_pnl_c}</td><td class="l">${Object.entries(r.policies).map(([k,v])=>k+' '+v.net_pnl_c).join(' · ')}</td></tr>`).join('')+'</table>':''}catch(e){}}
+
+async function cands(){try{const L=await api('/api/candidates');$('#srcnote').textContent=SRC=='synthetic'?'SYNTHETIC: generated demonstration, not market data':'';
+ $('#cands').innerHTML=L.length?'<table><tr><th>TIME</th><th class="l">GAME / TEAM</th><th>+pp</th><th>cohort</th><th>1st feed</th><th>Pin→Kalshi ms</th><th>div pp</th><th>post-only c</th><th class="l">eligible</th><th class="l">ESPN label</th><th class="l">outcome</th></tr>'+L.slice(0,60).map(r=>`<tr class="cl" data-id="${esc(r.id)}" style="cursor:pointer"><td class="l dim">${ET(r.ts)}</td><td class="l">${esc(r.game.slice(-9))} ${esc(r.team)}${r.underdog?' (dog)':''}</td><td>${r.delta_pp}</td><td>≥${r.cohort}</td><td>${esc(r.pin_first_src||'–')}</td><td class="${r.kalshi_minus_pin_ms>0?'up':''}">${r.kalshi_moved===false?'no move':r.kalshi_minus_pin_ms==null?'…':Math.round(r.kalshi_minus_pin_ms)}</td><td>${r.div_pp==null?'–':(+r.div_pp).toFixed(1)}</td><td>${r.postonly_c??'–'}</td><td class="l">${esc(r.eligible||'')}</td><td class="l">${esc(r.espn_category||'no goal seen')}</td><td class="l">${r.ledger?`filled ${r.ledger.filled} · hold ${r.ledger.hold_net_c}c`:r.traded?'order':'not traded'}</td></tr>`).join('')+'</table>':'<span class="dim">no shocks recorded yet in this source</span>'
+ document.querySelectorAll('tr.cl').forEach(tr=>tr.addEventListener('click',()=>drill(tr.dataset.id)))}catch(e){}}
+async function drill(id){try{const d=await api('/api/candidate?id='+encodeURIComponent(id));if(d.error){$('#cdetail').textContent=d.error;return}
+ const c=d.candidate;$('#cdetail').innerHTML=`<b>${esc(c.game)} ${esc(c.team)}</b> · +${c.delta_pp}pp · ${esc(c.eligible)} · ${esc(c.espn_category||'no goal seen within 180 s')}<table style="margin-top:6px"><tr><th class="l">STAGE</th><th class="l">time (ET)</th><th>+ms vs previous</th><th class="l">detail</th></tr>${d.stages.map(s=>`<tr><td class="l">${esc(s.stage)}</td><td class="l">${new Date(s.t*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour12:false})}.${String(Math.round((s.t%1)*1000)).padStart(3,'0')}</td><td>${s.dt_ms==null?'–':s.dt_ms}</td><td class="l dim">${esc(s.note)}</td></tr>`).join('')}</table>`
+ SEL=c.game;$('#tg').value=c.game;await loadTL()}catch(e){}}
+$('#src').addEventListener('change',()=>{SRC=$('#src').value;SEL=null;loadGames();cands();ledger()})
+cands();setInterval(cands,5000)
 loadGames();setInterval(loadGames,15000);setInterval(()=>{if(!playing&&+$('#sl').value>=995)loadTL()},5000);setInterval(detail,2000);setInterval(ledger,10000);ledger()
 
 </script></body></html>
