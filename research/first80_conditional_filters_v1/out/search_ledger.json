@@ -1,0 +1,235 @@
+{
+ "features_and_bins": [
+  {
+   "feature": "F3_margin",
+   "label": "lead of the signalled team at the trigger (pts)",
+   "kind": "numeric",
+   "edges": [
+    0,
+    5,
+    9
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F4_secs_left",
+   "label": "regulation seconds left at the trigger",
+   "kind": "numeric",
+   "edges": [
+    1080,
+    1440,
+    1800
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F5_lead_vs_time",
+   "label": "margin / sqrt(min left + 1)",
+   "kind": "numeric",
+   "edges": [
+    0.5,
+    1.5,
+    2.5
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F1_open_price",
+   "label": "tip-off price of the team (c)",
+   "kind": "numeric",
+   "edges": [
+    50,
+    65,
+    75
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F2_move_from_open",
+   "label": "trigger price - tip-off price (c)",
+   "kind": "numeric",
+   "edges": [
+    15,
+    30
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F9_spread_dev",
+   "label": "margin minus pregame-spread expectation (pts)",
+   "kind": "numeric",
+   "edges": [
+    -4,
+    4
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F10_total_dev",
+   "label": "total pts minus pregame-total pace (pts)",
+   "kind": "numeric",
+   "edges": [
+    -5,
+    5
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F7_total_pts",
+   "label": "total points scored so far",
+   "kind": "numeric",
+   "edges": [
+    90,
+    110,
+    130
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F8_pace",
+   "label": "possessions per 48 so far",
+   "kind": "numeric",
+   "edges": [
+    96,
+    102
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F11a_3pm_diff",
+   "label": "team 3PM - opp 3PM",
+   "kind": "numeric",
+   "edges": [
+    -1,
+    1
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F12_reb_diff",
+   "label": "team REB - opp REB",
+   "kind": "numeric",
+   "edges": [
+    -3,
+    3
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F13_min_since_le70",
+   "label": "min since the team's last print <= 70",
+   "kind": "numeric",
+   "edges": [
+    2,
+    6
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F14_vol_1m_std",
+   "label": "std of 1-min price changes, 10 min (c)",
+   "kind": "numeric",
+   "edges": [
+    2,
+    4
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F15_swing_15m",
+   "label": "max-min price, 15 min (c)",
+   "kind": "numeric",
+   "edges": [
+    10,
+    20
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F16_lead_changes",
+   "label": "lead changes so far",
+   "kind": "numeric",
+   "edges": [
+    2,
+    6
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "G1_run5",
+   "label": "team margin change, last 5 game-min",
+   "kind": "numeric",
+   "edges": [
+    -3,
+    3
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "G2_run10",
+   "label": "team margin change, last 10 game-min",
+   "kind": "numeric",
+   "edges": [
+    -4,
+    4
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "G4_drawdown",
+   "label": "lead given back from the peak (pts)",
+   "kind": "numeric",
+   "edges": [
+    0,
+    4
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "G3_max_lead",
+   "label": "largest lead before the trigger (pts)",
+   "kind": "numeric",
+   "edges": [
+    5,
+    10,
+    15
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "G6_tov_diff",
+   "label": "opp TOV - team TOV",
+   "kind": "numeric",
+   "edges": [
+    -2,
+    2
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "G9_ts_diff_shrunk",
+   "label": "shrunk TS% diff (pts of TS%)",
+   "kind": "numeric",
+   "edges": [
+    -3,
+    3
+   ],
+   "coverage": 1.0
+  },
+  {
+   "feature": "F6_home",
+   "label": "home team",
+   "kind": "categorical",
+   "coverage": 1.0
+  },
+  {
+   "feature": "decision_segment",
+   "label": "window segment at the trigger",
+   "kind": "categorical",
+   "coverage": 1.0
+  }
+ ],
+ "n_bucket_rows": 74,
+ "n_candidate_filters": 113,
+ "note": "every numeric feature, its fixed edges and every drop/keep candidate that met the 25% retention floor were tested in ONE family"
+}

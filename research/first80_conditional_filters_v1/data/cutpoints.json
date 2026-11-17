@@ -1,0 +1,256 @@
+{
+ "frozen_utc": "2026-11-05T10:25:47.689274+00:00",
+ "population": "DEV tradable signals filled under the through model",
+ "n_population": 416,
+ "columns_read": {
+  "signals_dev": [
+   "signal_id",
+   "tradable",
+   "filled_through"
+  ],
+  "features_dev": [
+   "signal_id",
+   "F1_open_price",
+   "F4_segment",
+   "F6_home",
+   "F16_lead_changes",
+   "F2_move_from_open",
+   "F3_margin",
+   "F4_secs_left",
+   "F5_lead_vs_time",
+   "F7_total_pts",
+   "F8_pace",
+   "F9_spread_dev",
+   "F10_total_dev",
+   "F11a_3pm_diff",
+   "F11b_3pct_diff",
+   "F12_reb_diff",
+   "F13_min_since_le70",
+   "F14_vol_1m_std",
+   "F15_swing_15m"
+  ]
+ },
+ "outcome_columns_read": [],
+ "quantile_method": "numpy linear",
+ "bucket_rule": "low: x <= q1; mid: q1 < x <= q2; high: x > q2; NaN: missing",
+ "prereg_commit": "0cd208b9",
+ "inputs_sha256": {
+  "signals_dev.parquet": "e27c44acc6f1ed2c2d44c565fc4795e93cecdb4b22d89031adc697e52a0be802",
+  "features_dev.parquet": "9bf9c01c74968c49e75cd454bb1d078824bed4271c9ded53031483c9f55fdda0"
+ },
+ "tertiles": {
+  "F2_move_from_open": {
+   "desc": "F2 price change from open",
+   "q1": 18.0,
+   "q2": 30.0,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 142,
+   "n_mid": 139,
+   "n_high": 135
+  },
+  "F3_margin": {
+   "desc": "F3 score margin",
+   "q1": 9.0,
+   "q2": 12.0,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 173,
+   "n_mid": 110,
+   "n_high": 133
+  },
+  "F4_secs_left": {
+   "desc": "F4 seconds left",
+   "q1": 1239.3333333333333,
+   "q2": 1712.6666666666665,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 139,
+   "n_mid": 138,
+   "n_high": 139
+  },
+  "F5_lead_vs_time": {
+   "desc": "F5 lead / sqrt(min left + 1)",
+   "q1": 1.8583893330855692,
+   "q2": 2.4849929605770584,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 139,
+   "n_mid": 138,
+   "n_high": 139
+  },
+  "F7_total_pts": {
+   "desc": "F7 total points",
+   "q1": 95.0,
+   "q2": 129.0,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 141,
+   "n_mid": 137,
+   "n_high": 138
+  },
+  "F8_pace": {
+   "desc": "F8 pace",
+   "q1": 99.6262300576917,
+   "q2": 105.49051002153992,
+   "n_nonmissing": 413,
+   "n_missing": 3,
+   "n_low": 138,
+   "n_mid": 137,
+   "n_high": 138
+  },
+  "F9_spread_dev": {
+   "desc": "F9 spread deviation",
+   "q1": 6.980208333333333,
+   "q2": 13.107349537037033,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 139,
+   "n_mid": 138,
+   "n_high": 139
+  },
+  "F10_total_dev": {
+   "desc": "F10 total deviation",
+   "q1": -4.441909722222221,
+   "q2": 5.424479166666671,
+   "n_nonmissing": 415,
+   "n_missing": 1,
+   "n_low": 139,
+   "n_mid": 138,
+   "n_high": 138
+  },
+  "F11a_3pm_diff": {
+   "desc": "F11a 3PM diff",
+   "q1": 1.0,
+   "q2": 3.0,
+   "n_nonmissing": 413,
+   "n_missing": 3,
+   "n_low": 179,
+   "n_mid": 101,
+   "n_high": 133
+  },
+  "F11b_3pct_diff": {
+   "desc": "F11b 3P% diff",
+   "q1": 3.751187084520414,
+   "q2": 16.666666666666664,
+   "n_nonmissing": 413,
+   "n_missing": 3,
+   "n_low": 138,
+   "n_mid": 138,
+   "n_high": 137
+  },
+  "F12_reb_diff": {
+   "desc": "F12 rebound diff",
+   "q1": 1.0,
+   "q2": 6.0,
+   "n_nonmissing": 413,
+   "n_missing": 3,
+   "n_low": 146,
+   "n_mid": 141,
+   "n_high": 126
+  },
+  "F13_min_since_le70": {
+   "desc": "F13 minutes since last <=70",
+   "q1": 1.7885666648546854,
+   "q2": 4.611100002129871,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 139,
+   "n_mid": 138,
+   "n_high": 139
+  },
+  "F14_vol_1m_std": {
+   "desc": "F14 1-min price change std (10 min)",
+   "q1": 2.5026624135989635,
+   "q2": 3.4885432713350664,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 139,
+   "n_mid": 138,
+   "n_high": 139
+  },
+  "F15_swing_15m": {
+   "desc": "F15 15-min swing",
+   "q1": 17.0,
+   "q2": 24.0,
+   "n_nonmissing": 416,
+   "n_missing": 0,
+   "n_low": 149,
+   "n_mid": 129,
+   "n_high": 138
+  }
+ },
+ "fixed": {
+  "F1_open_price": {
+   "type": "bins",
+   "edges": [
+    0,
+    50,
+    65,
+    75,
+    80
+   ],
+   "labels": [
+    "<50",
+    "50-65",
+    "65-75",
+    "75-80"
+   ],
+   "above": ">=80",
+   "closed": "left"
+  },
+  "F3_margin": {
+   "type": "bins_alt",
+   "name": "F3alt",
+   "edges": [
+    -1000000000.0,
+    0.5,
+    9.5,
+    1000000000.0
+   ],
+   "labels": [
+    "<=0",
+    "1-9",
+    ">=10"
+   ],
+   "closed": "right"
+  },
+  "F4_segment": {
+   "type": "categorical",
+   "levels": [
+    "BREAK_Q1",
+    "Q2",
+    "BREAK_Q2",
+    "Q3",
+    "BREAK_Q3"
+   ]
+  },
+  "F6_home": {
+   "type": "categorical",
+   "levels": [
+    true,
+    false
+   ],
+   "labels": [
+    "home",
+    "away"
+   ]
+  },
+  "F16_lead_changes": {
+   "type": "bins",
+   "edges": [
+    -0.5,
+    2.5,
+    6.5,
+    1000000000.0
+   ],
+   "labels": [
+    "0-2",
+    "3-6",
+    ">=7"
+   ],
+   "closed": "right"
+  }
+ },
+ "code_commit_at_freeze": "0cd208b9"
+}

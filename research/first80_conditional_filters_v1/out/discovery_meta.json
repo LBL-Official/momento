@@ -1,0 +1,63 @@
+{
+ "sample_n": 95,
+ "games": 95,
+ "dates": 33,
+ "period": [
+  "2026-10-10",
+  "2026-11-16"
+ ],
+ "exit_regime_counts": {
+  "STOP22": 71,
+  "HOLD": 24
+ },
+ "version_counts": {
+  "V6.2_stop22": 40,
+  "V5_hold": 17,
+  "V7_stop22": 16,
+  "V7.3_stop22": 13,
+  "V6.1_hold": 7,
+  "V7.1-7.2_stop22": 2
+ },
+ "seed": 20261116,
+ "n_perm": 5000,
+ "n_boot": 4000,
+ "min_keep_frac": 0.25,
+ "baseline": {
+  "n_trades": 95,
+  "n_games": 95,
+  "n_dates": 33,
+  "wins": 80,
+  "losses": 15,
+  "stop_exits": 12,
+  "win_rate": 0.8421052631578947,
+  "wr_wilson_lo": 0.7557021433573184,
+  "wr_wilson_hi": 0.9019157017605267,
+  "net_usd": 2314.4670999999994,
+  "ev_c_per_contract": 6.317689058064692,
+  "ev_ci_lo": 0.5383599538135296,
+  "ev_ci_hi": 11.849367633279078,
+  "net_per_dollar_at_risk": 0.07089423075806814,
+  "avg_win_c": 19.90287719366119,
+  "avg_loss_c": -66.13664766511661,
+  "retention_trades": 1.0,
+  "profit_share": 1.0,
+  "longest_nonwin_streak": 2,
+  "max_drawdown_c_cum": 147.88290904917926
+ },
+ "n_candidates": 113,
+ "perm_max_delta_quantiles": {
+  "0.5": 8.406868669439575,
+  "0.9": 11.055934759327474,
+  "0.95": 11.512646895233663,
+  "0.99": 13.654404731025172
+ },
+ "best_candidate": {
+  "feature": "F10_total_dev",
+  "bucket": "> 5",
+  "kind": "keep_only",
+  "delta_ev_c": 7.73534427675718,
+  "adj_p_fwer": 0.6908,
+  "n_kept": 30
+ },
+ "n_with_adj_p_lt_0.10": 0
+}

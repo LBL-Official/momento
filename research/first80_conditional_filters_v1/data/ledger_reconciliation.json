@@ -1,0 +1,66 @@
+{
+ "ledger_snapshot_now": "portfolio_trades_20261117T044458Z.json",
+ "rows_now": 137,
+ "rows_snap_2026_11_05": 98,
+ "matched_on_ticker_opened_ms": 98,
+ "only_in_snapshot": 0,
+ "net_mismatch_matched": 0,
+ "count_mismatch_matched": 0,
+ "how_mismatch_matched": 0,
+ "only_in_snapshot_rows": [],
+ "totals_now": [
+  {
+   "exclusion": "",
+   "lg": "NBA",
+   "n": 103,
+   "wins": 85,
+   "net": 2079.2723,
+   "fees": 194.0097
+  },
+  {
+   "exclusion": "",
+   "lg": "NCAAB",
+   "n": 17,
+   "wins": 15,
+   "net": 439.9725,
+   "fees": 29.0689
+  },
+  {
+   "exclusion": "MANUAL",
+   "lg": "NBA",
+   "n": 13,
+   "wins": 9,
+   "net": -3764.5815,
+   "fees": 79.2731
+  },
+  {
+   "exclusion": "MANUAL",
+   "lg": "OTHER",
+   "n": 1,
+   "wins": 1,
+   "net": 2799.6532,
+   "fees": 0.0
+  },
+  {
+   "exclusion": "OTHER_STRATEGY_2839MRRV",
+   "lg": "NBA",
+   "n": 3,
+   "wins": 0,
+   "net": -99.9701,
+   "fees": 1.1701
+  }
+ ],
+ "sum_net_all_rows": 1454.346400000001,
+ "nba_primary": {
+  "n": 103,
+  "with_trigger_time_features": 97,
+  "fill_minus_decision_s_quantiles": {
+   "0.05": -0.3,
+   "0.25": 2.4,
+   "0.5": 9.6,
+   "0.75": 27.3,
+   "0.95": 225.9
+  },
+  "fill_before_decision": 7
+ }
+}

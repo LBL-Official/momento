@@ -1,0 +1,229 @@
+{
+ "frozen_utc": "2026-11-17T05:28:59.601417+00:00",
+ "git_head_at_freeze": "b0c9a168",
+ "purpose": "Candidate FIRST80 NBA entry filters; evaluated once, without retuning, on the 2025-26 NBA replay (research-exposed data).",
+ "exposure_disclosure": [
+  "2025-26 NBA data built the original FIRST80 rule (first80_asked_six_*, first80_stops_lead 2026-10-12, first80_day_records 2026-10-11).",
+  "It was the DEV set of research/first80_bucket_ev_v7 (prereg 2026-11-05): a univariate F1-F16 scan found 0 candidates at FWER adj p < 0.10. It is NOT an untouched holdout.",
+  "The author of this study read v7's out/dev_top15_buckets.csv (DEV outcome splits of F1-F16 tertiles) before choosing rules. Rules P1-P6 use different cut points and G-features (G1-G10 never scored on DEV), but the exposure is real and is why every DEV result is labelled research-exposed.",
+  "The live record (2026-10-10 .. 2026-11-16) is the discovery sample. The v7 study used part of it (to 2026-11-04) only as a holdout direction check."
+ ],
+ "rules": {
+  "P1_NO_LEAD": {
+   "text": "SKIP if F3_margin <= 0 (the team is tied or trailing when its price reaches 80)",
+   "why": "price confirmation without score confirmation: the market is leaning on pregame strength or a stale lead",
+   "needs": [
+    "F3_margin"
+   ]
+  },
+  "P2_SHRINKING_LEAD": {
+   "text": "SKIP if G4_drawdown >= 5 (lead is >= 5 points below its peak before the trigger)",
+   "why": "shrinking lead = opponent has the momentum; the 80 print may be a bounce, not control",
+   "needs": [
+    "G4_drawdown"
+   ]
+  },
+  "P3_OPP_RUN": {
+   "text": "SKIP if G2_run10 <= -4 (team outscored by >= 4 net over the last 10 game-minutes)",
+   "why": "recent opponent scoring run",
+   "needs": [
+    "G2_run10"
+   ]
+  },
+  "P4_SHRINK_x_VOL": {
+   "text": "SKIP if G4_drawdown > 0 AND F14_vol_1m_std > 4 (lead off its peak while price volatility is elevated)",
+   "why": "brief example: shrinking lead x elevated volatility",
+   "needs": [
+    "G4_drawdown",
+    "F14_vol_1m_std"
+   ]
+  },
+  "P5_THIN_LEAD_FOR_TIME": {
+   "text": "SKIP if F5_lead_vs_time <= 0.5 (margin / sqrt(minutes left + 1) at most 0.5)",
+   "why": "brief example: time remaining x lead; a small lead with much time left is weak control",
+   "needs": [
+    "F5_lead_vs_time"
+   ]
+  },
+  "P6_UNDERDOG_THIN": {
+   "text": "SKIP if F1_open_price < 50 AND F3_margin < 10 (tip-off underdog, lead under 10)",
+   "why": "brief example: pregame probability x entry-time lead; an underdog 80 print on a small lead is fragile",
+   "needs": [
+    "F1_open_price",
+    "F3_margin"
+   ]
+  },
+  "D1_TOTAL_DEV_HI": {
+   "text": "KEEP ONLY F10_total_dev > 5 (SKIP if F10_total_dev <= 5): game scoring more than 5 above the pregame-total pace",
+   "why": "top discovery candidate (live), not significant; replication check",
+   "needs": [
+    "F10_total_dev"
+   ]
+  },
+  "D2_FAST_MOVE": {
+   "text": "KEEP ONLY F13_min_since_le70 <= 2 (SKIP if > 2): price went from <= 70 to 80 within 2 minutes",
+   "why": "second discovery candidate (live), not significant; replication check",
+   "needs": [
+    "F13_min_since_le70"
+   ]
+  }
+ },
+ "n_rules": 8,
+ "missing_policy": "A rule is NOT_EVALUABLE on rows where any needed feature is missing; those rows leave BOTH baseline and filtered for that rule. No imputation, no favourable default.",
+ "evaluation": {
+  "sample": "NBA 2025-26 regular season strict FIRST80 signals from the repo's trade-tape replay (research/first80_stops_lead engine as vendored by v7: signals_dev.parquet), one signal per game, window Q1->Q2 break..Q3->Q4 break.",
+  "primary_variant": "stop22 exit, 'through' fill (a taker SELL strictly below our bid): column net_stop_through, filled_through",
+  "secondary_variants": [
+   "net_stop_touch/filled_touch",
+   "net_hold_through",
+   "net_hold_touch"
+  ],
+  "unit": "net cents per FILLED contract after fees (maker 0.0175 entry, taker 0.07 exit)",
+  "paired_set": "filled rows (per variant) where the rule is evaluable; baseline = all those rows, filtered = rows not skipped",
+  "metrics": [
+   "n baseline/kept/skipped",
+   "wins & losses skipped",
+   "EV baseline, kept, skipped",
+   "delta EV",
+   "total net c retained",
+   "trade retention",
+   "date-cluster bootstrap CI of delta",
+   "random-skip permutation p",
+   "split-half sign",
+   "leave-3-top-dates-out delta",
+   "monthly delta"
+  ],
+  "tests": "n_rules = 8, Bonferroni alpha = 0.05/8 = 0.00625; permutation null = skip the same number of rows at random from the eligible set (one-sided, 20000 draws); bootstrap resamples game DATES",
+  "not_evaluable_features": "possession, bonus/foul state, lineup, timeouts, quote age/spread (no point-in-time source in the 2025-26 replay)"
+ },
+ "acceptance_criteria": {
+  "HISTORICALLY_ROBUST_NEEDS_PROSPECTIVE": [
+   "primary delta EV > 0 AND permutation p <= 0.00625 AND bootstrap 99.375% lower bound > 0",
+   "delta EV > 0 in all four variants (stop/hold x through/touch)",
+   "delta EV > 0 in both halves of the season (split at the median game date)",
+   "kept filled trades >= 50% of baseline",
+   "kept EV > 0 in the primary variant",
+   "total net cents of kept >= total net cents of baseline (the filter does not reduce total profit)",
+   "delta EV still > 0 after removing the 3 dates that contribute most to the filter's gain"
+  ],
+  "READY_FOR_PROSPECTIVE_SHADOW": "ROBUST + same sign on the live discovery sample + every needed feature available live with a source timestamp",
+  "EXPLORATORY": "primary delta EV > 0 with nominal permutation p < 0.05 but any ROBUST criterion fails",
+  "UNSUPPORTED": "everything else"
+ },
+ "discovery_sample_stats": {
+  "P1_NO_LEAD": {
+   "evaluable": 95,
+   "skipped": 1,
+   "skipped_wins": 1,
+   "skipped_losses": 0,
+   "ev_all_c": 6.317689058064694,
+   "ev_kept_c": 6.164582953136143,
+   "ev_skipped_c": 20.709662921348315,
+   "delta_ev_c": -0.15310610492855137,
+   "net_usd_all": 2314.4670999999994,
+   "net_usd_kept": 2203.8774999999996
+  },
+  "P2_SHRINKING_LEAD": {
+   "evaluable": 95,
+   "skipped": 1,
+   "skipped_wins": 1,
+   "skipped_losses": 0,
+   "ev_all_c": 6.317689058064694,
+   "ev_kept_c": 6.175111282086658,
+   "ev_skipped_c": 19.720000000000002,
+   "delta_ev_c": -0.14257777597803578,
+   "net_usd_all": 2314.4670999999994,
+   "net_usd_kept": 2177.8075
+  },
+  "P3_OPP_RUN": {
+   "evaluable": 95,
+   "skipped": 0,
+   "skipped_wins": 0,
+   "skipped_losses": 0,
+   "ev_all_c": 6.317689058064694,
+   "ev_kept_c": 6.317689058064694,
+   "ev_skipped_c": null,
+   "delta_ev_c": 0.0,
+   "net_usd_all": 2314.4670999999994,
+   "net_usd_kept": 2314.4670999999994
+  },
+  "P4_SHRINK_x_VOL": {
+   "evaluable": 95,
+   "skipped": 10,
+   "skipped_wins": 8,
+   "skipped_losses": 2,
+   "ev_all_c": 6.317689058064694,
+   "ev_kept_c": 6.840122557106772,
+   "ev_skipped_c": 1.8770043162070138,
+   "delta_ev_c": 0.5224334990420783,
+   "net_usd_all": 2314.4670999999994,
+   "net_usd_kept": 2391.7436
+  },
+  "P5_THIN_LEAD_FOR_TIME": {
+   "evaluable": 95,
+   "skipped": 3,
+   "skipped_wins": 2,
+   "skipped_losses": 1,
+   "ev_all_c": 6.317689058064694,
+   "ev_kept_c": 6.93774668063378,
+   "ev_skipped_c": -12.697411367387351,
+   "delta_ev_c": 0.6200576225690861,
+   "net_usd_all": 2314.4670999999994,
+   "net_usd_kept": 2533.3569999999995
+  },
+  "P6_UNDERDOG_THIN": {
+   "evaluable": 95,
+   "skipped": 2,
+   "skipped_wins": 2,
+   "skipped_losses": 0,
+   "ev_all_c": 6.317689058064694,
+   "ev_kept_c": 6.018825815379376,
+   "ev_skipped_c": 20.21482984293194,
+   "delta_ev_c": -0.29886324268531794,
+   "net_usd_all": 2314.4670999999994,
+   "net_usd_kept": 2204.593
+  },
+  "D1_TOTAL_DEV_HI": {
+   "evaluable": 95,
+   "skipped": 65,
+   "skipped_wins": 52,
+   "skipped_losses": 13,
+   "ev_all_c": 6.317689058064694,
+   "ev_kept_c": 14.053033334821874,
+   "ev_skipped_c": 2.7475301610998395,
+   "delta_ev_c": 7.73534427675718,
+   "net_usd_all": 2314.4670999999994,
+   "net_usd_kept": 1952.6529
+  },
+  "D2_FAST_MOVE": {
+   "evaluable": 95,
+   "skipped": 56,
+   "skipped_wins": 44,
+   "skipped_losses": 12,
+   "ev_all_c": 6.317689058064694,
+   "ev_kept_c": 13.933644113188407,
+   "ev_skipped_c": 1.013720358960676,
+   "delta_ev_c": 7.615955055123713,
+   "net_usd_all": 2314.4670999999994,
+   "net_usd_kept": 1628.178
+  }
+ },
+ "discovery_baseline_ev_c": 6.317689058064694,
+ "discovery_n": 95,
+ "code_sha256": {
+  "rules.py": "2506283ab29938f7f8a233c6042e664d7d366c43a1c391d4c02689b8d8515211",
+  "build_ledger.py": "937d182d5a487ad73a9bbe0e83e0ad227a277deb115f08d829becd06f7b4ff56",
+  "discovery.py": "52c7cd2e2709d05d494666f6fb052a3d7878d92fdc05d3502774ae51c3b0fbf9",
+  "extra_features.py": "94a502664673a1b43870fd110e5fb0b44d2e360d21f913406caf9c54f85b9073",
+  "freeze_manifest.py": "9bbfc24b4881e6b5c2070efd12c4de4c14925f105529f8ce40cb3ac57d7a64da",
+  "build_signals.py": "ff80ef17b5475997173461651207eb373c7461d75bcf72e71b59951538f44e4a",
+  "build_features.py": "827030e6471031a7d94a6efd838b2613d66edbd5130b19775b2690f12ac9ae71",
+  "features_lib.py": "7a45366ac794d57cb541c21df35c9751769936578f620479ead781db4aa584b3",
+  "v7common.py": "141c48a20adae3789a52b2738e12bcd9763623f017698aced8fab9bf165c015a"
+ },
+ "dev_inputs_hashed_not_parsed": {
+  "signals_dev.parquet": "e27c44acc6f1ed2c2d44c565fc4795e93cecdb4b22d89031adc697e52a0be802",
+  "features_dev.parquet": "9bf9c01c74968c49e75cd454bb1d078824bed4271c9ded53031483c9f55fdda0",
+  "extra_features_dev.parquet": "d7495e3d0d8856729d8f3998152bd86121ca203969700907074a377015104505"
+ }
+}

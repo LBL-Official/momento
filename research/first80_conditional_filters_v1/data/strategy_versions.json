@@ -1,0 +1,12 @@
+{"source":"git log of /Users/user/Desktop/Momento-v5hotfix-cash (deployment-record commits) + research/first80_v7_lossday_2026_11/README.md; compiled 2026-11-16",
+ "note":"Times are the deployment times recorded in commit messages; 'effective' times in UTC. Exit rule per version must be read from the specs, not inferred from names.",
+ "versions":[
+  {"id":"V5","effective_utc":"2026-10-09T05:47:00Z","binary":"0fbd517f/c00f4cb0","label":"FIRST80_ASKFOLLOW_HOLD_V5 (hold to settlement, no stop)"},
+  {"id":"V6.1","effective_utc":"2026-10-17T10:48:00Z","binary":"11c11b64","label":"FIRST80_ASKFOLLOW_STRICT_V6_1 (strict consumption; P0 recovery commit time used, deploy hour approximate)"},
+  {"id":"V6.2cut","effective_utc":"2026-10-28T06:01:00Z","binary":"a5e811ae","label":"cut-exit repair"},
+  {"id":"V6.2/6.3","effective_utc":"2026-10-29T20:23:00Z","binary":"a6c760de","label":"stall/throttle fix; taker stop 22 per lossday README (V6.2); NCAAB bot 2026-10-30T08:35Z (d2024a26), V6.3 NBA 150bps"},
+  {"id":"V6.4","effective_utc":"2026-11-03T07:13:00Z","binary":"6c1f676e","label":"NCAAB 100 bps"},
+  {"id":"V7","effective_utc":"2026-11-04T09:01:00Z","binary":"b742232d","label":"FIRST80_RISK_HWM_FLOOR_V7 (R=2% NBA / 1% NCAAB of HWM at 22c stop)"},
+  {"id":"V7.1","effective_utc":"2026-11-10T08:20:00Z","binary":"18d09aeb","label":"closing-line risk tiers"},
+  {"id":"V7.2","effective_utc":"2026-11-10T11:38:00Z","binary":"ae52487a","label":"closing-line gaps"},
+  {"id":"V7.3","effective_utc":"2026-11-11T06:36:00Z","binary":"7307f7af","label":"FIRST80_RISK_HWM_FLOOR_V7_3 entry execution fixes"}]}
