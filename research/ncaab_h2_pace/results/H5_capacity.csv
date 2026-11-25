@@ -1,0 +1,5 @@
+split,U1,rows,median_contracts_60s,p_ge_800_at_or_better,median_at_or_better,median_contracts_300s,p_ge_800_at_or_better_300s
+DEV,False,541,1.0,0.11275415896487985,0.0,395.79,0.30868761552680224
+DEV,True,10,0.0,0.0,0.0,0.435,0.1
+EVAL,False,239,66.0,0.14644351464435146,34.56,913.01,0.42677824267782427
+EVAL,True,3,0.0,0.0,0.0,1.0,0.0

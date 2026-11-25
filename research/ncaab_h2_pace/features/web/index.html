@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCAAB Under Feature Lab</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+:root{--bg:#0b0d10;--panel:#12161b;--line:#222a33;--text:#d7dde4;--mute:#7d8a97;--acc:#4fb3ff;--pos:#3ecf8e;--neg:#ff6b6b;--warn:#f2c14e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+header{display:flex;align-items:baseline;gap:16px;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:15px;margin:0;letter-spacing:.06em}header .sub{color:var(--mute)}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line)}
+.kpi{background:var(--panel);border:1px solid var(--line);padding:6px 10px;min-width:120px}.kpi b{display:block;font-size:16px}.kpi span{color:var(--mute);font-size:11px}
+main{display:grid;grid-template-columns:260px 1fr;min-height:calc(100vh - 110px)}
+aside{border-right:1px solid var(--line);padding:12px;overflow:auto}
+aside h3{font-size:11px;color:var(--mute);margin:14px 0 6px;letter-spacing:.08em;text-transform:uppercase}
+aside label{display:block;margin:3px 0;cursor:pointer}aside input[type=number],aside select,aside input[type=date]{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);padding:4px}
+.row2{display:flex;gap:6px}.row2>*{flex:1}
+section{padding:12px 16px;overflow:auto}
+.tabs{display:flex;gap:4px;margin-bottom:10px}.tabs button{background:var(--panel);color:var(--mute);border:1px solid var(--line);padding:6px 12px;cursor:pointer;font:inherit}
+.tabs button.on{color:var(--text);border-color:var(--acc)}
+table{border-collapse:collapse;width:100%}th,td{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{color:var(--mute);font-weight:normal;cursor:pointer;position:sticky;top:0;background:var(--bg)}td:first-child,th:first-child{text-align:left}
+tr.fam td{color:var(--acc);text-align:left;padding-top:10px}tr.f{cursor:pointer}tr.f:hover{background:#18202a}tr.sel{background:#1b2633}
+.bar{display:inline-block;height:8px;vertical-align:middle;margin-left:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.card{background:var(--panel);border:1px solid var(--line);padding:10px}
+.card h4{margin:0 0 6px;font-size:12px}.note{color:var(--mute);font-size:11px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.warn{color:var(--warn)}
+@media (max-width:1200px){.grid2{grid-template-columns:1fr}}
+@media (max-width:760px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header><h1>NCAAB UNDER · FEATURE LAB</h1><span class="sub">Buy NO on the over ladder · NO bid 25–60¢ · Halftime and 2H 20:00–15:00 · first signal · fill at NO bid (assumed)</span></header>
+<div class="kpis" id="kpis"></div>
+<main>
+<aside>
+  <h3>Window</h3>
+  <label><input type="checkbox" class="f-win" value="HALF" checked> Halftime</label>
+  <label><input type="checkbox" class="f-win" value="2H_EARLY" checked> 2H 20:00–15:00</label>
+  <h3>Rows</h3>
+  <select id="f-rows"><option value="all">Every strike signal</option><option value="first">First signal per game & window</option><option value="game">One per game (earliest)</option></select>
+  <h3>NO bid (¢)</h3>
+  <div class="row2"><input type="number" id="f-pmin" value="25" min="25" max="60"><input type="number" id="f-pmax" value="60" min="25" max="60"></div>
+  <h3>Outcome</h3>
+  <select id="f-out"></select>
+  <h3>Split</h3>
+  <div id="f-split"></div>
+  <h3>Game state</h3>
+  <select id="f-quad"><option value="">All</option><option value="expBO_isBO">Expected blowout, is blowout</option><option value="expBO_close">Expected blowout, close (≤7)</option><option value="expClose_isBO">Expected close, is blowout</option><option value="expClose_close">Expected close, close</option><option value="other">Other</option></select>
+  <h3>Context</h3>
+  <label><input type="checkbox" id="f-d1"> Both teams D-I</label>
+  <label><input type="checkbox" id="f-neutral"> Neutral site only</label>
+  <label><input type="checkbox" id="f-noneutral"> Exclude neutral</label>
+  <label><input type="checkbox" id="f-nomot" checked> Exclude motivating games</label>
+  <h3>Dates</h3>
+  <div class="row2"><input type="date" id="f-d0"><input type="date" id="f-d1d"></div>
+  <p class="note" id="lg"></p>
+  <p class="note">Correlations use rows passing the filters. CIs are game-clustered bootstraps (resampling games). Strikes within a game are not independent, so read the "games" column. Exploratory: Nov 18–23 was the pace study's spent EVAL; new rules need games from Nov 25 onward.</p>
+</aside>
+<section>
+  <div class="tabs"><button data-t="corr" class="on">Correlations</button><button data-t="anchor">Pregame-anchor lens</button><button data-t="state">Game state × pace</button><button data-t="heat">2-feature grid</button></div>
+  <div id="t-corr">
+    <div class="grid2">
+      <div class="card" style="max-height:78vh;overflow:auto"><table id="ctab"></table></div>
+      <div>
+        <div class="card"><h4 id="d-title">Click a feature</h4><div class="note" id="d-desc"></div><div id="d-stats" style="margin-top:6px"></div></div>
+        <div class="card" style="margin-top:12px"><h4>Quintiles of the feature: outcome by bin</h4><div id="d-bins" style="height:300px"></div><table id="d-bintab"></table></div>
+        <div class="card" style="margin-top:12px"><h4>Scatter (outcome vs feature)</h4><div id="d-scatter" style="height:300px"></div></div>
+      </div>
+    </div>
+  </div>
+  <div id="t-anchor" hidden>
+    <div class="grid2">
+      <div class="card"><h4>Market remaining vs pregame-anchor remaining</h4><div id="a1" style="height:340px"></div><div class="note">On the diagonal = the market prices the pregame expectation.</div></div>
+      <div class="card"><h4>Market remaining vs straight-line remaining</h4><div id="a2" style="height:340px"></div><div class="note">On the diagonal = the market extrapolates the observed pace.</div></div>
+      <div class="card"><h4>Anchor weight distribution (0 = straight line, 1 = pregame)</h4><div id="a3" style="height:300px"></div></div>
+      <div class="card"><h4>Outcome by anchor weight</h4><div id="a4" style="height:300px"></div></div>
+    </div>
+  </div>
+  <div id="t-state" hidden>
+    <div class="card"><h4>Expected vs actual game state: remaining scoring and the under</h4><table id="qtab"></table>
+    <p class="note">rem rate ÷ pregame = actual remaining points per minute ÷ pregame-implied points per minute. Pace ratio = observed 1H possessions ÷ pregame-implied.</p></div>
+    <div class="grid2" style="margin-top:12px">
+      <div class="card"><h4>Remaining scoring rate vs |margin| (binned)</h4><div id="s1" style="height:320px"></div></div>
+      <div class="card"><h4>Remaining scoring rate vs observed pace ratio (binned)</h4><div id="s2" style="height:320px"></div></div>
+    </div>
+  </div>
+  <div id="t-heat" hidden>
+    <div class="card"><div class="row2" style="max-width:640px"><select id="h-x"></select><select id="h-y"></select></div>
+      <div id="h1" style="height:460px"></div><table id="htab"></table><p class="note">Tercile × tercile of the two features; cell = mean outcome (n rows / games).</p></div>
+  </div>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

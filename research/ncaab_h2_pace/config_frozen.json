@@ -1,0 +1,18 @@
+{
+  "protocol": "ncaab_h2_pace v1",
+  "dev_dates": ["2026-11-02", "2026-11-17"],
+  "eval_dates": ["2026-11-18", "2026-11-23"],
+  "excluded_dates": ["2026-11-24"],
+  "excluded_games": ["KXNCAAMBTOTAL-26NOV24APPYALE", "KXNCAAMBTOTAL-26NOV24MISSBYU"],
+  "h775_uplift": 7.75,
+  "primary_clock_s": 960, "clock_tolerance_s": 60,
+  "secondary_clocks_s": [1200, 720, 480, 240],
+  "quote_max_age_s": 60, "max_spread_c": 10, "latency_s": 2,
+  "ladder_mid_range": [0.05, 0.95],
+  "rule_U1": {"z_min": 1.0, "raw_accel_min": 0.30},
+  "fees": {"taker": 0.07, "maker": 0.0175, "round": "ceil cent per order"},
+  "target_net_c": 1.25,
+  "path": {"targets_c": [3, 5], "horizons_min": [4, 8], "stop_c": -10},
+  "bootstrap": {"unit": "game", "n": 2000, "seed": 20261124},
+  "bonus_rules": {"one_and_one_foul": 7, "double_bonus_foul": 10, "reset": "half"}
+}

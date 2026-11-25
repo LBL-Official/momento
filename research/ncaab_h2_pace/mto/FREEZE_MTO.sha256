@@ -1,0 +1,10 @@
+b5454da8bcd116a4fd68d666744aeae82f7c801dc63ed72b2b97bd3a6fbb5d2e  PROTOCOL_MTO.md
+b072bca688a9df56e657db3c4e256ca1ccd49b99ec94b91faf38f1664af5185b  mto_models.py
+8cf23b2b8a7a6d9bab2266bb8e3a495ce717fe1945243909a14022c8d5f58ed9  mto_panel.py
+frozen 2026-11-25T06:31:44Z (before dev results read)
+52b5c7d847d27bd1c7e24c7c2327f9d1b2235d6624ce8b64d2216735662d2611  forward_score.py
+20ffd4d8c54206d2f0a5df24eb12227192b5d62902118d59a8cf803c0b354e46  frozen_models.json
+frozen fit + forward scorer 2026-11-25T06:33:23Z
+ff0396962483151cac0a1d1712f4f78e8c076ed13c3eb959db6e8354f63a1cd0  forward_score.py
+7150868ac321327212d6f6fd3586185f80c62cf48ac45aa96949d53d44e4c7a4  daily_forward.sh
+forward_score.py amended 2026-11-25T06:47:47Z: --selftest flag only (scoring logic unchanged); daily_forward.sh added

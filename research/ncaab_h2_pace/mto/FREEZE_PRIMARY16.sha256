@@ -1,0 +1,6 @@
+a186c85bd5641f2d340110c970218feee81b372fa90a16e668dd18cf4c7e5086  PROTOCOL_PRIMARY16.md
+2def9adc047d32ac47eba4166b8ace9f1ee972cf7b8932558f55561797398140  primary16.py
+f65192b89807a0ab64a2e13c60ef9fed0029f28f91e422d2ecb2109a23ba1ce3  frozen_primary16.json
+9668d00efc762f46763dcc32cff4743c6ce9101247f5d27793cc1788ce42dbcd  mto_panel.py
+7b6af723c0bdb4b832d1863afe9d9b3b54fde92069d0aa5b6a226a50f2aa09c4  daily_forward.sh
+frozen 2026-11-25T07:12:52Z before any holdout outcome; mto_panel.py amended with --anchor C16 (TVTO path unchanged); archive cutoff normalized ticker_updates date=2026-11-24/hour=19
