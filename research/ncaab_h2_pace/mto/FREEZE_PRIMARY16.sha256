@@ -12,3 +12,5 @@ amended 2026-11-25T08:33:40Z: report-only forward readout (readout.py) added to 
 fe178e84c9b99203756d93de3b5eb032b5466aad8358f8ca2cccd0191febdd48  PROTOCOL_PRIMARY16.md
 d8fbf73f9da6457c5cd4c034811402db1c9af258327d5ca6b768bd6f01d4718a  primary16.py
 amendment A1 2026-11-25T08:35:26Z: mid-priced M1/M2 secondary economics lines; frozen coefficients/selection/trigger unchanged; no holdout outcome read
+f75e480bbb8c9ff8b99a1ff9e785f56df1e878e304a3c7d987d93c50db95212f  daily_forward.sh
+runner restructured 2026-11-25T08:54:13Z: per-test locks, CANCEL experiment added; PRIMARY16/MTO logic and triggers unchanged

@@ -1,0 +1,6 @@
+74d97066b70b59df563ba76216921f9264205bd4b2e2545a3de42e0c524e1ec0  PROTOCOL_CANCEL.md
+8668722953a6b6e59ff498138477eb868d5acb4290345ef882306cfbb7c49918  cancel_exp.py
+083557c06a9f1f0fa43c6da4f85b1b69e9e3204a1d18126abc2c197b38d8023d  cancel_config.json
+f75e480bbb8c9ff8b99a1ff9e785f56df1e878e304a3c7d987d93c50db95212f  daily_forward.sh
+20ffd4d8c54206d2f0a5df24eb12227192b5d62902118d59a8cf803c0b354e46  frozen_models.json
+registered 2026-11-25T08:53:04Z (registered_ns 1795596784527405000); paper only; existing forward tests unchanged

@@ -1,0 +1,28 @@
+{
+ "band": [
+  0.25,
+  0.6
+ ],
+ "edge_min": 0.03,
+ "expiry_s": 300,
+ "size": 100,
+ "threshold_c": 2.0,
+ "diagnostic_threshold_c": 1.0,
+ "proc_ms": 50,
+ "primary_latency_s": 1.0,
+ "latency_grid_s": [
+  0.1,
+  0.25,
+  0.5,
+  1.0,
+  2.0,
+  5.0
+ ],
+ "registered_ns": 1795596784527405000,
+ "trigger": {
+  "min_signals": 120,
+  "fallback_date": "2027-01-15",
+  "fallback_min_signals": 60
+ },
+ "registered_utc": "2026-11-25T08:53:04Z"
+}
