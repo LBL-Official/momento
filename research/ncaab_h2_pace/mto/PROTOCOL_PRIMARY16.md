@@ -52,3 +52,19 @@ Development evidence that motivated this design (exploratory, `../persistence/AU
 - Slow possessions persist: 64% of the log pace deviation carries forward. Low PPP partly persists too (43%).
 - The market already prices both: per SD of pace the under-vs-market excess is +0.008, with a CI that includes 0.
 - The expectation going in is therefore **no improvement**. The holdout decides.
+
+## Amendment A1 (2026-11-25, before any holdout outcome: no lock, no holdout score file, the only daily run scored nothing)
+
+Reason: `RECONCILE.md` showed the frozen economics edge (P − NO bid − fee) is mostly half the bid-ask spread (dev:
+4.0¢ of a 4.4¢ edge). The frozen line stays exactly as written. Two **secondary** economics lines are added, using
+the same frozen coefficients, strike (nearest 50%) and 3¢ threshold.
+
+- **M1 maker:** trade when P_challenger − market mid − maker fee ≥ 0.03. Rest a NO buy at the NO bid. Reported with
+  the separate-figure readout: eligible games, signals, orders filled, contracts filled, net ¢ per filled contract,
+  net ¢ per intended contract; 100 and 800 contracts; strict and optimistic print fills; bid-fill benchmark.
+- **M2 taker:** trade when P_challenger − NO ask (first quote ≥ state + 2 s) − taker fee ≥ 0.03. Buy at that ask.
+  Report net ¢ per contract with a game bootstrap CI. Depth is not checked.
+
+Dev preview (counts only): M1 0 signals, M2 2 signals of 805 games. The challenger's disagreement with the mid never
+exceeds 3.2¢ (95th percentile 1.3¢). An empty or near-empty result on the holdout is the expected outcome and will be
+reported as such. The threshold is not lowered.

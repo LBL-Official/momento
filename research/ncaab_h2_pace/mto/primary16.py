@@ -111,6 +111,26 @@ def boot(v: np.ndarray, n=2000):
     return float(v.mean()), float(np.percentile(b, 2.5)), float(np.percentile(b, 97.5))
 
 
+def mid_priced_lines(x: pd.DataFrame, n: int) -> list[str]:
+    """Amendment 2026-11-25 (PROTOCOL_PRIMARY16.md §Amendment A1), pre-registered before any holdout outcome.
+    The frozen edge (P - NO bid - fee) is mostly half the spread; these lines measure the model's disagreement
+    with the price itself. x has one row per eligible game (strike nearest 50%) and column p_ch."""
+    from readout import readout
+    out = ["\n**A1 mid-priced economics (secondary, pre-registered 2026-11-25)**\n"]
+    m1 = x[(x.p_ch - x.p_under_mkt - x.no_bid.map(lambda p: fee(p, 0.0175))) >= EDGE_MIN]
+    out.append(f"M1 maker (P_challenger − market mid − maker fee ≥ {EDGE_MIN:.2f}; rest at the NO bid): {len(m1)} of {n} games.\n")
+    out += readout(m1, n, "p_ch")
+    tk = x.dropna(subset=["no_ask_taker_2s"])
+    m2 = tk[(tk.p_ch - tk.no_ask_taker_2s - tk.no_ask_taker_2s.map(lambda p: fee(p, 0.07))) >= EDGE_MIN]
+    out.append(f"\nM2 taker (P_challenger − NO ask at +2 s − taker fee ≥ {EDGE_MIN:.2f}): {len(m2)} of {len(tk)} games with a taker quote.")
+    if len(m2):
+        net = 100 * (m2.under - m2.no_ask_taker_2s - m2.no_ask_taker_2s.map(lambda p: fee(p, 0.07)))
+        e, lo, hi = boot(net.to_numpy())
+        out.append(f"Net ¢ per contract (fills assumed at the quoted ask, size not checked): {e:+.2f} [{lo:+.2f}, {hi:+.2f}]; "
+                   f"per eligible game {net.sum() / max(len(tk), 1):+.3f}¢.")
+    return out
+
+
 def score(tag: str, d0: str, d1: str):
     if LOCK.exists():
         sys.exit(f"already scored: {LOCK.read_text()}")
@@ -145,6 +165,7 @@ def score(tag: str, d0: str, d1: str):
     from readout import readout  # report-only table added 2026-11-25 (RECONCILE.md); selection above unchanged
     out.append("\n**Forward readout (separate figures)**\n")
     out += readout(sel, n, "p_ch")
+    out += mid_priced_lines(x, n)
     md = "\n".join(out)
     (HERE / f"PRIMARY16_HOLDOUT_{d0}_{d1}.md").write_text(md)
     LOCK.write_text(f"scored {d0}..{d1} games={len(x)}\n")

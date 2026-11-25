@@ -9,3 +9,6 @@ frozen 2026-11-25T07:12:52Z before any holdout outcome; mto_panel.py amended wit
 f162adcfe1e1265cf19684a003692901ecef224ae88912cf83da8d353b93aa93  readout.py
 79522bc59f8f2ad30e5f4488484a8be73af14def4d8b1705232caa19e907560a  reconcile.py
 amended 2026-11-25T08:33:40Z: report-only forward readout (readout.py) added to primary16.score and forward_score; selection, coefficients, trigger unchanged; frozen_primary16.json and frozen_models.json unchanged
+fe178e84c9b99203756d93de3b5eb032b5466aad8358f8ca2cccd0191febdd48  PROTOCOL_PRIMARY16.md
+d8fbf73f9da6457c5cd4c034811402db1c9af258327d5ca6b768bd6f01d4718a  primary16.py
+amendment A1 2026-11-25T08:35:26Z: mid-priced M1/M2 secondary economics lines; frozen coefficients/selection/trigger unchanged; no holdout outcome read
