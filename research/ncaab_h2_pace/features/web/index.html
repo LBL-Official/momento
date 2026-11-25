@@ -32,7 +32,7 @@ tr.fam td{color:var(--acc);text-align:left;padding-top:10px}tr.f{cursor:pointer}
 </style>
 </head>
 <body>
-<header><h1>NCAAB UNDER · FEATURE LAB</h1><span class="sub">Buy NO on the over ladder · NO bid 25–60¢ · Halftime and 2H 20:00–15:00 · first signal · fill at NO bid (assumed)</span></header>
+<header><h1>NCAAB UNDER · FEATURE LAB</h1><button id="gpt" title="Copy the current view as markdown for ChatGPT (also downloads it)" style="margin-left:auto;order:3;background:#1b2633;color:#d7dde4;border:1px solid #4fb3ff;padding:6px 12px;cursor:pointer;font:inherit">Copy for ChatGPT</button><span id="gpt-msg" class="note" style="order:4"></span><span class="sub">Buy NO on the over ladder · NO bid 25–60¢ · Halftime and 2H 20:00–15:00 · first signal · fill at NO bid (assumed)</span></header>
 <div class="kpis" id="kpis"></div>
 <main>
 <aside>
@@ -50,6 +50,7 @@ tr.fam td{color:var(--acc);text-align:left;padding-top:10px}tr.f{cursor:pointer}
   <h3>Game state</h3>
   <select id="f-quad"><option value="">All</option><option value="expBO_isBO">Expected blowout, is blowout</option><option value="expBO_close">Expected blowout, close (≤7)</option><option value="expClose_isBO">Expected close, is blowout</option><option value="expClose_close">Expected close, close</option><option value="other">Other</option></select>
   <h3>Context</h3>
+  <select id="f-mid"><option value="">All conferences</option><option value="1">Mid-major only (no ACC/Big East/Big Ten/Big 12/SEC)</option><option value="0">High-major involved</option></select>
   <label><input type="checkbox" id="f-d1"> Both teams D-I</label>
   <label><input type="checkbox" id="f-neutral"> Neutral site only</label>
   <label><input type="checkbox" id="f-noneutral"> Exclude neutral</label>

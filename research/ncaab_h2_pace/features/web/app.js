@@ -3,6 +3,7 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 let D, COLS, IDX, ALL = [], VIEW = [], SEL = null, SORT = { k: "abs_r", dir: -1 };
+let LASTCORR = [], LASTBINS = null, LASTKPI = {};
 const PL = { paper_bgcolor: "#12161b", plot_bgcolor: "#12161b", font: { color: "#d7dde4", family: "ui-monospace,Menlo,monospace", size: 11 },
   margin: { l: 50, r: 16, t: 10, b: 40 }, xaxis: { gridcolor: "#222a33", zerolinecolor: "#33404d" }, yaxis: { gridcolor: "#222a33", zerolinecolor: "#33404d" } };
 const CFG = { displayModeBar: false, responsive: true };
@@ -49,6 +50,7 @@ function filtered() {
   const quad = $("#f-quad").value, d0 = $("#f-d0").value, d1 = $("#f-d1d").value;
   let rows = ALL.filter((r) => wins.includes(g(r, "window")) && g(r, "no_bid") >= pmin - 1e-9 && g(r, "no_bid") <= pmax + 1e-9
     && splits.includes(g(r, "split")) && (!quad || g(r, "state_quadrant") === quad)
+    && (!$("#f-mid").value || g(r, "mid_major") === +$("#f-mid").value)
     && (!$("#f-d1").checked || g(r, "d1_both") === 1) && (!$("#f-neutral").checked || g(r, "neutral") === 1)
     && (!$("#f-noneutral").checked || g(r, "neutral") !== 1) && (!$("#f-nomot").checked || g(r, "motivating") !== 1)
     && (!d0 || g(r, "sched_date") >= d0) && (!d1 || g(r, "sched_date") <= d1));
@@ -71,6 +73,7 @@ function kpis(rows) {
   const gid = rows.map((r) => g(r, "espn_id"));
   const ci = rows.length > 10 ? clusterBoot(gid, (ix) => mean(ix.map((i) => pnl[i])), 300) : [NaN, NaN];
   const m = rows.length ? mean(pnl) : NaN;
+  LASTKPI = { rows: rows.length, games, under: mean(u), mkt: mean(pm), nobid: mean(rows.map((r) => g(r, "no_bid"))), pnl: m, lo: ci[0], hi: ci[1] };
   $("#kpis").innerHTML = [["rows", rows.length], ["games", games], ["under rate", fmt(mean(u))], ["mkt P(under)", fmt(mean(pm))],
     ["mean NO bid", fmt(mean(rows.map((r) => g(r, "no_bid"))))],
     ["net ¢/contract", `<span class="${m >= 0 ? "pos" : "neg"}">${fmt(m, 2)}</span>`], ["95% CI (games)", `${fmt(ci[0], 2)} … ${fmt(ci[1], 2)}`]]
@@ -87,6 +90,7 @@ function corrTable(rows) {
     res.push({ fam, f, n: x.length, games: new Set(gid).size, r: pearson(x, y), rho: spearman(x, y), rex: pearson(pe.x, pe.y) });
   }
   res.forEach((d) => (d.abs_r = Math.abs(d.r) || 0));
+  LASTCORR = res;
   const fams = SORT.k === "fam" ? null : 1;
   const sorted = [...res].sort((a, b) => (SORT.k === "fam" ? 0 : (a[SORT.k] - b[SORT.k]) * SORT.dir));
   const bar = (v) => (Number.isNaN(v) ? "" : `<span class="bar" style="width:${Math.min(60, Math.abs(v) * 300)}px;background:${v >= 0 ? "var(--pos)" : "var(--neg)"}"></span>`);
@@ -134,6 +138,7 @@ function detail(rows) {
     { x: lab, y: pm, type: "scatter", mode: "lines+markers", name: "market P(under)", yaxis: "y2", line: { color: "#f2c14e", dash: "dot" } },
   ], { ...PL, barmode: "group", legend: { orientation: "h", y: 1.12 }, yaxis: { ...PL.yaxis, title: "¢/contract" },
     yaxis2: { overlaying: "y", side: "right", range: [0, 1], gridcolor: "rgba(0,0,0,0)", title: "rate" }, margin: { ...PL.margin, r: 50, t: 24 } }, CFG);
+  LASTBINS = { f, out, lab, n, gm, ur, pm, pnl, lo, hi, r, ci, rho };
   $("#d-bintab").innerHTML = `<tr><th>bin</th><th>rows</th><th>games</th><th>under</th><th>mkt P(u)</th><th>excess</th><th>net ¢</th><th>95% CI</th></tr>` +
     lab.map((l, i) => `<tr><td>${l}</td><td>${n[i]}</td><td>${gm[i]}</td><td>${fmt(ur[i])}</td><td>${fmt(pm[i])}</td><td>${fmt(ur[i] - pm[i])}</td><td class="${pnl[i] >= 0 ? "pos" : "neg"}">${fmt(pnl[i], 2)}</td><td>${fmt(lo[i], 1)} … ${fmt(hi[i], 1)}</td></tr>`).join("");
   const under = rows.filter((q) => g(q, f) != null && g(q, out) != null);
@@ -198,6 +203,64 @@ function heat(rows) {
   $("#htab").innerHTML = `<tr><th></th><th>${fx} cut 1</th><th>${fx} cut 2</th></tr><tr><td>${fx}</td><td>${fmt(qx[0], 2)}</td><td>${fmt(qx[1], 2)}</td></tr><tr><td>${fy}</td><td>${fmt(qy[0], 2)}</td><td>${fmt(qy[1], 2)}</td></tr>`;
 }
 
+// ---------------------------------------------------------------- ChatGPT export
+function filterText() {
+  const wins = $$(".f-win").filter((e) => e.checked).map((e) => e.value).join(", ");
+  const sp = $$(".f-sp").filter((e) => e.checked).map((e) => e.value).join(", ");
+  const ctx = [[null, $("#f-mid").selectedOptions[0].text], ["#f-d1", "both teams D-I"], ["#f-neutral", "neutral only"], ["#f-noneutral", "exclude neutral"], ["#f-nomot", "exclude motivating games"]]
+    .filter(([id]) => id === null || $(id).checked).map(([, t]) => t).join(", ");
+  return `windows ${wins}; rows ${$("#f-rows").selectedOptions[0].text}; NO bid ${$("#f-pmin").value}-${$("#f-pmax").value}c; ` +
+    `outcome ${$("#f-out").value}; splits ${sp}; game state ${$("#f-quad").selectedOptions[0].text}; ${ctx || "no context filters"}; ` +
+    `dates ${$("#f-d0").value || "start"}..${$("#f-d1d").value || "end"}`;
+}
+function tableToMd(el) {
+  const rows = [...el.querySelectorAll("tr")].map((tr) => [...tr.children].map((c) => c.innerText.trim().replace(/\|/g, "/")));
+  if (rows.length < 2) return [];
+  return ["| " + rows[0].join(" | ") + " |", "|" + rows[0].map(() => " --- |").join(""), ...rows.slice(1).map((r) => "| " + r.join(" | ") + " |")];
+}
+function exportMd() {
+  const out = $("#f-out").value, k = LASTKPI, L = [];
+  L.push("# NCAAB over-ladder NO (buy the under): feature lab export", "");
+  L.push("Trade: buy NO on Kalshi KXNCAAMBTOTAL (full-game total incl. OT) when the NO best bid is 25-60c, at halftime or 2H 20:00-15:00, " +
+    "first qualifying quote per game/strike/window. Fill ASSUMED at the NO bid (optimistic: real resting fills are adversely selected); maker fee 0.0175*P*(1-P).");
+  L.push("Data: Nov 2-23 2026 NCAA men's games from our archive. Exploratory: features were explored on these games; any rule needs fresh games (Nov 25+) " +
+    "to be confirmed. Strikes of one game are correlated, so read the games column.", "");
+  L.push(`Filters: ${filterText()}`, "");
+  L.push("| rows | games | under won | market P(under) | mean NO bid | net c/contract | 95% CI (games) |", "|---|---|---|---|---|---|---|");
+  L.push(`| ${k.rows} | ${k.games} | ${fmt(k.under)} | ${fmt(k.mkt)} | ${fmt(k.nobid)} | ${fmt(k.pnl, 2)} | ${fmt(k.lo, 2)} .. ${fmt(k.hi, 2)} |`, "");
+  L.push("Outcomes: pnl_c = net cents per contract; excess = 1{under} - market P(under) (positive = the under beat its price); under = 1/0; " +
+    "rem_minus_mkt = actual remaining points - market remaining; rem_rate_vs_pre = actual remaining pts/min / pregame pts/min.", "");
+  L.push(`## Correlations with ${out} (Pearson r, Spearman rho) and with excess, sorted by |r|`, "");
+  L.push("| feature | family | meaning | n | games | r | rho | r(excess) |", "|---|---|---|---|---|---|---|---|");
+  [...LASTCORR].sort((a, b) => (Math.abs(b.r) || 0) - (Math.abs(a.r) || 0)).forEach((d) =>
+    L.push(`| ${d.f} | ${d.fam} | ${D.families[d.fam][d.f]} | ${d.n} | ${d.games} | ${fmt(d.r)} | ${fmt(d.rho)} | ${fmt(d.rex)} |`));
+  L.push("", `Multiple testing: ${LASTCORR.length} features; at 95% about ${Math.round(LASTCORR.length * 0.05)} look 'significant' by chance alone.`, "");
+  if (LASTBINS) {
+    const b = LASTBINS;
+    L.push(`## Selected feature: ${b.f} by quintile (outcome ${b.out})`, "",
+      `Pearson r ${fmt(b.r)} [${fmt(b.ci[0])}, ${fmt(b.ci[1])}] game-clustered; Spearman ${fmt(b.rho)}`, "");
+    L.push("| bin | rows | games | under won | market P(under) | excess | net c | 95% CI |", "|---|---|---|---|---|---|---|---|");
+    b.lab.forEach((l, i) => L.push(`| ${l} | ${b.n[i]} | ${b.gm[i]} | ${fmt(b.ur[i])} | ${fmt(b.pm[i])} | ${fmt(b.ur[i] - b.pm[i])} | ${fmt(b.pnl[i], 2)} | ${fmt(b.lo[i], 1)} .. ${fmt(b.hi[i], 1)} |`));
+    L.push("");
+  }
+  stateTab(VIEW);
+  const q = tableToMd($("#qtab"));
+  if (q.length) L.push("## Expected vs actual game state", "", ...q, "");
+  L.push(`League constants (1H, this sample): PPP ${D.league.ppp_1h.toFixed(3)}, 3P% ${(100 * D.league.three_pct).toFixed(1)}%. Data built ${D.generated.slice(0, 16)}Z.`);
+  return L.join("\n");
+}
+async function copyGpt() {
+  const md = exportMd();
+  let ok = false;
+  try { await navigator.clipboard.writeText(md); ok = true; } catch (e) { /* clipboard may be blocked; the download still works */ }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" }));
+  a.download = `ncaab_under_lab_${new Date().toISOString().slice(0, 16).replace(/[:T-]/g, "")}.md`;
+  a.click();
+  $("#gpt-msg").textContent = ok ? "copied + downloaded" : "downloaded (clipboard blocked)";
+  setTimeout(() => ($("#gpt-msg").textContent = ""), 4000);
+}
+
 // ---------------------------------------------------------------- wiring
 let TAB = "corr";
 function refresh() {
@@ -218,6 +281,7 @@ async function main() {
   $("#h-y").innerHTML = feats.map((f) => `<option${f === "abs_margin" ? " selected" : ""}>${f}</option>`).join("");
   $("#lg").textContent = `League constants from this sample (1H): PPP ${D.league.ppp_1h.toFixed(3)}, 3P% ${(100 * D.league.three_pct).toFixed(1)}%. Data built ${D.generated.slice(0, 16)}Z.`;
   SEL = "anchor_weight";
+  $("#gpt").onclick = copyGpt;
   $$("aside input, aside select, #h-x, #h-y").forEach((e) => e.addEventListener("change", refresh));
   $$(".tabs button").forEach((b) => (b.onclick = () => { TAB = b.dataset.t; $$(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
     for (const t of ["corr", "anchor", "state", "heat"]) $("#t-" + t).hidden = t !== TAB; refresh(); }));

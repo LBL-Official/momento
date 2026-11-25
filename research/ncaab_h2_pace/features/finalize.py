@@ -123,9 +123,13 @@ def main():
         if c in d:
             d[c] = d[c].astype(float)
     d = d[d.plays_complete == 1]
+    meta = pd.read_parquet(Path.home() / "MomentoArchive/ncaab/h2pace/panel/meta.parquet")[["espn_id", "home_conf", "away_conf"]]
+    d = d.merge(meta, on="espn_id", how="left")
+    high = {"2", "4", "7", "8", "23"}   # ESPN conference ids: ACC, Big East, Big Ten, Big 12, SEC
+    d["mid_major"] = (~(d.home_conf.astype(str).isin(high) | d.away_conf.astype(str).isin(high))).astype(float)
     feats = [f for fam in FAMILIES.values() for f in fam if f in d]
     keep = ["espn_id", "title", "sched_date", "split", "window", "strike", "state_quadrant", "first_in_game",
-            "motivating", "final_total", "S", "m"] + feats + list(OUTCOMES)
+            "motivating", "mid_major", "final_total", "S", "m"] + feats + list(OUTCOMES)
     keep = list(dict.fromkeys(c for c in keep if c in d))
     out = d[keep].copy()
     num = out.select_dtypes("number").columns
