@@ -71,6 +71,11 @@ def main():
                f"{(s.pnl * q).sum() / q.sum() if q.sum() else float('nan'):+.2f}¢ (pass if lower bound > 0)\n")
     sm = s[s.mid_major]
     out.append(f"Secondary, mid-major: signals {len(sm)}, assumed-fill net {sm.pnl.mean() if len(sm) else float('nan'):+.2f}¢\n")
+    from readout import readout  # report-only table added 2026-11-25 (RECONCILE.md); selection above unchanged
+    out.append("\n**Forward readout, all games (separate figures)**\n")
+    out += readout(s, n_elig, "p_c")
+    out.append("\n**Forward readout, mid-major games**\n")
+    out += readout(sm, int(k[k.mid_major].espn_id.nunique()), "p_c")
     (HERE / f"{'SELFTEST' if a.selftest else 'FORWARD'}_{a.d0}_{a.d1}.md").write_text("\n".join(out))
     print("\n".join(out))
 

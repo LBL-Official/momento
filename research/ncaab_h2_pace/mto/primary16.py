@@ -142,6 +142,9 @@ def score(tag: str, d0: str, d1: str):
                    f"net ¢ per filled contract {(bench * q).sum() / q.sum() if q.sum() else float('nan'):+.2f}, "
                    f"net ¢ per eligible game {boot(pg)}")
         out.append("(tuples: mean, 95% CI low, high; ¢ per contract)")
+    from readout import readout  # report-only table added 2026-11-25 (RECONCILE.md); selection above unchanged
+    out.append("\n**Forward readout (separate figures)**\n")
+    out += readout(sel, n, "p_ch")
     md = "\n".join(out)
     (HERE / f"PRIMARY16_HOLDOUT_{d0}_{d1}.md").write_text(md)
     LOCK.write_text(f"scored {d0}..{d1} games={len(x)}\n")

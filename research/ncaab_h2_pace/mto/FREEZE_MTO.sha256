@@ -8,3 +8,8 @@ frozen fit + forward scorer 2026-11-25T06:33:23Z
 ff0396962483151cac0a1d1712f4f78e8c076ed13c3eb959db6e8354f63a1cd0  forward_score.py
 7150868ac321327212d6f6fd3586185f80c62cf48ac45aa96949d53d44e4c7a4  daily_forward.sh
 forward_score.py amended 2026-11-25T06:47:47Z: --selftest flag only (scoring logic unchanged); daily_forward.sh added
+981f5aa73b5bcfb198af8bf4232bd325517c794d36d137c6aa8cc17299e0d5f4  primary16.py
+0bc48111c25e308961b03ea0f4fafbb1db537d5f6bacd414eaa4a314a52729f9  forward_score.py
+f162adcfe1e1265cf19684a003692901ecef224ae88912cf83da8d353b93aa93  readout.py
+79522bc59f8f2ad30e5f4488484a8be73af14def4d8b1705232caa19e907560a  reconcile.py
+amended 2026-11-25T08:33:40Z: report-only forward readout (readout.py) added to primary16.score and forward_score; selection, coefficients, trigger unchanged; frozen_primary16.json and frozen_models.json unchanged
