@@ -1,0 +1,341 @@
+{
+ "available": true,
+ "event": "KXNCAAMBTOTAL-26NOV25UVAMARQ",
+ "rows_quotes": 12116,
+ "rows_prints": 1671,
+ "span_s": 3599,
+ "note": "FROZEN-HOLDOUT FIXTURE: not used for fitting, not in any aggregate",
+ "fees": {
+  "cost": 124.0,
+  "sales": 174.0,
+  "gross": 50.0,
+  "fee_each_leg_maker": [
+   0.88,
+   0.37,
+   1.28
+  ],
+  "modelled_total_maker": 2.53,
+  "implied_total_from_net_47.48": 2.52,
+  "implied_vs_modelled_gap": 0.01,
+  "all_taker_would_be": 10.08,
+  "consistent": true,
+  "note": "$124.00 cost and $174.00 sales are exact; net 47.48 implies 2.52 fees; ceil-per-leg maker fees give 2.53 (one cent of per-fill rounding)"
+ },
+ "candidates": [
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-129",
+   "strike": 128.5,
+   "prints": 296,
+   "n_lo_prints_29_32c": 11,
+   "contracts_lo": 390.1,
+   "contracts_at_or_below_30c": 4.0,
+   "first_lo_s": 3085,
+   "last_lo_s": 3109,
+   "n_hi_prints_55_61c_after_lo": 2,
+   "contracts_hi_after": 1.8,
+   "contracts_at_or_above_58c_after": 0.0,
+   "first_hi_after_s": 3596
+  }
+ ],
+ "prints_near_47c": [
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-129",
+   "contracts_46_47.5c": 1614.1,
+   "first_s": 2975
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-125",
+   "contracts_46_47.5c": 721.6,
+   "first_s": 2758
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-133",
+   "contracts_46_47.5c": 632.5,
+   "first_s": 3069
+  }
+ ],
+ "per_strike_hour_summary": [
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-101",
+   "prints": 3,
+   "contracts": 1561.0,
+   "min_no_px": 0.01,
+   "max_no_px": 0.05,
+   "contracts_le_30c": 1561.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 0.0,
+   "contracts_ge_58c": 0.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-105",
+   "prints": 3,
+   "contracts": 67.5,
+   "min_no_px": 0.01,
+   "max_no_px": 0.03,
+   "contracts_le_30c": 67.5,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 0.0,
+   "contracts_ge_58c": 0.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-109",
+   "prints": 18,
+   "contracts": 2247.3,
+   "min_no_px": 0.01,
+   "max_no_px": 0.39,
+   "contracts_le_30c": 2230.3,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 0.0,
+   "contracts_ge_58c": 0.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-113",
+   "prints": 44,
+   "contracts": 2461.3,
+   "min_no_px": 0.02,
+   "max_no_px": 0.41,
+   "contracts_le_30c": 2402.3,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 0.0,
+   "contracts_ge_58c": 0.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-117",
+   "prints": 21,
+   "contracts": 2037.5,
+   "min_no_px": 0.04,
+   "max_no_px": 0.29,
+   "contracts_le_30c": 2037.5,
+   "contracts_29_32.5c": 166.8,
+   "contracts_ge_56c": 0.0,
+   "contracts_ge_58c": 0.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-121",
+   "prints": 86,
+   "contracts": 4395.1,
+   "min_no_px": 0.08,
+   "max_no_px": 0.42,
+   "contracts_le_30c": 1705.5,
+   "contracts_29_32.5c": 62.5,
+   "contracts_ge_56c": 0.0,
+   "contracts_ge_58c": 0.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-125",
+   "prints": 448,
+   "contracts": 44539.2,
+   "min_no_px": 0.19,
+   "max_no_px": 0.53,
+   "contracts_le_30c": 1080.3,
+   "contracts_29_32.5c": 3092.3,
+   "contracts_ge_56c": 0.0,
+   "contracts_ge_58c": 0.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-129",
+   "prints": 296,
+   "contracts": 25987.6,
+   "min_no_px": 0.3,
+   "max_no_px": 0.7,
+   "contracts_le_30c": 4.0,
+   "contracts_29_32.5c": 390.1,
+   "contracts_ge_56c": 5166.8,
+   "contracts_ge_58c": 4614.9
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-133",
+   "prints": 290,
+   "contracts": 19722.4,
+   "min_no_px": 0.44,
+   "max_no_px": 0.87,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 13465.5,
+   "contracts_ge_58c": 13451.9
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-137",
+   "prints": 62,
+   "contracts": 5678.9,
+   "min_no_px": 0.61,
+   "max_no_px": 0.88,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 5678.9,
+   "contracts_ge_58c": 5678.9
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-140",
+   "prints": 62,
+   "contracts": 7066.0,
+   "min_no_px": 0.71,
+   "max_no_px": 0.93,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 7066.0,
+   "contracts_ge_58c": 7066.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-143",
+   "prints": 61,
+   "contracts": 7182.4,
+   "min_no_px": 0.78,
+   "max_no_px": 0.93,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 7182.4,
+   "contracts_ge_58c": 7182.4
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-146",
+   "prints": 29,
+   "contracts": 1355.8,
+   "min_no_px": 0.8,
+   "max_no_px": 0.96,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 1355.8,
+   "contracts_ge_58c": 1355.8
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-148",
+   "prints": 39,
+   "contracts": 2036.0,
+   "min_no_px": 0.83,
+   "max_no_px": 0.96,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 2036.0,
+   "contracts_ge_58c": 2036.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-149",
+   "prints": 9,
+   "contracts": 516.0,
+   "min_no_px": 0.86,
+   "max_no_px": 0.94,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 516.0,
+   "contracts_ge_58c": 516.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-150",
+   "prints": 24,
+   "contracts": 2439.1,
+   "min_no_px": 0.87,
+   "max_no_px": 0.97,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 2439.1,
+   "contracts_ge_58c": 2439.1
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-151",
+   "prints": 33,
+   "contracts": 956.0,
+   "min_no_px": 0.87,
+   "max_no_px": 0.99,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 956.0,
+   "contracts_ge_58c": 956.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-152",
+   "prints": 58,
+   "contracts": 2077.0,
+   "min_no_px": 0.88,
+   "max_no_px": 0.99,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 2077.0,
+   "contracts_ge_58c": 2077.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-154",
+   "prints": 45,
+   "contracts": 3052.7,
+   "min_no_px": 0.88,
+   "max_no_px": 0.97,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 3052.7,
+   "contracts_ge_58c": 3052.7
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-157",
+   "prints": 12,
+   "contracts": 928.6,
+   "min_no_px": 0.91,
+   "max_no_px": 0.98,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 928.6,
+   "contracts_ge_58c": 928.6
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-160",
+   "prints": 8,
+   "contracts": 231.1,
+   "min_no_px": 0.93,
+   "max_no_px": 0.98,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 231.1,
+   "contracts_ge_58c": 231.1
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-163",
+   "prints": 5,
+   "contracts": 213.0,
+   "min_no_px": 0.96,
+   "max_no_px": 0.99,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 213.0,
+   "contracts_ge_58c": 213.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-167",
+   "prints": 3,
+   "contracts": 162.1,
+   "min_no_px": 0.98,
+   "max_no_px": 0.99,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 162.1,
+   "contracts_ge_58c": 162.1
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-171",
+   "prints": 6,
+   "contracts": 247.0,
+   "min_no_px": 0.92,
+   "max_no_px": 0.99,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 247.0,
+   "contracts_ge_58c": 247.0
+  },
+  {
+   "ticker": "KXNCAAMBTOTAL-26NOV25UVAMARQ-175",
+   "prints": 6,
+   "contracts": 386.0,
+   "min_no_px": 0.99,
+   "max_no_px": 0.99,
+   "contracts_le_30c": 0.0,
+   "contracts_29_32.5c": 0.0,
+   "contracts_ge_56c": 386.0,
+   "contracts_ge_58c": 386.0
+  }
+ ],
+ "hour_window_utc": [
+  "2026-11-25 19:00:00.319918451",
+  "2026-11-25 19:59:59.321798458"
+ ],
+ "unambiguous": false,
+ "full_size_candidates": [],
+ "verdict": "0 strikes could carry the full-size round trip; strike not identified"
+}
