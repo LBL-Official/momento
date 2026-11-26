@@ -6,7 +6,7 @@ from collections import deque
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import httpx, os, math, collections
-import calc, house, scalp, dists, orders, autobot, autoreport
+import calc, house, scalp, dists, orders, autobot, autoreport, lots, exits
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -32,7 +32,11 @@ def fnum(x):
     except (TypeError, ValueError): return None
 
 async def get(url, params=None):
-    r = await http.get(url, params=params); r.raise_for_status(); return r.json()
+    for attempt in range(3):
+        r = await http.get(url, params=params)
+        if r.status_code == 429 and attempt < 2:                     # rate limited: back off briefly instead of failing the caller
+            await asyncio.sleep(min(2.5, float(r.headers.get("Retry-After", 1)) + 0.2 * attempt)); continue
+        r.raise_for_status(); return r.json()
 
 def parse_teams(rules: str):
     m = re.search(r"in the (.+?) vs\.? (.+?) men'?s college basketball game", rules or "")
@@ -544,21 +548,22 @@ async def house_bt(): return house.backtest()
 
 
 # ----------------------------------------------------------------------------------------------- decision ladder
-_books: dict = {}
-async def fetch_books(tickers):
-    """Batch order books (cached 2 s). Returns ticker -> {yes:[(p,q)], no:[(p,q)]} best-first."""
-    now = time.time(); need = [t for t in tickers if t not in _books or now - _books[t][0] > 2]
+_books: dict = {}; _dbooks: dict = {}
+async def fetch_books(tickers, base=None):
+    """Batch order books (cached 2 s). Returns ticker -> {yes:[(p,q)], no:[(p,q)]} best-first. base=None: production; pass orders.api_base() for the demo exchange."""
+    base = base or KALSHI; cache = _books if base == KALSHI else _dbooks
+    now = time.time(); need = [t for t in tickers if t not in cache or now - cache[t][0] > 2]
     for i in range(0, len(need), 40):
         chunk = need[i:i + 40]
         try:
-            r = await get(f"{KALSHI}/markets/orderbooks", [("tickers", t) for t in chunk])
+            r = await get(f"{base}/markets/orderbooks", [("tickers", t) for t in chunk])
             for ob in r.get("orderbooks", []):
                 f = ob.get("orderbook_fp") or {}
-                _books[ob["ticker"]] = (now, {"yes": sorted(([float(p), float(q)] for p, q in f.get("yes_dollars") or []), reverse=True),
+                cache[ob["ticker"]] = (now, {"yes": sorted(([float(p), float(q)] for p, q in f.get("yes_dollars") or []), reverse=True),
                                               "no": sorted(([float(p), float(q)] for p, q in f.get("no_dollars") or []), reverse=True)})
         except Exception as ex:
             S["book_err"] = repr(ex)
-    return {t: _books[t][1] for t in tickers if t in _books}
+    return {t: cache[t][1] for t in tickers if t in cache}
 
 def sd_if_supported(d):
     w68 = (d.q(.84) - d.q(.16)) / 2
@@ -788,7 +793,15 @@ def _guard(request: Request, need_token: bool = True):
 
 def _is_int(x): return isinstance(x, int) and not isinstance(x, bool)
 
-async def _order_ctx(req: dict) -> dict:
+_mkt_cache: dict = {}
+async def _fetch_one_book(t, base):
+    cache = _books if base == KALSHI else _dbooks
+    try:
+        r = await get(f"{base}/markets/{t}/orderbook"); f = r.get("orderbook_fp") or {}
+        cache[t] = (time.time(), {"yes": sorted(([float(p), float(q)] for p, q in f.get("yes_dollars") or []), reverse=True), "no": sorted(([float(p), float(q)] for p, q in f.get("no_dollars") or []), reverse=True)})
+    except Exception as ex: S["book_err"] = repr(ex)
+
+async def _order_ctx(req: dict, fresh: bool = False) -> dict:
     """Fresh, server-side facts for the gates. Nothing here is taken from the browser except what the user asked for."""
     now = time.time(); t = req["ticker"]; ev, rung = find_contract(t); g = match(ev) if ev else None
     ident_ok, why = True, None
@@ -799,7 +812,9 @@ async def _order_ctx(req: dict) -> dict:
     best_ask_c = None; best_bid_c = None; book_age = None; dtick = rung.get("tick") if rung else None
     if rung and orders.demo():          # DEMO: the order goes to the demo exchange, so identity, tick and crossing are checked against the DEMO market and book
         try:
-            dm = (await get(f"{orders.api_base()}/markets/{t}")).get("market") or {}
+            mc = _mkt_cache.get(t)
+            if mc and time.time() - mc[0] < 30: dm = mc[1]
+            else: dm = (await get(f"{orders.api_base()}/markets/{t}")).get("market") or {}; _mkt_cache[t] = (time.time(), dm)
             if not dm: ident_ok, why = False, "ticker is not listed on the demo exchange"
             elif abs((dm.get("floor_strike") or -1) - rung["strike"]) > 1e-9: ident_ok, why = False, f"demo strike {dm.get('floor_strike')} != {rung['strike']}"
             elif dm.get("status") not in (None, "active"): ident_ok, why = False, f"demo market status {dm.get('status')}"
@@ -807,10 +822,12 @@ async def _order_ctx(req: dict) -> dict:
         except Exception as ex:
             ident_ok, why = False, f"demo market lookup failed: {ex!r}"[:120]
     if rung:
-        r = await get(f"{orders.api_base()}/markets/{t}/orderbook"); f = r.get("orderbook_fp") or {}
-        yb = sorted((float(p) for p, _q in f.get("yes_dollars") or []), reverse=True)
-        best_ask_c = round(100 * (1 - yb[0])) if yb else None; book_age = time.time() - now
-        nbids = sorted((float(p) for p, _q in f.get("no_dollars") or []), reverse=True); best_bid_c = round(100 * nbids[0]) if nbids else None
+        base = orders.api_base(); cache = _books if base == KALSHI else _dbooks; c0 = cache.get(t)
+        if fresh or not c0 or time.time() - c0[0] > 1.0: await _fetch_one_book(t, base)
+        c0 = cache.get(t); f = {"yes_dollars": [[p, q] for p, q in (c0[1]["yes"] if c0 else [])], "no_dollars": [[p, q] for p, q in (c0[1]["no"] if c0 else [])]}
+        yb = sorted((float(p) for p, _q in f["yes_dollars"]), reverse=True)
+        best_ask_c = round(100 * (1 - yb[0])) if yb else None; book_age = (time.time() - c0[0]) if c0 else None
+        nbids = sorted((float(p) for p, _q in f["no_dollars"]), reverse=True); best_bid_c = round(100 * nbids[0]) if nbids else None
     score_age, timeout = None, False
     if g:
         kx = g.get("kx") or {}; timeout = bool(kx.get("timeout"))
@@ -886,12 +903,27 @@ async def orders_ep(request: Request, ticker: str | None = None):
 AUTO = {"enabled": os.environ.get("MOMENTO_NCAAB_AUTO") == "1" and orders.demo(), "paused": False, "hash": None, "cfg": None, "orders": [], "day": None, "n_today": 0,
         "decisions": collections.deque(maxlen=60), "stale_cancelled": False, "err": None, "last_log": {}, "stats": {}, "last_pass": None, "loaded": False, "games": {}}
 
+AUTO.update({"legacy": set(), "meta": {}, "snap": {}, "active": set(), "lifecycle": {}, "pending": {}, "last_taker": {}, "unexecuted": {}})
+
+def _load_legacy():
+    """Explicit reconciliation of earlier segments: order ids our own order logs recorded (man- namespace) are this strategy's; manual-ticket orders are NOT."""
+    try:
+        for f in sorted(autobot.LOG_DIR.glob("order-*.jsonl")):
+            for line in f.read_text().splitlines():
+                r = json.loads(line)
+                if r.get("order_id"):
+                    AUTO["legacy"].add(r["order_id"]); AUTO["active"].add(r["ticker"]); AUTO["meta"][r["order_id"]] = {"hash": r.get("hash"), "signal": r.get("why")}
+    except Exception: pass
+
 def _stat(h): return AUTO["stats"].setdefault(h, {"orders": 0, "takes": 0, "cancels": 0, "refused": 0, "filled_qty": 0.0, "settled_tickers": 0, "net_usd": 0.0})
 
 async def auto_loop():
     if not AUTO["enabled"]: return
+    _load_legacy()
     while True:
-        try: await _auto_pass(); AUTO["err"] = None
+        try:
+            cfg0 = autobot.load_params()["params"]
+            await (_auto_pass_v2() if cfg0.get("exit_controller") else _auto_pass()); AUTO["err"] = None
         except Exception as ex: AUTO["err"] = repr(ex)[:240]
         await asyncio.sleep((AUTO["cfg"] or {}).get("loop_s", 4))
 
@@ -972,6 +1004,147 @@ async def _auto_resolve(now):
         o_ = autobot.ticker_outcome(d.get("fills", []), ids, m["result"]); done.add(t); h = next((o["hash"] for o in AUTO["orders"] if o["ticker"] == t), None)
         s_ = _stat(h); s_["settled_tickers"] += 1; s_["net_usd"] += o_["net_usd"]; s_["filled_qty"] += o_["contracts"]
         autobot.log("outcome", {"ticker": t, "result": m["result"], **o_, "hash": h})
+
+
+# ---- V2: lifecycle exit controller on bot-OWNED lots (exit_controller = 1) -------------------------------------------------
+async def _owned_snapshot(t, force=False):
+    c = AUTO["snap"].get(t)
+    if c and not force and time.time() - c[0] < 6: return c[1], c[2], c[3]
+    hist = await asyncio.to_thread(orders.order_history, t); fl = await asyncio.to_thread(orders.fills_for, t)
+    ids = {o["order_id"] for o in hist if lots.owned(o["client_order_id"], o["order_id"], AUTO["legacy"])}
+    ls = lots.rebuild(fl, ids, {i: AUTO["meta"].get(i, {}) for i in ids}).get(t, {"lots": [], "owned_qty": 0.0, "cost_usd": 0.0, "basis_c": None, "closed": [], "sold_qty": 0.0, "realized_usd": 0.0, "first_ts": None, "fills": 0})
+    resting = [o for o in hist if o["status"] == "resting" and o["order_id"] in ids]
+    AUTO["snap"][t] = (time.time(), ls, resting, hist); return ls, resting, hist
+
+def _pending_sell(t, now):
+    AUTO["pending"][t] = [(q, ts) for q, ts in AUTO["pending"].get(t, []) if now - ts < 6]; return sum(q for q, _ts in AUTO["pending"][t])
+
+async def _place(kind, g, ev, t, price_c, qty, cfg, h, now, why, ctx=None):
+    rung = next((r for r in ev["rungs"] if r["ticker"] == t), None)
+    if not rung: return None
+    ctx = ctx if (ctx and not kind.startswith("ioc")) else await _order_ctx({"ticker": t, "gid": g["id"], "strike": rung["strike"], "price_c": price_c, "qty": qty}, fresh=kind.startswith("ioc"))
+    bk_key = (t, kind, price_c, qty)
+    if now - AUTO.setdefault("backoff", {}).get(bk_key, 0) < 20: return None                  # the exchange refused this exact order recently: do not hammer it
+    why_not = orders.gates({**ctx, "kind": kind, "qty": qty, "price_c": price_c})
+    if why_not:
+        _stat(h)["refused"] += 1; AUTO["unexecuted"][t] = {"kind": kind, "qty": qty, "price_c": price_c, "reasons": why_not, "ts": now}
+        autobot.log("refused", {"kind": kind, "ticker": t, "price_c": price_c, "qty": qty, "reasons": why_not, "hash": h, "why": why}); return None
+    ok, _w = orders.rate_ok(per_min=cfg["max_orders_per_min"], gap_s=0.2)
+    if not ok: return None
+    res = await asyncio.to_thread(orders.send_order, kind, t, price_c, qty, ctx["arming"], cfg["order_expiry_s"], h)
+    AUTO["n_today"] += 1; st_ = _stat(h); st_["orders"] += 1; st_["takes"] += 1 if kind.startswith("ioc") else 0; AUTO["active"].add(t)
+    if res.get("order_id"): AUTO["meta"][res["order_id"]] = {"hash": h, "signal": why}
+    if kind in ("ioc_sell_no", "maker_sell_no") and res.get("ok"): AUTO["pending"].setdefault(t, []).append((qty, now))
+    if kind == "ioc_sell_no": AUTO["last_taker"][t] = now
+    AUTO["snap"].pop(t, None)                                                   # force a fresh read of fills/orders next pass
+    if not res.get("ok"): AUTO["backoff"][bk_key] = now
+    if not res.get("ok"): AUTO["unexecuted"][t] = {"kind": kind, "qty": qty, "price_c": price_c, "reasons": [str(res.get("messages"))[:160]], "ts": now}
+    else: AUTO["unexecuted"].pop(t, None)
+    autobot.log("order", {"kind": kind, "ticker": t, "price_c": price_c, "qty": qty, "order_id": res.get("order_id"), "client_order_id": res.get("client_order_id"), "ok": res.get("ok"), "filled": res.get("filled"),
+                          "remaining": res.get("remaining"), "why": why, "hash": h, "elapsed": g.get("elapsed"), "messages": res.get("messages")})
+    return res
+
+async def _exit_pass(ev, g, cfg, h, now, flags):
+    """Exits first. For every ticker where this strategy owns inventory: capabilities -> exit_plan -> execute (cancels, then placements)."""
+    mine = [r["ticker"] for r in ev["rungs"] if r["ticker"] in AUTO["active"]]
+    if not mine: return
+    busy = []
+    for t in mine:
+        ls_, rs_, _h = await _owned_snapshot(t)
+        if ls_["owned_qty"] >= 1e-9 or rs_ or ls_.get("sold_qty", 0) > 1e-9: busy.append(t)
+    books = await fetch_books(busy, base=orders.api_base()) if busy else {}
+    for t in mine:
+        ls, resting, hist = await _owned_snapshot(t); bk = books.get(t)
+        rung = next(r for r in ev["rungs"] if r["ticker"] == t)
+        if ls["owned_qty"] < 1e-9 and not resting:                               # nothing owned, nothing working: no further API calls for this ticker
+            if ls.get("sold_qty", 0) > 1e-9:
+                AUTO["lifecycle"][t] = {"ticker": t, "strike": rung["strike"], "game": f"{g['away']['abbr']}@{g['home']['abbr']}", "state": "flat", "owned_qty": 0.0, "basis_c": None, "cost_usd": 0.0, "realized_usd": ls["realized_usd"],
+                                        "sold_qty": ls["sold_qty"], "target_c": cfg["tp_target_c"], "next": "flat (all owned lots sold)", "offers": [], "cap_reason": [], "t": now}
+            else: AUTO["lifecycle"].pop(t, None)
+            continue
+        offers = [o for o in resting if o["kind"] == "offer"]; bids_r = [o for o in resting if o["kind"] == "bid"]
+        bids = [(p, q) for p, q in (bk["no"] if bk else [])]; ybs = (bk["yes"] if bk else [])
+        best_bid_c = round(100 * bids[0][0]) if bids else None; best_ask_c = round(100 * (1 - ybs[0][0])) if ybs else None
+        ctx = await _order_ctx({"ticker": t, "gid": g["id"], "strike": rung["strike"], "price_c": best_bid_c or 50, "qty": 1})
+        kage = now - S["kalshi_ts"] if S["kalshi_ts"] else 999; eage = now - S["espn_ts"] if S["espn_ts"] else 999
+        sa = ctx.get("score_age_s"); score_stale = (sa is None or sa > orders.LIMITS["score_age_s"]) and not ctx.get("timeout")
+        cap = exits.capabilities(paused=AUTO["paused"] and not orders.DISARM_FILE.exists(), disarmed=orders.DISARM_FILE.exists(), score_stale=score_stale, ladder_stale=kage > 8 or eage > 12,
+                                 book_stale=(ctx.get("book_age_s") or 99) > orders.LIMITS["book_age_s"], market_ok=bool(ctx.get("identity_ok")), allow_new_bids=bool(cfg["allow_new_bids"]),
+                                 allow_maker_exits=bool(cfg["allow_maker_exits"]), allow_taker_exits=bool(cfg["allow_reduce_only_taker_exits"]))
+        pend = _pending_sell(t, now)
+        pl = exits.exit_plan(ticker=t, lots=ls, bids=bids, best_bid_c=best_bid_c, best_ask_c=best_ask_c, resting_offers=offers, pending_sell_qty=pend, pending_cancel_ids=set(),
+                             elapsed=g.get("elapsed"), period=g.get("period") or 1, cap=cap, cfg=cfg, now=now)
+        info = pl["info"]; lt = AUTO["last_taker"].get(t)
+        AUTO["lifecycle"][t] = {"ticker": t, "strike": rung["strike"], "game": f"{g['away']['abbr']}@{g['home']['abbr']}", "state": exits.lifecycle(ls["owned_qty"], len(bids_r), sum(o["remaining"] for o in offers), ls.get("sold_qty", 0.0), lt, now),
+                                "owned_qty": ls["owned_qty"], "basis_c": ls.get("basis_c"), "cost_usd": ls.get("cost_usd"), "realized_usd": ls.get("realized_usd", 0.0), "sold_qty": ls.get("sold_qty", 0.0),
+                                "liq_net_usd": info.get("liq_net_usd"), "liq_depth_qty": info.get("liq_depth_qty"), "shortfall": info.get("shortfall"), "target_c": cfg["tp_target_c"], "hold_s": info.get("hold_s"),
+                                "next": info.get("next"), "offers": [{"price_c": o["price_c"], "remaining": o["remaining"]} for o in offers], "bids_resting": len(bids_r), "caps": {k: v for k, v in cap.items() if k != "reason"},
+                                "cap_reason": cap["reason"], "unexecuted": AUTO["unexecuted"].get(t), "prod_best_bid_c": round(100 * rung["no_bid"]) if rung.get("no_bid") is not None else None,
+                                "demo_best_bid_c": best_bid_c, "demo_best_ask_c": best_ask_c, "t": now}
+        if cap["cancel_bids"]:
+            for o in bids_r:
+                res = await asyncio.to_thread(orders.cancel, t, o["order_id"]); _stat(h)["cancels"] += 1; autobot.log("cancel", {"ticker": t, "order_id": o["order_id"], "why": "capability: " + ",".join(cap["reason"]), "ok": res.get("ok"), "hash": h})
+        for a_ in sorted(pl["actions"], key=lambda a: (a["type"] != "cancel", a.get("prio", 9))):
+            if a_["type"] == "cancel":
+                res = await asyncio.to_thread(orders.cancel, t, a_["order_id"]); _stat(h)["cancels"] += 1; autobot.log("cancel", {**a_, "ok": res.get("ok"), "hash": h})
+            else:
+                await _place(a_["kind"], g, ev, t, a_["price_c"], a_["qty"], cfg, h, now, a_["why"], ctx)
+        if pl["actions"] or now - AUTO["last_log"].get(t, 0) > 30:
+            autobot.log("exit_plan", {"ticker": t, "info": info, "actions": pl["actions"], "caps": cap, "hash": h, "books": {"prod_best_bid_c": AUTO["lifecycle"][t]["prod_best_bid_c"], "demo_best_bid_c": best_bid_c, "demo_best_ask_c": best_ask_c}})
+            AUTO["last_log"][t] = now
+
+async def _auto_pass_v2():
+    lp = autobot.load_params(); cfg, h = lp["params"], lp["hash"]
+    if h != AUTO["hash"]: autobot.log("params_active", {"hash": h, "params": cfg}); AUTO["hash"] = h; AUTO["cfg"] = cfg
+    now = time.time(); a = orders.arming(now); AUTO["last_pass"] = now
+    AUTO["paused"] = autobot.PAUSE_FILE.exists() or a["mode"] not in ("DEMO",)
+    day = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
+    if AUTO["day"] != day: AUTO["day"], AUTO["n_today"] = day, 0
+    await _auto_resolve_v2(now)
+    kage = now - S["kalshi_ts"] if S["kalshi_ts"] else 999; eage = now - S["espn_ts"] if S["espn_ts"] else 999
+    for ev in list(S["events"].values()):
+        g = match(ev)
+        if not g or g["state"] != "in": continue
+        await _exit_pass(ev, g, cfg, h, now, None)                                  # exits first, always
+        stale = kage > 8 or eage > 12
+        if AUTO["paused"] or stale or not cfg["allow_new_bids"] or AUTO["n_today"] >= cfg["daily_order_cap"]:
+            rest = [o for t in {r["ticker"] for r in ev["rungs"]} & AUTO["active"] for o in (AUTO["snap"].get(t) or (0, 0, [], []))[2] if o["kind"] == "bid"]
+            for o in rest: await asyncio.to_thread(orders.cancel, o["ticker"], o["order_id"]); _stat(h)["cancels"] += 1
+            continue
+        L = await ladder(g["id"], 1, ev["event"])
+        if not L.get("ok"): continue
+        rows = _game_rows(ev, L); inv = {}; resting = []
+        for t in [r["ticker"] for r in ev["rungs"] if r["ticker"] in AUTO["active"]]:
+            ls, rs, _h = await _owned_snapshot(t); inv[t] = {"no_held": ls["owned_qty"], "cost_usd": ls.get("cost_usd", 0.0)}; resting += rs
+        pl = autobot.plan({"gid": g["id"], "elapsed": g.get("elapsed"), "period": g.get("period") or 1}, rows, inv, resting, cfg, now, exits_external=True)
+        note = {"gid": g["id"], "game": f"{g['away']['abbr']}@{g['home']['abbr']}", "score": f"{g['away']['score']}-{g['home']['score']}", "clock": g.get("clock"), "elapsed": g.get("elapsed"), "n_actions": len(pl["actions"]),
+                "state": pl["notes"].get("state"), "inv_cost_usd": pl["notes"].get("inv_cost_usd"), "budget_left_usd": pl["notes"].get("budget_left_usd"), "hash": h}
+        AUTO["games"][g["id"]] = {**note, "quotes": pl["notes"].get("quotes"), "t": now}; AUTO["decisions"].appendleft({**note, "t": now})
+        if pl["actions"] or now - AUTO["last_log"].get(g["id"], 0) > 30: autobot.log("plan", {**note, "actions": pl["actions"][:20], "quotes": pl["notes"].get("quotes")}); AUTO["last_log"][g["id"]] = now
+        for a_ in pl["actions"][:14]:
+            if a_["type"] == "cancel":
+                res = await asyncio.to_thread(orders.cancel, a_.get("ticker"), a_["order_id"]); _stat(h)["cancels"] += 1; autobot.log("cancel", {**a_, "ok": res.get("ok"), "hash": h})
+            else: await _place(a_["kind"], g, ev, a_["ticker"], a_["price_c"], a_["qty"], cfg, h, now, a_["why"])
+
+async def _auto_resolve_v2(now):
+    """Settlement: realized round trips (spread capture) + the settlement of any lot still open (carry) from OUR fills, once the market has a result."""
+    if now - AUTO.get("last_resolve", 0) < 60: return
+    AUTO["last_resolve"] = now; done = AUTO.setdefault("settled", set())
+    for t in list(AUTO["active"] - done):
+        m = (await get(f"{orders.api_base()}/markets/{t}")).get("market") or {}
+        res = m.get("result") or ""
+        if res not in ("yes", "no"): continue
+        ls, _r, _h = await _owned_snapshot(t, force=True)
+        carry = sum(l["remaining"] * ((100 - l["price_c"] - l["fee_per_c"]) if res == "no" else -(l["price_c"] + l["fee_per_c"])) / 100 for l in ls["lots"] if l["remaining"] > 1e-9)
+        h = next((l.get("strategy") for l in ls["lots"] if l.get("strategy")), None); s_ = _stat(h); done.add(t)
+        s_["settled_tickers"] += 1; s_["net_usd"] += ls["realized_usd"] + carry; s_["filled_qty"] += sum(l["qty0"] for l in ls["lots"])
+        autobot.log("outcome", {"ticker": t, "result": res, "bought_qty": sum(l["qty0"] for l in ls["lots"]), "sold_qty": ls.get("sold_qty", 0.0), "realized_roundtrips_usd": ls["realized_usd"], "settlement_carry_usd": carry,
+                                "net_usd": ls["realized_usd"] + carry, "fees_model_usd": sum(l["fee_usd"] for l in ls["lots"]), "hash": h})
+
+@app.get("/api/auto/lots")
+async def auto_lots(request: Request):
+    _guard(request, need_token=False)
+    return {"lots": sorted(AUTO["lifecycle"].values(), key=lambda x: -x["t"]), "unexecuted": AUTO["unexecuted"], "legacy_orders": len(AUTO["legacy"]), "namespace": orders.NAMESPACE}
 
 def _auto_status():
     cfg = AUTO["cfg"] or (autobot.load_params()["params"] if autobot.PARAMS_FILE.exists() else {})

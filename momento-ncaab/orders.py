@@ -20,6 +20,7 @@ ARMED_FILE = HOME / ".kalshi" / "ncaab-armed.json"
 DISARM_FILE = HOME / ".kalshi" / "ncaab-DISARM"
 AUDIT_DIR = HOME / "MomentoArchive" / "momento-ncaab" / "orders"
 TOKEN = secrets.token_urlsafe(24)
+NAMESPACE = "mm1-"          # this strategy's client_order_id prefix (see lots.py): mm1-<params hash>-<random>  (dots are rejected by the exchange)
 ALLOWED_HOSTS = {"127.0.0.1:3751", "localhost:3751"}
 STAGE_TTL_S, EXPIRY_S = 10.0, 120
 LIMITS = {"ladder_age_s": 5.0, "book_age_s": 3.0, "espn_poll_age_s": 10.0, "score_age_s": 25.0}
@@ -92,12 +93,14 @@ def gates(c: dict) -> list[str]:
         if bb is None or p != bb: r.append(f"taker sell must equal the current NO bid ({bb}¢), got {p}¢")
         if (c.get("book_age_s") or 99) > 1.5: r.append("book too old for a taker order (>1.5 s)")
     else: r.append(f"unknown order kind {kind}")
+    is_exit = kind in ("maker_sell_no", "ioc_sell_no")
     for k, lim, lab in (("ladder_age_s", LIMITS["ladder_age_s"], "Kalshi ladder"), ("book_age_s", LIMITS["book_age_s"], "order book"), ("espn_poll_age_s", LIMITS["espn_poll_age_s"], "ESPN poll")):
+        if is_exit and k != "book_age_s": continue
         v = c.get(k)
         if v is None or v > lim: r.append(f"{lab} data is {'missing' if v is None else f'{v:.1f}s old'} (limit {lim:g}s)")
     st = c.get("state")
     if st == "post": r.append("game is final")
-    elif st == "in":
+    elif st == "in" and not is_exit:
         sa = c.get("score_age_s")
         if sa is None: r.append("score/clock source age unknown")
         elif sa > LIMITS["score_age_s"] and not c.get("timeout"): r.append(f"score/clock is {sa:.0f}s old (limit {LIMITS['score_age_s']:g}s outside a timeout)")
@@ -115,29 +118,28 @@ def order_body(ticker: str, price_c: int, qty: int, expires: int) -> dict:
 
 KINDS = {"maker_buy_no": ("ask", "good_till_canceled", True, False), "maker_sell_no": ("bid", "good_till_canceled", True, False),
          "ioc_buy_no": ("ask", "immediate_or_cancel", False, False), "ioc_sell_no": ("bid", "immediate_or_cancel", False, True)}      # book_side, tif, post_only, reduce_only
-def order_body_kind(kind: str, ticker: str, price_c: int, qty: int, expires: int) -> dict:
+def order_body_kind(kind: str, ticker: str, price_c: int, qty: int, expires: int, client_id: str | None = None) -> dict:
     """Create-V2 body for the bot's order kinds. NO price p is always YES price 100-p; buying NO = ask, selling NO = bid. Taker kinds are IOC (never rest)."""
     side, tif, post, ro = KINDS[kind]
-    b = {"ticker": ticker, "client_order_id": f"man-{uuid.uuid4()}", "side": side, "count": f"{qty:.2f}", "price": f"0.{100 - price_c:02d}00", "time_in_force": tif,
+    b = {"ticker": ticker, "client_order_id": client_id or f"man-{uuid.uuid4()}", "side": side, "count": f"{qty:.2f}", "price": f"0.{100 - price_c:02d}00", "time_in_force": tif,
          "self_trade_prevention_type": "taker_at_cross", "post_only": post, "reduce_only": ro}
     if tif == "good_till_canceled": b["expiration_time"] = int(expires)
     return b
 
-def send_order(kind: str, ticker: str, price_c: int, qty: int, a: dict, expiry_s: int | None = None) -> dict:
+def send_order(kind: str, ticker: str, price_c: int, qty: int, a: dict, expiry_s: int | None = None, params_hash: str | None = None) -> dict:
     """The bot's only sender. DEMO real, otherwise DRY (body logged). Taker and sell kinds refuse anything but the DEMO target."""
     if kind not in KINDS: raise ValueError("unknown kind")
     if kind != "maker_buy_no" and a["mode"] not in ("DEMO", "DRY"): return {"ok": False, "message": f"{kind} only on the demo target"}
     expires = int(time.time()) + (expiry_s or EXPIRY_S)
     if a["mode"] not in ("LIVE", "DEMO"):
         body = order_body_kind(kind, ticker, price_c, qty, expires); audit("dry_send", kind=kind, body=body); return {"ok": True, "dry": True, "body": body}
-    kc = _kc(); k = client(); msgs = []; side, tif, post, ro = KINDS[kind]
-    old = kc.status; kc.status = lambda text, ok=True, *_a, **_k: msgs.append({"ok": ok, "text": text})
-    try:
-        oid = kc.send_limit(k, ticker, side, 100 - price_c, qty, ro, f"{kind} {qty} NO {ticker.rsplit('-', 1)[-1]} @ {price_c}¢", tif=tif, post_only=post, expires=expires)
-    finally:
-        kc.status = old
-    audit("live_send", kind=kind, ticker=ticker, price_c=price_c, qty=qty, order_id=oid, messages=msgs)
-    return {"ok": bool(oid) or (tif == "immediate_or_cancel" and any(m["ok"] for m in msgs)), "dry": False, "order_id": oid, "messages": msgs}
+    k = client(); assert _kc().HOST == DEMO_HOST or a["mode"] != "DEMO"
+    cid = f"{NAMESPACE}{params_hash or 'x'}-{uuid.uuid4().hex[:20]}"; body = order_body_kind(kind, ticker, price_c, qty, expires, cid); t0 = time.perf_counter()
+    st, d = k.call("POST", "/trade-api/v2/portfolio/events/orders", body); ms = (time.perf_counter() - t0) * 1000; o = d.get("order", d) if isinstance(d, dict) else {}
+    ok = st in (200, 201); oid = o.get("order_id") if ok else None
+    filled = o.get("fill_count_fp", o.get("fill_count")); rem = o.get("remaining_count_fp", o.get("remaining_count"))
+    audit("live_send", kind=kind, ticker=ticker, price_c=price_c, qty=qty, order_id=oid, client_order_id=cid, status=st, ms=round(ms), filled=filled, remaining=rem, response=None if ok else d)
+    return {"ok": ok, "dry": False, "order_id": oid, "client_order_id": cid, "status": st, "filled": filled, "remaining": rem, "ms": ms, "messages": [{"ok": ok, "text": f"{kind} {qty} @ {price_c}¢ -> {st} filled {filled} resting {rem} ({ms:.0f} ms)" + ("" if ok else f" {json.dumps(d)[:160]}")}]}
 
 def positions_by_event(event_ticker: str) -> dict:
     """{ticker: {no_held, yes_held, cost_usd}} from the account's positions on one event (signed GET)."""
@@ -229,11 +231,28 @@ def list_orders() -> dict:
     for t, os_ in rest.items():
         if not str(t).startswith("KXNCAAMBTOTAL-"): continue
         for o in os_:
-            if not str(o.get("client_order_id", "")).startswith("man-"): continue          # other bots' orders are never listed or cancellable here
+            if not str(o.get("client_order_id", "")).startswith(("man-", NAMESPACE)): continue          # other bots' orders are never listed or cancellable here
             sign = kc.order_sign(o); yp = kc.yes_px_of(o)
             out.append({"kind": "bid" if sign == -1 else "offer", "price_c": int(100 - yp), "order_id": o.get("order_id"), "ticker": t, "action": o.get("action"), "book_side": o.get("book_side") or o.get("side"), "yes_price": o.get("yes_price_dollars"),
                         "remaining": o.get("remaining_count_fp", o.get("remaining_count")), "created": o.get("created_time"), "expires": o.get("expiration_time"), "client_order_id": o.get("client_order_id")})
     return {"orders": out}
+
+def order_history(ticker: str) -> list:
+    """Every order (any status) on a ticker with its client_order_id: ownership is decided from the EXCHANGE record, so a restart reconstructs it."""
+    kc = _kc(); k = client(); st, d = k.call("GET", f"/trade-api/v2/portfolio/orders?ticker={ticker}&limit=200")
+    if st != 200: raise RuntimeError(f"orders read refused ({st})")
+    out = []
+    for o in d.get("orders", []):
+        try: sign = kc.order_sign(o); yp = kc.yes_px_of(o)
+        except Exception: sign, yp = 0, 50
+        out.append({"order_id": o.get("order_id"), "client_order_id": o.get("client_order_id"), "status": o.get("status"), "ticker": ticker, "kind": "bid" if sign == -1 else "offer", "price_c": int(100 - yp),
+                    "remaining": float(o.get("remaining_count_fp", o.get("remaining_count")) or 0), "created": o.get("created_time"), "expires": o.get("expiration_time")})
+    return out
+
+def fills_for(ticker: str) -> list:
+    k = client(); st, d = k.call("GET", f"/trade-api/v2/portfolio/fills?ticker={ticker}&limit=500")
+    if st != 200: raise RuntimeError(f"fills read refused ({st})")
+    return d.get("fills", [])
 
 def position(ticker: str) -> dict:
     kc = _kc(); st = kc.ticker_state(client(), ticker)
@@ -245,7 +264,7 @@ def cancel(ticker: str, order_id: str) -> dict:
     if not sends_for_real(): audit("dry_cancel", ticker=ticker, order_id=order_id); return {"ok": True, "dry": True, "message": "DRY RUN: nothing was cancelled"}   # cancels stay allowed when DISARMED / expired: they only reduce risk
     kc = _kc(); k = client(); rest = kc.my_resting_tickers(k)
     if rest is None: return {"ok": False, "message": "could not read resting orders; nothing cancelled"}
-    mine = {o.get("order_id") for o in rest.get(ticker, []) if str(o.get("client_order_id", "")).startswith("man-")}
+    mine = {o.get("order_id") for o in rest.get(ticker, []) if str(o.get("client_order_id", "")).startswith(("man-", NAMESPACE))}
     if order_id not in mine: return {"ok": False, "message": "order is not one of this account's resting manual orders on that ticker"}
     msgs = []; old = kc.status; kc.status = lambda text, ok=True, *_a, **_k: msgs.append({"ok": ok, "text": text})
     try: kc.cancel_all(k, ticker, [{"order_id": order_id}])

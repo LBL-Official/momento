@@ -74,7 +74,8 @@ function md2html(md){const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');c
   else if(/^\d+\. /.test(l)){if(!ol){closeL();out+='<ol>';ol=true}out+='<li>'+inline(l.replace(/^\d+\. /,''))+'</li>'}
   else if(l.trim()===''){closeL()}else{closeL();out+='<p>'+inline(l)+'</p>'}}
  flushT();closeL();return out}
-async function fetchBot(){try{BOT=await (await fetch('/api/auto')).json()}catch(e){}}
+let BOTLOTS=null;
+async function fetchBot(){try{BOT=await (await fetch('/api/auto')).json();BOTLOTS=await (await fetch('/api/auto/lots')).json()}catch(e){}}
 async function fetchReport(){if(BOTBUSY)return;BOTBUSY=true;try{BOTMD=(await (await fetch('/api/auto/report')).json()).markdown;BOTT=Date.now()}catch(e){}BOTBUSY=false}
 function drawBot(){const el=document.getElementById('bv');if(!el||TAB!=='bot')return;
  if(Date.now()-BOTT>15000)fetchReport();fetchBot();
@@ -89,6 +90,7 @@ function drawBot(){const el=document.getElementById('bv');if(!el||TAB!=='bot')re
    <div class=mini>params ${B.params_hash} · orders today ${B.orders_today} · last pass ${B.last_pass_age_s==null?'—':B.last_pass_age_s.toFixed(0)+'s ago'}${B.error?` · <span class=neg>${B.error}</span>`:''}</div>
    <div style="margin-top:6px"><button id=bpause>${B.paused?'Resume bot':'Pause bot'}</button> <button id=bcopy>Copy report (markdown)</button> <a href="/api/auto/report.md" target=_blank style="color:var(--bl)">open .md</a></div>
    <div class=mini>This params set: ${cur.orders||0} orders · ${cur.takes||0} takes · ${cur.cancels||0} cancels · ${cur.refused||0} refused · settled tickers ${cur.settled_tickers||0} · net $${(cur.net_usd||0).toFixed(2)}</div></div>
+  <div class=bcard><h3>Position lifecycle (bot-owned lots only · namespace ${BOTLOTS?BOTLOTS.namespace:''} · ${BOTLOTS?BOTLOTS.legacy_orders:0} legacy orders reconciled)</h3>${lotsTable()}</div>
   <div class=bcard><h3>Games being quoted</h3><table><tr><th>game</th><th>clock</th><th>actions</th><th>inventory</th><th>budget left</th></tr>${games||'<tr><td colspan=5 class=mut>none in the game-minute window</td></tr>'}</table>${dec}</div>
   <div class=bcard><h3>Parameters (a change starts a new evaluation segment)</h3><div class=pform id=bform>${form}</div><div style="margin-top:8px"><button id=bsave class=go>Save parameters</button> <span id=bmsg class=mini>${BOTMSG}</span></div></div>
  </div><div class=mdv id=bmd>${BOTMD?md2html(BOTMD):'generating report…'}</div></div>`;
@@ -96,4 +98,7 @@ function drawBot(){const el=document.getElementById('bv');if(!el||TAB!=='bot')re
  document.getElementById('bcopy').onclick=async()=>{try{await navigator.clipboard.writeText(BOTMD);BOTMSG='Report copied'}catch(e){BOTMSG='copy failed — use "open .md"'}document.getElementById('bmsg').textContent=BOTMSG};
  document.getElementById('bsave').onclick=async()=>{const p={};document.querySelectorAll('#bform input').forEach(i=>p[i.dataset.k]=+i.value);OS=OS||{token:B.token};const r=await fetch('/api/auto/params',{method:'POST',headers:{'Content-Type':'application/json','X-Ticket-Token':B.token},body:JSON.stringify(p)}).then(x=>x.json()).catch(e=>({ok:false,error:String(e)}));
   BOTMSG=r.ok?'Saved · new params '+r.hash:'<span class=neg>'+(r.error||'refused')+'</span>';document.getElementById('bmsg').innerHTML=BOTMSG;if(r.ok){BOTT=0;await fetchBot();fetchReport()}}}
+function lotsTable(){const L=(BOTLOTS&&BOTLOTS.lots)||[];if(!L.length)return'<div class=mini>no bot-owned inventory or working orders yet</div>';
+ const col={'entry working':'var(--bl)','partially filled':'var(--y)','exit working':'var(--g)','reducing':'var(--y)','flat':'var(--m)','holding (no exit working)':'var(--r)','idle':'var(--m)'};
+ return '<table><tr><th>game · strike</th><th>state</th><th>qty</th><th>basis ¢</th><th>sell-now net</th><th>target</th><th>held</th><th>next</th></tr>'+L.slice(0,12).map(l=>`<tr><td>${l.game} ${l.strike}</td><td style="color:${col[l.state]||'var(--t)'}"><b>${l.state}</b></td><td>${l.owned_qty==null?'—':l.owned_qty.toFixed(0)}</td><td>${l.basis_c==null?'—':l.basis_c.toFixed(1)}</td><td>${l.liq_net_usd==null?'—':'$'+l.liq_net_usd.toFixed(2)}${l.shortfall?' <span class=neg title="visible depth cannot absorb the whole lot">short</span>':''}</td><td>+${l.target_c}¢</td><td>${l.hold_s==null?'—':l.hold_s.toFixed(0)+'s'}</td><td class=mini>${l.next||''}${l.offers&&l.offers.length?' · offers '+l.offers.map(o=>o.remaining+'@'+o.price_c).join(','):''}${l.unexecuted?' · <span class=neg>unexecuted '+l.unexecuted.qty+' '+l.unexecuted.kind+': '+(l.unexecuted.reasons||[]).join(';')+'</span>':''}${l.cap_reason&&l.cap_reason.length?' · blocked: '+l.cap_reason.join(','):''}<br>realized $${(l.realized_usd||0).toFixed(2)} · prod bid ${l.prod_best_bid_c==null?'—':l.prod_best_bid_c}¢ / demo bid ${l.demo_best_bid_c==null?'—':l.demo_best_bid_c}¢</td></tr>`).join('')+'</table>'}
 setInterval(()=>{if(TAB==='bot')drawBot()},3000);

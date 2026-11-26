@@ -1,0 +1,58 @@
+{
+  "recorded_utc": "2026-11-26T22:58:35Z",
+  "code_commit": "ce377913 (V1 market maker); V2 changes on top are uncommitted at record time",
+  "git_head": "ce377913",
+  "v1_params_hash": "847ac02307d0",
+  "v1_params": {
+    "min_elapsed": 5.0,
+    "max_elapsed": 32.0,
+    "game_budget_usd": 50.0,
+    "max_strikes_per_game": 1,
+    "strike_band_lo_c": 25,
+    "strike_band_hi_c": 75,
+    "min_spread_c": 5,
+    "model_weight": 0.0,
+    "max_tilt_c": 4.0,
+    "max_model_gap": 0.1,
+    "quote_edge_c": 2.0,
+    "layers": 1,
+    "layer_step_c": 2,
+    "layer_decay": 0.6,
+    "inv_skew_c_per_10": 0.5,
+    "requote_c": 1,
+    "order_expiry_s": 30,
+    "take_enabled": 1,
+    "take_edge_c": 5.0,
+    "take_disl_c": 4.0,
+    "take_clip": 20,
+    "max_takes_per_pass": 1,
+    "offer_enabled": 1,
+    "max_order_qty": 25,
+    "max_orders_per_min": 90,
+    "daily_order_cap": 3000,
+    "loop_s": 4
+  },
+  "v1_hash_expected_active_segment": "847ac02307d0",
+  "fee_treatment": "model: maker 0.0175*p*(1-p), taker 0.07*p*(1-p) per contract, ceil to the cent per fill (calc.fee). The demo exchange reported fee_cost 0.000000 on a maker fill, so reported fees are logged beside the model and P&L headlines use the MODEL (conservative).",
+  "data_sources": {
+    "production": "Kalshi production REST market list (every strike's quotes, sizes), ESPN, Kalshi live_data; used for fair value, spreads, neighbors, the dashboard ladder",
+    "demo": "Kalshi demo REST (orderbook, market status/tick, our orders, fills, positions): used for identity, crossing checks, exit depth and every executed price"
+  },
+  "owned_inventory_legacy_reconciled": {
+    "KXNCAAMBTOTAL-26NOV26MIAMICH-178": {
+      "manual_ticket_fills_not_owned": 3
+    },
+    "KXNCAAMBTOTAL-26NOV26TENNISU-133": {
+      "owned_qty": 76.8,
+      "cost_usd": 46.94800000000001,
+      "basis_c": 61.13020833333335,
+      "sold_qty": 0.0,
+      "realized_usd": 0.0,
+      "fills": 4
+    }
+  },
+  "legacy_order_ids_reconciled": 135,
+  "manual_ticket_order_ids_excluded": 137,
+  "fills_read": 7,
+  "note": "ownership = client_order_id prefix mm1. or an order id our own order logs recorded; the account is shared, account-wide positions are never used to establish ownership"
+}

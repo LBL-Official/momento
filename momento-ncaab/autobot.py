@@ -17,7 +17,9 @@ BOUNDS = {"min_elapsed": (0, 39, float), "max_elapsed": (1, 40, float), "game_bu
           "max_model_gap": (0, 1, float), "quote_edge_c": (0, 20, float), "layers": (1, 6, int), "layer_step_c": (1, 10, int), "layer_decay": (0.1, 1, float),
           "inv_skew_c_per_10": (0, 5, float), "requote_c": (1, 10, int), "order_expiry_s": (20, 300, int), "take_enabled": (0, 1, int), "take_edge_c": (0, 30, float),
           "take_disl_c": (0, 30, float), "take_clip": (1, 200, int), "max_takes_per_pass": (0, 5, int), "offer_enabled": (0, 1, int), "max_order_qty": (1, 300, int),
-          "max_orders_per_min": (5, 300, int), "daily_order_cap": (10, 10000, int), "loop_s": (2, 60, int)}
+          "max_orders_per_min": (5, 300, int), "daily_order_cap": (10, 10000, int), "loop_s": (2, 60, int),
+          "exit_controller": (0, 1, int), "tp_target_c": (0, 20, float), "allow_new_bids": (0, 1, int), "allow_maker_exits": (0, 1, int), "allow_reduce_only_taker_exits": (0, 1, int),
+          "age_reduce_s": (0, 3600, int), "age_max_loss_c": (0, 20, float), "age_reduce_frac": (0.1, 1, float), "flatten_elapsed": (30, 40, float)}
 PARAM_DOC = {"min_elapsed": "earliest game minute (of 40) it may quote", "max_elapsed": "latest game minute it may place NEW bids (offers/exits continue)",
              "game_budget_usd": "maximum dollars at risk per game: inventory cost + resting bid notional", "max_strikes_per_game": "how many strikes it quotes per game",
              "strike_band_lo_c": "lowest mid price (¢) of a strike it quotes", "strike_band_hi_c": "highest mid price (¢) of a strike it quotes", "min_spread_c": "narrowest bid–ask spread (¢) worth quoting",
@@ -28,7 +30,13 @@ PARAM_DOC = {"min_elapsed": "earliest game minute (of 40) it may quote", "max_el
              "order_expiry_s": "exchange-side expiry of resting orders (seconds)", "take_enabled": "1 allows selective taker orders (IOC)", "take_edge_c": "taker only if fair value beats the all-in price by this many ¢",
              "take_disl_c": "taker buy also requires the ask to be this many ¢ below the neighbor-implied value (a local dislocation, not just a model view)", "take_clip": "max contracts per taker order",
              "max_takes_per_pass": "taker orders per evaluation pass", "offer_enabled": "1 allows maker sells of held NO inventory", "max_order_qty": "max contracts in any single order",
-             "max_orders_per_min": "order placements per minute (bot rate limit)", "daily_order_cap": "orders per UTC day", "loop_s": "seconds between evaluation passes"}
+             "max_orders_per_min": "order placements per minute (bot rate limit)", "daily_order_cap": "orders per UTC day", "loop_s": "seconds between evaluation passes",
+             "exit_controller": "1 = lifecycle exit controller on bot-OWNED lots (new); 0 = legacy V1 behaviour (account positions, fair+edge offers) for rollback/paired replay",
+             "tp_target_c": "net cents per contract (after entry and exit fees) that a take-profit or the resting offer must earn", "allow_new_bids": "1 allows new entry bids",
+             "allow_maker_exits": "1 allows resting offers on owned inventory", "allow_reduce_only_taker_exits": "1 allows reduce-only taker sales (take-profit, aging, pre-close)",
+             "age_reduce_s": "after this many seconds holding, reduce at executable depth if the net loss per contract is within age_max_loss_c (0 = off)",
+             "age_max_loss_c": "largest net loss (cents/contract) the aging rule will realize", "age_reduce_frac": "fraction of the remaining lot the aging rule sells per pass",
+             "flatten_elapsed": "game minute at or after which owned inventory is unwound at executable bids (any price)"}
 
 def load_rule() -> dict:
     raw = RULE_FILE.read_bytes(); r = json.loads(raw); r["sha256"] = hashlib.sha256(raw).hexdigest(); return r
@@ -81,7 +89,7 @@ def layer_sizes(budget_usd: float, price_c: int, cfg: dict) -> list[int]:
     return out
 
 # ------------------------------------------------------------------------------------------------ the plan
-def plan(g: dict, rows: list[dict], inv: dict, resting: list[dict], cfg: dict, now: float | None = None) -> dict:
+def plan(g: dict, rows: list[dict], inv: dict, resting: list[dict], cfg: dict, now: float | None = None, exits_external: bool = False) -> dict:
     """g: {gid, elapsed, period}. rows: per strike {ticker, strike, bid_c, ask_c, bid_sz, ask_sz, p_house, p_hist, p_nbr, crossed}.
     inv: {ticker: {"no_held", "cost_usd"}}. resting: [{order_id, ticker, kind: 'bid'|'offer', price_c, remaining}] (ours only; NO terms).
     Returns {"actions": [...], "notes": {...}}. Action types: cancel | place(kind in maker_buy_no, maker_sell_no, ioc_buy_no, ioc_sell_no)."""
@@ -120,7 +128,7 @@ def plan(g: dict, rows: list[dict], inv: dict, resting: list[dict], cfg: dict, n
                     if qty >= 1 and p >= 1: desired.append((r["ticker"], "bid", p, qty))
                 q["bid1"] = b1
             else: notes["skipped"].append({"ticker": r["ticker"], "why": "no bid room (fair − edge below 1¢ or no budget)"})
-        if cfg["offer_enabled"] and held >= 1:
+        if cfg["offer_enabled"] and held >= 1 and not exits_external:
             s1 = max(math.ceil(f["fair_c"] + cfg["quote_edge_c"] - skew), r["ask_c"] - 1, r["bid_c"] + 1); s1 = min(99, s1); left = int(held)
             ws = [cfg["layer_decay"] ** i for i in range(cfg["layers"])]; tot = sum(ws)
             for i, w in enumerate(ws):
@@ -131,6 +139,7 @@ def plan(g: dict, rows: list[dict], inv: dict, resting: list[dict], cfg: dict, n
     # ---- reconcile resting orders with the desired layers (hysteresis: keep a quote within requote_c that is not over-aggressive)
     pool = list(desired)
     for o in resting:
+        if exits_external and o["kind"] == "offer": continue                  # offers belong to the exit controller
         match = None
         for d in pool:
             if d[0] == o["ticker"] and d[1] == o["kind"]:
@@ -151,7 +160,7 @@ def plan(g: dict, rows: list[dict], inv: dict, resting: list[dict], cfg: dict, n
                 if edge >= cfg["take_edge_c"] and disl >= cfg["take_disl_c"]:
                     qty = int(min(cfg["take_clip"], r["ask_sz"], cfg["max_order_qty"], 100 * budget_left / cost if cost else 0))
                     if qty >= 1: cands.append((edge, {"type": "place", "kind": "ioc_buy_no", "ticker": r["ticker"], "price_c": r["ask_c"], "qty": qty, "why": f"take: edge {edge:.1f}¢, dislocation {disl:.1f}¢"}))
-            if held >= 1 and r.get("bid_sz"):
+            if held >= 1 and r.get("bid_sz") and not exits_external:
                 rich = r["bid_c"] - fee_c(r["bid_c"], False) - f["fair_c"]
                 if rich >= cfg["take_edge_c"]:
                     qty = int(min(held, cfg["take_clip"], r["bid_sz"], cfg["max_order_qty"]))
@@ -172,20 +181,19 @@ def fills_summary(fills: list[dict], order_ids: set[str]) -> dict:
     return {"qty": qty, "cost": cost, "fees": fees}
 
 def ticker_outcome(fills: list[dict], order_ids: set[str], result: str) -> dict:
-    """Net dollars on one settled market from OUR fills only: cash flows + settlement payout - fees. YES price y per fill; contract counts n.
-    buy YES: -n*y, +n YES. sell YES: +n*y, -n YES. buy NO: -n*(1-y), +n NO(= -n YES). sell NO: +n*(1-y), +n YES. Payout: $1 per net YES if result yes, per net NO if result no."""
+    """Net dollars on one settled market from OUR fills only. Kalshi fill schema: book_side 'ask' = we sold YES (= bought NO), 'bid' = we bought YES (= sold NO).
+    YES-book cash: sold YES +n*y, bought YES -n*y; net_yes changes -n / +n; settlement pays net_yes*1{result yes}; fees from the fill. (Verified on demo fills.)"""
     cash = fees = net_yes = vol = 0.0
     for f in fills:
         if f.get("order_id") not in order_ids: continue
         n = float(f.get("count_fp") or f.get("count") or 0)
         y = float(f["yes_price_dollars"]) if f.get("yes_price_dollars") is not None else (1 - float(f["no_price_dollars"]) if f.get("no_price_dollars") is not None else None)
-        if y is None: continue
-        side, act = str(f.get("side", "yes")).lower(), str(f.get("action", "buy")).lower(); vol += n; fees += float(f.get("fee_cost") or f.get("fees_dollars") or 0)
-        if side == "yes" and act == "buy": cash -= n * y; net_yes += n
-        elif side == "yes": cash += n * y; net_yes -= n
-        elif act == "buy": cash -= n * (1 - y); net_yes -= n
-        else: cash += n * (1 - y); net_yes += n
-    payout = max(net_yes, 0.0) if result == "yes" else max(-net_yes, 0.0)
+        bs = str(f.get("book_side") or "").lower()
+        if y is None or bs not in ("ask", "bid"): continue
+        vol += n; fees += float(f.get("fee_cost") or f.get("fees_dollars") or 0)
+        if bs == "ask": cash += n * y; net_yes -= n
+        else: cash -= n * y; net_yes += n
+    payout = net_yes if result == "yes" else 0.0
     return {"contracts": vol, "cash": cash, "fees": fees, "net_yes": net_yes, "payout": payout, "net_usd": cash + payout - fees}
 
 def pnl(summary: dict, result: str) -> float | None:

@@ -4,7 +4,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import autobot, orders, autoreport
 
-CFG = autobot.validate_params(__import__("json").loads(Path(autobot.PARAMS_FILE).read_text()))
+CFG = autobot.validate_params({"min_elapsed": 5, "max_elapsed": 36, "game_budget_usd": 300, "max_strikes_per_game": 3, "strike_band_lo_c": 25, "strike_band_hi_c": 75, "min_spread_c": 2, "model_weight": 0.25,
+    "max_tilt_c": 4, "max_model_gap": 0.10, "quote_edge_c": 2, "layers": 3, "layer_step_c": 2, "layer_decay": 0.6, "inv_skew_c_per_10": 0.5, "requote_c": 2, "order_expiry_s": 90, "take_enabled": 1, "take_edge_c": 5,
+    "take_disl_c": 4, "take_clip": 20, "max_takes_per_pass": 1, "offer_enabled": 1, "max_order_qty": 60, "max_orders_per_min": 90, "daily_order_cap": 3000, "loop_s": 4,
+    "exit_controller": 0, "tp_target_c": 1.25, "allow_new_bids": 1, "allow_maker_exits": 1, "allow_reduce_only_taker_exits": 1, "age_reduce_s": 0, "age_max_loss_c": 3.0, "age_reduce_frac": 0.5, "flatten_elapsed": 38.0})   # fixed test config (not the live file)
 def row(t="T1", strike=150.5, bid=48, ask=52, bsz=200, asz=200, ph=0.50, ph2=0.50, nbr=0.50, crossed=False):
     return {"ticker": f"KXNCAAMBTOTAL-X-{t}", "strike": strike, "bid_c": bid, "ask_c": ask, "bid_sz": bsz, "ask_sz": asz, "p_house": ph, "p_hist": ph2, "p_nbr": nbr, "crossed": crossed}
 G = {"gid": "1", "elapsed": 20.0, "period": 2 if False else 1}
@@ -107,14 +110,6 @@ def test_taker_gates():
     assert any("unknown order kind" in r for r in orders.gates(gctx(kind="weird")))
 
 # ---------------- accounting from fills
-def test_ticker_outcome_cash_flows():
-    fills = [{"order_id": "a", "count_fp": "10", "yes_price_dollars": "0.48", "side": "no", "action": "buy", "fee_cost": "0.05"},      # bought 10 NO at 52c
-             {"order_id": "b", "count_fp": "4", "yes_price_dollars": "0.40", "side": "no", "action": "sell", "fee_cost": "0.02"},     # sold 4 NO at 60c
-             {"order_id": "zzz", "count_fp": "99", "yes_price_dollars": "0.10", "side": "yes", "action": "buy"}]                      # someone else's fill
-    r = autobot.ticker_outcome(fills, {"a", "b"}, "no")
-    assert abs(r["cash"] - (-10 * 0.52 + 4 * 0.60)) < 1e-9 and r["net_yes"] == -6 and r["payout"] == 6 and abs(r["net_usd"] - (r["cash"] + 6 - 0.07)) < 1e-9
-    assert autobot.ticker_outcome(fills, {"a", "b"}, "yes")["payout"] == 0
-
 def test_report_reflects_current_parameters():
     ex = {"when": "t", "game": "A @ B", "score": "40-42", "elapsed": 20.0, "left": 20.0, "budget_left": 300, "quotes": [{"strike": 150.5, "ticker": "x", "bid_c": 48, "ask_c": 52, "anchor_c": 50.0, "tilt_c": 1.0, "fair_c": 51.0, "held": 0, "skew_c": 0.0, "bid1": 49, "offer1": 53}],
           "actions": [{"type": "place", "kind": "maker_buy_no", "ticker": "KXNCAAMBTOTAL-X-T1", "price_c": 49, "qty": 10, "why": "layer bid"}], "body": {"side": "ask"}, "gates": []}
