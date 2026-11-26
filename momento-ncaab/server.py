@@ -63,6 +63,85 @@ async def poll_kalshi():
             S["kalshi_err"] = repr(ex)
         await asyncio.sleep(2)
 
+S["kx"] = {}
+_ms: dict = {}
+def _kx_elapsed(d):
+    p = d.get("period") or 0; rem = d.get("period_remaining_time") or ""
+    try: mm, ss = rem.split(":"); rm = int(mm) + int(ss) / 60
+    except Exception: return None
+    if p <= 0: return None
+    if p <= 2: return (p - 1) * 20 + (20 - rm), (rm if True else 0) + (20 if p == 1 else 0), p, rm
+    return 40 + 5 * (p - 3) + (5 - rm), rm, p, rm
+
+S["kx_swap"] = {}
+def _apply_kx(out, learn=False):
+    """The exchange's own live feed (Kalshi live_data, txodds) is read every ~1.5 s. When it is AHEAD of ESPN (later clock or higher score) it
+    replaces ESPN's score/clock for pricing; both ages are kept so the screen can say which source it is showing."""
+    now = time.time()
+    for gid, k in list(S["kx"].items()):
+        g = out.get(gid)
+        if not g or now - k["rx"] > 20 or g["state"] != "in": continue
+        d = dict(k["d"])
+        e = _kx_elapsed(d)
+        if e is None: continue
+        el, left, p, rem = e
+        kh, ka = d.get("home_points"), d.get("away_points")
+        if learn and kh is not None and ka is not None:      # Kalshi's home/away label can differ from ESPN's: orient by matching scores, keep until clearly contradicted
+            d0 = abs(kh - g["home"]["score"]) + abs(ka - g["away"]["score"]); d1 = abs(ka - g["home"]["score"]) + abs(kh - g["away"]["score"])
+            if d1 + 3 < d0: S["kx_swap"][gid] = True
+            elif d0 + 3 < d1: S["kx_swap"][gid] = False
+        if S["kx_swap"].get(gid): d["home_points"], d["away_points"] = ka, kh
+        ks = (d.get("home_points") or 0) + (d.get("away_points") or 0); es = g["home"]["score"] + g["away"]["score"]
+        g["kx"] = {"elapsed": el, "left": left, "home": d.get("home_points"), "away": d.get("away_points"), "period": p, "clock": f"{int(rem)}:{int(round((rem-int(rem))*60)):02d}",
+                   "updated_ts": d.get("last_updated_ts"), "score_ts": d.get("score_last_updated_ts"), "timeout": bool(d.get("last_event_is_timeout")),
+                   "last_play": d.get("last_play"), "rx": k["rx"]}
+        ahead = (g["elapsed"] is None) or el >= g["elapsed"] - 0.02 or ks > es
+        g["src"] = "espn"
+        if ahead and d.get("home_points") is not None and ks >= es:
+            g["home"]["score"], g["away"]["score"] = int(d["home_points"]), int(d["away_points"])
+            g["elapsed"], g["left"], g["period"] = el, left, p
+            g["clock"] = g["kx"]["clock"]; g["src"] = "kalshi"
+            g["detail"] = f"{g['clock']} - {'1st' if p == 1 else '2nd' if p == 2 else 'OT'}"
+
+async def kx_loop():
+    while True:
+        try:
+            tasks = []
+            for ev in list(S["events"].values()):
+                g = match(ev)
+                if g and g["state"] == "in": tasks.append(_kx_one(ev, g))
+            if tasks: await asyncio.gather(*tasks)
+            _apply_kx(S["espn"])
+        except Exception as ex:
+            S["kx_err"] = repr(ex)
+        await asyncio.sleep(1.5)
+
+async def _kx_one(ev, g):
+    try:
+        gt = ev["event"].replace("KXNCAAMBTOTAL", "KXNCAAMBGAME")
+        if gt not in _ms:
+            r = await get(f"{KALSHI}/milestones", {"related_event_ticker": gt, "limit": 5})
+            ms = r.get("milestones") or []
+            _ms[gt] = ms[0]["id"] if ms else None
+        if not _ms[gt]: return
+        r = await get(f"{KALSHI}/live_data/milestone/{_ms[gt]}")
+        S["kx"][g["id"]] = {"d": (r.get("live_data") or {}).get("details") or {}, "rx": time.time()}
+    except Exception as ex:
+        S["kx_err"] = repr(ex)
+
+async def _stamp_last_play(games):
+    """Age of the newest play ESPN has published per live game (the real data age: the scoreboard poll age says nothing about event age)."""
+    async def one(g):
+        try:
+            d = await cached(_sum_cache, g["id"], 3, lambda: get("https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary", {"event": g["id"]}))
+            pl = d.get("plays") or []
+            wcs = [p.get("wallclock") for p in pl[-12:] if p.get("wallclock")]
+            if wcs:
+                g["last_play_wc"] = max(dt.datetime.fromisoformat(w.replace("Z", "+00:00")).timestamp() for w in wcs)
+                g["last_play_text"] = (pl[-1].get("text") or "")[:60]
+        except Exception: pass
+    await asyncio.gather(*(one(g) for g in games))
+
 def elapsed_left(status: dict):
     t = status.get("type", {}); st = t.get("state"); period = status.get("period") or 0
     clock = status.get("clock") or 0.0; mins = clock / 60.0
@@ -91,7 +170,9 @@ async def poll_espn():
                         "state": st, "detail": ev["status"]["type"].get("shortDetail"), "period": ev["status"].get("period"),
                         "clock": ev["status"].get("displayClock"), "elapsed": el, "left": left, "venue": (c.get("venue") or {}).get("fullName"),
                         "broadcast": ", ".join(b for x in c.get("broadcasts", []) for b in x.get("names", []))}
+            _apply_kx(out, learn=True)
             S["espn"], S["espn_ts"], S["espn_err"] = out, time.time(), None
+            await _stamp_last_play([g for g in out.values() if g["state"] == "in"][:12])
         except Exception as ex:
             S["espn_err"] = repr(ex)
         await asyncio.sleep(3)
@@ -148,7 +229,7 @@ def snapshot():
 async def _start():
     global http
     http = httpx.AsyncClient(timeout=15, headers={"User-Agent": "momento-ncaab/0.1 (public data, read-only)"})
-    asyncio.create_task(poll_kalshi()); asyncio.create_task(poll_espn()); asyncio.create_task(logger_loop())
+    asyncio.create_task(poll_kalshi()); asyncio.create_task(poll_espn()); asyncio.create_task(logger_loop()); asyncio.create_task(kx_loop())
 
 @app.get("/api/state")
 async def state(): return snapshot()
