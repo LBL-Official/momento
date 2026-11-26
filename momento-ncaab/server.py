@@ -1,0 +1,459 @@
+"""MOMENTO NCAAB: live college-basketball total (over/under) ladder + ESPN game state + pace dashboard.
+Read-only public GETs (Kalshi market data, ESPN scoreboard). Submits nothing. Serves web/ and an SSE stream."""
+from __future__ import annotations
+import asyncio, difflib, json, re, time, datetime as dt
+from collections import deque
+from pathlib import Path
+from zoneinfo import ZoneInfo
+import httpx, os, math
+import calc, house
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+KALSHI = "https://api.elections.kalshi.com/trade-api/v2"
+ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
+WEB = Path(__file__).parent / "web"
+ET = ZoneInfo("America/New_York")
+app = FastAPI(title="momento-ncaab")
+S = {"events": {}, "espn": {}, "kalshi_ts": 0.0, "espn_ts": 0.0, "kalshi_err": None, "espn_err": None,
+     "hist": {}, "version": 0, "book_focus": {}}
+http: httpx.AsyncClient | None = None
+
+def norm(s: str) -> str:
+    s = s.lower().replace("&", " and ").replace("'", "").replace(".", "")
+    s = re.sub(r"\bst\b", "state", s); s = re.sub(r"\buconn\b", "connecticut", s)
+    s = re.sub(r"\(.*?\)", lambda m: " " + m.group(0)[1:-1], s)
+    return re.sub(r"[^a-z0-9 ]+", " ", s).split() and " ".join(re.sub(r"[^a-z0-9 ]+", " ", s).split())
+
+def fnum(x):
+    try: return float(x)
+    except (TypeError, ValueError): return None
+
+async def get(url, params=None):
+    r = await http.get(url, params=params); r.raise_for_status(); return r.json()
+
+def parse_teams(rules: str):
+    m = re.search(r"in the (.+?) vs\.? (.+?) men'?s college basketball game", rules or "")
+    return (m.group(1).strip(), m.group(2).strip()) if m else (None, None)
+
+async def poll_kalshi():
+    while True:
+        try:
+            ms, cur = [], None
+            while True:
+                p = {"series_ticker": "KXNCAAMBTOTAL", "status": "open", "limit": 1000}
+                if cur: p["cursor"] = cur
+                r = await get(f"{KALSHI}/markets", p); ms += r["markets"]; cur = r.get("cursor")
+                if not cur: break
+            ev = {}
+            for m in ms:
+                e = ev.setdefault(m["event_ticker"], {"event": m["event_ticker"], "rungs": [], "start": m.get("occurrence_datetime") or m.get("expected_expiration_time")})
+                if not e.get("teams"): e["teams"] = parse_teams(m.get("rules_primary"))
+                e["rungs"].append({"ticker": m["ticker"], "strike": fnum(m.get("floor_strike")),
+                    "yes_bid": fnum(m.get("yes_bid_dollars")), "yes_ask": fnum(m.get("yes_ask_dollars")),
+                    "no_bid": fnum(m.get("no_bid_dollars")), "no_ask": fnum(m.get("no_ask_dollars")),
+                    "yes_bid_sz": fnum(m.get("yes_bid_size_fp")), "yes_ask_sz": fnum(m.get("yes_ask_size_fp")),
+                    "last": fnum(m.get("last_price_dollars")), "vol": fnum(m.get("volume_fp")), "vol24": fnum(m.get("volume_24h_fp")),
+                    "oi": fnum(m.get("open_interest_fp")), "updated": m.get("updated_time")})
+            for e in ev.values(): e["rungs"].sort(key=lambda r: r["strike"] or 0)
+            S["events"], S["kalshi_ts"], S["kalshi_err"] = ev, time.time(), None
+        except Exception as ex:
+            S["kalshi_err"] = repr(ex)
+        await asyncio.sleep(2)
+
+def elapsed_left(status: dict):
+    t = status.get("type", {}); st = t.get("state"); period = status.get("period") or 0
+    clock = status.get("clock") or 0.0; mins = clock / 60.0
+    if st == "pre": return 0.0, 40.0, st
+    if st == "post": return None, 0.0, st
+    if t.get("name") == "STATUS_HALFTIME": return 20.0, 20.0, st
+    if period <= 2: el = (period - 1) * 20 + (20 - mins); return el, 40 - el, st
+    return 40 + 5 * (period - 3) + (5 - mins), mins, st   # overtime: left = OT clock
+
+async def poll_espn():
+    while True:
+        try:
+            today = dt.datetime.now(ET).date()
+            days = [today - dt.timedelta(days=1), today, today + dt.timedelta(days=1)]
+            out = {}
+            for d in days:
+                r = await get(ESPN, {"groups": 50, "limit": 400, "dates": d.strftime("%Y%m%d")})
+                for ev in r.get("events", []):
+                    c = ev["competitions"][0]; cs = {x["homeAway"]: x for x in c["competitors"]}
+                    el, left, st = elapsed_left(ev["status"])
+                    def side(x):
+                        t = x["team"]; return {"id": t["id"], "name": t.get("location") or t["displayName"], "abbr": t.get("abbreviation"),
+                            "display": t["displayName"], "score": int(x.get("score") or 0),
+                            "rank": (x.get("curatedRank") or {}).get("current"), "logo": t.get("logo")}
+                    out[ev["id"]] = {"id": ev["id"], "date": ev["date"], "home": side(cs["home"]), "away": side(cs["away"]),
+                        "state": st, "detail": ev["status"]["type"].get("shortDetail"), "period": ev["status"].get("period"),
+                        "clock": ev["status"].get("displayClock"), "elapsed": el, "left": left, "venue": (c.get("venue") or {}).get("fullName"),
+                        "broadcast": ", ".join(b for x in c.get("broadcasts", []) for b in x.get("names", []))}
+            S["espn"], S["espn_ts"], S["espn_err"] = out, time.time(), None
+        except Exception as ex:
+            S["espn_err"] = repr(ex)
+        await asyncio.sleep(3)
+
+def keys(team: dict):
+    return {norm(team["name"]), norm(team["display"]), norm(team["abbr"] or "")} - {""}
+
+def team_score(k_name: str, team: dict):
+    k = norm(k_name); best = 0.0
+    for v in keys(team):
+        if k == v: return 1.0
+        if v.startswith(k + " ") or k.startswith(v + " "): best = max(best, 0.93)
+        best = max(best, difflib.SequenceMatcher(None, k, v).ratio())
+    return best
+
+def match(ev):
+    a, b = ev["teams"]
+    if not a: return None
+    best, bs = None, 0.0
+    for g in S["espn"].values():
+        try: gd = dt.datetime.fromisoformat(g["date"].replace("Z", "+00:00")); ed = dt.datetime.fromisoformat(ev["start"].replace("Z", "+00:00"))
+        except Exception: continue
+        if abs((gd - ed).total_seconds()) > 20 * 3600: continue
+        s = max(team_score(a, g["away"]) + team_score(b, g["home"]), team_score(a, g["home"]) + team_score(b, g["away"])) / 2
+        if s > bs: best, bs = g, s
+    return best if bs >= 0.8 else None
+
+def snapshot():
+    games, matched = [], set()
+    for ev in S["events"].values():
+        g = match(ev)
+        row = {"event": ev["event"], "kalshi_teams": ev["teams"], "start": ev["start"], "rungs": ev["rungs"], "espn": g}
+        if g:
+            matched.add(g["id"]); pts = g["home"]["score"] + g["away"]["score"]
+            h = S["hist"].setdefault(g["id"], deque(maxlen=900))
+            if g["state"] == "in" and g["elapsed"] is not None and (not h or h[-1][1] != pts or abs(h[-1][0] - g["elapsed"]) >= 0.25):
+                h.append((round(g["elapsed"], 3), pts, round(time.time(), 1)))
+            row["hist"] = list(h)
+        games.append(row)
+    return {"games": games, "kalshi_age": time.time() - S["kalshi_ts"] if S["kalshi_ts"] else None,
+            "espn_age": time.time() - S["espn_ts"] if S["espn_ts"] else None,
+            "errors": {"kalshi": S["kalshi_err"], "espn": S["espn_err"]}, "now": time.time()}
+
+@app.on_event("startup")
+async def _start():
+    global http
+    http = httpx.AsyncClient(timeout=15, headers={"User-Agent": "momento-ncaab/0.1 (public data, read-only)"})
+    asyncio.create_task(poll_kalshi()); asyncio.create_task(poll_espn()); asyncio.create_task(logger_loop())
+
+@app.get("/api/state")
+async def state(): return snapshot()
+
+@app.get("/api/stream")
+async def stream():
+    async def gen():
+        last = None
+        while True:
+            snap = snapshot(); body = json.dumps({k: v for k, v in snap.items() if k not in ("now", "kalshi_age", "espn_age")})
+            if body != last:
+                last = body
+            yield f"data: {json.dumps(snap)}\n\n"
+            await asyncio.sleep(1)
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+@app.get("/api/book/{ticker}")
+async def book(ticker: str):
+    if not re.fullmatch(r"KXNCAAMBTOTAL-[A-Z0-9]+-[0-9]+", ticker): raise HTTPException(400, "bad ticker")
+    r = await get(f"{KALSHI}/markets/{ticker}/orderbook")
+    ob = r.get("orderbook_fp") or {}
+    yes = sorted(([float(p), float(q)] for p, q in ob.get("yes_dollars") or []), reverse=True)   # YES bids, best first
+    no = sorted(([float(p), float(q)] for p, q in ob.get("no_dollars") or []), reverse=True)     # NO bids, best first
+    yb = yes[0][0] if yes else None; nb = no[0][0] if no else None
+    ya = round(1 - nb, 4) if nb is not None else None; na = round(1 - yb, 4) if yb is not None else None
+    mid = round((yb + ya) / 2, 4) if yb is not None and ya is not None else None
+    # asks to buy YES = 1 - NO bid prices (the NO bids are resting liquidity to SELL YES / sell... shown as YES asks)
+    _ev, _r = find_contract(ticker)
+    return {"ticker": ticker, "strike": _r["strike"] if _r else None, "yes_bids": yes, "no_bids": no, "yes_asks": [[round(1 - p, 4), q] for p, q in no],
+            "no_asks": [[round(1 - p, 4), q] for p, q in yes], "yes_bid": yb, "yes_ask": ya, "no_bid": nb, "no_ask": na,
+            "mid": mid, "spread": round(ya - yb, 4) if mid is not None else None, "ts": time.time()}
+
+
+# ----------------------------------------------------------------------------------------------- signals
+import math, statistics as stt
+HIST = json.loads((Path(__file__).parent / "hist" / "games.json").read_text()) if (Path(__file__).parent / "hist" / "games.json").exists() else []
+for _r in HIST: _r["D"] = _r["s2"] - _r["f1"]; _r["am"] = abs(_r["hm"])
+
+def _q(vals, qs):
+    v = sorted(vals); return [v[min(len(v) - 1, int(len(v) * q))] for q in qs]
+def _defs():
+    inf = 1e9
+    f1e = _q([r["f1"] for r in HIST], [1/3, 2/3]); ve = _q([r["vol1"] for r in HIST], [1/3, 2/3])
+    pe = _q([r["pt"] for r in HIST if r["pt"]], [.2, .4, .6, .8])
+    def mk(edges, fmt, lo=-inf, hi=inf):
+        e = [lo] + edges + [hi]; return [(fmt(e[i], e[i+1]), e[i], e[i+1]) for i in range(len(e) - 1)]
+    def rg(a, b):
+        return (f"<{b:g}" if a <= -1e8 else f"{a:g}+" if b >= 1e8 else f"{a:g}–{b:g}")
+    return {
+     "am": ("Halftime margin", [("0–3", 0, 4), ("4–6", 4, 7), ("7–9", 7, 10), ("10–12", 10, 13), ("13+", 13, inf)]),
+     "pt": ("Pregame closing total", mk(pe, rg)),
+     "vol1": ("1H path volatility", [(l.replace("<", "low <").replace("+", "+ high"), a, b) if False else (l, a, b) for l, a, b in mk(ve, rg)]),
+     "lc1": ("1H lead changes", [("0–1", 0, 2), ("2–3", 2, 4), ("4–5", 4, 6), ("6+", 6, inf)]),
+     "f1": ("1H total points", mk(f1e, rg))}
+DEFS = _defs() if HIST else {}
+
+def _ols(rows, xs):
+    n = len(xs) + 1; A = [[0.0] * n for _ in range(n)]; b = [0.0] * n
+    for r in rows:
+        x = [1.0] + [r[k] for k in xs]; y = r["D"]
+        for i in range(n):
+            b[i] += x[i] * y
+            for j in range(n): A[i][j] += x[i] * x[j]
+    for i in range(n):  # gauss
+        p = max(range(i, n), key=lambda k: abs(A[k][i])); A[i], A[p] = A[p], A[i]; b[i], b[p] = b[p], b[i]
+        for k in range(i + 1, n):
+            f = A[k][i] / A[i][i]
+            for j in range(i, n): A[k][j] -= f * A[i][j]
+            b[k] -= f * b[i]
+    c = [0.0] * n
+    for i in reversed(range(n)): c[i] = (b[i] - sum(A[i][j] * c[j] for j in range(i + 1, n))) / A[i][i]
+    res = [r["D"] - c[0] - sum(c[i + 1] * r[k] for i, k in enumerate(xs)) for r in rows]
+    return c, stt.pstdev(res)
+if HIST:
+    MODEL_F = _ols(HIST, ["f1"]); _pt = [r for r in HIST if r["pt"]]; MODEL_FP = _ols(_pt, ["f1", "pt"])
+    _s = lambda k: sum(r[k] for r in HIST)
+    SHARE = {"3pa": (_s("h2_3pa") + _s("a2_3pa")) / (_s("h1_3pa") + _s("a1_3pa") + _s("h2_3pa") + _s("a2_3pa")),
+             "fta": (_s("h2_fta") + _s("a2_fta")) / (_s("h1_fta") + _s("a1_fta") + _s("h2_fta") + _s("a2_fta")),
+             "pf": (_s("h2_pf") + _s("a2_pf")) / (_s("h1_pf") + _s("a1_pf") + _s("h2_pf") + _s("a2_pf"))}
+    _f7 = [r[f"{s}2_f7"] for r in HIST for s in "ha" if r[f"{s}2_f7"] is not None]; _f10 = [r[f"{s}2_f10"] for r in HIST for s in "ha" if r[f"{s}2_f10"] is not None]
+    BONUS = {"f7_med_min": stt.median(_f7) / 60, "f7_share": len(_f7) / (2 * len(HIST)), "f10_med_min": stt.median(_f10) / 60, "f10_share": len(_f10) / (2 * len(HIST))}
+
+def bidx(key, x):
+    if x is None: return None
+    for i, (_, lo, hi) in enumerate(DEFS[key][1]):
+        if lo <= x < hi: return i
+    return None
+
+@app.get("/api/hist")
+async def hist():
+    dims = []
+    for k, (title, bs) in DEFS.items():
+        bl = []
+        for lab, lo, hi in bs:
+            D = sorted(r["D"] for r in HIST if r.get(k) is not None and lo <= r[k] < hi)
+            bl.append({"label": lab, "n": len(D), "D": D})
+        dims.append({"key": k, "title": title, "buckets": bl, "note": "2025-26 only" if k == "pt" else "2024-26"})
+    return {"dims": dims, "n": len(HIST), "model_f": {"c": MODEL_F[0], "sd": MODEL_F[1]}, "model_fp": {"c": MODEL_FP[0], "sd": MODEL_FP[1], "n": len(_pt)},
+            "share": SHARE, "bonus": BONUS, "mean_D": stt.mean(r["D"] for r in HIST), "scope": "P5-vs-P5 games, 2024-25 + 2025-26 (local ESPN archive)"}
+
+_sum_cache, _team_cache = {}, {}
+async def cached(cache, key, ttl, fn):
+    v = cache.get(key)
+    if v and time.time() - v[0] < ttl: return v[1]
+    val = await fn(); cache[key] = (time.time(), val); return val
+
+def flat_stats(o, out):
+    if isinstance(o, dict):
+        if "name" in o and "value" in o and isinstance(o["value"], (int, float)): out.setdefault(o["name"], o["value"])
+        for v in o.values(): flat_stats(v, out)
+    elif isinstance(o, list):
+        for v in o: flat_stats(v, out)
+    return out
+
+async def team_season(tid):
+    async def f():
+        d = await get(f"https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams/{tid}/statistics")
+        s = flat_stats(d, {}); g = s.get("gamesPlayed") or 0
+        return {"gp": g, "ppg": s.get("avgPoints"), "tpa": s.get("avgThreePointFieldGoalsAttempted"), "tp_pct": s.get("threePointFieldGoalPct"),
+                "fta": s.get("avgFreeThrowsAttempted"), "ft_pct": s.get("freeThrowPct"), "pf": s.get("avgFouls"), "fga": s.get("avgFieldGoalsAttempted")}
+    try: return await cached(_team_cache, tid, 600, f)
+    except Exception: return None
+
+def live_facts(d, hid, aid):
+    rows, seen = [], set()
+    for i, p in enumerate(d.get("plays") or []):
+        if p["id"] in seen: continue
+        seen.add(p["id"]); t = (p.get("team") or {}).get("id")
+        rows.append(dict(i=i, wc=p.get("wallclock"), txt=p.get("text"), per=p["period"]["number"], clk=_clk(p["clock"]["displayValue"]), type=p["type"]["text"], hs=int(p["homeScore"]), as_=int(p["awayScore"]),
+                         side="h" if t == hid else "a" if t == aid else None, sv=1 if p.get("scoringPlay") else 0, pa=p.get("pointsAttempted") or 0))
+    rows.sort(key=lambda r: (r["per"], -r["clk"], r["i"]))
+    grp = {}
+    for r in rows: grp.setdefault((r["per"], r["clk"]), []).append(r)
+    for v in grp.values():
+        h, a = max(x["hs"] for x in v), max(x["as_"] for x in v)
+        for x in v: x["hs"], x["as_"] = h, a
+    p1 = [r for r in rows if r["per"] == 1]; p2 = [r for r in rows if r["per"] == 2]
+    out = {"ok": False}
+    if not p1: return out
+    half_done = bool(p2) or any(r["type"] == "End Period" and r["per"] == 1 for r in p1)
+    h1, a1 = p1[-1]["hs"], p1[-1]["as_"]
+    ms = []
+    for m in range(0, 21):
+        b = (0, 0)
+        for r in p1:
+            if 1200 - r["clk"] <= m * 60: b = (r["hs"], r["as_"])
+            else: break
+        ms.append(b[0] - b[1])
+    diffs = [ms[i + 1] - ms[i] for i in range(20)]; lead, lc = 0, 0
+    for r in p1:
+        s = (r["hs"] > r["as_"]) - (r["hs"] < r["as_"])
+        if s:
+            if lead and s != lead: lc += 1
+            lead = s
+    out.update(ok=True, half_done=half_done, f1=h1 + a1, hm=h1 - a1, am=abs(h1 - a1), lc1=lc, vol1=round(stt.pstdev(diffs), 3), maxlead1=max(abs(x) for x in ms))
+    for pk in d.get("pickcenter") or []:
+        if pk.get("overUnder"): out["pt"] = float(pk["overUnder"]); break
+    def half(ps, side):
+        q = [r for r in ps if r["side"] == side]; fl = [r["clk"] for r in q if r["type"] == "PersonalFoul"]
+        return {"tpa": sum(1 for r in q if r["pa"] == 3), "tpm": sum(1 for r in q if r["pa"] == 3 and r["sv"] == 1),
+                "fta": sum(1 for r in q if r["type"] == "MadeFreeThrow"), "ftm": sum(1 for r in q if r["type"] == "MadeFreeThrow" and r["sv"] == 1),
+                "pf": len(fl), "f7": fl[6] / 60 if len(fl) >= 7 else None, "f10": fl[9] / 60 if len(fl) >= 10 else None}
+    out["half"] = {s: {"h1": half(p1, s), "h2": half(p2, s)} for s in ("h", "a")}
+    out["cur"] = {k: bidx(k, out.get(k)) for k in DEFS}
+    lp = rows[-1]; out["last_play"] = {"text": lp["txt"], "period": lp["per"], "clock": lp["clk"], "wallclock": lp["wc"], "type": lp["type"]}
+    out["events"] = [{"type": r["type"], "per": r["per"], "clk": r["clk"], "wc": r["wc"]} for r in rows[-80:] if "TimeOut" in r["type"] or r["type"] == "MadeFreeThrow" or "Foul" in r["type"]][-40:]
+    out["bonus"] = {sd: {"h2_pf": sum(1 for r in p2 if r["side"] == sd and r["type"] == "PersonalFoul")} for sd in ("h", "a")}
+    return out
+
+def _clk(s):
+    s = str(s)
+    if ":" in s: a, b = s.split(":"); return int(a) * 60 + float(b)
+    return float(s)
+
+@app.get("/api/live/{gid}")
+async def live(gid: str):
+    g = S["espn"].get(gid)
+    if not g: raise HTTPException(404, "unknown game")
+    d = await cached(_sum_cache, gid, 3, lambda: get("https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary", {"event": gid}))
+    f = live_facts(d, g["home"]["id"], g["away"]["id"])
+    if f.get("ok"):
+        cur = f["cur"]; mi, fi = cur.get("am"), cur.get("f1")
+        f["joint_mf"] = sorted(r["D"] for r in HIST if bidx("am", r["am"]) == mi and bidx("f1", r["f1"]) == fi) if mi is not None else []
+        f["joint_all"] = sorted(r["D"] for r in HIST if all(bidx(k, r.get(k)) == cur.get(k) for k in ("am", "f1", "vol1", "lc1")))
+    ts = {}
+    for side in ("home", "away"):
+        ts[side] = await team_season(g[side]["id"])
+    f["season"] = ts
+    return f
+
+
+# ----------------------------------------------------------------------------------------------- position card
+LOGDIR = Path.home() / "MomentoArchive" / "momento-ncaab" / "ladder"
+_resid: dict = {}      # (side, clock bucket, spread bucket) -> [(ts, d_cents)]
+_last_log: dict = {}
+def _bucket(clock_left, spread):
+    cb = int(clock_left // 5) if clock_left is not None else -1
+    sb = 0 if spread is None else 1 if spread <= .02 else 2 if spread <= .05 else 3
+    return cb, sb
+
+async def logger_loop():
+    """Archive live-game ladder snapshots (for later replay) and neighbor residuals (for the sigma-in-cents baseline). Read-only."""
+    LOGDIR.mkdir(parents=True, exist_ok=True)
+    while True:
+        await asyncio.sleep(2)
+        try:
+            now = time.time()
+            if now - S["kalshi_ts"] > 10: continue
+            for ev in S["events"].values():
+                g = match(ev)
+                if not g or g["state"] != "in": continue
+                snap = {"ts": round(now, 2), "event": ev["event"], "gid": g["id"], "period": g["period"], "clock": g["clock"], "elapsed": g["elapsed"],
+                        "home": g["home"]["score"], "away": g["away"]["score"], "espn_age": round(now - S["espn_ts"], 2),
+                        "rungs": [[r["ticker"], r["strike"], r["yes_bid"], r["yes_ask"], r["no_bid"], r["no_ask"], r["yes_bid_sz"], r["yes_ask_sz"], r["updated"]] for r in ev["rungs"]]}
+                with open(LOGDIR / (dt.datetime.utcnow().strftime("%Y-%m-%d") + ".jsonl"), "a") as f: f.write(json.dumps(snap) + "\n")
+                left = g["left"]
+                for r in ev["rungs"]:
+                    if now - _last_log.get(r["ticker"], 0) < 5: continue
+                    d = calc.dislocation(ev["rungs"], r["ticker"])
+                    if d.get("bid_c") is None: continue
+                    nb, na = r.get("no_bid"), (1 - r["yes_bid"]) if r.get("yes_bid") is not None else None
+                    k = _bucket(left, (na - nb) if na is not None and nb is not None else None)
+                    _resid.setdefault(("bid",) + k, []).append((now, d["bid_c"])); _resid.setdefault(("ask",) + k, []).append((now, d["ask_c"]))
+                    _last_log[r["ticker"]] = now
+        except Exception as ex:
+            S["log_err"] = repr(ex)
+
+def zscore(side, left, spread, d_c, now):
+    k = (side,) + _bucket(left, spread); xs = [v for t, v in _resid.get(k, []) if now - t > 30]
+    if d_c is None or len(xs) < 30: return {"z": None, "n": len(xs), "reason": "baseline needs >=30 earlier samples in this clock/spread bucket"}
+    mu = sum(xs) / len(xs); sd = (sum((x - mu) ** 2 for x in xs) / (len(xs) - 1)) ** .5
+    return {"z": (d_c - mu) / sd if sd > 1e-9 else None, "n": len(xs), "center_c": mu, "scale_c": sd, "reason": None if sd > 1e-9 else "undefined scale"}
+
+def find_contract(ticker):
+    for ev in S["events"].values():
+        for r in ev["rungs"]:
+            if r["ticker"] == ticker: return ev, r
+    return None, None
+
+@app.get("/api/card/{ticker}")
+async def card(ticker: str, gid: str, strike: float | None = None, qty: float = 0, avg: float | None = None, orders: str = ""):
+    if not re.fullmatch(r"KXNCAAMBTOTAL-[A-Z0-9]+-[0-9]+", ticker): raise HTTPException(400, "bad ticker")
+    now = time.time(); ev, rung = find_contract(ticker)
+    ident = {"ticker": ticker, "side": "NO", "gid": gid, "ok": True, "reason": None}
+    if not rung: ident.update(ok=False, reason="ticker no longer listed")
+    else:
+        g = match(ev); ident["strike"] = rung["strike"]; ident["event"] = ev["event"]
+        if not g or g["id"] != gid: ident.update(ok=False, reason=f"ticker belongs to a different game ({g['id'] if g else 'unmatched'})")
+        elif strike is not None and abs(strike - rung["strike"]) > 1e-9: ident.update(ok=False, reason=f"strike mismatch: selected {strike}, exchange {rung['strike']}")
+    if not ident["ok"]: return {"identity": ident}
+    r = await get(f"{KALSHI}/markets/{ticker}/orderbook"); ob = r.get("orderbook_fp") or {}
+    book_ts = time.time()
+    nob = sorted(([float(p), float(q)] for p, q in ob.get("no_dollars") or []), reverse=True)
+    yb = sorted(([float(p), float(q)] for p, q in ob.get("yes_dollars") or []), reverse=True)
+    K = rung["strike"]; e = g
+    S_ = e["home"]["score"] + e["away"]["score"]; period = e.get("period") or 0
+    live = e["state"] == "in"; m = e["left"] if (live and period <= 2) else (40.0 if e["state"] == "pre" else 0.0)
+    pt = None
+    try:
+        d = await cached(_sum_cache, gid, 3, lambda: get("https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary", {"event": gid}))
+        for pk in d.get("pickcenter") or []:
+            if pk.get("overUnder"): pt = float(pk["overUnder"]); break
+        plays = d.get("plays") or []
+        lp = plays[-1] if plays else None
+        last_play = {"text": lp.get("text"), "wallclock": lp.get("wallclock"), "clock": lp["clock"]["displayValue"], "period": lp["period"]["number"]} if lp else None
+    except Exception: last_play = None
+    sc = calc.scoring(K, S_, m, period)
+    hz = house.forecast(S_, m, e["home"]["score"] - e["away"]["score"], pt, [K]) if live and period <= 2 and 0 < m < 40 else {"ok": False, "reason": "house model needs live regulation (2 to 40 min played)"}
+    if hz.get("ok"): sc["r_house"] = hz["r_house"]; sc["gap"] = sc["r_required"] - hz["r_house"]; sc["gap_pts"] = sc["points_needed_over"] - hz["E_R_reg"]; sc["house_per40"] = hz["r_house"] * 40
+    disl = calc.dislocation(ev["rungs"], ticker)
+    na = (1 - rung["yes_bid"]) if rung.get("yes_bid") is not None else None; nb = rung.get("no_bid")
+    spread = (na - nb) if na is not None and nb is not None else None
+    if disl.get("fair") is not None:
+        disl["z_bid"] = zscore("bid", e["left"], spread, disl["bid_c"], now); disl["z_ask"] = zscore("ask", e["left"], spread, disl["ask_c"], now)
+        ages = {}
+        for t in (disl.get("below"), disl.get("above")):
+            rr = next((x for x in ev["rungs"] if x["ticker"] == t), None)
+            if rr and rr.get("updated"):
+                try: ages[t] = now - dt.datetime.fromisoformat(rr["updated"].replace("Z", "+00:00")).timestamp()
+                except Exception: pass
+        disl["neighbor_ages_s"] = ages; disl["ladder_age_s"] = now - S["kalshi_ts"]
+        if disl["ladder_age_s"] > 10: disl = {"fair": None, "reason": "ladder quotes stale (>10 s)"}
+    out = {"identity": ident, "score": {"home": e["home"]["score"], "away": e["away"]["score"], "clock": e["clock"], "period": period, "state": e["state"], "elapsed": e["elapsed"], "left": e["left"]},
+           "scoring": sc, "house": hz, "neighbor": disl, "bid_ladder_no": nob[:25], "yes_bids": yb[:10],
+           "quote": {"no_bid": nb, "no_ask": na, "spread": spread}, "pt": pt,
+           "timestamps": {"now": now, "espn_poll_age_s": now - S["espn_ts"] if S["espn_ts"] else None, "kalshi_poll_age_s": now - S["kalshi_ts"], "book_ts": book_ts, "last_play": last_play,
+                          "last_play_age_s": None}}
+    if last_play and last_play.get("wallclock"):
+        try: out["timestamps"]["last_play_age_s"] = now - dt.datetime.fromisoformat(last_play["wallclock"].replace("Z", "+00:00")).timestamp()
+        except Exception: pass
+    # open orders are kept SEPARATE from held inventory
+    ords = []
+    for part in [x for x in orders.split(",") if "@" in x]:
+        try: q_, p_ = part.split("@"); ords.append({"qty": float(q_), "price": float(p_) / 100})
+        except ValueError: pass
+    out["orders"] = ords
+    if qty > 0:
+        sizes = [100, 400, 800]
+        out["trims"] = calc.trim_table([tuple(x) for x in nob], sizes, qty)
+        out["position"] = {"qty": qty, "avg": avg, "cost": qty * avg if avg is not None else None,
+                           "win_net": qty - qty * avg if avg is not None else None, "lose_net": -qty * avg if avg is not None else None}
+        ph = hz["strikes"][K]["p_under"] if hz.get("ok") else None
+        if avg is not None:
+            out["decision"] = calc.decision(qty, qty * avg, ph, [tuple(x) for x in nob])
+            out["ev_settle_c"] = calc.ev_settle_cents(ph, qty * avg, qty); out["target_c"] = 1.25
+    out["scalp"] = {"available": False, "reason": "no replay evidence yet: scalp fill/exit economics need archived order-book tape for NCAAB totals; the recorder started with this build (ladder snapshots)"}
+    return out
+
+@app.get("/api/house_backtest")
+async def house_bt(): return house.backtest()
+
+@app.get("/")
+async def index(): return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})
+app.mount("/static", StaticFiles(directory=WEB), name="static")
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=3751, log_level="warning")

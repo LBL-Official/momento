@@ -1,0 +1,8 @@
+#!/bin/bash
+# MOMENTO NCAAB launcher: http://127.0.0.1:3751 (read-only; Kalshi + ESPN public GETs; submits nothing)
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$HERE/../graphento/backend/.venv/bin/python"
+case "${1:-start}" in
+  stop) lsof -nP -tiTCP:3751 -sTCP:LISTEN | xargs kill 2>/dev/null; echo stopped ;;
+  *) exec "$PY" "$HERE/server.py" ;;
+esac
