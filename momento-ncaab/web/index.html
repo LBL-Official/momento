@@ -38,6 +38,42 @@ td{padding:5px 8px;text-align:right;border-bottom:1px solid #1a2130;white-space:
 #banner{position:sticky;top:41px;z-index:6;display:none;padding:8px 14px;font-weight:700;letter-spacing:.04em;text-align:center}
 #banner.bad{display:block;background:#6a1620;color:#fff}#banner.warn{display:block;background:#5a4410;color:#ffe9a8}
 .age{color:var(--m);font-size:10px;margin-left:4px}.age.old{color:var(--y)}.age.dead{color:var(--r)}
+
+#tabs{display:flex;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--b);position:sticky;top:0;background:var(--bg);z-index:4}
+#tabs b{padding:6px 14px;cursor:pointer;color:var(--m);border:1px solid transparent;border-bottom:0;border-radius:6px 6px 0 0;font-size:12px;letter-spacing:.06em}
+#tabs b.on{color:var(--t);background:var(--p);border-color:var(--b)}
+#strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding:8px 12px;background:var(--p);border-bottom:1px solid var(--b)}
+#strip .sg{display:flex;align-items:baseline;gap:14px}#strip .teams{font-size:20px}#strip .teams b{font-size:30px}#strip .clock{font-size:20px;color:var(--g);font-weight:700}
+#strip .src{font-size:11px;color:var(--m)}#strip .src.old{color:var(--y);font-weight:700}
+#strip .sk{display:flex;gap:16px;flex-wrap:wrap}#strip .sk div{display:flex;flex-direction:column}#strip .sk span{font-size:9px;color:var(--m);text-transform:uppercase;letter-spacing:.06em}#strip .sk b{font-size:17px}
+#tgrid{display:grid;grid-template-columns:minmax(560px,1fr) 400px;height:calc(100vh - 41px - 33px - 66px)}
+#tleft{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--b)}
+#tctl{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--b);font-size:11px;color:var(--m)}
+#tctl input[type=number]{width:84px;font-size:16px;padding:5px 7px}#tpre button{background:var(--p2);color:var(--t);border:1px solid var(--b);border-radius:4px;padding:6px 10px;margin-right:4px;cursor:pointer;font:inherit}#tpre button:hover{border-color:var(--bl)}
+#tsum{font-size:12px;color:var(--t);flex:1;text-align:right}
+#tlad{overflow:auto;flex:1;min-height:0}#tlad table th{position:sticky;top:0;background:var(--p);z-index:1}
+#tlad td{padding:6px 8px;font-size:14px}#tlad td.k{font-size:15px}#tlad td.n{text-align:right}#tlad td i{font-style:normal;color:var(--m);font-size:10px;margin-left:5px}
+#tlad td.bid{color:var(--g)}#tlad td.ask{color:var(--r)}#tlad td.ed{font-size:16px;font-weight:700}#tlad td.nd{font-size:12px}
+#tlad tr{cursor:pointer}#tlad tr:hover td{background:var(--p2)}#tlad tr.sel td{background:var(--sel)}#tlad tr.best td.k{color:var(--g)}
+#tright{overflow:auto;min-height:0;padding:0 0 12px}
+#tsel .sh{padding:10px 12px 4px;font-size:15px}.q4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:4px 12px 8px}.q4 div{display:flex;flex-direction:column}.q4 span{font-size:9px;color:var(--m);text-transform:uppercase}.q4 b{font-size:19px}
+table.dom{width:100%}table.dom td{padding:2px 6px;font-size:13px;position:relative}table.dom td.p{text-align:center;font-weight:700;width:60px}
+table.dom td i{position:absolute;top:2px;bottom:2px;left:0;opacity:.25;border-radius:2px}table.dom td.ask i{background:var(--r)}table.dom td.bid i{background:var(--g)}table.dom td span{position:relative}
+table.dom td.ask{text-align:right}table.dom td.ask i{left:auto;right:0}table.dom tr.tk td{background:#2a2a14}table.dom tr.midrow td{text-align:center;color:var(--m);font-size:11px;border-top:1px solid var(--b);border-bottom:1px solid var(--b)}
+.walk{padding:6px 12px;font-size:12px}.pf{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding:8px 12px;border-top:1px solid var(--b)}.pf label{font-size:10px;color:var(--m);display:flex;flex-direction:column}.pf input,.pf select{font-size:14px;padding:4px 6px}
+.pp{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 8px;padding:6px 12px}.pp div{display:flex;flex-direction:column}.pp span{font-size:9px;color:var(--m);text-transform:uppercase}.pp b{font-size:16px}
+@media(max-width:1100px){#tgrid{grid-template-columns:1fr;height:auto}#tlad{max-height:55vh}}
+
+body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+main{flex:1;min-height:0;height:auto;grid-template-columns:330px 1fr!important}
+#list{min-height:0}
+#detail{display:flex;flex-direction:column;padding:0;overflow:hidden;min-height:0}
+#tv{display:flex;flex-direction:column;flex:1;min-height:0}
+#tgrid{flex:1;min-height:0;height:auto;grid-template-columns:minmax(430px,1fr) 380px}
+#av{flex:1;overflow:auto;padding:12px 16px;min-height:0}
+#banner{position:static}
+#tpos .pp{border-bottom:1px solid var(--b)}
+@media(max-width:1100px){main{grid-template-columns:1fr!important}body{height:auto;overflow:auto}#detail{overflow:visible}#tgrid{grid-template-columns:1fr}}
 </style></head><body>
 <header><h1>MOMENTO <b>NCAAB</b></h1><span id="st1" class="pill">kalshi …</span><span id="st2" class="pill">espn …</span><span id="live" class="pill">…</span><span class="sp"></span>
 <label>Implied from <select id="basis"><option value="no">Over-NO best bid</option><option value="mid">Mid</option><option value="yes">Over-YES best bid</option></select></label>
@@ -75,7 +111,8 @@ function render(){if(!ST)return;if(sel&&selRung[sel]&&selStrike[sel]==null){cons
   h+=`<tr data-id="${e.id}" class="${sel===e.id?'sel':''}"><td>${flag?'<i class=flag></i>':''}${e.away.abbr} @ ${e.home.abbr}</td><td>${t}</td><td>${e.state==='pre'?'':e.away.score+'-'+e.home.score}</td><td>${f1(k.T)}</td><td>${f1(k.pace,0)}</td><td>${f1(k.implRem,0)}</td><td class="${k.spread>0?'pos':k.spread<0?'neg':''}">${sg(k.spread)}</td></tr>`}
  $('#list').innerHTML=h+'</table>'+(gs.length?'':'<div class=empty>No games</div>');
  $('#list').querySelectorAll('tr[data-id]').forEach(r=>r.onclick=()=>pickGame(r.dataset.id));
- const rs=selRung[sel]&&ID.findByTicker(ST,selRung[sel]),g=(rs&&rs.g.espn&&rs.g.espn.id===sel?rs.g:null)||gs.find(x=>x.espn.id===sel)||ST.games.find(x=>x.espn&&x.espn.id===sel);if(g&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#posform,#decform')&&Date.now()-LASTTYPE<6000)){g.c=calc(g);detail(g,thr)}
+ if(!sel){const f=gs.find(x=>x.espn.state==='in'&&x.rungs.length)||gs[0];if(f){pickGame(f.espn.id);return}}
+ const rs=selRung[sel]&&ID.findByTicker(ST,selRung[sel]),g=(rs&&rs.g.espn&&rs.g.espn.id===sel?rs.g:null)||gs.find(x=>x.espn.id===sel)||ST.games.find(x=>x.espn&&x.espn.id===sel);if(g&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#posform,#decform')&&Date.now()-LASTTYPE<6000)){g.c=calc(g);if(TAB==='trade'){ensureShell();applyTab();drawTrade()}else detail(g,thr)}
  const ka=ST.kalshi_age,ea=ST.espn_age;$('#st1').textContent='kalshi '+f1(ka,1)+'s';$('#st1').className='pill '+(ka!=null&&ka<8?'ok':'bad');
  $('#st2').textContent='espn '+f1(ea,1)+'s';$('#st2').className='pill '+(ea!=null&&ea<10?'ok':'bad')}
 function spark(g){const h=g.hist||[];if(h.length<2)return'<div class=mini>Score chart appears once the game has live samples.</div>';
@@ -103,7 +140,7 @@ function detail(g,thr){const e=g.espn,k=g.c,live=e.state==='in',B={no:'Over-NO b
   const req=live&&e.left>.5?(r.strike-k.pts)/e.left*40:null,d=req!=null&&k.pace!=null?req-k.pace:null;
   h+=`<tr data-t="${r.ticker}" class="${selRung[sel]===r.ticker?'sel':''}"><td><b>O/U ${f1(r.strike)}</b></td><td class=pos>${c(nb)}</td><td>${c(na)}</td><td class=mut>${f1(r.yes_ask_sz,0)}</td><td>${mid==null?'—':(mid*100).toFixed(1)+'¢'}</td><td class="${sp>.05?'warn':''}">${sp==null?'—':(sp*100).toFixed(0)+'¢'}</td><td>${f1(req,0)}</td><td class="${d>thr?'pos':d<-thr?'neg':''}">${sg(d,0)}</td>${SG?sigCells(g,r,nb):""}</tr>`}
  h+=`</table><div class=mini>NO side = Under. “Req rate” = pts/40 min needed to clear the line; “vs game” = required − current scoring rate (positive: line needs a faster game than is being played).</div></div><div class=card id=bk><h3>Orderbook</h3><div class=empty>Click a line</div></div></div>`;
- const D=$('#detail'),sc=D.scrollTop;D.innerHTML=h;D.scrollTop=sc;drawDec();drawDist();drawPos();drawSig();
+ ensureShell();const D=$('#av'),sc=D.scrollTop;D.innerHTML=h;D.scrollTop=sc;drawDec();drawDist();drawPos();drawSig();
  D.querySelectorAll('#ladder tr[data-t]').forEach(r=>r.onclick=()=>{const t=r.dataset.t,rr=g.rungs.find(x=>x.ticker===t);selRung[sel]=t;selStrike[sel]=rr?rr.strike:null;location.hash='#/g/'+sel+'/t/'+t;book=null;startBook();startCard();render()});drawBook();drawPos()}
 
 let HIST=null,LIVE={};
@@ -173,7 +210,7 @@ function cardUrl(){const t=selRung[sel],p=POS[t]||{};return`/api/card/${t}?gid=$
 async function fetchCard(){const t=selRung[sel],g0=sel;if(!t||!ST)return;try{const r=await fetch(cardUrl());if(r.ok){const c=await r.json();if(sel!==g0||selRung[sel]!==t)return;CARD[t]=c;LASTOK.card=Date.now();
  if(c.identity&&c.identity.ok){const h=c.house&&c.house.ok?c.house.strikes[c.identity.strike]:null,S=SERIES[t]=SERIES[t]||[];
   S.push({t:Date.now()/1000,nb:c.quote.no_bid,na:c.quote.no_ask,nf:c.neighbor&&c.neighbor.fair,hp:h&&h.p_under,rr:c.scoring.r_required*40,rh:c.scoring.house_per40,ro:c.scoring.obs_per40,gap:c.scoring.gap});if(S.length>1800)S.shift()}
- drawPos()}}catch(e){}}
+ drawPos();drawTrade()}}catch(e){}}
 function startCard(){clearInterval(cardT);fetchCard();cardT=setInterval(fetchCard,1500)}
 function chart(t){const S=SERIES[t]||[];if(S.length<3)return'<div class=mini>Chart fills as the card refreshes (1.5 s). Session-only; the ladder recorder keeps the replayable history.</div>';
  const W=640,H=110,P=34,t0=S[0].t,t1=S[S.length-1].t,X=v=>P+(v-t0)/Math.max(1,t1-t0)*(W-P-6);
@@ -219,7 +256,7 @@ const f2=(x)=>x==null?'—':x.toFixed(2);
 
 let DEC={qty:+(localStorage.getItem('mn_qty')||100),view:'hold',unit:'c',more:false,sort:'strike',all:false,cmp:null},LAD=null,CMPR=null;
 const e1=(x,d=1)=>x==null||!isFinite(x)?'—':(x>0?'+':'')+x.toFixed(d);
-async function fetchLad(){if(!sel||!ST)return;const g=ST.games.find(x=>x.espn&&x.espn.id===sel);if(!g)return;try{const hp=POS[selRung[sel]]||{},hq=hp.qty>0?`&held=${selRung[sel]}&hqty=${hp.qty}`:'';const g0=sel,r=await fetch(`/api/ladder/${sel}?qty=${DEC.qty||100}${hq}`);if(r.ok){const L=await r.json();if(sel===g0&&(L.gid===g0||!L.ok)){LAD=L;LAD.gid=g0;if(L.ok)LASTOK.lad=Date.now();drawDec()}}}catch(e){}}
+async function fetchLad(){if(!sel||!ST)return;const g=ST.games.find(x=>x.espn&&x.espn.id===sel);if(!g)return;try{const hp=POS[selRung[sel]]||{},hq=hp.qty>0?`&held=${selRung[sel]}&hqty=${hp.qty}`:'';const g0=sel,r=await fetch(`/api/ladder/${sel}?qty=${DEC.qty||100}${hq}`);if(r.ok){const L=await r.json();if(sel===g0&&(L.gid===g0||!L.ok)){LAD=L;LAD.gid=g0;if(L.ok)LASTOK.lad=Date.now();drawDec();drawTrade()}}}catch(e){}}
 function selRow(t,shift){const L=LAD;if(!L||!L.ok)return;const r=L.rows.find(x=>x.ticker===t);if(!r)return;
  if(shift&&DEC.cmp&&DEC.cmp!==t){const a=L.rows.find(x=>x.ticker===DEC.cmp);const [lo,hi]=a.strike<r.strike?[a,r]:[r,a];fetch(`/api/upgrade?gid=${sel}&k1=${lo.ticker}&k2=${hi.ticker}&qty=${DEC.qty}`).then(x=>x.json()).then(j=>{CMPR=j;drawDec()});return}
  DEC.cmp=t;CMPR=null;selRung[sel]=t;selStrike[sel]=r.strike;location.hash='#/g/'+sel+'/t/'+t;book=null;startBook();startCard();render()}
@@ -317,6 +354,73 @@ function drawDist(){const el=$('#dist');if(!el||!sel)return;const D=DIST&&DIST.g
   <div class=mini>${VAL.design.scope}. Result: adding volatility, recent scoring, lead changes or score-vs-pace does not improve on margin + pregame total (CRPS deltas ≥ 0 or CIs spanning 0); coverage is near nominal. Market-width calibration (too wide or too narrow by state) cannot be assessed: no historical market prices in this history.</div></div>`}
  el.innerHTML=h+'</div>'+evidenceCard()}
 
+
+/* ================= TRADE VIEW: one screen, no scrolling for the working path ================= */
+let TAB=(function(){try{return localStorage.getItem('mn_tab')||'trade'}catch(e){return'trade'}})(),TALL=false;
+function setTab(t){TAB=t;try{localStorage.setItem('mn_tab',t)}catch(e){}applyTab();drawTrade()}
+function applyTab(){const tv=$('#tv'),av=$('#av');if(!tv||!av)return;tv.style.display=TAB==='trade'?'':'none';av.style.display=TAB==='trade'?'none':'';document.querySelectorAll('#tabs b').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB))}
+function ensureShell(){const D=$('#detail');if($('#tv'))return;D.innerHTML=`<div id=tabs><b data-t=trade>TRADE</b><b data-t=analysis>ANALYSIS · evidence · distributions</b></div>
+ <div id=tv><div id=strip></div><div id=tgrid><div id=tleft><div id=tctl><label>Order size<br><input id=tq type=number min=1 value="${DEC.qty}"></label><span id=tpre></span><label class=tall><input type=checkbox id=tall> all strikes</label><span id=tsum></span></div><div id=tlad></div></div>
+ <div id=tright><div id=tsel></div><div id=tpos></div><div id=tposf></div><div id=tbook></div></div></div></div><div id=av style="display:none"></div>`;
+ document.querySelectorAll('#tabs b').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
+ const q=$('#tq');q.oninput=()=>{LASTTYPE=Date.now();DEC.qty=Math.max(1,+q.value||1);try{localStorage.setItem('mn_qty',DEC.qty)}catch(e){}drawTrade()};q.onchange=()=>{DEC.qty=Math.max(1,+q.value||1);fetchLad()};
+ $('#tpre').innerHTML=[25,100,400,800].map(n=>`<button data-n=${n}>${n}</button>`).join('');$('#tpre').querySelectorAll('button').forEach(b=>b.onclick=()=>{DEC.qty=+b.dataset.n;q.value=DEC.qty;try{localStorage.setItem('mn_qty',DEC.qty)}catch(e){}fetchLad();drawTrade()});
+ $('#tall').onchange=e=>{TALL=e.target.checked;drawTrade()};applyTab()}
+const kfmt=x=>x==null?'—':x>=1000?(x/1000).toFixed(1)+'k':Math.round(x);
+function drawTrade(){if(!sel||!ST||TAB!=='trade')return;ensureShell();const g=ST.games.find(x=>x.espn&&x.espn.id===sel);if(!g)return;const e=g.espn,k=g.c||calc(g),live=e.state==='in',L=LAD&&LAD.gid===sel?LAD:null;
+ // ---- strip: what the game is doing right now
+ const ageSrc=ageOfPlay(e),old=ageSrc!=null&&ageSrc>(e.src==='kalshi'?25:45)&&!(e.kx&&e.kx.timeout);
+ $('#strip').innerHTML=`<div class=sg><div class=teams>${e.away.abbr} <b>${e.away.score}</b> <span class=mut>@</span> ${e.home.abbr} <b>${e.home.score}</b></div><div class=clock>${live?(e.period>2?'OT':'H'+e.period)+' '+e.clock:e.state==='pre'?'PRE':'FINAL'}${e.kx&&e.kx.timeout?' <span class=warn>TO</span>':''}</div><div class="src ${old?'old':''}">${e.src==='kalshi'?'KALSHI FEED':'ESPN'} · ${ageSrc==null?'—':f1(ageSrc,0)+'s old'}${e.src==='kalshi'&&espnPlayAge(e)!=null?` · ESPN ${f1(espnPlayAge(e),0)}s behind`:''}</div></div>
+  <div class=sk><div><span>Scored</span><b>${k.pts??'—'}</b></div><div><span>Rate pts/40</span><b>${f1(k.pace,0)}</b></div><div><span>Mkt total</span><b style="color:var(--y)">${f1(k.T,1)}</b></div><div><span>Mkt rate</span><b>${f1(k.implRem,0)}</b></div><div><span>Gap pts/40</span><b class="${k.spread>0?'pos':k.spread<0?'neg':''}">${sg(k.spread,0)}</b></div><div><span>House med</span><b style="color:var(--bl)">${L&&L.house?f1(L.house.q50,0):'—'}</b></div><div><span>Mkt med</span><b>${L&&L.market&&L.market.median!=null?f1(L.market.median,1):'—'}</b></div><div><span>Mins left</span><b>${live?f1(e.left,1):'—'}</b></div></div>`;
+ // ---- ladder
+ const sel_t=selRung[sel];let rows=[];
+ if(L&&L.ok){const sz={};g.rungs.forEach(r=>sz[r.ticker]=r);rows=L.rows.filter(r=>TALL||r.ticker===sel_t||(!r.crossed&&r.scalp&&r.scalp.bid_c!=null&&r.scalp.bid_c>=2&&r.scalp.bid_c<=98));rows.forEach(r=>r._z=sz[r.ticker])}
+ const best=L&&L.ok?L.rows.find(r=>r.strike===L.best_hold):null;
+ const q=DEC.qty;let h='';
+ if(!L||!L.ok){h=`<div class=empty>${L?L.reason:'loading ladder…'}</div>`}
+ else{h=`<table><tr><th>Strike</th><th>Over needs</th><th class=n>NO bid</th><th class=n>NO ask</th><th class=n>Spr</th><th class=n>House under</th><th class=n title="house v0 estimate, exploratory: all-in at ${q}">Edge ¢</th><th class=n title="historical comparable baseline">Hist edge</th><th class=n>All-in ¢</th></tr>`;
+  for(const r of rows){const z=r._z||{},nb=r.scalp.bid_c,na=r.no_ask_top!=null?r.no_ask_top*100:null,sp=nb!=null&&na!=null?na-nb:null,isb=best&&r.strike===best.strike&&!L.all_negative,sl=r.ticker===sel_t,ec=r.edge_c,hc=r.edge_hist_c;
+   h+=`<tr data-t="${r.ticker}" class="${sl?'sel':''}${isb?' best':''}"><td class=k><b>${r.strike}</b>${isb?' ★':''}</td><td class=nd>${r.hurdle.state==='LIVE'?'<b>'+r.hurdle.H+'</b> <span class=mut>'+(r.r_required==null?'':f2(r.r_required)+'/m')+'</span>':r.hurdle.state}</td>
+   <td class="n bid">${nb==null?'—':nb.toFixed(0)}<i>${kfmt(z.yes_ask_sz)}</i></td><td class="n ask">${na==null?'—':na.toFixed(0)}<i>${kfmt(z.yes_bid_sz)}</i></td><td class="n ${sp>3?'warn':'mut'}">${sp==null?'—':sp.toFixed(0)}</td>
+   <td class=n>${r.p_house==null?'—':(r.p_house*100).toFixed(0)+'%'}</td><td class="n ed ${ec==null?'':ec>=L.target_c?'pos':ec<0?'neg':'warn'}">${ec==null?(r.buy&&r.buy.filled&&!r.depth_ok?'depth':'—'):e1(ec)}</td><td class="n ${hc==null?'mut':hc>=L.target_c?'pos':hc<0?'neg':'warn'}">${hc==null?'—':e1(hc)}</td><td class="n mut">${r.depth_ok?r.cost_c.toFixed(1):'—'}</td></tr>`}
+  h+='</table>'}
+ $('#tlad').innerHTML=h;
+ const sm=L&&L.ok?(L.all_negative?`<span class=neg>No strike clears fees at ${q}: BUY NEITHER</span>`:best&&best.edge_c<L.target_c?'<span class=warn>Best estimate below +1.25¢: BUY NEITHER</span>':best?`Best by house v0: <b class=pos>O/U ${best.strike}</b> ${e1(best.edge_c)}¢ <span class=mut>(estimate; top picks historically did not realize this)</span>`:''):'';
+ $('#tsum').innerHTML=sm;
+ const act=$('#tlad').querySelector('tr.sel');if(act&&!$('#tlad').dataset.scrolled){act.scrollIntoView({block:'center'});$('#tlad').dataset.scrolled=sel+sel_t}
+ $('#tlad').querySelectorAll('tr[data-t]').forEach(r=>r.onclick=ev=>selRow(r.dataset.t,ev.shiftKey));
+ drawTradeRight(g,L)}
+function drawTradeRight(g,L){const t=selRung[sel],R=RES(),el=$('#tsel');if(!t){el.innerHTML='<div class=empty>Select a strike</div>';$('#tbook').innerHTML='';$('#tpos').innerHTML='';$('#tposf').innerHTML='';return}
+ if(!R.ok){el.innerHTML=`<div class="empty neg">IDENTITY MISMATCH — values suppressed<br><span class=mut>${R.reason}</span></div>`;$('#tbook').innerHTML='';$('#tpos').innerHTML='';return}
+ const r=R.rung,row=L&&L.ok?L.rows.find(x=>x.ticker===t):null,nb=r.no_bid,na=r.yes_bid!=null?1-r.yes_bid:null,mid=nb!=null&&na!=null?(nb+na)/2:null;
+ el.innerHTML=`<div class=sh><b>O/U ${r.strike}</b> <span class=mut>NO (under) · over needs ${row?row.hurdle.H:'—'}</span></div><div class=q4><div><span>NO bid</span><b class=pos>${c(nb)}</b></div><div><span>NO ask</span><b class=neg>${c(na)}</b></div><div><span>Mid</span><b>${mid==null?'—':(mid*100).toFixed(1)+'¢'}</b></div><div><span>Spread</span><b class="${na-nb>.03?'warn':''}">${nb==null||na==null?'—':((na-nb)*100).toFixed(0)+'¢'}</b></div></div>`;
+ // ---- DOM book with the walk shaded
+ const b=book&&book.ticker===t?book:null;let bh='';
+ if(!b)bh='<div class=empty>loading book…</div>';
+ else{const asks=b.yes_bids.map(([p,q])=>[+(1-p).toFixed(4),q]).sort((x,y)=>x[0]-y[0]),bids=b.no_bids.slice(),Q=DEC.qty,held=(POS[t]||{}).qty||0;let left=Q;const lv=6;
+  const mark=(lvls,qty)=>{let l=qty;return lvls.map(([p,q])=>{const take=Math.max(0,Math.min(l,q));l-=take;return take})};
+  const buyTake=mark(asks,Q),sellTake=mark(bids,held),mx=Math.max(1,...asks.slice(0,lv).map(x=>x[1]),...bids.slice(0,lv).map(x=>x[1]));
+  bh=`<table class=dom><tr><th>NO ask (buy)</th><th>price</th><th>NO bid (sell)</th></tr>`;
+  for(let i=Math.min(lv,asks.length)-1;i>=0;i--){const [p,q]=asks[i];bh+=`<tr class="${buyTake[i]>0?'tk':''}"><td class=ask><i style="width:${q/mx*100}%"></i><span>${kfmt(q)}${buyTake[i]>0?' ◂'+kfmt(buyTake[i]):''}</span></td><td class=p>${(p*100).toFixed(0)}</td><td></td></tr>`}
+  bh+=`<tr class=midrow><td colspan=3>${mid==null?'':'mid '+(mid*100).toFixed(1)+'¢ · spread '+((na-nb)*100).toFixed(0)+'¢'}</td></tr>`;
+  for(let i=0;i<Math.min(lv,bids.length);i++){const [p,q]=bids[i];bh+=`<tr class="${sellTake[i]>0?'tk':''}"><td></td><td class=p>${(p*100).toFixed(0)}</td><td class=bid><i style="width:${q/mx*100}%"></i><span>${kfmt(q)}${sellTake[i]>0?' ◂'+kfmt(sellTake[i]):''}</span></td></tr>`}
+  bh+=`</table><div class=mini>Shaded ◂ = what ${Q} bought (asks) / ${held||0} held sold (bids) would consume. Updated ${age(Date.now()/1000-b.ts)} ago.</div>`;
+  if(row&&row.buy)bh+=`<div class=walk>Buy ${Q}: avg ${row.buy.avg_pre_fee_c==null?'—':row.buy.avg_pre_fee_c.toFixed(1)}¢ + fee ${usd(row.buy.fees)} = <b>${row.depth_ok?row.cost_c.toFixed(1)+'¢ all-in':'depth '+row.buy.filled+'/'+Q}</b> · house ${row.p_house==null?'—':(row.p_house*100).toFixed(0)+'%'} → <b class="${row.edge_c>=1.25?'pos':row.edge_c<0?'neg':'warn'}">${row.edge_c==null?'—':e1(row.edge_c)+'¢'}</b></div>`}
+ $('#tbook').innerHTML=bh;
+ // ---- position (manual / replay entry), liquidation and marks
+ const p=POS[t]||{};if(!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#tposf')))$('#tposf').innerHTML=`<div id=posform class=pf><label>Held NO<input id=pq type=number value="${p.qty??''}" placeholder="0"></label><label>Avg ¢<input id=pa type=number step=0.01 value="${p.avg??''}" placeholder="avg"></label><label>Open orders<input id=po value="${p.orders??''}" placeholder="300@47"></label><label>Src<select id=pl><option ${p.label==='MANUAL'?'selected':''}>MANUAL</option><option ${p.label==='REPLAY'?'selected':''}>REPLAY</option></select></label></div>`;hookForm(t);
+ const C=CARD[t],P=C&&C.position,d=C&&C.decision;let ph='';
+ if(P&&P.qty>0&&C.identity&&C.identity.ok){const liq=d&&d.v_sell!=null?d.v_sell:null,midv=mid==null?null:mid*P.qty;
+  ph=`<div class=pp><div><span>Held</span><b>${P.qty}</b></div><div><span>Cost</span><b>${usd(P.cost)}</b></div><div><span>Sell-now net</span><b>${usd(liq)}</b></div><div><span>P&amp;L if sold</span><b class="${liq!=null&&P.cost!=null?(liq-P.cost>=0?'pos':'neg'):''}">${liq!=null&&P.cost!=null?usd(liq-P.cost):'—'}</b></div><div><span>Mark @mid</span><b>${midv==null||P.cost==null?'—':usd(midv-P.cost)}</b></div><div><span>Win / lose</span><b><span class=pos>${usd(P.win_net)}</span> / <span class=neg>${usd(P.lose_net)}</span></b></div></div>
+  <div class=mini>${d&&d.v_hold!=null?`Hold ${usd(d.v_hold)} (house p) vs sell ${usd(d.v_sell)} → ${d.delta_v>=0?'<b class=pos>hold +':'<b class=neg>sell +'}${usd(Math.abs(d.delta_v))}</b>; break-even under prob <b>${(d.p_breakeven*100).toFixed(1)}%</b>`:'sell depth short at this size'}${C.orders&&C.orders.length?' · open orders (not held): '+C.orders.map(o=>o.qty+'@'+(o.price*100).toFixed(0)+'¢').join(', '):''}</div>`}
+ else ph='<div class=mini>Enter held quantity and average cost to see sell-now value, P&amp;L and hold-vs-sell.</div>';
+ $('#tpos').innerHTML=ph}
+document.addEventListener('keydown',ev=>{if(TAB!=='trade'||!sel||!LAD||LAD.gid!==sel)return;const tg=ev.target&&ev.target.tagName;if(tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA')return;
+ const L=LAD,rows=L.rows.filter(r=>TALL||r.ticker===selRung[sel]||(!r.crossed&&r.scalp&&r.scalp.bid_c!=null&&r.scalp.bid_c>=2&&r.scalp.bid_c<=98));const i=rows.findIndex(r=>r.ticker===selRung[sel]);
+ if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();const n=rows[Math.max(0,Math.min(rows.length-1,i+(ev.key==='ArrowDown'?1:-1)))];if(n){$('#tlad').dataset.scrolled='';selRow(n.ticker,false)}}
+ else if(ev.key==='1'||ev.key==='2'||ev.key==='3'||ev.key==='4'){const n=[25,100,400,800][+ev.key-1];DEC.qty=n;const q=$('#tq');if(q)q.value=n;fetchLad();drawTrade()}
+ else if(ev.key==='a'){setTab(TAB==='trade'?'analysis':'trade')}});
+
 function drawBook(){const el=$('#bk');if(!el)return;const t=selRung[sel];if(!t||!book||book.ticker!==t){if(t)el.innerHTML='<h3>Orderbook</h3><div class=empty>loading…</div>';return}
  const RS=RES();if(!RS.ok){el.innerHTML='<h3>Orderbook</h3><div class=empty style="color:var(--r)">IDENTITY MISMATCH — values suppressed<br><span class=mut>'+RS.reason+'</span></div>';return}
  const r=RS.rung,mx=Math.max(1,...book.no_bids.map(x=>x[1]),...book.yes_bids.map(x=>x[1]));
@@ -327,7 +431,7 @@ function drawBook(){const el=$('#bk');if(!el)return;const t=selRung[sel];if(!t||
  <div class=midbar><div>Over-YES bid<b>${c(book.yes_bid)}</b></div><div>Over-YES ask<b>${c(book.yes_ask)}</b></div><div>YES mid<b>${book.mid==null?'—':(book.mid*100).toFixed(1)+'¢'}</b></div></div>
  <div class=bkcols>${side(book.no_bids,'--g','NO (Under)')}${side(book.yes_bids,'--r','YES (Over)')}</div>
  <div class=mini>Resting liquidity. A NO bid at p is also a YES ask at 1−p. Best bid = top row.</div>`}
-async function fetchBook(){const t=selRung[sel],g0=sel;if(!t)return;try{const r=await fetch('/api/book/'+t);if(r.ok){const b=await r.json();if(sel===g0&&selRung[sel]===t&&b.ticker===t){book=b;LASTOK.book=Date.now();drawBook()}}}catch(e){}}
+async function fetchBook(){const t=selRung[sel],g0=sel;if(!t)return;try{const r=await fetch('/api/book/'+t);if(r.ok){const b=await r.json();if(sel===g0&&selRung[sel]===t&&b.ticker===t){book=b;LASTOK.book=Date.now();drawBook();drawTrade()}}}catch(e){}}
 function defaultRung(g){let best=null,bd=9;for(const r of g.rungs){const nb=r.no_bid,na=r.yes_bid!=null?1-r.yes_bid:null;if(nb==null||na==null||na<=nb||na-nb>.2)continue;const d=Math.abs((nb+na)/2-.5);if(d<bd){bd=d;best=r}}return best}
 function pickGame(id){sel=id;location.hash='#/g/'+sel;
  /* drop every piece of per-game state so nothing from the previous game can render */
@@ -346,7 +450,7 @@ function staleTick(){const now=Date.now(),B=$('#banner'),reasons=[],dead=[];
   const g=sel&&ST.games.find(x=>x.espn&&x.espn.id===sel),a=g&&g.espn.state==='in'?ageOfPlay(g.espn):null;if(a!=null&&a>(g.espn.src==='kalshi'?25:45)&&!(g.espn.kx&&g.espn.kx.timeout))reasons.push('score/clock source '+Math.round(a)+' s old'+(g.espn.kx&&g.espn.kx.timeout?' (timeout)':' — may be behind the market'))}
  if(document.hidden)reasons.push('tab in background: browser throttles updates');
  const old=(t,lim)=>sel&&t&&(now-t)/1000>lim;const set=(id,bad)=>{const e=document.getElementById(id);if(e)e.classList.toggle('stale',!!bad)};
- const stalePanels=[];if(sel&&selRung[sel]){if(old(LASTOK.lad,8)){set('dec',1);stalePanels.push('decision ladder')}else set('dec',0);if(old(LASTOK.card,8)){set('pos',1);stalePanels.push('position card')}else set('pos',0);if(old(LASTOK.book,6)){set('bk',1);stalePanels.push('order book')}else set('bk',0)}
+ const stalePanels=[];if(sel&&selRung[sel]){if(old(LASTOK.lad,8)){set('dec',1);set('tlad',1);stalePanels.push('decision ladder')}else{set('dec',0);set('tlad',0)}if(old(LASTOK.card,8)){set('pos',1);stalePanels.push('position card')}else set('pos',0);if(old(LASTOK.book,6)){set('bk',1);set('tbook',1);stalePanels.push('order book')}else{set('bk',0);set('tbook',0)}}
  if(stalePanels.length)dead.push('STALE: '+stalePanels.join(', '));
  if(dead.length){B.className='bad';B.textContent='NOT LIVE — DO NOT TRADE OFF THIS SCREEN · '+dead.join(' · ')}else if(reasons.length){B.className='warn';B.textContent='CAUTION · '+reasons.join(' · ')}else{B.className='';B.textContent=''}
  const L=$('#live');if(L){L.textContent=dead.length?'STALE':reasons.length?'CHECK':'LIVE ● '+sinceTick.toFixed(1)+'s';L.className='pill '+(dead.length?'bad':reasons.length?'':'ok')}
