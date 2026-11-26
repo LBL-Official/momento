@@ -8,7 +8,7 @@ import calc
 
 HORIZONS = (15, 30, 60)
 SER: dict = defaultdict(lambda: deque(maxlen=900))        # ticker -> (t, bid, ask, bench)
-OBS: dict = defaultdict(list)                             # (h, clock b, prob b, spread b) -> [(t_end, dP_c, dB_c, d_bid_c, d_ask_c)]
+OBS: dict = defaultdict(lambda: deque(maxlen=4000))                             # (h, clock b, prob b, spread b) -> [(t_end, dP_c, dB_c, d_bid_c, d_ask_c)]
 MIN_N, MIN_VAR = 50, 0.25                                 # need >=50 earlier obs and benchmark variance >= (0.5c)^2
 
 def _bucket(left, mid, spread):
@@ -16,7 +16,8 @@ def _bucket(left, mid, spread):
 
 def _at(series, t, tol=3.0):
     best = None
-    for s in series:
+    for s in reversed(series):                 # newest first; stop once we are past the target
+        if s[0] < t - tol: break
         if abs(s[0] - t) <= tol and (best is None or abs(s[0] - t) < abs(best[0] - t)): best = s
     return best
 
@@ -34,8 +35,14 @@ def observe(t, left, rungs):
             mid = (nb + na) / 2; mid0 = (o[1] + o[2]) / 2
             OBS[(h,) + _bucket(left, mid, na - nb)].append((t, 100 * (mid - mid0), 100 * (nf - o[3]), 100 * (nb - o[1]), 100 * (na - o[2])))
 
+_FITC: dict = {}
 def fit(h, left, mid, spread, now):
-    k = (h,) + _bucket(left, mid, spread); xs = [o for o in OBS.get(k, []) if now - o[0] > 2 * h]   # earlier observations only
+    k = (h,) + _bucket(left, mid, spread); c = _FITC.get(k)
+    if c and now - c[0] < 10: return c[1]
+    r = _fit(h, k, now); _FITC[k] = (now, r); return r
+
+def _fit(h, k, now):
+    xs = [o for o in OBS.get(k, []) if now - o[0] > 2 * h]   # earlier observations only
     n = len(xs)
     if n < MIN_N: return {"ok": False, "n": n, "reason": f"needs >={MIN_N} earlier observations in comparable conditions"}
     mb = sum(o[2] for o in xs) / n; mp = sum(o[1] for o in xs) / n

@@ -67,7 +67,7 @@ function render(){if(!ST)return;if(sel&&selRung[sel]&&selStrike[sel]==null){cons
   const flag=k.spread!=null&&k.spread<=-thr;
   h+=`<tr data-id="${e.id}" class="${sel===e.id?'sel':''}"><td>${flag?'<i class=flag></i>':''}${e.away.abbr} @ ${e.home.abbr}</td><td>${t}</td><td>${e.state==='pre'?'':e.away.score+'-'+e.home.score}</td><td>${f1(k.T)}</td><td>${f1(k.pace,0)}</td><td>${f1(k.implRem,0)}</td><td class="${k.spread>0?'pos':k.spread<0?'neg':''}">${sg(k.spread)}</td></tr>`}
  $('#list').innerHTML=h+'</table>'+(gs.length?'':'<div class=empty>No games</div>');
- $('#list').querySelectorAll('tr[data-id]').forEach(r=>r.onclick=()=>{sel=r.dataset.id;location.hash='#/g/'+sel;book=null;startBook();fetchLive();render()});
+ $('#list').querySelectorAll('tr[data-id]').forEach(r=>r.onclick=()=>pickGame(r.dataset.id));
  const rs=selRung[sel]&&ID.findByTicker(ST,selRung[sel]),g=(rs&&rs.g.espn&&rs.g.espn.id===sel?rs.g:null)||gs.find(x=>x.espn.id===sel)||ST.games.find(x=>x.espn&&x.espn.id===sel);if(g&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#posform,#decform'))){g.c=calc(g);detail(g,thr)}
  const ka=ST.kalshi_age,ea=ST.espn_age;$('#st1').textContent='kalshi '+f1(ka,1)+'s';$('#st1').className='pill '+(ka!=null&&ka<8?'ok':'bad');
  $('#st2').textContent='espn '+f1(ea,1)+'s';$('#st2').className='pill '+(ea!=null&&ea<10?'ok':'bad')}
@@ -110,7 +110,7 @@ function sigP(L,basis,x){if(basis==='model')return modelP(L,x);
 function sigCells(g,r,nb){const L=LIVE[g.espn.id],x=r.strike-2*L.f1,q=sigP(L,$('#sigbasis').value,x),p=q.p,e=p==null||nb==null?null:(1-p)-nb;
  return`<td>${sg(x,1)}</td><td>${p==null?'—':(p*100).toFixed(0)+'%'}</td><td class="${e>.03?'pos':e<-.03?'neg':''}">${e==null?'—':(e*100>0?'+':'')+(e*100).toFixed(0)+'¢'}</td>`}
 async function fetchLive(){if(!sel||!ST)return;const g=ST.games.find(x=>x.espn&&x.espn.id===sel);if(!g||g.espn.state==='pre'){return}
- try{const r=await fetch('/api/live/'+sel);if(r.ok){LIVE[sel]=await r.json();drawSig()}}catch(e){}}
+ const g0=sel;try{const r=await fetch('/api/live/'+g0);if(r.ok){LIVE[g0]=await r.json();if(sel===g0)drawSig()}}catch(e){}}
 async function loadHist(){try{HIST=await (await fetch('/api/hist')).json()}catch(e){setTimeout(loadHist,2000)}}
 const pct=x=>x==null?'—':(x*100).toFixed(0)+'%';
 function drawSig(){const el=$('#sig');if(!el||!sel)return;const g=ST&&ST.games.find(x=>x.espn&&x.espn.id===sel),L=LIVE[sel];
@@ -162,7 +162,7 @@ function posForm(t){const p=POS[t]||{};return`<div id=posform style="display:fle
  <span class=mut>Account feed not connected (portfolio service offline): position is a labeled ${p.label||'MANUAL'} entry, not exchange data.</span></div>`}
 function hookForm(t){['pq','pa','po','pl'].forEach(id=>{const el=document.getElementById(id);if(!el)return;el.oninput=el.onchange=()=>{POS[t]={qty:+$('#pq').value||0,avg:$('#pa').value===''?null:+$('#pa').value,orders:$('#po').value,label:$('#pl').value};savePos();fetchCard()}})}
 function cardUrl(){const t=selRung[sel],p=POS[t]||{};return`/api/card/${t}?gid=${sel}&strike=${selStrike[sel]}&qty=${p.qty||0}${p.avg!=null?'&avg='+(p.avg/100):''}&orders=${encodeURIComponent(p.orders||'')}`}
-async function fetchCard(){const t=selRung[sel];if(!t||!ST)return;try{const r=await fetch(cardUrl());if(r.ok){const c=await r.json();CARD[t]=c;
+async function fetchCard(){const t=selRung[sel],g0=sel;if(!t||!ST)return;try{const r=await fetch(cardUrl());if(r.ok){const c=await r.json();if(sel!==g0||selRung[sel]!==t)return;CARD[t]=c;
  if(c.identity&&c.identity.ok){const h=c.house&&c.house.ok?c.house.strikes[c.identity.strike]:null,S=SERIES[t]=SERIES[t]||[];
   S.push({t:Date.now()/1000,nb:c.quote.no_bid,na:c.quote.no_ask,nf:c.neighbor&&c.neighbor.fair,hp:h&&h.p_under,rr:c.scoring.r_required*40,rh:c.scoring.house_per40,ro:c.scoring.obs_per40,gap:c.scoring.gap});if(S.length>1800)S.shift()}
  drawPos()}}catch(e){}}
@@ -211,13 +211,13 @@ const f2=(x)=>x==null?'—':x.toFixed(2);
 
 let DEC={qty:+(localStorage.getItem('mn_qty')||100),view:'hold',unit:'c',more:false,sort:'strike',all:false,cmp:null},LAD=null,CMPR=null;
 const e1=(x,d=1)=>x==null||!isFinite(x)?'—':(x>0?'+':'')+x.toFixed(d);
-async function fetchLad(){if(!sel||!ST)return;const g=ST.games.find(x=>x.espn&&x.espn.id===sel);if(!g)return;try{const hp=POS[selRung[sel]]||{},hq=hp.qty>0?`&held=${selRung[sel]}&hqty=${hp.qty}`:'';const r=await fetch(`/api/ladder/${sel}?qty=${DEC.qty||100}${hq}`);if(r.ok){const L=await r.json();if(L.gid===sel||!L.ok){LAD=L;drawDec()}}}catch(e){}}
+async function fetchLad(){if(!sel||!ST)return;const g=ST.games.find(x=>x.espn&&x.espn.id===sel);if(!g)return;try{const hp=POS[selRung[sel]]||{},hq=hp.qty>0?`&held=${selRung[sel]}&hqty=${hp.qty}`:'';const g0=sel,r=await fetch(`/api/ladder/${sel}?qty=${DEC.qty||100}${hq}`);if(r.ok){const L=await r.json();if(sel===g0&&(L.gid===g0||!L.ok)){LAD=L;LAD.gid=g0;drawDec()}}}catch(e){}}
 function selRow(t,shift){const L=LAD;if(!L||!L.ok)return;const r=L.rows.find(x=>x.ticker===t);if(!r)return;
  if(shift&&DEC.cmp&&DEC.cmp!==t){const a=L.rows.find(x=>x.ticker===DEC.cmp);const [lo,hi]=a.strike<r.strike?[a,r]:[r,a];fetch(`/api/upgrade?gid=${sel}&k1=${lo.ticker}&k2=${hi.ticker}&qty=${DEC.qty}`).then(x=>x.json()).then(j=>{CMPR=j;drawDec()});return}
  DEC.cmp=t;CMPR=null;selRung[sel]=t;selStrike[sel]=r.strike;location.hash='#/g/'+sel+'/t/'+t;book=null;startBook();startCard();render()}
 function oppType(r){const sc=r.scalp,d=sc&&sc.dyn&&sc.dyn[30];let t=[];if(r.edge_c!=null&&r.edge_c>=LAD.target_c&&LAD.house)t.push('S');
  if(d&&(d.event==='BID_WITHDRAWAL')&&((d.z_beta!=null&&d.z_beta<=-2)||(d.z_beta1!=null&&d.z_beta1<=-2)))t.push('D');return t.join('+')||'–'}
-function drawDec(){const el=$('#dec');if(!el||!sel)return;const L=LAD;const g=ST&&ST.games.find(x=>x.espn&&x.espn.id===sel);
+function drawDec(){const el=$('#dec');if(!el||!sel)return;const L=LAD&&LAD.gid===sel?LAD:null;const g=ST&&ST.games.find(x=>x.espn&&x.espn.id===sel);
  const ctl=`<div id=decform style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;padding:0 14px 8px"><label>Quantity<br><input id=dq type=number min=1 value="${DEC.qty}" style="width:80px"></label>
   <label>View<br><select id=dv><option value=hold ${DEC.view==='hold'?'selected':''}>Hold to settlement</option><option value=scalp ${DEC.view==='scalp'?'selected':''}>Scalp / market make</option></select></label>
   <label>Show edge as<br><select id=du><option value=c ${DEC.unit==='c'?'selected':''}>¢ per contract</option><option value=usd ${DEC.unit==='usd'?'selected':''}>$ at size</option><option value=roc ${DEC.unit==='roc'?'selected':''}>return on capital</option></select></label>
@@ -268,7 +268,7 @@ function hookDec(){const q=$('#dq');if(q)q.onchange=q.oninput=()=>{DEC.qty=Math.
 
 let DIST=null,VAL=null,EVID=null;
 async function loadEvidence(){try{EVID=await (await fetch('/api/evidence')).json();drawDist();drawDec()}catch(e){setTimeout(loadEvidence,3000)}}
-async function fetchDist(){if(!sel||!ST)return;try{const r=await fetch('/api/dists/'+sel);if(r.ok){const d=await r.json();if(d.gid===sel||!d.ok){DIST=d;drawDist()}}}catch(e){}}
+async function fetchDist(){if(!sel||!ST)return;const g0=sel;try{const r=await fetch('/api/dists/'+sel);if(r.ok){const d=await r.json();if(sel===g0){DIST=d;DIST.gid=g0;drawDist()}}}catch(e){}}
 async function loadValidation(){try{VAL=await (await fetch('/api/validation')).json();drawDist()}catch(e){setTimeout(loadValidation,3000)}}
 function trackRecord(best){if(!EVID||!EVID.policy)return'';const T=EVID.policy.top_ranked_calibration_house,e=best.edge_c,lab=e>=10?'>+10':e>=5?'+5 to +10':e>=1.25?'+1.25 to +5':'0 to +1.25',t=T[lab];if(!t||!t.n)return'';
  return`<br><b>Track record of this rule (archived ladders 11-03…11-23, ${EVID.policy.scope.games} games):</b> top-ranked picks displaying ${lab}¢ realized <b class="${t.realized_net_c<0?'neg':'warn'}">${e1(t.realized_net_c)}¢</b>${t.realized_ci95?' (95% CI '+e1(t.realized_ci95[0])+' to '+e1(t.realized_ci95[1])+')':''} per contract, displayed ${e1(t.displayed_edge_c)}¢, under rate ${(t.under_rate*100).toFixed(0)}% vs house ${(t.p_house_mean*100).toFixed(0)}%; ${t.n} states, ${t.unique_games} games. <b>Insufficient execution evidence:</b> top-of-book only.`}
@@ -318,7 +318,15 @@ function drawBook(){const el=$('#bk');if(!el)return;const t=selRung[sel];if(!t||
  <div class=midbar><div>Over-YES bid<b>${c(book.yes_bid)}</b></div><div>Over-YES ask<b>${c(book.yes_ask)}</b></div><div>YES mid<b>${book.mid==null?'—':(book.mid*100).toFixed(1)+'¢'}</b></div></div>
  <div class=bkcols>${side(book.no_bids,'--g','NO (Under)')}${side(book.yes_bids,'--r','YES (Over)')}</div>
  <div class=mini>Resting liquidity. A NO bid at p is also a YES ask at 1−p. Best bid = top row.</div>`}
-async function fetchBook(){const t=selRung[sel];if(!t)return;try{const r=await fetch('/api/book/'+t);if(r.ok){book=await r.json();drawBook()}}catch(e){}}
+async function fetchBook(){const t=selRung[sel],g0=sel;if(!t)return;try{const r=await fetch('/api/book/'+t);if(r.ok){const b=await r.json();if(sel===g0&&selRung[sel]===t&&b.ticker===t){book=b;drawBook()}}}catch(e){}}
+function defaultRung(g){let best=null,bd=9;for(const r of g.rungs){const nb=r.no_bid,na=r.yes_bid!=null?1-r.yes_bid:null;if(nb==null||na==null||na<=nb||na-nb>.2)continue;const d=Math.abs((nb+na)/2-.5);if(d<bd){bd=d;best=r}}return best}
+function pickGame(id){sel=id;location.hash='#/g/'+sel;
+ /* drop every piece of per-game state so nothing from the previous game can render */
+ book=null;LAD=null;DIST=null;CMPR=null;DEC.cmp=null;clearInterval(bookT);clearInterval(cardT);
+ const g=ST&&ST.games.find(x=>x.espn&&x.espn.id===sel);
+ if(g&&!selRung[sel]){const r=defaultRung(g);if(r){selRung[sel]=r.ticker;selStrike[sel]=r.strike;location.hash='#/g/'+sel+'/t/'+r.ticker}}
+ if(selRung[sel]){startBook();startCard()}
+ fetchLive();fetchLad();fetchDist();render()}
 function startBook(){clearInterval(bookT);fetchBook();bookT=setInterval(fetchBook,1000)}
 function connect(){const es=new EventSource('/api/stream');es.onmessage=m=>{ST=JSON.parse(m.data);const n=performance.now();if(n-lastRender>400){lastRender=n;render()}};
  es.onerror=()=>{$('#st1').className='pill bad';$('#st1').textContent='stream lost — reconnecting'}}

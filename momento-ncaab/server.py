@@ -107,7 +107,16 @@ def team_score(k_name: str, team: dict):
         best = max(best, difflib.SequenceMatcher(None, k, v).ratio())
     return best
 
+_mcache: dict = {}
 def match(ev):
+    """ESPN game for a Kalshi event. The expensive fuzzy search is cached 60 s per event; the game dict itself is always read fresh."""
+    c = _mcache.get(ev["event"])
+    if c and time.time() - c[0] < 60 and c[1] in S["espn"]: return S["espn"][c[1]]
+    g = _match_uncached(ev)
+    if g: _mcache[ev["event"]] = (time.time(), g["id"])
+    return g
+
+def _match_uncached(ev):
     a, b = ev["teams"]
     if not a: return None
     best, bs = None, 0.0
@@ -356,7 +365,7 @@ async def logger_loop():
                         "rungs": [[r["ticker"], r["strike"], r["yes_bid"], r["yes_ask"], r["no_bid"], r["no_ask"], r["yes_bid_sz"], r["yes_ask_sz"], r["updated"]] for r in ev["rungs"]]}
                 with open(LOGDIR / (dt.datetime.utcnow().strftime("%Y-%m-%d") + ".jsonl"), "a") as f: f.write(json.dumps(snap) + "\n")
                 left = g["left"]
-                scalp.observe(now, left, ev["rungs"])
+                await asyncio.to_thread(scalp.observe, now, left, ev["rungs"])
                 for r in ev["rungs"]:
                     if now - _last_log.get(r["ticker"], 0) < 5: continue
                     d = calc.dislocation(ev["rungs"], r["ticker"])
@@ -491,12 +500,12 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str
         for pk in d.get("pickcenter") or []:
             if pk.get("overUnder"): pt = float(pk["overUnder"]); break
     except Exception: pass
-    dist = house.distribution(S_, m, margin, pt) if live and period <= 2 and 0 < m < 40 else None
+    dist = (await asyncio.to_thread(house.distribution, S_, m, margin, pt)) if live and period <= 2 and 0 < m < 40 else None
     r_obs = S_ / el if (live and el and el > 0 and period <= 2) else None
     hist_p, hist_ess, hist_n = None, None, None
     if dist and 2 <= el <= 39:
         jj = int(min(39, max(2, round(el)))); cur0 = {"margin": margin, "pt": pt}
-        hc_o, hist_p, _ = dists.curve(jj, S_, cur0, ["margin", "pt"] if pt else ["margin"]); hist_ess, hist_n = hc_o["ess"], hc_o["n"]
+        hc_o, hist_p, _ = await asyncio.to_thread(dists.curve, jj, S_, cur0, ["margin", "pt"] if pt else ["margin"]); hist_ess, hist_n = hc_o["ess"], hc_o["n"]
     r_house = (dist.E_R_reg / m) if dist else None
     cand = [r for r in rungs if r["strike"] is not None and ((r.get("yes_bid") or 0) > 0 or (r.get("no_bid") or 0) > 0)]
     cand.sort(key=lambda r: r["strike"])
@@ -628,13 +637,13 @@ async def dists_ep(gid: str):
     tp, mg = live_path(d, g["home"]["id"], g["away"]["id"], j)
     cur = live_features(S_, margin, pt, tp, mg, j)
     base_use = ["margin", "pt"] if pt else ["margin"]
-    hb, hp, (hfs, hcw) = dists.curve(j, S_, cur, base_use)
+    hb, hp, (hfs, hcw) = await asyncio.to_thread(dists.curve, j, S_, cur, base_use)
     sens = {}
     for mult in (1.0, 1.5, 2.0, 3.0):
-        o, p, _ = dists.curve(j, S_, cur, base_use, bw_mult=mult); sens[str(mult)] = {k: o[k] for k in ("ess", "q16", "q50", "q84", "p_ot")}
+        o, p, _ = await asyncio.to_thread(dists.curve, j, S_, cur, base_use, None, mult); sens[str(mult)] = {k: o[k] for k in ("ess", "q16", "q50", "q84", "p_ot")}
     feat_use = [k for k in ("margin", "pt", "score_dev", "rec5", "vol", "lc") if cur.get(k) is not None]
-    hf, hpf, _ = dists.curve(j, S_, cur, feat_use)
-    hz = house.distribution(S_, m, margin, pt)
+    hf, hpf, _ = await asyncio.to_thread(dists.curve, j, S_, cur, feat_use)
+    hz = await asyncio.to_thread(house.distribution, S_, m, margin, pt)
     ev = next((e for e in S["events"].values() if (mm := match(e)) and mm["id"] == gid), None)
     curve = calc.market_curve(ev["rungs"]) if ev else []
     mq = {k: calc.curve_quantile(curve, q) for k, q in (("q16", .16), ("q50", .5), ("q84", .84))}
@@ -645,8 +654,7 @@ async def dists_ep(gid: str):
         K = r["strike"]
         if K is None or K < S_: continue
         fl = math.floor(K); nb = r.get("no_bid"); na = (1 - r["yes_bid"]) if r.get("yes_bid") is not None else None
-        strikes.append({"strike": K, "p_hist": hp(fl), "p_house": hz.p_le(fl), "p_hist_features": hpf(fl), "p_market_mid": (nb + na) / 2 if nb is not None and na is not None else None,
-                        "p_hist_sens": {k: dists.curve(j, S_, cur, base_use, bw_mult=float(k))[1](fl) for k in ("1.5", "2.0", "3.0")}})
+        strikes.append({"strike": K, "p_hist": hp(fl), "p_house": hz.p_le(fl), "p_hist_features": hpf(fl), "p_market_mid": (nb + na) / 2 if nb is not None and na is not None else None})
     strikes.sort(key=lambda x: x["strike"])
     return {"ok": True, "gid": gid, "minute": j, "S": S_, "m": m, "margin": margin, "pt": pt, "features_now": cur,
             "hist": {**hb, "label": "How games like this finished (" + "+".join(base_use) + ")", "features": base_use, "reg_only": {"q16": hb["reg_q16"], "q50": hb["reg_q50"], "q84": hb["reg_q84"]}},
@@ -657,8 +665,10 @@ async def dists_ep(gid: str):
             "available_now": dists.AVAILABLE_NOW, "not_available": dists.NOT_AVAILABLE,
             "validation_note": "Chronological test (hist/validation.json): adding volatility, recent scoring, lead changes or score-vs-pace did not beat margin + pregame total."}
 
+_evid_cache: dict = {}
 @app.get("/api/evidence")
 async def evidence_ep():
+    if _evid_cache.get("v") and time.time() - _evid_cache["t"] < 300: return _evid_cache["v"]
     base = Path(__file__).parent / "hist"; out = {}
     pe = base / "policy_eval.json"
     if pe.exists():
@@ -668,6 +678,7 @@ async def evidence_ep():
         j = json.loads(rp.read_text())
         out["replay"] = {"event": j["event"], "hour": j["hour"], "n_episodes": j["n_episodes"], "labels": j["labels"], "beta_note": j["beta_note"], "episodes": j["episodes"],
                          "summary": [r for r in j["summary"] if r["qty"] in (25, 100, 800) and r["exit"] in ("rebound", "timeout")]}
+    _evid_cache.update(v=out, t=time.time())
     return out
 
 @app.get("/api/validation")
