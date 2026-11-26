@@ -6,7 +6,8 @@ from collections import deque
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import httpx, os, math
-import calc, house, scalp
+import calc, house, scalp, dists
+import numpy as np
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -475,7 +476,7 @@ def sd_if_supported(d):
     return d.sd if sym and d.ess >= 200 else None
 
 @app.get("/api/ladder/{gid}")
-async def ladder(gid: str, qty: float = 100, event: str | None = None):
+async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str | None = None, hqty: float = 0):
     g = S["espn"].get(gid)
     if not g: raise HTTPException(404, "unknown game")
     now = time.time()
@@ -492,6 +493,10 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None):
     except Exception: pass
     dist = house.distribution(S_, m, margin, pt) if live and period <= 2 and 0 < m < 40 else None
     r_obs = S_ / el if (live and el and el > 0 and period <= 2) else None
+    hist_p, hist_ess, hist_n = None, None, None
+    if dist and 2 <= el <= 39:
+        jj = int(min(39, max(2, round(el)))); cur0 = {"margin": margin, "pt": pt}
+        hc_o, hist_p, _ = dists.curve(jj, S_, cur0, ["margin", "pt"] if pt else ["margin"]); hist_ess, hist_n = hc_o["ess"], hc_o["n"]
     r_house = (dist.E_R_reg / m) if dist else None
     cand = [r for r in rungs if r["strike"] is not None and ((r.get("yes_bid") or 0) > 0 or (r.get("no_bid") or 0) > 0)]
     cand.sort(key=lambda r: r["strike"])
@@ -519,6 +524,8 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None):
                "buy": bc, "depth_ok": bool(bc and bc["depth_ok"]), "cost_c": bc["cost_c"] if bc else None, "crossed": crossed}
         if crossed: row["cost_c"] = None
         row["edge_c"] = calc.edge_c(p_h, row["cost_c"]) if row["depth_ok"] else None
+        row["p_hist"] = (0.0 if crossed else hist_p(fl)) if hist_p else None
+        row["edge_hist_c"] = calc.edge_c(row["p_hist"], row["cost_c"]) if row["depth_ok"] else None
         row["breakeven_p"] = row["cost_c"] / 100 if row["cost_c"] is not None else None
         row["need_p_125"] = (row["cost_c"] + 1.25) / 100 if row["cost_c"] is not None else None
         row["edge_usd"] = row["edge_c"] * (bc["filled"] if bc else 0) / 100 if row["edge_c"] is not None else None
@@ -540,6 +547,19 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None):
         sc["dyn"] = {h: scalp.now_state(r["ticker"], h, g["left"], (nb + na) / 2 if spr is not None else None, spr, now) for h in scalp.HORIZONS}
         row["scalp"] = sc; rows.append(row)
         if row["depth_ok"] and not crossed: prev = row
+    sw = None
+    if held and hqty > 0:
+        hr = next((r for r in rows if r["ticker"] == held), None); hb = books.get(held) if hr else None
+        if hr and hb and hr["p_house"] is not None:
+            sell = calc.walk_bids([tuple(x) for x in hb["no"]], hqty, hqty)
+            sw = {"held": held, "strike": hr["strike"], "qty": hqty, "sell_net": sell["net"], "sell_executable": sell["executable"], "full_depth": sell["executable"] >= hqty}
+            for r in rows:
+                if r["ticker"] == held or not r["depth_ok"] or r["p_house"] is None or not sw["full_depth"]: continue
+                bcq = calc.buy_cost([(p_, q_) for p_, q_ in calc.no_ask_levels(books[r["ticker"]]["yes"])], hqty)
+                if not bcq["depth_ok"]: continue
+                total = bcq["gross"] + bcq["fees"]
+                r["switch"] = {"buy_total": total, "sell_net": sell["net"], "cash_cost": total - sell["net"], "value_change": hqty * (r["p_house"] - hr["p_house"]) - (total - sell["net"]),
+                               "value_change_hist": (hqty * (r["p_hist"] - hr["p_hist"]) - (total - sell["net"])) if r.get("p_hist") is not None and hr.get("p_hist") is not None else None}
     ok_rows = [r for r in rows if r["edge_c"] is not None]
     best = max(ok_rows, key=lambda r: r["edge_c"]) if ok_rows else None
     gaps = [r for r in rows if r["g_observed"] is not None]
@@ -557,9 +577,90 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None):
             "r_observed": r_obs, "r_house_reg": r_house, "pt": pt, "house": hsum, "market": msum, "shift_pts": shift, "width_ratio": ratio, "diagnosis": diag,
             "house_source": "house-v0 (exploratory; empirical, pregame-anchored regression; not calibrated vs market)" if dist else None,
             "house_unavailable": None if dist else "house needs live regulation play (2-40 min elapsed)", "rows": rows,
-            "best_hold": best["strike"] if best else None, "biggest_raw_gap": raw_gap["strike"] if raw_gap else None,
+            "switch": sw, "hist_ess": hist_ess, "hist_n": hist_n, "best_hold": best["strike"] if best else None, "biggest_raw_gap": raw_gap["strike"] if raw_gap else None,
             "all_negative": bool(ok_rows) and all(r["edge_c"] < 0 for r in ok_rows), "target_c": 1.25,
             "scalp_unavailable": ["pre-resting vs reactive order comparison (queue, latency, partial fills, exit depth)", "fill probability", "15/30/60 s executable exits", "matched-control test"]}
+
+
+# ----------------------------------------------------------------------------------------------- third distribution
+def _prep_rows(d, hid, aid):
+    rows, seen = [], set()
+    for i, p in enumerate(d.get("plays") or []):
+        if p["id"] in seen: continue
+        seen.add(p["id"]); t = (p.get("team") or {}).get("id")
+        rows.append(dict(i=i, per=p["period"]["number"], clk=_clk(p["clock"]["displayValue"]), hs=int(p["homeScore"]), as_=int(p["awayScore"])))
+    rows.sort(key=lambda r: (r["per"], -r["clk"], r["i"])); grp = {}
+    for r in rows: grp.setdefault((r["per"], r["clk"]), []).append(r)
+    for v in grp.values():
+        h, a = max(x["hs"] for x in v), max(x["as_"] for x in v)
+        for x in v: x["hs"], x["as_"] = h, a
+    return [r for r in rows if r["per"] <= 2]
+
+def live_path(d, hid, aid, upto_min):
+    """Cumulative total and margin at each whole game minute up to `upto_min` (same construction as the historical paths)."""
+    reg = _prep_rows(d, hid, aid); tp, mg, j, cur = [], [], 0, (0, 0)
+    for m in range(0, int(upto_min) + 1):
+        while j < len(reg) and (reg[j]["per"] - 1) * 1200 + (1200 - reg[j]["clk"]) <= m * 60: cur = (reg[j]["hs"], reg[j]["as_"]); j += 1
+        tp.append(cur[0] + cur[1]); mg.append(cur[0] - cur[1])
+    return tp, mg
+
+def live_features(S, margin, pt, tp, mg, j):
+    sg = [x for x in np.sign(mg[:j + 1]) if x != 0]
+    diffs = np.diff(mg[:j + 1]) if j > 1 else np.array([0.0])
+    return {"margin": margin, "pt": pt, "score_dev": (S - pt * j / 40) if pt else None, "rec5": S - tp[max(0, j - 5)],
+            "vol": float(np.std(diffs)), "lc": int((np.diff(sg) != 0).sum()) if len(sg) > 1 else 0}
+
+def _grid(fs, cw, step=2, lo=60, hi=240):
+    xs = np.arange(lo, hi + step, step); cdf = np.array([cw[np.searchsorted(fs, x, side="right") - 1] if x >= fs[0] else 0.0 for x in xs])
+    return xs.tolist(), cdf.tolist()
+
+@app.get("/api/dists/{gid}")
+async def dists_ep(gid: str):
+    g = S["espn"].get(gid)
+    if not g: raise HTTPException(404, "unknown game")
+    period = g.get("period") or 0
+    if g["state"] != "in" or period > 2 or not (2 <= g["elapsed"] <= 39): return {"ok": False, "reason": "needs live regulation play between minute 2 and 39"}
+    S_ = g["home"]["score"] + g["away"]["score"]; margin = g["home"]["score"] - g["away"]["score"]; m = g["left"]; j = int(min(39, max(2, round(40 - m))))
+    d = await cached(_sum_cache, gid, 3, lambda: get("https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary", {"event": gid}))
+    pt = None
+    for pk in d.get("pickcenter") or []:
+        if pk.get("overUnder"): pt = float(pk["overUnder"]); break
+    tp, mg = live_path(d, g["home"]["id"], g["away"]["id"], j)
+    cur = live_features(S_, margin, pt, tp, mg, j)
+    base_use = ["margin", "pt"] if pt else ["margin"]
+    hb, hp, (hfs, hcw) = dists.curve(j, S_, cur, base_use)
+    sens = {}
+    for mult in (1.0, 1.5, 2.0, 3.0):
+        o, p, _ = dists.curve(j, S_, cur, base_use, bw_mult=mult); sens[str(mult)] = {k: o[k] for k in ("ess", "q16", "q50", "q84", "p_ot")}
+    feat_use = [k for k in ("margin", "pt", "score_dev", "rec5", "vol", "lc") if cur.get(k) is not None]
+    hf, hpf, _ = dists.curve(j, S_, cur, feat_use)
+    hz = house.distribution(S_, m, margin, pt)
+    ev = next((e for e in S["events"].values() if (mm := match(e)) and mm["id"] == gid), None)
+    curve = calc.market_curve(ev["rungs"]) if ev else []
+    mq = {k: calc.curve_quantile(curve, q) for k, q in (("q16", .16), ("q50", .5), ("q84", .84))}
+    xs, hcdf = _grid(hfs, hcw); _, zcdf = _grid(hz.fs, hz.cw)
+    mk = [calc.curve_p(curve, x) for x in xs] if curve else []
+    strikes = []
+    for r in (ev["rungs"] if ev else []):
+        K = r["strike"]
+        if K is None or K < S_: continue
+        fl = math.floor(K); nb = r.get("no_bid"); na = (1 - r["yes_bid"]) if r.get("yes_bid") is not None else None
+        strikes.append({"strike": K, "p_hist": hp(fl), "p_house": hz.p_le(fl), "p_hist_features": hpf(fl), "p_market_mid": (nb + na) / 2 if nb is not None and na is not None else None,
+                        "p_hist_sens": {k: dists.curve(j, S_, cur, base_use, bw_mult=float(k))[1](fl) for k in ("1.5", "2.0", "3.0")}})
+    strikes.sort(key=lambda x: x["strike"])
+    return {"ok": True, "gid": gid, "minute": j, "S": S_, "m": m, "margin": margin, "pt": pt, "features_now": cur,
+            "hist": {**hb, "label": "How games like this finished (" + "+".join(base_use) + ")", "features": base_use, "reg_only": {"q16": hb["reg_q16"], "q50": hb["reg_q50"], "q84": hb["reg_q84"]}},
+            "hist_features": {**hf, "features": feat_use}, "broaden": sens,
+            "house": {"q16": hz.q(.16), "q50": hz.q(.5), "q84": hz.q(.84), "mean": hz.mean, "p_ot": hz.p_ot, "ess": hz.ess, "label": "house-v0 (exploratory)"},
+            "market": {**mq, "w68": ((mq["q84"] - mq["q16"]) / 2) if mq["q16"] is not None and mq["q84"] is not None else None, "note": None if mq["q16"] is not None and mq["q84"] is not None else "insufficient ladder coverage"},
+            "grid": {"x": xs, "hist_cdf": hcdf, "house_cdf": zcdf, "market_cdf": mk}, "strikes": strikes,
+            "available_now": dists.AVAILABLE_NOW, "not_available": dists.NOT_AVAILABLE,
+            "validation_note": "Chronological test (hist/validation.json): adding volatility, recent scoring, lead changes or score-vs-pace did not beat margin + pregame total."}
+
+@app.get("/api/validation")
+async def validation_ep():
+    p = Path(__file__).parent / "hist" / "validation.json"
+    return json.loads(p.read_text()) if p.exists() else {"ok": False}
 
 @app.get("/api/upgrade")
 async def upgrade_pair(gid: str, k1: str, k2: str, qty: float = 100):
