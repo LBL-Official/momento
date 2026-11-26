@@ -74,6 +74,13 @@ main{flex:1;min-height:0;height:auto;grid-template-columns:330px 1fr!important}
 #banner{position:static}
 #tpos .pp{border-bottom:1px solid var(--b)}
 @media(max-width:1100px){main{grid-template-columns:1fr!important}body{height:auto;overflow:auto}#detail{overflow:visible}#tgrid{grid-template-columns:1fr}}
+
+.tk{border-bottom:1px solid var(--b);padding:8px 12px}.tkh{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.06em;margin-bottom:4px}
+.tkrow{display:flex;align-items:end;gap:10px;flex-wrap:wrap;font-size:10px;color:var(--m)}.tkrow b{font-size:18px;color:var(--t)}.tkrow input{width:64px;font-size:18px;padding:4px 6px}
+.stp{display:inline-flex;gap:2px}.stp button,.tkrow>button,.tk button{background:var(--p2);color:var(--t);border:1px solid var(--b);border-radius:4px;padding:5px 9px;cursor:pointer;font:inherit}
+.tk button.go{background:#124a36;border-color:#1d7a58;font-weight:700;padding:8px 14px;margin-top:6px}.tk button.go:disabled{background:var(--p2);border-color:var(--b);color:var(--m);cursor:not-allowed}
+.gates{font-size:11px;margin-top:6px}.conf{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#2a2a14;border:1px solid var(--y);border-radius:6px;padding:8px;margin-top:6px;font-size:12px}
+.cbtn{display:flex;flex-direction:column;gap:4px}.ordr{display:flex;justify-content:space-between;font-size:12px;padding:3px 0}
 </style></head><body>
 <header><h1>MOMENTO <b>NCAAB</b></h1><span id="st1" class="pill">kalshi …</span><span id="st2" class="pill">espn …</span><span id="live" class="pill">…</span><span class="sp"></span>
 <label>Implied from <select id="basis"><option value="no">Over-NO best bid</option><option value="mid">Mid</option><option value="yes">Over-YES best bid</option></select></label>
@@ -361,7 +368,7 @@ function setTab(t){TAB=t;try{localStorage.setItem('mn_tab',t)}catch(e){}applyTab
 function applyTab(){const tv=$('#tv'),av=$('#av');if(!tv||!av)return;tv.style.display=TAB==='trade'?'':'none';av.style.display=TAB==='trade'?'none':'';document.querySelectorAll('#tabs b').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB))}
 function ensureShell(){const D=$('#detail');if($('#tv'))return;D.innerHTML=`<div id=tabs><b data-t=trade>TRADE</b><b data-t=analysis>ANALYSIS · evidence · distributions</b></div>
  <div id=tv><div id=strip></div><div id=tgrid><div id=tleft><div id=tctl><label>Order size<br><input id=tq type=number min=1 value="${DEC.qty}"></label><span id=tpre></span><label class=tall><input type=checkbox id=tall> all strikes</label><span id=tsum></span></div><div id=tlad></div></div>
- <div id=tright><div id=tsel></div><div id=tpos></div><div id=tposf></div><div id=tbook></div></div></div></div><div id=av style="display:none"></div>`;
+ <div id=tright><div id=tsel></div><div id=tticket></div><div id=tords></div><div id=tpos></div><div id=tposf></div><div id=tbook></div></div></div></div><div id=av style="display:none"></div>`;
  document.querySelectorAll('#tabs b').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
  const q=$('#tq');q.oninput=()=>{LASTTYPE=Date.now();DEC.qty=Math.max(1,+q.value||1);try{localStorage.setItem('mn_qty',DEC.qty)}catch(e){}drawTrade()};q.onchange=()=>{DEC.qty=Math.max(1,+q.value||1);fetchLad()};
  $('#tpre').innerHTML=[25,100,400,800].map(n=>`<button data-n=${n}>${n}</button>`).join('');$('#tpre').querySelectorAll('button').forEach(b=>b.onclick=()=>{DEC.qty=+b.dataset.n;q.value=DEC.qty;try{localStorage.setItem('mn_qty',DEC.qty)}catch(e){}fetchLad();drawTrade()});
@@ -414,7 +421,7 @@ function drawTradeRight(g,L){const t=selRung[sel],R=RES(),el=$('#tsel');if(!t){e
   ph=`<div class=pp><div><span>Held</span><b>${P.qty}</b></div><div><span>Cost</span><b>${usd(P.cost)}</b></div><div><span>Sell-now net</span><b>${usd(liq)}</b></div><div><span>P&amp;L if sold</span><b class="${liq!=null&&P.cost!=null?(liq-P.cost>=0?'pos':'neg'):''}">${liq!=null&&P.cost!=null?usd(liq-P.cost):'—'}</b></div><div><span>Mark @mid</span><b>${midv==null||P.cost==null?'—':usd(midv-P.cost)}</b></div><div><span>Win / lose</span><b><span class=pos>${usd(P.win_net)}</span> / <span class=neg>${usd(P.lose_net)}</span></b></div></div>
   <div class=mini>${d&&d.v_hold!=null?`Hold ${usd(d.v_hold)} (house p) vs sell ${usd(d.v_sell)} → ${d.delta_v>=0?'<b class=pos>hold +':'<b class=neg>sell +'}${usd(Math.abs(d.delta_v))}</b>; break-even under prob <b>${(d.p_breakeven*100).toFixed(1)}%</b>`:'sell depth short at this size'}${C.orders&&C.orders.length?' · open orders (not held): '+C.orders.map(o=>o.qty+'@'+(o.price*100).toFixed(0)+'¢').join(', '):''}</div>`}
  else ph='<div class=mini>Enter held quantity and average cost to see sell-now value, P&amp;L and hold-vs-sell.</div>';
- $('#tpos').innerHTML=ph}
+ $('#tpos').innerHTML=ph;if(window.drawTicket)drawTicket()}
 document.addEventListener('keydown',ev=>{if(TAB!=='trade'||!sel||!LAD||LAD.gid!==sel)return;const tg=ev.target&&ev.target.tagName;if(tg==='INPUT'||tg==='SELECT'||tg==='TEXTAREA')return;
  const L=LAD,rows=L.rows.filter(r=>TALL||r.ticker===selRung[sel]||(!r.crossed&&r.scalp&&r.scalp.bid_c!=null&&r.scalp.bid_c>=2&&r.scalp.bid_c<=98));const i=rows.findIndex(r=>r.ticker===selRung[sel]);
  if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();const n=rows[Math.max(0,Math.min(rows.length-1,i+(ev.key==='ArrowDown'?1:-1)))];if(n){$('#tlad').dataset.scrolled='';selRow(n.ticker,false)}}
@@ -458,4 +465,4 @@ function staleTick(){const now=Date.now(),B=$('#banner'),reasons=[],dead=[];
 setInterval(staleTick,250);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){fetchBook();fetchCard();fetchLad();fetchDist();fetchLive();if(ST)render()}});
 const m=location.hash.match(/#\/g\/(\d+)(?:\/t\/(KXNCAAMBTOTAL-[A-Z0-9]+-\d+))?/);if(m){sel=m[1];if(m[2])selRung[sel]=m[2]}loadHist();connect();setInterval(fetchLive,3000);setInterval(fetchLad,2000);setInterval(fetchDist,3000);loadValidation();loadEvidence();setInterval(()=>{if(sel&&selRung[sel]&&!CARD[selRung[sel]])startCard()},2000);setInterval(()=>{if(ST){ST.kalshi_age+=.5;ST.espn_age+=.5}},500);
-</script></body></html>
+</script><script src="/static/ticket.js"></script></body></html>

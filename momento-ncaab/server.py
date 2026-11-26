@@ -6,9 +6,9 @@ from collections import deque
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import httpx, os, math
-import calc, house, scalp, dists
+import calc, house, scalp, dists, orders
 import numpy as np
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -56,7 +56,7 @@ async def poll_kalshi():
                     "no_bid": fnum(m.get("no_bid_dollars")), "no_ask": fnum(m.get("no_ask_dollars")),
                     "yes_bid_sz": fnum(m.get("yes_bid_size_fp")), "yes_ask_sz": fnum(m.get("yes_ask_size_fp")),
                     "last": fnum(m.get("last_price_dollars")), "vol": fnum(m.get("volume_fp")), "vol24": fnum(m.get("volume_24h_fp")),
-                    "oi": fnum(m.get("open_interest_fp")), "updated": m.get("updated_time")})
+                    "oi": fnum(m.get("open_interest_fp")), "updated": m.get("updated_time"), "tick": fnum(((m.get("price_ranges") or [{}])[0]).get("step")), "mstatus": m.get("status")})
             for e in ev.values(): e["rungs"].sort(key=lambda r: r["strike"] or 0)
             S["events"], S["kalshi_ts"], S["kalshi_err"] = ev, time.time(), None
         except Exception as ex:
@@ -777,6 +777,99 @@ async def upgrade_pair(gid: str, k1: str, k2: str, qty: float = 100):
     bk = await fetch_books([k1, k2])
     u = calc.upgrade(a["strike"], b["strike"], a["p_house"], b["p_house"], calc.no_ask_levels(bk[k1]["yes"]), calc.no_ask_levels(bk[k2]["yes"]), qty)
     return {"ok": True, **(u or {}), "k1": a["strike"], "k2": b["strike"]}
+
+
+# ----------------------------------------------------------------------------------------------- order ticket (maker NO bids + cancel)
+def _guard(request: Request, need_token: bool = True):
+    h = request.headers
+    if need_token:
+        if not orders.origin_ok(h.get("host", ""), h.get("origin", ""), h.get("x-ticket-token", "")): raise HTTPException(403, "refused: not from this page")
+    elif h.get("host", "") not in orders.ALLOWED_HOSTS: raise HTTPException(403, "refused: bad host")
+
+def _is_int(x): return isinstance(x, int) and not isinstance(x, bool)
+
+async def _order_ctx(req: dict) -> dict:
+    """Fresh, server-side facts for the gates. Nothing here is taken from the browser except what the user asked for."""
+    now = time.time(); t = req["ticker"]; ev, rung = find_contract(t); g = match(ev) if ev else None
+    ident_ok, why = True, None
+    if not rung or not g: ident_ok, why = False, "ticker no longer listed or game unmatched"
+    elif g["id"] != req["gid"]: ident_ok, why = False, f"ticker belongs to game {g['id']}, not {req['gid']}"
+    elif abs(req["strike"] - rung["strike"]) > 1e-9: ident_ok, why = False, f"strike mismatch: selected {req['strike']}, exchange {rung['strike']}"
+    elif rung.get("mstatus") not in (None, "active"): ident_ok, why = False, f"market status {rung.get('mstatus')}"
+    best_ask_c = None; book_age = None
+    if rung:
+        r = await get(f"{KALSHI}/markets/{t}/orderbook"); f = r.get("orderbook_fp") or {}
+        yb = sorted((float(p) for p, _q in f.get("yes_dollars") or []), reverse=True)
+        best_ask_c = round(100 * (1 - yb[0])) if yb else None; book_age = time.time() - now
+    score_age, timeout = None, False
+    if g:
+        kx = g.get("kx") or {}; timeout = bool(kx.get("timeout"))
+        if g.get("src") == "kalshi" and kx.get("updated_ts"): score_age = now - kx["updated_ts"]
+        elif g.get("last_play_wc"): score_age = now - g["last_play_wc"]
+    return {"now": now, "arming": orders.arming(now), "qty": req["qty"], "price_c": req["price_c"], "identity_ok": ident_ok, "identity_reason": why,
+            "tick": rung.get("tick") if rung else None, "best_no_ask_c": best_ask_c, "ladder_age_s": now - S["kalshi_ts"] if S["kalshi_ts"] else None,
+            "book_age_s": book_age, "espn_poll_age_s": now - S["espn_ts"] if S["espn_ts"] else None, "state": g["state"] if g else None, "score_age_s": score_age, "timeout": timeout}
+
+def _parse_order(b: dict) -> dict:
+    if not isinstance(b, dict) or not isinstance(b.get("ticker"), str) or not isinstance(b.get("gid"), str): raise HTTPException(400, "bad request")
+    if not re.fullmatch(r"KXNCAAMBTOTAL-[A-Z0-9]+-[0-9]+", b["ticker"]): raise HTTPException(400, "only KXNCAAMBTOTAL tickers")
+    if not _is_int(b.get("price_c")) or not _is_int(b.get("qty")) or not isinstance(b.get("strike"), (int, float)): raise HTTPException(400, "price_c and qty must be whole numbers")
+    return {"ticker": b["ticker"], "gid": b["gid"], "strike": float(b["strike"]), "price_c": b["price_c"], "qty": b["qty"]}
+
+@app.get("/api/order/status")
+async def order_status(request: Request):
+    _guard(request, need_token=False); a = orders.arming()
+    return {"token": orders.TOKEN, "mode": a["mode"], "armed": a["armed"], "caps": a["caps"], "reasons": a["reasons"], "expires_utc": a["expires_utc"],
+            "stage_ttl_s": orders.STAGE_TTL_S, "expiry_s": orders.EXPIRY_S, "account": orders.account_read()}
+
+@app.post("/api/order/stage")
+async def order_stage(request: Request):
+    _guard(request); req = _parse_order(await request.json()); ctx = await _order_ctx(req); why = orders.gates(ctx)
+    if why: orders.audit("stage_refused", req=req, reasons=why); return {"ok": False, "reasons": why, "mode": ctx["arming"]["mode"]}
+    pv = orders.preview(req["price_c"], req["qty"]); snap = {k: v for k, v in ctx.items() if k != "arming"}; snap["mode"] = ctx["arming"]["mode"]
+    sid = orders.new_stage(req, pv, snap)
+    return {"ok": True, "stage_id": sid, "ttl_s": orders.STAGE_TTL_S, "preview": pv, "mode": ctx["arming"]["mode"], "best_no_ask_c": ctx["best_no_ask_c"]}
+
+@app.post("/api/order/confirm")
+async def order_confirm(request: Request):
+    _guard(request); b = await request.json(); sid = b.get("stage_id") if isinstance(b, dict) else None
+    stage, why = orders.take_stage(sid or "")
+    if not stage: orders.audit("confirm_refused", stage_id=sid, reasons=[why]); return {"ok": False, "reasons": [why]}
+    req = stage["req"]; ctx = await _order_ctx(req); reasons = orders.gates(ctx)         # every gate again, on fresh data
+    ok, rwhy = orders.rate_ok()
+    if not ok: reasons.append(rwhy)
+    if orders.DISARM_FILE.exists(): reasons.append("DISARM file present")
+    if reasons: orders.audit("confirm_refused", stage_id=sid, req=req, reasons=reasons); return {"ok": False, "reasons": reasons}
+    try:
+        res = await asyncio.to_thread(orders.send_maker_no_bid, req["ticker"], req["price_c"], req["qty"], ctx["arming"])
+    except Exception as ex:      # unknown state: never retry blindly
+        orders.audit("send_error", req=req, error=repr(ex))
+        return {"ok": False, "reasons": [f"send failed with an unknown state ({ex!r}). Do NOT retry: check the Orders strip / Kalshi first."], "unknown_state": True}
+    return {"ok": res.get("ok", False), **res, "preview": stage["preview"]}
+
+@app.post("/api/order/cancel")
+async def order_cancel(request: Request):
+    _guard(request); b = await request.json()
+    if not isinstance(b, dict) or not isinstance(b.get("ticker"), str) or not isinstance(b.get("order_id"), str): raise HTTPException(400, "bad request")
+    return await asyncio.to_thread(orders.cancel, b["ticker"], b["order_id"])
+
+@app.post("/api/order/cancel_all")
+async def order_cancel_all(request: Request):
+    _guard(request); return await asyncio.to_thread(orders.cancel_all_totals)
+
+_acct_cache: dict = {}
+@app.get("/api/orders")
+async def orders_ep(request: Request, ticker: str | None = None):
+    _guard(request, need_token=False); a = orders.arming()
+    if not orders.account_read(): return {"connected": False, "mode": a["mode"], "orders": [], "position": None}
+    c = _acct_cache.get(ticker or "")
+    if c and time.time() - c[0] < 2.5: return c[1]
+    try:
+        out = await asyncio.to_thread(orders.list_orders); out.update(connected=True, mode=a["mode"], position=None)
+        if ticker and re.fullmatch(r"KXNCAAMBTOTAL-[A-Z0-9]+-[0-9]+", ticker): out["position"] = await asyncio.to_thread(orders.position, ticker)
+    except Exception as ex:
+        out = {"connected": False, "mode": a["mode"], "orders": [], "position": None, "error": repr(ex)[:200]}
+    _acct_cache[ticker or ""] = (time.time(), out); return out
 
 @app.get("/")
 async def index(): return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})

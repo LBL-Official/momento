@@ -9,3 +9,12 @@
 - `web/identity.js` contract identity (ticker is the key; strike/game/book verified)
 - Ladder recorder: `~/MomentoArchive/momento-ncaab/ladder/YYYY-MM-DD.jsonl` (live games, 2 s) for later replay
 - Tests: `graphento/backend/.venv/bin/python -m pytest momento-ncaab/tests` and `node --test momento-ncaab/tests/identity.test.mjs`
+
+## Order ticket (maker NO bids + cancel)
+Off by default. `MOMENTO_NCAAB_ORDERS=1 momento-ncaab/bin/momento-ncaab` = **DRY RUN**: stage and confirm work, the exact Create-V2 body is logged
+to `~/MomentoArchive/momento-ncaab/orders/*.jsonl`, nothing is sent and the exchange is never contacted. Real orders need ALL of: `MOMENTO_NCAAB_ORDERS=1`,
+`MOMENTO_NCAAB_LIVE=1`, and an unexpired owner-written `~/.kalshi/ncaab-armed.json` (`{"max_contracts":5,"max_notional_usd":5,"expires_utc":"2026-11-27T04:00:00Z"}`).
+`~/.kalshi/ncaab-DISARM` refuses every new order instantly (cancels stay allowed). `MOMENTO_NCAAB_ACCOUNT=1` reads resting orders/position (signed GETs).
+Only post-only GTC bids with a 120 s exchange-side expiry; no taker, no sells, no IOC. Gates (orders.py `gates`, run at stage AND confirm): caps, 1¢ tick,
+bid strictly below the NO ask, identity (game/strike/side), ladder ≤5 s, book ≤3 s, ESPN poll ≤10 s, score source ≤25 s outside a timeout, token+Origin, 1 order/s.
+Keys: B stage, Enter confirm (10 s ticket), Esc discard. Uses `deploy/kalshi_common.py` (`man-` client ids). Tests: `tests/test_orders.py` (no network).
