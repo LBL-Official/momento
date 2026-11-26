@@ -25,9 +25,14 @@ STAGE_TTL_S, EXPIRY_S = 10.0, 120
 LIMITS = {"ladder_age_s": 5.0, "book_age_s": 3.0, "espn_poll_age_s": 10.0, "score_age_s": 25.0}
 DEFAULT_CAPS = {"max_contracts": 5, "max_notional_usd": 5.0}        # used in DRY when no arming file exists
 
+DEMO_HOST = "demo-api.kalshi.co"; PROD_HOST = "api.elections.kalshi.com"
+DEMO_ID_FILE, DEMO_PEM_FILE = HOME / ".kalshi" / "demo-nhl.id", HOME / ".kalshi" / "demo-nhl.pem"      # the demo account's dedicated key pair (demo only)
 def enabled() -> bool: return os.environ.get("MOMENTO_NCAAB_ORDERS") == "1"
+def demo() -> bool: return enabled() and os.environ.get("MOMENTO_NCAAB_TARGET") == "demo"           # real orders, DEMO exchange (fake money); production unreachable
+def api_base() -> str: return f"https://{DEMO_HOST if demo() else PROD_HOST}/trade-api/v2"
 def live_requested() -> bool: return enabled() and os.environ.get("MOMENTO_NCAAB_LIVE") == "1"
-def account_read() -> bool: return enabled() and (live_requested() or os.environ.get("MOMENTO_NCAAB_ACCOUNT") == "1")
+def account_read() -> bool: return enabled() and (live_requested() or demo() or os.environ.get("MOMENTO_NCAAB_ACCOUNT") == "1")
+def sends_for_real() -> bool: return live_requested() or demo()
 
 def arming(now: float | None = None) -> dict:
     """{mode: OFF|DRY|LIVE|DISARMED, armed, caps, reasons}. LIVE requires env + a valid, unexpired owner-written file."""
@@ -35,6 +40,8 @@ def arming(now: float | None = None) -> dict:
     out = {"mode": "OFF", "armed": False, "caps": dict(DEFAULT_CAPS), "reasons": [], "expires_utc": None}
     if not enabled(): out["reasons"].append("orders disabled (MOMENTO_NCAAB_ORDERS is not 1)"); return out
     if DISARM_FILE.exists(): out.update(mode="DISARMED"); out["reasons"].append("DISARM file present"); return out
+    if demo():     # demo exchange, fake money: no arming file, modest caps (override with MOMENTO_NCAAB_DEMO_MAX / _DEMO_NOTIONAL)
+        out.update(mode="DEMO", armed=True, caps={"max_contracts": int(os.environ.get("MOMENTO_NCAAB_DEMO_MAX", 25)), "max_notional_usd": float(os.environ.get("MOMENTO_NCAAB_DEMO_NOTIONAL", 25))}); return out
     cfg = None
     try:
         cfg = json.loads(ARMED_FILE.read_text()) if ARMED_FILE.exists() else None
@@ -71,7 +78,8 @@ def gates(c: dict) -> list[str]:
     if not c.get("identity_ok"): r.append("identity check failed: " + str(c.get("identity_reason")))
     if c.get("tick") is None or abs(float(c["tick"]) - 0.01) > 1e-9: r.append(f"market tick is {c.get('tick')}, only 0.01 supported")
     ba = c.get("best_no_ask_c")
-    if ba is None: r.append("no NO ask in the book: cannot verify the bid will not cross")
+    if ba is None:
+        if a["mode"] != "DEMO": r.append("no NO ask in the book: cannot verify the bid will not cross")     # an empty demo book has nothing to cross
     elif isinstance(p, int) and p >= ba - 1e-9: r.append(f"bid {p}¢ would cross the NO ask {ba:.0f}¢ (post-only refuses taker fills)")
     for k, lim, lab in (("ladder_age_s", LIMITS["ladder_age_s"], "Kalshi ladder"), ("book_age_s", LIMITS["book_age_s"], "order book"), ("espn_poll_age_s", LIMITS["espn_poll_age_s"], "ESPN poll")):
         v = c.get(k)
@@ -138,14 +146,24 @@ def _kc():
         _K["kc"] = kc
     return _K["kc"]
 def client():
+    """Production: the owner's desk key (transfer.env). DEMO: the demo key pair against demo-api.kalshi.co ONLY (host asserted before every use)."""
     if _K["k"] is None:
-        kc = _kc(); kc.DRY = False; _K["k"] = kc.connect(awake=False)
+        kc = _kc(); kc.DRY = False
+        if demo():
+            kid = DEMO_ID_FILE.read_text().strip(); kc.HOST = DEMO_HOST
+            kc.RECENT_FILE = HOME / ".kalshi" / "ncaab-demo-recent.json"          # keep demo orders out of the production desk's overlay file
+            k = kc.Kalshi(kid, str(DEMO_PEM_FILE)); st, _d = k.call("GET", "/trade-api/v2/portfolio/balance")
+            if st != 200: raise RuntimeError(f"demo exchange refused the demo key ({st})")
+            _K["k"] = k
+        else:
+            kc.HOST = PROD_HOST; _K["k"] = kc.connect(awake=False)
+    if demo(): assert _kc().HOST == DEMO_HOST, "demo mode must only talk to the demo host"
     return _K["k"]
 
 def send_maker_no_bid(ticker: str, price_c: int, qty: int, a: dict) -> dict:
     """DRY: build + log the body, send nothing. LIVE (env + armed file): kalshi_common.send_limit with post_only. Never retries."""
     expires = int(time.time()) + EXPIRY_S
-    if a["mode"] != "LIVE":
+    if a["mode"] not in ("LIVE", "DEMO"):
         body = order_body(ticker, price_c, qty, expires); audit("dry_send", body=body); return {"ok": True, "dry": True, "body": body, "message": "DRY RUN: nothing was sent"}
     kc = _kc(); k = client(); msgs = []
     old = kc.status; kc.status = lambda text, ok=True, *_a, **_k: msgs.append({"ok": ok, "text": text})
@@ -164,6 +182,7 @@ def list_orders() -> dict:
     for t, os_ in rest.items():
         if not str(t).startswith("KXNCAAMBTOTAL-"): continue
         for o in os_:
+            if not str(o.get("client_order_id", "")).startswith("man-"): continue          # other bots' orders are never listed or cancellable here
             out.append({"order_id": o.get("order_id"), "ticker": t, "action": o.get("action"), "book_side": o.get("book_side") or o.get("side"), "yes_price": o.get("yes_price_dollars"),
                         "remaining": o.get("remaining_count_fp", o.get("remaining_count")), "created": o.get("created_time"), "expires": o.get("expiration_time"), "client_order_id": o.get("client_order_id")})
     return {"orders": out}
@@ -175,10 +194,10 @@ def position(ticker: str) -> dict:
 
 def cancel(ticker: str, order_id: str) -> dict:
     if not str(ticker).startswith("KXNCAAMBTOTAL-"): return {"ok": False, "message": "only KXNCAAMBTOTAL orders can be cancelled here"}
-    if not live_requested(): audit("dry_cancel", ticker=ticker, order_id=order_id); return {"ok": True, "dry": True, "message": "DRY RUN: nothing was cancelled"}   # cancels stay allowed when DISARMED / expired: they only reduce risk
+    if not sends_for_real(): audit("dry_cancel", ticker=ticker, order_id=order_id); return {"ok": True, "dry": True, "message": "DRY RUN: nothing was cancelled"}   # cancels stay allowed when DISARMED / expired: they only reduce risk
     kc = _kc(); k = client(); rest = kc.my_resting_tickers(k)
     if rest is None: return {"ok": False, "message": "could not read resting orders; nothing cancelled"}
-    mine = {o.get("order_id") for o in rest.get(ticker, [])}
+    mine = {o.get("order_id") for o in rest.get(ticker, []) if str(o.get("client_order_id", "")).startswith("man-")}
     if order_id not in mine: return {"ok": False, "message": "order is not one of this account's resting manual orders on that ticker"}
     msgs = []; old = kc.status; kc.status = lambda text, ok=True, *_a, **_k: msgs.append({"ok": ok, "text": text})
     try: kc.cancel_all(k, ticker, [{"order_id": order_id}])
@@ -186,7 +205,7 @@ def cancel(ticker: str, order_id: str) -> dict:
     audit("live_cancel", ticker=ticker, order_id=order_id, messages=msgs); return {"ok": all(m["ok"] for m in msgs) if msgs else True, "messages": msgs}
 
 def cancel_all_totals() -> dict:
-    if not live_requested(): audit("dry_cancel_all"); return {"ok": True, "dry": True, "message": "DRY RUN: nothing was cancelled"}
+    if not sends_for_real(): audit("dry_cancel_all"); return {"ok": True, "dry": True, "message": "DRY RUN: nothing was cancelled"}
     res = []
     for o in list_orders()["orders"]: res.append(cancel(o["ticker"], o["order_id"]))
     audit("live_cancel_all", results=res); return {"ok": all(r["ok"] for r in res), "cancelled": len(res), "results": res}

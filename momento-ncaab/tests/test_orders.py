@@ -124,3 +124,42 @@ def test_origin_and_token():
 
 def test_preview_numbers():
     p = orders.preview(52, 100); assert p["maker_fee"] == 0.44 and abs(p["all_in_c"] - 52.44) < 1e-9 and abs(p["win_net"] - 47.56) < 1e-9 and abs(p["lose_net"] + 52.44) < 1e-9
+
+
+# ---------------- DEMO target: real sends to the DEMO exchange only
+def test_demo_mode_has_caps_without_arming_file_but_honors_disarm(monkeypatch, tmp_path):
+    monkeypatch.setattr(orders, "ARMED_FILE", tmp_path / "none.json"); monkeypatch.setattr(orders, "DISARM_FILE", tmp_path / "DISARM")
+    monkeypatch.setenv("MOMENTO_NCAAB_ORDERS", "1"); monkeypatch.setenv("MOMENTO_NCAAB_TARGET", "demo"); monkeypatch.delenv("MOMENTO_NCAAB_LIVE", raising=False)
+    a = orders.arming(NOW); assert a["mode"] == "DEMO" and a["armed"] and a["caps"]["max_contracts"] == 25 and orders.api_base().startswith("https://demo-api.kalshi.co")
+    assert orders.account_read() and orders.sends_for_real()
+    (tmp_path / "DISARM").write_text("x"); assert orders.arming(NOW)["mode"] == "DISARMED"
+
+def test_demo_empty_book_may_not_cross_but_prod_requires_an_ask():
+    assert orders.gates(ctx(arming=arm("DEMO"), best_no_ask_c=None)) == []
+    assert any("no NO ask" in r for r in orders.gates(ctx(arming=arm("LIVE"), best_no_ask_c=None)))
+    assert any("cross" in r for r in orders.gates(ctx(arming=arm("DEMO"), price_c=60, best_no_ask_c=55)))
+
+def test_demo_client_uses_demo_host_and_demo_key_only(monkeypatch, tmp_path):
+    import kalshi_common as kc
+    monkeypatch.setenv("MOMENTO_NCAAB_ORDERS", "1"); monkeypatch.setenv("MOMENTO_NCAAB_TARGET", "demo")
+    (tmp_path / "id").write_text("00000000-0000-0000-0000-000000000000\n"); monkeypatch.setattr(orders, "DEMO_ID_FILE", tmp_path / "id"); monkeypatch.setattr(orders, "DEMO_PEM_FILE", tmp_path / "pem")
+    seen = {}
+    class K:
+        def __init__(self, kid, pem): seen.update(kid=kid, pem=pem)
+        def call(self, m, path, body=None, signed=True): seen["host_at_call"] = kc.HOST; return 200, {"balance": 1}
+    monkeypatch.setattr(kc, "Kalshi", K); monkeypatch.setattr(kc, "HOST", "api.elections.kalshi.com"); monkeypatch.setattr(kc, "RECENT_FILE", kc.RECENT_FILE)
+    monkeypatch.setattr(orders, "_K", {"k": None, "kc": kc})
+    orders.client()
+    assert kc.HOST == "demo-api.kalshi.co" and seen["host_at_call"] == "demo-api.kalshi.co" and seen["pem"] == str(tmp_path / "pem") and "ncaab-demo-recent" in str(kc.RECENT_FILE)
+
+def test_demo_never_lists_or_cancels_other_bots_orders(monkeypatch):
+    import kalshi_common as kc
+    rest = {"KXNCAAMBTOTAL-26NOV26MDSDSU-148": [{"order_id": "m1", "client_order_id": "man-1", "yes_price_dollars": "0.4900", "remaining_count_fp": "2.00"},
+                                                 {"order_id": "b1", "client_order_id": "rv-abc", "yes_price_dollars": "0.4000", "remaining_count_fp": "5.00"}],
+            "KXNBAGAME-26NOV26LALBOS-LAL": [{"order_id": "x", "client_order_id": "man-2"}]}
+    monkeypatch.setattr(kc, "my_resting_tickers", lambda k: rest); monkeypatch.setattr(orders, "client", lambda: object()); monkeypatch.setattr(orders, "_kc", lambda: kc)
+    out = orders.list_orders()["orders"]; assert [o["order_id"] for o in out] == ["m1"]
+    calls = []; monkeypatch.setattr(kc, "cancel_all", lambda k, t, os_: calls.extend(o["order_id"] for o in os_))
+    monkeypatch.setenv("MOMENTO_NCAAB_ORDERS", "1"); monkeypatch.setenv("MOMENTO_NCAAB_TARGET", "demo"); monkeypatch.setattr(orders, "AUDIT_DIR", Path("/private/tmp/claude-501/ordtest"))
+    assert orders.cancel("KXNCAAMBTOTAL-26NOV26MDSDSU-148", "b1")["ok"] is False and calls == []          # the rv-bot's order cannot be cancelled here
+    orders.cancel("KXNCAAMBTOTAL-26NOV26MDSDSU-148", "m1"); assert calls == ["m1"]

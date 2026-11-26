@@ -6,8 +6,8 @@ async function fetchOrders(){if(!OS||OS.mode==='OFF')return;try{const t=selRung[
 function post(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Ticket-Token':OS?OS.token:''},body:JSON.stringify(body)}).then(r=>r.json())}
 function chip(){let el=document.getElementById('ochip');if(!el){const h=document.querySelector('header');if(!h)return;el=document.createElement('span');el.id='ochip';el.className='pill';const sp=h.querySelector('.sp');h.insertBefore(el,sp)}
  if(!OS){el.textContent='ORDERS …';return}
- const m=OS.mode,c=OS.caps;el.textContent=m==='OFF'?'ORDERS OFF':m==='DISARMED'?'DISARMED':m==='DRY'?'ORDERS · DRY RUN':OS.armed?`LIVE ARMED ≤${c.max_contracts} / $${c.max_notional_usd}`:'LIVE · NOT ARMED';
- el.className='pill '+(m==='LIVE'&&OS.armed?'ok':m==='DISARMED'||(m==='LIVE'&&!OS.armed)?'bad':'')}
+ const m=OS.mode,c=OS.caps;el.textContent=m==='DEMO'?`DEMO · fake money · ${OS.host}`:m==='OFF'?'ORDERS OFF':m==='DISARMED'?'DISARMED':m==='DRY'?'ORDERS · DRY RUN':OS.armed?`LIVE ARMED ≤${c.max_contracts} / $${c.max_notional_usd}`:'LIVE · NOT ARMED';
+ el.className='pill '+(m==='DEMO'||(m==='LIVE'&&OS.armed)?'ok':m==='DISARMED'||(m==='LIVE'&&!OS.armed)?'bad':'')}
 function ticketShell(){const el=document.getElementById('tticket');if(!el)return null;if(el.dataset.t===selRung[sel]&&el.firstChild)return el;
  el.dataset.t=selRung[sel]||'';const t=selRung[sel];TKT=t;
  el.innerHTML=`<div class=tk><div class=tkh><b>TICKET</b> <span id=tkmode class=mut></span></div>
@@ -27,16 +27,16 @@ function drawTicket(){const el=ticketShell();if(!el)return;const t=selRung[sel];
  if(OS.mode==='OFF'){el.innerHTML='<div class=mini style="padding:8px 12px">Order entry is OFF. Start the dashboard with <b>MOMENTO_NCAAB_ORDERS=1</b> (DRY RUN) to use the ticket; sending real orders also needs <b>MOMENTO_NCAAB_LIVE=1</b> and your arming file.</div>';el.dataset.t='';return}
  const R=RES(),ok=R.ok,price=TKP[t],ask=curAsk(t),bid=curBid(t),q=DEC.qty,intq=Number.isInteger(q)&&q>=1;
  if(document.activeElement!==$('#tkp')&&$('#tkp').value===''&&bid!=null){TKP[t]=bid;$('#tkp').value=bid}
- const pr=TKP[t];$('#tkq').textContent=q;$('#tkmode').textContent=OS.mode==='DRY'?'DRY RUN (nothing is sent)':OS.mode==='DISARMED'?'DISARMED':OS.armed?'LIVE · ARMED':'LIVE · NOT ARMED';
+ const pr=TKP[t];$('#tkq').textContent=q;$('#tkmode').textContent=OS.mode==='DEMO'?'DEMO EXCHANGE (fake money; prices shown are production)':OS.mode==='DRY'?'DRY RUN (nothing is sent)':OS.mode==='DISARMED'?'DISARMED':OS.armed?'LIVE · ARMED':'LIVE · NOT ARMED';
  const local=[];if(!ok)local.push('identity: '+R.reason);if(!(Number.isInteger(pr)&&pr>=1&&pr<=99))local.push('price must be 1–99');if(!intq)local.push('size must be a whole number');
- if(ask!=null&&Number.isInteger(pr)&&pr>=ask)local.push(`${pr}¢ would cross the ask (${ask}¢)`);if(OS.mode==='DISARMED')local.push('DISARM file present');if(OS.mode==='LIVE'&&!OS.armed)local.push('not armed');
+ if(OS.mode!=='DEMO'&&ask!=null&&Number.isInteger(pr)&&pr>=ask)local.push(`${pr}¢ would cross the ask (${ask}¢)`);if(OS.mode==='DISARMED')local.push('DISARM file present');if(OS.mode==='LIVE'&&!OS.armed)local.push('not armed');
  if(OS.caps&&intq&&q>OS.caps.max_contracts)local.push(`size > cap ${OS.caps.max_contracts}`);if(OS.caps&&intq&&Number.isInteger(pr)&&q*pr/100>OS.caps.max_notional_usd)local.push(`notional $${(q*pr/100).toFixed(2)} > cap $${OS.caps.max_notional_usd}`);
  const B=document.getElementById('banner');if(B&&B.className==='bad')local.push('screen is NOT LIVE');
  const strike=ok?R.rung.strike:'—';
  $('#tkpre').innerHTML=Number.isInteger(pr)&&intq?`Maker bid NO · O/U ${strike} · <b>${pr}¢ × ${q}</b> · rests until a seller hits it (may not fill) · best ask ${ask==null?'—':ask+'¢'} · fee ≈ ${usd(((q)*0.0175*(pr/100)*(1-pr/100)))} · expires on the exchange in ${OS.expiry_s}s`:'';
  const stg=STG&&STG.t===t&&STG.price===pr&&STG.qty===q?STG:null;
  if(stg){const left=Math.max(0,stg.ttl-(Date.now()-stg.t0)/1000);if(left<=0){STG=null;TKMSG='Stage expired — stage again';return drawTicket()}
-  const p=stg.preview;$('#tkbtn').innerHTML=`<div class=conf><div><b>CONFIRM</b> maker bid NO ${strike} @ ${p.price_c}¢ × ${p.qty}<br><span class=mut>all-in ${p.all_in_c.toFixed(1)}¢ · if filled cost ${usd(p.cost_if_filled)} · win ${usd(p.win_net)} / lose ${usd(p.lose_net)} · ${stg.mode==='DRY'?'DRY RUN':'REAL ORDER'}</span></div><div class=cbtn><button id=tkok class=go>Confirm (Enter) ${left.toFixed(0)}s</button><button id=tkno>Esc</button></div></div>`;
+  const p=stg.preview;$('#tkbtn').innerHTML=`<div class=conf><div><b>CONFIRM</b> maker bid NO ${strike} @ ${p.price_c}¢ × ${p.qty}<br><span class=mut>all-in ${p.all_in_c.toFixed(1)}¢ · if filled cost ${usd(p.cost_if_filled)} · win ${usd(p.win_net)} / lose ${usd(p.lose_net)} · ${stg.mode==='DRY'?'DRY RUN':stg.mode==='DEMO'?'DEMO ORDER':'REAL ORDER'}</span></div><div class=cbtn><button id=tkok class=go>Confirm (Enter) ${left.toFixed(0)}s</button><button id=tkno>Esc</button></div></div>`;
   $('#tkok').onclick=confirmOrder;$('#tkno').onclick=()=>{STG=null;TKMSG='Discarded';drawTicket()}}
  else{$('#tkbtn').innerHTML=`<button id=tkstage class="go" ${local.length?'disabled':''}>Stage bid (B)</button>${local.length?`<div class="gates neg">${local.map(x=>'• '+x).join('<br>')}</div>`:''}`;if(!local.length)$('#tkstage').onclick=stageOrder}
  $('#tkmsg').innerHTML=TKMSG||'';const pos=ORD&&ORD.connected&&ORD.position&&ORD.position.ticker===t?ORD.position:null;

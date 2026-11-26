@@ -796,9 +796,18 @@ async def _order_ctx(req: dict) -> dict:
     elif g["id"] != req["gid"]: ident_ok, why = False, f"ticker belongs to game {g['id']}, not {req['gid']}"
     elif abs(req["strike"] - rung["strike"]) > 1e-9: ident_ok, why = False, f"strike mismatch: selected {req['strike']}, exchange {rung['strike']}"
     elif rung.get("mstatus") not in (None, "active"): ident_ok, why = False, f"market status {rung.get('mstatus')}"
-    best_ask_c = None; book_age = None
+    best_ask_c = None; book_age = None; dtick = rung.get("tick") if rung else None
+    if rung and orders.demo():          # DEMO: the order goes to the demo exchange, so identity, tick and crossing are checked against the DEMO market and book
+        try:
+            dm = (await get(f"{orders.api_base()}/markets/{t}")).get("market") or {}
+            if not dm: ident_ok, why = False, "ticker is not listed on the demo exchange"
+            elif abs((dm.get("floor_strike") or -1) - rung["strike"]) > 1e-9: ident_ok, why = False, f"demo strike {dm.get('floor_strike')} != {rung['strike']}"
+            elif dm.get("status") not in (None, "active"): ident_ok, why = False, f"demo market status {dm.get('status')}"
+            dtick = fnum(((dm.get("price_ranges") or [{}])[0]).get("step"))
+        except Exception as ex:
+            ident_ok, why = False, f"demo market lookup failed: {ex!r}"[:120]
     if rung:
-        r = await get(f"{KALSHI}/markets/{t}/orderbook"); f = r.get("orderbook_fp") or {}
+        r = await get(f"{orders.api_base()}/markets/{t}/orderbook"); f = r.get("orderbook_fp") or {}
         yb = sorted((float(p) for p, _q in f.get("yes_dollars") or []), reverse=True)
         best_ask_c = round(100 * (1 - yb[0])) if yb else None; book_age = time.time() - now
     score_age, timeout = None, False
@@ -807,7 +816,7 @@ async def _order_ctx(req: dict) -> dict:
         if g.get("src") == "kalshi" and kx.get("updated_ts"): score_age = now - kx["updated_ts"]
         elif g.get("last_play_wc"): score_age = now - g["last_play_wc"]
     return {"now": now, "arming": orders.arming(now), "qty": req["qty"], "price_c": req["price_c"], "identity_ok": ident_ok, "identity_reason": why,
-            "tick": rung.get("tick") if rung else None, "best_no_ask_c": best_ask_c, "ladder_age_s": now - S["kalshi_ts"] if S["kalshi_ts"] else None,
+            "tick": dtick, "best_no_ask_c": best_ask_c, "ladder_age_s": now - S["kalshi_ts"] if S["kalshi_ts"] else None,
             "book_age_s": book_age, "espn_poll_age_s": now - S["espn_ts"] if S["espn_ts"] else None, "state": g["state"] if g else None, "score_age_s": score_age, "timeout": timeout}
 
 def _parse_order(b: dict) -> dict:
@@ -820,7 +829,7 @@ def _parse_order(b: dict) -> dict:
 async def order_status(request: Request):
     _guard(request, need_token=False); a = orders.arming()
     return {"token": orders.TOKEN, "mode": a["mode"], "armed": a["armed"], "caps": a["caps"], "reasons": a["reasons"], "expires_utc": a["expires_utc"],
-            "stage_ttl_s": orders.STAGE_TTL_S, "expiry_s": orders.EXPIRY_S, "account": orders.account_read()}
+            "stage_ttl_s": orders.STAGE_TTL_S, "expiry_s": orders.EXPIRY_S, "account": orders.account_read(), "demo": orders.demo(), "host": orders.DEMO_HOST if orders.demo() else orders.PROD_HOST}
 
 @app.post("/api/order/stage")
 async def order_stage(request: Request):
