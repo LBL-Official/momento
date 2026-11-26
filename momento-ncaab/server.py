@@ -657,6 +657,19 @@ async def dists_ep(gid: str):
             "available_now": dists.AVAILABLE_NOW, "not_available": dists.NOT_AVAILABLE,
             "validation_note": "Chronological test (hist/validation.json): adding volatility, recent scoring, lead changes or score-vs-pace did not beat margin + pregame total."}
 
+@app.get("/api/evidence")
+async def evidence_ep():
+    base = Path(__file__).parent / "hist"; out = {}
+    pe = base / "policy_eval.json"
+    if pe.exists():
+        j = json.loads(pe.read_text()); out["policy"] = {k: j[k] for k in ("scope", "accuracy_all_eligible_strikes", "calibration_all_eligible_strikes", "selected_policy_economics", "baselines", "top_ranked_calibration_house")}
+    rp = base / "replay_vamarq.json"
+    if rp.exists():
+        j = json.loads(rp.read_text())
+        out["replay"] = {"event": j["event"], "hour": j["hour"], "n_episodes": j["n_episodes"], "labels": j["labels"], "beta_note": j["beta_note"], "episodes": j["episodes"],
+                         "summary": [r for r in j["summary"] if r["qty"] in (25, 100, 800) and r["exit"] in ("rebound", "timeout")]}
+    return out
+
 @app.get("/api/validation")
 async def validation_ep():
     p = Path(__file__).parent / "hist" / "validation.json"
