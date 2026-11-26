@@ -623,6 +623,7 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str
         row["edge_hist_c"] = calc.edge_c(row["p_hist"], row["cost_c"]) if row["depth_ok"] else None
         row["breakeven_p"] = row["cost_c"] / 100 if row["cost_c"] is not None else None
         row["need_p_125"] = (row["cost_c"] + 1.25) / 100 if row["cost_c"] is not None else None
+        row["exit"] = calc.exit_capacity([tuple(x) for x in bk["no"]], qty, 1) if bk else None          # displayed exit depth within 1c of the best bid, at the intended size
         row["edge_usd"] = row["edge_c"] * (bc["filled"] if bc else 0) / 100 if row["edge_c"] is not None else None
         row["roc"] = row["edge_c"] / row["cost_c"] if row["edge_c"] is not None and row["cost_c"] else None
         row["mkt_gap_c"] = 100 * (p_h - nf) if p_h is not None and nf is not None else None   # house under minus neighbor-implied under

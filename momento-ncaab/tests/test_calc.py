@@ -120,3 +120,9 @@ def test_market_curve_quantiles_and_coverage():
     c = calc.market_curve(rungs); assert abs(calc.curve_quantile(c, .5) - 130) < 1e-6
     assert calc.curve_quantile(c, .05) is None and calc.spread_summary(None, 130, None)["note"] == "insufficient ladder coverage"
     s = calc.spread_summary(calc.curve_quantile(c, .16), 130, calc.curve_quantile(c, .84)); assert s["w68"] > 0
+
+
+def test_exit_capacity_matches_the_utah_state_usc_fixture():
+    book = [(0.37, 29), (0.36, 832.98), (0.35, 400), (0.30, 800)]
+    c = calc.exit_capacity(book, 1050, 1); assert c["best_c"] == 37 and abs(c["exit_qty"] - 861.98) < 1e-9 and abs(c["pct"] - 82.0933) < 1e-3 and abs(c["outside"] - 188.02) < 1e-9
+    assert calc.exit_capacity(book, 100, 1)["pct"] == 100 and calc.exit_capacity([(0.37, 1050)], 1050, 1)["pct"] == 100 and calc.exit_capacity([], 10, 1)["exit_qty"] == 0

@@ -188,3 +188,10 @@ def curve_p(curve, x):
     for (x0, y0, *_), (x1, y1, *_) in zip(curve, curve[1:]):
         if x0 <= x <= x1: return y0 if x1 == x0 else y0 + (y1 - y0) * (x - x0) / (x1 - x0)
     return None
+
+def exit_capacity(bids, qty, tol_c=1):
+    """Quantity sellable within tol_c cents of the best NO bid (boundary included), from displayed bids [(price_usd, qty)] best first.
+    Mirrors web/decision.js exitCapacity. Fractions stay fractional."""
+    if not bids or qty <= 0: return {"best_c": None, "within_qty": 0.0, "exit_qty": 0.0, "pct": 0.0, "outside": qty}
+    best = round(bids[0][0] * 100); within = sum(q for p, q in bids if round(p * 100) >= best - tol_c)
+    ex = min(qty, within); return {"best_c": best, "best_qty": bids[0][1], "within_qty": within, "exit_qty": ex, "pct": 100 * ex / qty, "outside": qty - ex}
