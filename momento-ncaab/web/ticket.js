@@ -60,3 +60,40 @@ document.addEventListener('keydown',ev=>{if(!OS||OS.mode==='OFF')return;const tg
  if(ev.key==='b'||ev.key==='B'){const b=document.getElementById('tkstage');if(b&&!b.disabled){ev.preventDefault();stageOrder()}}
  else if(ev.key==='Enter'&&STG){ev.preventDefault();confirmOrder()}else if(ev.key==='Escape'&&STG){STG=null;TKMSG='Discarded';drawTicket()}});
 setInterval(()=>{if(STG)drawTicket()},500);setInterval(loadOrderStatus,5000);setInterval(fetchOrders,3000);loadOrderStatus();
+
+
+/* ================= BOT tab: status, parameter editor, live report ================= */
+let BOT=null,BOTMD='',BOTT=0,BOTMSG='',BOTBUSY=false;
+function md2html(md){const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');const inline=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[ (])_([^_]+)_/g,'$1<i>$2</i>');
+ let out='',code=false,tbl=[],ul=false,ol=false;const closeL=()=>{if(ul){out+='</ul>';ul=false}if(ol){out+='</ol>';ol=false}};
+ const flushT=()=>{if(!tbl.length)return;const rows=tbl.filter(r=>!/^\|[-| :]+\|$/.test(r)).map(r=>r.replace(/^\||\|$/g,'').split('|').map(x=>x.trim()));out+='<table class=mdt>'+rows.map((r,i)=>'<tr>'+r.map(c=>(i?'<td>':'<th>')+inline(c)+(i?'</td>':'</th>')).join('')+'</tr>').join('')+'</table>';tbl=[]};
+ for(const l of md.split('\n')){if(l.startsWith('```')){flushT();closeL();code=!code;out+=code?'<pre>':'</pre>';continue}if(code){out+=esc(l)+'\n';continue}
+  if(l.startsWith('|')){tbl.push(l);continue}flushT();
+  if(/^# /.test(l)){closeL();out+='<h1>'+inline(l.slice(2))+'</h1>'}else if(/^## /.test(l)){closeL();out+='<h2>'+inline(l.slice(3))+'</h2>'}
+  else if(/^\s*- /.test(l)){if(!ul){closeL();out+='<ul>';ul=true}out+='<li>'+inline(l.replace(/^\s*- /,''))+'</li>'}
+  else if(/^\d+\. /.test(l)){if(!ol){closeL();out+='<ol>';ol=true}out+='<li>'+inline(l.replace(/^\d+\. /,''))+'</li>'}
+  else if(l.trim()===''){closeL()}else{closeL();out+='<p>'+inline(l)+'</p>'}}
+ flushT();closeL();return out}
+async function fetchBot(){try{BOT=await (await fetch('/api/auto')).json()}catch(e){}}
+async function fetchReport(){if(BOTBUSY)return;BOTBUSY=true;try{BOTMD=(await (await fetch('/api/auto/report')).json()).markdown;BOTT=Date.now()}catch(e){}BOTBUSY=false}
+function drawBot(){const el=document.getElementById('bv');if(!el||TAB!=='bot')return;
+ if(Date.now()-BOTT>15000)fetchReport();fetchBot();
+ if(el.contains(document.activeElement)&&document.activeElement.tagName==='INPUT')return;
+ if(!BOT){el.innerHTML='<div class=empty>loading…</div>';return}
+ const B=BOT,s=B.stats_by_params||{},cur=s[B.params_hash]||{};
+ const games=(B.games||[]).map(g=>`<tr><td>${g.game}</td><td>${g.clock||''}</td><td>${g.n_actions}</td><td>${g.inv_cost_usd==null?'—':'$'+g.inv_cost_usd.toFixed(0)}</td><td>${g.budget_left_usd==null?'—':'$'+g.budget_left_usd.toFixed(0)}</td></tr>`).join('');
+ const dec=(B.decisions||[]).slice(0,8).map(d=>`<div class=mini>${new Date(d.t*1000).toLocaleTimeString()} · ${d.game} · ${d.state||''} · ${d.n_actions} actions</div>`).join('');
+ const form=Object.keys(B.params).map(k=>`<label title="${(B.doc[k]||'').replace(/"/g,'')}">${k}</label><input data-k="${k}" type=number step=any value="${B.params[k]}">`).join('');
+ el.innerHTML=`<div class=botg><div>
+  <div class=bcard><h3>Bot status</h3><div>${B.enabled?'<b class=pos>RUNNING</b>':'<b class=neg>NOT ENABLED</b> (start with MOMENTO_NCAAB_AUTO=1 and the demo target)'} · ${B.paused?'<b class=warn>PAUSED</b>':'active'} · mode ${B.mode}</div>
+   <div class=mini>params ${B.params_hash} · orders today ${B.orders_today} · last pass ${B.last_pass_age_s==null?'—':B.last_pass_age_s.toFixed(0)+'s ago'}${B.error?` · <span class=neg>${B.error}</span>`:''}</div>
+   <div style="margin-top:6px"><button id=bpause>${B.paused?'Resume bot':'Pause bot'}</button> <button id=bcopy>Copy report (markdown)</button> <a href="/api/auto/report.md" target=_blank style="color:var(--bl)">open .md</a></div>
+   <div class=mini>This params set: ${cur.orders||0} orders · ${cur.takes||0} takes · ${cur.cancels||0} cancels · ${cur.refused||0} refused · settled tickers ${cur.settled_tickers||0} · net $${(cur.net_usd||0).toFixed(2)}</div></div>
+  <div class=bcard><h3>Games being quoted</h3><table><tr><th>game</th><th>clock</th><th>actions</th><th>inventory</th><th>budget left</th></tr>${games||'<tr><td colspan=5 class=mut>none in the game-minute window</td></tr>'}</table>${dec}</div>
+  <div class=bcard><h3>Parameters (a change starts a new evaluation segment)</h3><div class=pform id=bform>${form}</div><div style="margin-top:8px"><button id=bsave class=go>Save parameters</button> <span id=bmsg class=mini>${BOTMSG}</span></div></div>
+ </div><div class=mdv id=bmd>${BOTMD?md2html(BOTMD):'generating report…'}</div></div>`;
+ document.getElementById('bpause').onclick=async()=>{const r=await post('/api/auto/pause',{paused:!B.paused});BOTMSG=r.ok?'':r.error;await fetchBot();drawBot()};
+ document.getElementById('bcopy').onclick=async()=>{try{await navigator.clipboard.writeText(BOTMD);BOTMSG='Report copied'}catch(e){BOTMSG='copy failed — use "open .md"'}document.getElementById('bmsg').textContent=BOTMSG};
+ document.getElementById('bsave').onclick=async()=>{const p={};document.querySelectorAll('#bform input').forEach(i=>p[i.dataset.k]=+i.value);OS=OS||{token:B.token};const r=await fetch('/api/auto/params',{method:'POST',headers:{'Content-Type':'application/json','X-Ticket-Token':B.token},body:JSON.stringify(p)}).then(x=>x.json()).catch(e=>({ok:false,error:String(e)}));
+  BOTMSG=r.ok?'Saved · new params '+r.hash:'<span class=neg>'+(r.error||'refused')+'</span>';document.getElementById('bmsg').innerHTML=BOTMSG;if(r.ok){BOTT=0;await fetchBot();fetchReport()}}}
+setInterval(()=>{if(TAB==='bot')drawBot()},3000);

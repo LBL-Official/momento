@@ -5,8 +5,8 @@ import asyncio, difflib, json, re, time, datetime as dt
 from collections import deque
 from pathlib import Path
 from zoneinfo import ZoneInfo
-import httpx, os, math
-import calc, house, scalp, dists, orders
+import httpx, os, math, collections
+import calc, house, scalp, dists, orders, autobot, autoreport
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -229,7 +229,7 @@ def snapshot():
 async def _start():
     global http
     http = httpx.AsyncClient(timeout=15, headers={"User-Agent": "momento-ncaab/0.1 (public data, read-only)"})
-    asyncio.create_task(poll_kalshi()); asyncio.create_task(poll_espn()); asyncio.create_task(logger_loop()); asyncio.create_task(kx_loop())
+    asyncio.create_task(poll_kalshi()); asyncio.create_task(poll_espn()); asyncio.create_task(logger_loop()); asyncio.create_task(kx_loop()); asyncio.create_task(auto_loop())
 
 @app.get("/api/state")
 async def state(): return snapshot()
@@ -611,7 +611,7 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str
                "g_observed": (ht["r_required"] - r_obs) if ht.get("r_required") is not None and r_obs is not None else None,
                "g_house": (ht["r_required"] - r_house) if ht.get("r_required") is not None and r_house is not None else None,
                "p_house": p_h, "p_market_excl": nf, "no_bid": r.get("no_bid"), "no_ask_top": (asks[0][0] if asks else None),
-               "buy": bc, "depth_ok": bool(bc and bc["depth_ok"]), "cost_c": bc["cost_c"] if bc else None, "crossed": crossed}
+               "buy": bc, "no_bid_sz": r.get("yes_ask_sz"), "no_ask_sz": r.get("yes_bid_sz"), "depth_ok": bool(bc and bc["depth_ok"]), "cost_c": bc["cost_c"] if bc else None, "crossed": crossed}
         if crossed: row["cost_c"] = None
         row["edge_c"] = calc.edge_c(p_h, row["cost_c"]) if row["depth_ok"] else None
         row["p_hist"] = (0.0 if crossed else hist_p(fl)) if hist_p else None
@@ -796,7 +796,7 @@ async def _order_ctx(req: dict) -> dict:
     elif g["id"] != req["gid"]: ident_ok, why = False, f"ticker belongs to game {g['id']}, not {req['gid']}"
     elif abs(req["strike"] - rung["strike"]) > 1e-9: ident_ok, why = False, f"strike mismatch: selected {req['strike']}, exchange {rung['strike']}"
     elif rung.get("mstatus") not in (None, "active"): ident_ok, why = False, f"market status {rung.get('mstatus')}"
-    best_ask_c = None; book_age = None; dtick = rung.get("tick") if rung else None
+    best_ask_c = None; best_bid_c = None; book_age = None; dtick = rung.get("tick") if rung else None
     if rung and orders.demo():          # DEMO: the order goes to the demo exchange, so identity, tick and crossing are checked against the DEMO market and book
         try:
             dm = (await get(f"{orders.api_base()}/markets/{t}")).get("market") or {}
@@ -810,13 +810,14 @@ async def _order_ctx(req: dict) -> dict:
         r = await get(f"{orders.api_base()}/markets/{t}/orderbook"); f = r.get("orderbook_fp") or {}
         yb = sorted((float(p) for p, _q in f.get("yes_dollars") or []), reverse=True)
         best_ask_c = round(100 * (1 - yb[0])) if yb else None; book_age = time.time() - now
+        nbids = sorted((float(p) for p, _q in f.get("no_dollars") or []), reverse=True); best_bid_c = round(100 * nbids[0]) if nbids else None
     score_age, timeout = None, False
     if g:
         kx = g.get("kx") or {}; timeout = bool(kx.get("timeout"))
         if g.get("src") == "kalshi" and kx.get("updated_ts"): score_age = now - kx["updated_ts"]
         elif g.get("last_play_wc"): score_age = now - g["last_play_wc"]
     return {"now": now, "arming": orders.arming(now), "qty": req["qty"], "price_c": req["price_c"], "identity_ok": ident_ok, "identity_reason": why,
-            "tick": dtick, "best_no_ask_c": best_ask_c, "ladder_age_s": now - S["kalshi_ts"] if S["kalshi_ts"] else None,
+            "tick": dtick, "best_no_ask_c": best_ask_c, "best_no_bid_c": best_bid_c, "ladder_age_s": now - S["kalshi_ts"] if S["kalshi_ts"] else None,
             "book_age_s": book_age, "espn_poll_age_s": now - S["espn_ts"] if S["espn_ts"] else None, "state": g["state"] if g else None, "score_age_s": score_age, "timeout": timeout}
 
 def _parse_order(b: dict) -> dict:
@@ -879,6 +880,163 @@ async def orders_ep(request: Request, ticker: str | None = None):
     except Exception as ex:
         out = {"connected": False, "mode": a["mode"], "orders": [], "position": None, "error": repr(ex)[:200]}
     _acct_cache[ticker or ""] = (time.time(), out); return out
+
+
+# ----------------------------------------------------------------------------------------------- demo market maker (autobot.py, rule NCAAB_TOTALS_MM_V1)
+AUTO = {"enabled": os.environ.get("MOMENTO_NCAAB_AUTO") == "1" and orders.demo(), "paused": False, "hash": None, "cfg": None, "orders": [], "day": None, "n_today": 0,
+        "decisions": collections.deque(maxlen=60), "stale_cancelled": False, "err": None, "last_log": {}, "stats": {}, "last_pass": None, "loaded": False, "games": {}}
+
+def _stat(h): return AUTO["stats"].setdefault(h, {"orders": 0, "takes": 0, "cancels": 0, "refused": 0, "filled_qty": 0.0, "settled_tickers": 0, "net_usd": 0.0})
+
+async def auto_loop():
+    if not AUTO["enabled"]: return
+    while True:
+        try: await _auto_pass(); AUTO["err"] = None
+        except Exception as ex: AUTO["err"] = repr(ex)[:240]
+        await asyncio.sleep((AUTO["cfg"] or {}).get("loop_s", 4))
+
+def _game_rows(ev, L):
+    mp = {r["ticker"]: r for r in (L.get("rows") or [])}; rows = []
+    for r in ev["rungs"]:
+        if r.get("strike") is None or r.get("no_bid") is None or r.get("yes_bid") is None: continue
+        m = mp.get(r["ticker"], {})
+        rows.append({"ticker": r["ticker"], "strike": r["strike"], "bid_c": round(100 * r["no_bid"]), "ask_c": round(100 * (1 - r["yes_bid"])), "bid_sz": r.get("yes_ask_sz"), "ask_sz": r.get("yes_bid_sz"),
+                     "p_house": m.get("p_house"), "p_hist": m.get("p_hist"), "p_nbr": m.get("p_market_excl"), "crossed": bool(m.get("crossed"))})
+    return rows
+
+async def _auto_pass():
+    lp = autobot.load_params(); cfg, h = lp["params"], lp["hash"]
+    if h != AUTO["hash"]: autobot.log("params_active", {"hash": h, "params": cfg}); AUTO["hash"] = h; AUTO["cfg"] = cfg
+    now = time.time(); a = orders.arming(now); AUTO["last_pass"] = now
+    AUTO["paused"] = autobot.PAUSE_FILE.exists() or a["mode"] != "DEMO"
+    await _auto_resolve(now)
+    day = dt.datetime.now(dt.UTC).strftime("%Y-%m-%d")
+    if AUTO["day"] != day: AUTO["day"], AUTO["n_today"] = day, 0
+    resting_all = (await asyncio.to_thread(orders.list_orders))["orders"]
+    if AUTO["paused"]:
+        return
+    kage = now - S["kalshi_ts"] if S["kalshi_ts"] else 999; eage = now - S["espn_ts"] if S["espn_ts"] else 999
+    if kage > 8 or eage > 12:             # feeds stale: pull our resting orders once and wait
+        if resting_all and not AUTO["stale_cancelled"]:
+            res = await asyncio.to_thread(orders.cancel_all_totals); autobot.log("cancel_stale", {"kalshi_age": kage, "espn_age": eage, "result": res, "hash": h})
+        AUTO["stale_cancelled"] = True; return
+    AUTO["stale_cancelled"] = False
+    for ev in list(S["events"].values()):
+        g = match(ev)
+        if not g or g["state"] != "in": continue
+        if AUTO["n_today"] >= cfg["daily_order_cap"]: break
+        L = await ladder(g["id"], 1, ev["event"])
+        if not L.get("ok"): continue
+        rows = _game_rows(ev, L)
+        try: inv = await asyncio.to_thread(orders.positions_by_event, ev["event"])
+        except Exception as ex: AUTO["err"] = f"positions: {ex!r}"[:200]; continue
+        resting = [o for o in resting_all if o["ticker"].rsplit("-", 1)[0] == ev["event"]]
+        pl = autobot.plan({"gid": g["id"], "elapsed": g.get("elapsed"), "period": g.get("period") or 1}, rows, inv, resting, cfg, now)
+        note = {"gid": g["id"], "game": f"{g['away']['abbr']}@{g['home']['abbr']}", "score": f"{g['away']['score']}-{g['home']['score']}", "clock": g.get("clock"), "elapsed": g.get("elapsed"),
+                "n_actions": len(pl["actions"]), "state": pl["notes"].get("state"), "inv_cost_usd": pl["notes"].get("inv_cost_usd"), "budget_left_usd": pl["notes"].get("budget_left_usd"), "hash": h}
+        AUTO["games"][g["id"]] = {**note, "quotes": pl["notes"].get("quotes"), "t": now}
+        AUTO["decisions"].appendleft({**note, "t": now})
+        if pl["actions"] or now - AUTO["last_log"].get(g["id"], 0) > 30:
+            autobot.log("plan", {**note, "actions": pl["actions"][:20], "quotes": pl["notes"].get("quotes")}); AUTO["last_log"][g["id"]] = now
+        await _auto_execute(g, ev, pl["actions"][:14], cfg, h, now)
+
+async def _auto_execute(g, ev, actions, cfg, h, now):
+    ctxs = {}
+    for a_ in actions:
+        if a_["type"] == "cancel":
+            res = await asyncio.to_thread(orders.cancel, a_.get("ticker") or ev["rungs"][0]["ticker"], a_["order_id"]); _stat(h)["cancels"] += 1
+            autobot.log("cancel", {**a_, "ok": res.get("ok"), "hash": h}); continue
+        t = a_["ticker"]; rung = next((r for r in ev["rungs"] if r["ticker"] == t), None)
+        if not rung: continue
+        if t not in ctxs: ctxs[t] = await _order_ctx({"ticker": t, "gid": g["id"], "strike": rung["strike"], "price_c": a_["price_c"], "qty": a_["qty"]})
+        ctx = {**ctxs[t], "kind": a_["kind"], "qty": a_["qty"], "price_c": a_["price_c"]}; why = orders.gates(ctx)
+        if why: _stat(h)["refused"] += 1; autobot.log("refused", {**a_, "reasons": why, "hash": h}); continue
+        ok, rwhy = orders.rate_ok(per_min=cfg["max_orders_per_min"], gap_s=0.2)
+        if not ok: break
+        try: res = await asyncio.to_thread(orders.send_order, a_["kind"], t, a_["price_c"], a_["qty"], ctx["arming"], cfg["order_expiry_s"])
+        except Exception as ex: autobot.log("send_error", {**a_, "error": repr(ex), "hash": h}); continue
+        AUTO["n_today"] += 1; s_ = _stat(h); s_["orders"] += 1; s_["takes"] += 1 if a_["kind"].startswith("ioc") else 0
+        autobot.log("order", {**a_, "gid": g["id"], "order_id": res.get("order_id"), "ok": res.get("ok"), "messages": res.get("messages"), "elapsed": g.get("elapsed"), "hash": h})
+        if res.get("order_id") or a_["kind"].startswith("ioc"): AUTO["orders"].append({"order_id": res.get("order_id"), "ticker": t, "event": ev["event"], "kind": a_["kind"], "price_c": a_["price_c"], "qty": a_["qty"], "ts": time.time(), "hash": h})
+
+async def _auto_resolve(now):
+    """When a game's markets settle, compute net dollars per ticker from OUR fills (cash flows + payout - fees) and log it."""
+    if now - AUTO.get("last_resolve", 0) < 60: return
+    AUTO["last_resolve"] = now; k = await asyncio.to_thread(orders.client); done = AUTO.setdefault("settled", set())
+    for t in {o["ticker"] for o in AUTO["orders"]} - done:
+        m = (await get(f"{orders.api_base()}/markets/{t}")).get("market") or {}
+        if (m.get("result") or "") not in ("yes", "no"): continue
+        st_, d = await asyncio.to_thread(k.call, "GET", f"/trade-api/v2/portfolio/fills?ticker={t}&limit=500")
+        if st_ != 200: continue
+        ids = {o["order_id"] for o in AUTO["orders"] if o["ticker"] == t and o.get("order_id")}
+        o_ = autobot.ticker_outcome(d.get("fills", []), ids, m["result"]); done.add(t); h = next((o["hash"] for o in AUTO["orders"] if o["ticker"] == t), None)
+        s_ = _stat(h); s_["settled_tickers"] += 1; s_["net_usd"] += o_["net_usd"]; s_["filled_qty"] += o_["contracts"]
+        autobot.log("outcome", {"ticker": t, "result": m["result"], **o_, "hash": h})
+
+def _auto_status():
+    cfg = AUTO["cfg"] or (autobot.load_params()["params"] if autobot.PARAMS_FILE.exists() else {})
+    return {"enabled": AUTO["enabled"], "mode": orders.arming()["mode"], "paused": AUTO["paused"] or autobot.PAUSE_FILE.exists(), "params_hash": AUTO["hash"] or (autobot.params_hash(cfg) if cfg else None),
+            "orders_today": AUTO["n_today"], "last_pass_age_s": (time.time() - AUTO["last_pass"]) if AUTO["last_pass"] else None, "error": AUTO["err"], "stats_by_params": AUTO["stats"],
+            "games": [{k: v for k, v in g_.items() if k != "quotes"} for g_ in AUTO["games"].values()][:12], "decisions": list(AUTO["decisions"])[:15]}
+
+async def _example():
+    cfg = AUTO["cfg"] or autobot.load_params()["params"]; pickg = None
+    for ev in list(S["events"].values()):
+        g = match(ev)
+        if g and g["state"] == "in" and (g.get("period") or 0) <= 2 and g.get("elapsed") is not None and cfg["min_elapsed"] <= g["elapsed"] <= cfg["max_elapsed"]:
+            if pickg is None or len(ev["rungs"]) > len(pickg[0]["rungs"]): pickg = (ev, g)
+    if not pickg: return None
+    ev, g = pickg; L = await ladder(g["id"], 1, ev["event"]); rows = _game_rows(ev, L)
+    pl = autobot.plan({"gid": g["id"], "elapsed": g["elapsed"], "period": g.get("period") or 1}, rows, {}, [], cfg)
+    first = next((a_ for a_ in pl["actions"] if a_["type"] == "place"), None); body, gates_ = None, []
+    if first:
+        body = orders.order_body_kind(first["kind"], first["ticker"], first["price_c"], first["qty"], int(time.time()) + cfg["order_expiry_s"])
+        rung = next(r for r in ev["rungs"] if r["ticker"] == first["ticker"])
+        ctx = await _order_ctx({"ticker": first["ticker"], "gid": g["id"], "strike": rung["strike"], "price_c": first["price_c"], "qty": first["qty"]})
+        gates_ = orders.gates({**ctx, "kind": first["kind"], "qty": first["qty"], "price_c": first["price_c"]})
+    return {"when": dt.datetime.now(dt.UTC).strftime("%H:%M:%S UTC"), "game": f"{g['away']['name']} @ {g['home']['name']}", "score": f"{g['away']['score']}-{g['home']['score']}", "elapsed": g["elapsed"],
+            "left": g["left"], "quotes": pl["notes"].get("quotes", []), "actions": pl["actions"][:12], "body": body, "gates": gates_, "budget_left": pl["notes"].get("budget_left_usd")}
+
+@app.get("/api/auto")
+async def auto_status(request: Request):
+    _guard(request, need_token=False); cfg = AUTO["cfg"] or autobot.load_params()["params"]
+    return {**_auto_status(), "params": cfg, "doc": autobot.PARAM_DOC, "bounds": {k: [v[0], v[1]] for k, v in autobot.BOUNDS.items()}, "token": orders.TOKEN}
+
+@app.post("/api/auto/params")
+async def auto_set_params(request: Request):
+    _guard(request)
+    if not orders.demo(): raise HTTPException(403, "parameters can only be edited in demo mode")
+    try: out = autobot.save_params(await request.json(), by="dashboard")
+    except ValueError as ex: return {"ok": False, "error": str(ex)}
+    return {"ok": True, **out}
+
+@app.post("/api/auto/pause")
+async def auto_pause(request: Request):
+    _guard(request)
+    if not orders.demo(): raise HTTPException(403, "demo mode only")
+    paused = bool((await request.json()).get("paused"))
+    try:
+        if paused: autobot.PAUSE_FILE.parent.mkdir(parents=True, exist_ok=True); autobot.PAUSE_FILE.write_text("paused from the dashboard\n")
+        elif autobot.PAUSE_FILE.exists(): autobot.PAUSE_FILE.unlink()
+    except OSError as ex: return {"ok": False, "error": repr(ex)}
+    autobot.log("pause", {"paused": paused}); return {"ok": True, "paused": paused}
+
+async def _report_md():
+    lp = autobot.load_params(); cfg = AUTO["cfg"] or lp["params"]
+    try: ex = await _example()
+    except Exception: ex = None
+    try: ev = (await evidence_ep()).get("policy")
+    except Exception: ev = None
+    return autoreport.render(cfg, lp["hash"], ex, _auto_status(), ev)
+
+@app.get("/api/auto/report")
+async def auto_report(request: Request):
+    _guard(request, need_token=False); return {"markdown": await _report_md()}
+
+@app.get("/api/auto/report.md")
+async def auto_report_md(request: Request):
+    from fastapi.responses import PlainTextResponse
+    _guard(request, need_token=False); return PlainTextResponse(await _report_md(), media_type="text/markdown")
 
 @app.get("/")
 async def index(): return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})

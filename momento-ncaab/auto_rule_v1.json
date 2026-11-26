@@ -1,0 +1,14 @@
+{
+  "name": "NCAAB_TOTALS_MM_V1",
+  "registered_utc": "2026-11-26",
+  "status": "Rule logic is fixed in code (autobot.plan). Parameters live in auto_params.json and are editable (dashboard BOT tab or file). Every parameter change starts a NEW EVALUATION SEGMENT: the params hash is stamped on every decision, order, fill and outcome, so results are never pooled across settings. Do not tune on outcomes within a segment.",
+  "venue": "DEMO exchange only (demo-api.kalshi.co); refuses to start otherwise",
+  "purpose": "Inventory-limited, layered, two-sided market making on the NO side of college-basketball total-points markets, with a selective taker, under a per-game dollar budget. Historical tests found no model edge over the market, so fair value is anchored to the market (neighbor-implied) with a shrunk model tilt. The bot exists to measure maker/taker economics forward on the demo account.",
+  "fair_value": "anchor = neighbor-implied under-probability (monotone fit to the other strikes) else mid; tilt = clip(model_weight*(mean(house, hist) - anchor), +-max_tilt), ignored when the models disagree",
+  "quoting": "bid layers: min(floor(fair-quote_edge-skew), best_bid+1, best_ask-1) then step down; offer layers (only against held NO inventory): max(ceil(fair+quote_edge-skew), best_ask-1, best_bid+1) then step up; skew = inv_skew_c_per_10 * held/10",
+  "taking": "IOC buy NO only if fair - (ask + taker fee) >= take_edge AND ask <= neighbor-implied - take_disl; IOC reduce-only sell of held NO if bid - fee >= fair + take_edge; sized to top-of-book and the remaining budget",
+  "budget": "game_budget_usd bounds inventory cost + resting bid notional per game",
+  "safety": "orders pass the same server-side gates as the manual ticket; pause file ~/.kalshi/ncaab-AUTO-PAUSE and ~/.kalshi/ncaab-DISARM stop new orders; resting orders are cancelled when feeds go stale; the bot only touches orders with the man- prefix",
+  "evaluation": "forward only: fills, fees, inventory and settlement per params hash; net dollars per game and per filled contract with game-clustered intervals",
+  "params_file": "auto_params.json"
+}

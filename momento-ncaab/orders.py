@@ -74,13 +74,24 @@ def gates(c: dict) -> list[str]:
     if not isinstance(q, int) or q < 1: r.append("quantity must be a whole number ≥ 1")
     elif q > a["caps"]["max_contracts"]: r.append(f"quantity {q} exceeds the cap of {a['caps']['max_contracts']} contracts")
     if not isinstance(p, int) or not 1 <= p <= 99: r.append("price must be a whole number of cents, 1–99")
-    elif isinstance(q, int) and q >= 1 and q * p / 100 > a["caps"]["max_notional_usd"] + 1e-9: r.append(f"notional ${q*p/100:.2f} exceeds the cap of ${a['caps']['max_notional_usd']:.2f}")
+    elif c.get("kind", "maker_buy_no") in ("maker_buy_no", "ioc_buy_no") and isinstance(q, int) and q >= 1 and q * p / 100 > a["caps"]["max_notional_usd"] + 1e-9: r.append(f"notional ${q*p/100:.2f} exceeds the cap of ${a['caps']['max_notional_usd']:.2f}")
     if not c.get("identity_ok"): r.append("identity check failed: " + str(c.get("identity_reason")))
     if c.get("tick") is None or abs(float(c["tick"]) - 0.01) > 1e-9: r.append(f"market tick is {c.get('tick')}, only 0.01 supported")
-    ba = c.get("best_no_ask_c")
-    if ba is None:
-        if a["mode"] != "DEMO": r.append("no NO ask in the book: cannot verify the bid will not cross")     # an empty demo book has nothing to cross
-    elif isinstance(p, int) and p >= ba - 1e-9: r.append(f"bid {p}¢ would cross the NO ask {ba:.0f}¢ (post-only refuses taker fills)")
+    ba, bb, kind = c.get("best_no_ask_c"), c.get("best_no_bid_c"), c.get("kind", "maker_buy_no")
+    if kind != "maker_buy_no" and a["mode"] != "DEMO": r.append(f"{kind} is only allowed on the demo target")
+    if kind == "maker_buy_no":
+        if ba is None:
+            if a["mode"] != "DEMO": r.append("no NO ask in the book: cannot verify the bid will not cross")     # an empty demo book has nothing to cross
+        elif isinstance(p, int) and p >= ba - 1e-9: r.append(f"bid {p}¢ would cross the NO ask {ba:.0f}¢ (post-only refuses taker fills)")
+    elif kind == "maker_sell_no":
+        if bb is not None and isinstance(p, int) and p <= bb + 1e-9: r.append(f"offer {p}¢ would cross the NO bid {bb:.0f}¢ (post-only)")
+    elif kind == "ioc_buy_no":
+        if ba is None or p != ba: r.append(f"taker buy must equal the current NO ask ({ba}¢), got {p}¢")
+        if (c.get("book_age_s") or 99) > 1.5: r.append("book too old for a taker order (>1.5 s)")
+    elif kind == "ioc_sell_no":
+        if bb is None or p != bb: r.append(f"taker sell must equal the current NO bid ({bb}¢), got {p}¢")
+        if (c.get("book_age_s") or 99) > 1.5: r.append("book too old for a taker order (>1.5 s)")
+    else: r.append(f"unknown order kind {kind}")
     for k, lim, lab in (("ladder_age_s", LIMITS["ladder_age_s"], "Kalshi ladder"), ("book_age_s", LIMITS["book_age_s"], "order book"), ("espn_poll_age_s", LIMITS["espn_poll_age_s"], "ESPN poll")):
         v = c.get(k)
         if v is None or v > lim: r.append(f"{lab} data is {'missing' if v is None else f'{v:.1f}s old'} (limit {lim:g}s)")
@@ -101,6 +112,42 @@ def order_body(ticker: str, price_c: int, qty: int, expires: int) -> dict:
     """The Create-V2 body kalshi_common.send_limit builds for this order (parity asserted in tests). Buying NO at p = ASK on the YES book at 100-p."""
     return {"ticker": ticker, "client_order_id": f"man-{uuid.uuid4()}", "side": "ask", "count": f"{qty:.2f}", "price": f"0.{100 - price_c:02d}00",
             "time_in_force": "good_till_canceled", "self_trade_prevention_type": "taker_at_cross", "post_only": True, "reduce_only": False, "expiration_time": int(expires)}
+
+KINDS = {"maker_buy_no": ("ask", "good_till_canceled", True, False), "maker_sell_no": ("bid", "good_till_canceled", True, False),
+         "ioc_buy_no": ("ask", "immediate_or_cancel", False, False), "ioc_sell_no": ("bid", "immediate_or_cancel", False, True)}      # book_side, tif, post_only, reduce_only
+def order_body_kind(kind: str, ticker: str, price_c: int, qty: int, expires: int) -> dict:
+    """Create-V2 body for the bot's order kinds. NO price p is always YES price 100-p; buying NO = ask, selling NO = bid. Taker kinds are IOC (never rest)."""
+    side, tif, post, ro = KINDS[kind]
+    b = {"ticker": ticker, "client_order_id": f"man-{uuid.uuid4()}", "side": side, "count": f"{qty:.2f}", "price": f"0.{100 - price_c:02d}00", "time_in_force": tif,
+         "self_trade_prevention_type": "taker_at_cross", "post_only": post, "reduce_only": ro}
+    if tif == "good_till_canceled": b["expiration_time"] = int(expires)
+    return b
+
+def send_order(kind: str, ticker: str, price_c: int, qty: int, a: dict, expiry_s: int | None = None) -> dict:
+    """The bot's only sender. DEMO real, otherwise DRY (body logged). Taker and sell kinds refuse anything but the DEMO target."""
+    if kind not in KINDS: raise ValueError("unknown kind")
+    if kind != "maker_buy_no" and a["mode"] not in ("DEMO", "DRY"): return {"ok": False, "message": f"{kind} only on the demo target"}
+    expires = int(time.time()) + (expiry_s or EXPIRY_S)
+    if a["mode"] not in ("LIVE", "DEMO"):
+        body = order_body_kind(kind, ticker, price_c, qty, expires); audit("dry_send", kind=kind, body=body); return {"ok": True, "dry": True, "body": body}
+    kc = _kc(); k = client(); msgs = []; side, tif, post, ro = KINDS[kind]
+    old = kc.status; kc.status = lambda text, ok=True, *_a, **_k: msgs.append({"ok": ok, "text": text})
+    try:
+        oid = kc.send_limit(k, ticker, side, 100 - price_c, qty, ro, f"{kind} {qty} NO {ticker.rsplit('-', 1)[-1]} @ {price_c}¢", tif=tif, post_only=post, expires=expires)
+    finally:
+        kc.status = old
+    audit("live_send", kind=kind, ticker=ticker, price_c=price_c, qty=qty, order_id=oid, messages=msgs)
+    return {"ok": bool(oid) or (tif == "immediate_or_cancel" and any(m["ok"] for m in msgs)), "dry": False, "order_id": oid, "messages": msgs}
+
+def positions_by_event(event_ticker: str) -> dict:
+    """{ticker: {no_held, yes_held, cost_usd}} from the account's positions on one event (signed GET)."""
+    kc = _kc(); k = client(); st, d = k.call("GET", f"/trade-api/v2/portfolio/positions?event_ticker={event_ticker}&limit=100")
+    if st != 200: raise RuntimeError(f"positions read refused ({st})")
+    out = {}
+    for r in d.get("market_positions", []):
+        pos = float(kc.qty(r.get("position_fp") or r.get("position") or 0)); exp = float(kc.qty(r.get("market_exposure_dollars") or 0))
+        out[r.get("ticker")] = {"no_held": max(0.0, -pos), "yes_held": max(0.0, pos), "cost_usd": exp}
+    return out
 
 # ---------------------------------------------------------------- stage store, rate limit, audit
 _lock = threading.Lock(); _stages: dict = {}; _sent: list = []
@@ -127,12 +174,12 @@ def take_stage(sid: str, now: float | None = None):
     if now - s["t"] > STAGE_TTL_S: return None, f"stage expired ({now - s['t']:.0f}s > {STAGE_TTL_S:g}s): stage again"
     return s, None
 
-def rate_ok(now: float | None = None) -> tuple[bool, str | None]:
+def rate_ok(now: float | None = None, per_min: int = 20, gap_s: float = 1.0) -> tuple[bool, str | None]:
     now = time.time() if now is None else now
     with _lock:
         _sent[:] = [t for t in _sent if now - t < 60]
-        if _sent and now - _sent[-1] < 1.0: return False, "one order per second"
-        if len(_sent) >= 20: return False, "20 orders per minute cap"
+        if _sent and now - _sent[-1] < gap_s: return False, f"minimum {gap_s:g}s between orders"
+        if len(_sent) >= per_min: return False, f"{per_min} orders per minute cap"
         _sent.append(now); return True, None
 
 def origin_ok(host: str, origin: str, token: str) -> bool:
@@ -183,7 +230,8 @@ def list_orders() -> dict:
         if not str(t).startswith("KXNCAAMBTOTAL-"): continue
         for o in os_:
             if not str(o.get("client_order_id", "")).startswith("man-"): continue          # other bots' orders are never listed or cancellable here
-            out.append({"order_id": o.get("order_id"), "ticker": t, "action": o.get("action"), "book_side": o.get("book_side") or o.get("side"), "yes_price": o.get("yes_price_dollars"),
+            sign = kc.order_sign(o); yp = kc.yes_px_of(o)
+            out.append({"kind": "bid" if sign == -1 else "offer", "price_c": int(100 - yp), "order_id": o.get("order_id"), "ticker": t, "action": o.get("action"), "book_side": o.get("book_side") or o.get("side"), "yes_price": o.get("yes_price_dollars"),
                         "remaining": o.get("remaining_count_fp", o.get("remaining_count")), "created": o.get("created_time"), "expires": o.get("expiration_time"), "client_order_id": o.get("client_order_id")})
     return {"orders": out}
 

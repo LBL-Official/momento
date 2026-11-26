@@ -35,9 +35,12 @@ def test_body_matches_what_kalshi_common_send_limit_builds(monkeypatch, tmp_path
     for k in mine:
         if k != "client_order_id": assert sent["body"][k] == mine[k], k
 
-def test_module_has_no_taker_or_reduce_only_path():
-    src = Path(orders.__file__).read_text()
-    assert "immediate_or_cancel" not in src and '"reduce_only": True' not in src and "buy_taker" not in src
+def test_manual_ticket_path_has_no_taker_and_bot_kinds_are_demo_only():
+    import inspect
+    src = inspect.getsource(orders.send_maker_no_bid) + inspect.getsource(orders.order_body)
+    assert "immediate_or_cancel" not in src and '"reduce_only": True' not in src          # the manual ticket (stage/confirm) can only rest a post-only bid
+    for kind in ("maker_sell_no", "ioc_buy_no", "ioc_sell_no"):                            # the bot's extra kinds refuse the production target
+        assert orders.send_order(kind, "KXNCAAMBTOTAL-X-1", 50, 1, {"mode": "LIVE"})["ok"] is False
 
 # ---------------- gates
 def test_clean_context_passes(): assert orders.gates(ctx()) == []

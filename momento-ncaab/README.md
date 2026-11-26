@@ -18,3 +18,10 @@ to `~/MomentoArchive/momento-ncaab/orders/*.jsonl`, nothing is sent and the exch
 Only post-only GTC bids with a 120 s exchange-side expiry; no taker, no sells, no IOC. Gates (orders.py `gates`, run at stage AND confirm): caps, 1¢ tick,
 bid strictly below the NO ask, identity (game/strike/side), ladder ≤5 s, book ≤3 s, ESPN poll ≤10 s, score source ≤25 s outside a timeout, token+Origin, 1 order/s.
 Keys: B stage, Enter confirm (10 s ticket), Esc discard. Uses `deploy/kalshi_common.py` (`man-` client ids). Tests: `tests/test_orders.py` (no network).
+
+## Demo market maker (rule NCAAB_TOTALS_MM_V1)
+`MOMENTO_NCAAB_ORDERS=1 MOMENTO_NCAAB_TARGET=demo MOMENTO_NCAAB_AUTO=1 MOMENTO_NCAAB_DEMO_MAX=300 MOMENTO_NCAAB_DEMO_NOTIONAL=300 momento-ncaab/bin/momento-ncaab`
+runs `autobot.plan` every `loop_s` seconds on the DEMO exchange only: market-anchored fair value (neighbor fit + shrunk model tilt), layered NO bids/offers with
+inventory skew, a selective taker (IOC), $300 per-game budget. Parameters: `auto_params.json` (edit in the dashboard BOT tab; each change = new evaluation segment).
+The BOT tab renders the full write-up from the live parameters and a live worked example (`/api/auto/report`, `.md` for copy/paste); `BOT_REPORT.md` is a snapshot.
+Pause: BOT tab button or `~/.kalshi/ncaab-AUTO-PAUSE`; kill: `~/.kalshi/ncaab-DISARM`. Logs: `~/MomentoArchive/momento-ncaab/auto/*.jsonl`. Tests: `tests/test_autobot.py`.
