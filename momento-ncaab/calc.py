@@ -110,3 +110,81 @@ def decision(qty, cost_total, p_house, book_bids, maker=False):
 
 def ev_settle_cents(p_house, entry_total_cost, qty):
     return 100 * (p_house - entry_total_cost / qty) if qty and p_house is not None else None
+
+# ------------------------------------------------------------------ price-aware strike selection (settlement / hold view)
+def no_ask_levels(yes_bids):
+    """Buying NO lifts the NO asks, which are the complements of resting YES bids: ask price = 1 - yes bid, same size. Best (cheapest) first."""
+    return sorted(((round(1 - p, 4), q) for p, q in yes_bids if q > 0), key=lambda x: x[0])
+
+def buy_cost(asks, qty):
+    """Walk the ask book for `qty`; taker fee per level fill. Returns cents/contract all-in, or insufficient depth."""
+    left, gross, fees, filled = qty, 0.0, 0.0, 0.0
+    for p, q in asks:
+        if left <= 0: break
+        t = min(left, q)
+        if t <= 0: continue
+        gross += p * t; fees += fee(t, p); left -= t; filled += t
+    out = {"requested": qty, "filled": filled, "depth_ok": left <= 1e-9, "gross": round(gross, 4), "fees": round(fees, 4)}
+    out["cost_c"] = 100 * (gross + fees) / filled if filled else None
+    out["top_c"] = 100 * asks[0][0] if asks else None
+    out["avg_pre_fee_c"] = 100 * gross / filled if filled else None
+    return out
+
+def edge_c(p_house, cost_c):
+    return None if p_house is None or cost_c is None else 100 * p_house - cost_c
+
+def hurdle_text(K, S, m, period=1):
+    """Over needs: next winning integer. 'distance to K' is reported separately so the two are never confused."""
+    fl = math.floor(K); H = fl + 1 - S
+    if period >= 3: return {"state": "OVERTIME", "H": H, "text": f"Overtime: over needs final ≥ {fl+1} (reg. clock over)"}
+    if H <= 0: return {"state": "CROSSED", "H": H, "text": f"Over already won ({S} > {fl})"}
+    if m <= 0: return {"state": "REG_END", "H": H, "text": f"Regulation over: over needs {H} more (OT only)"}
+    mm = int(m); ss = int(round((m - mm) * 60))
+    if ss == 60: mm, ss = mm + 1, 0
+    return {"state": "LIVE", "H": H, "text": f"Over needs {H} in {mm}:{ss:02d}", "min_final": fl + 1, "distance_to_K": K - S, "r_required": H / m if m > 0 else None}
+
+def upgrade(K1, K2, p1, p2, asks1, asks2, qty, p_mass=None):
+    """Pay for K2 instead of K1 (K2 > K1). U = 100*P(floor K1 < T <= floor K2) - [C2 - C1] = E2 - E1.
+    Separates quantity (depth walk) and fee differences: dC = (top-of-book price diff) + (depth/size effect) + (fee diff)."""
+    b1, b2 = buy_cost(asks1, qty), buy_cost(asks2, qty)
+    if b1["cost_c"] is None or b2["cost_c"] is None or p1 is None or p2 is None: return None
+    mass = (p2 - p1) if p_mass is None else p_mass
+    dC = b2["cost_c"] - b1["cost_c"]
+    top = b2["top_c"] - b1["top_c"]
+    fee_c = 100 * b2["fees"] / b2["filled"] - 100 * b1["fees"] / b1["filled"]
+    depth_c = (b2["avg_pre_fee_c"] - b1["avg_pre_fee_c"]) - top
+    lo, hi = math.floor(K1) + 1, math.floor(K2)
+    return {"mass_c": 100 * mass, "dC": dC, "U": 100 * mass - dC, "E_diff": edge_c(p2, b2["cost_c"]) - edge_c(p1, b1["cost_c"]),
+            "top_diff_c": top, "depth_effect_c": depth_c, "fee_diff_c": fee_c, "finals": (lo, hi), "n_finals": hi - lo + 1,
+            "text": f"Pay {dC:.0f}¢ more (all-in, size {qty:g}) to cover finals {lo}–{hi}. House values those outcomes at {100*mass:.0f}¢. Upgrade: {100*mass-dC:+.0f}¢ (price diff {top:.0f}¢ at top of book, {depth_c:+.1f}¢ depth, {fee_c:+.1f}¢ fees)."}
+
+def market_curve(rungs):
+    """Fresh monotone market-implied UNDER curve: P(T <= floor K) at each quoted strike from NO mids, PAV-fit with 1/spread weights.
+    Returns [(floor K, p_fit, p_bid, p_ask)] sorted, skipping stale / one-sided / very wide quotes."""
+    pts = []
+    for r in rungs:
+        nb = r.get("no_bid"); na = (1 - r["yes_bid"]) if r.get("yes_bid") is not None else None
+        if r.get("strike") is None or nb is None or na is None or na <= nb or (na - nb) > 0.25 or nb <= 0.01 or na >= 0.99: continue
+        pts.append((math.floor(r["strike"]), (nb + na) / 2, nb, na, 1 / (na - nb), r["ticker"]))
+    pts.sort()
+    if len(pts) < 3: return []
+    fit = iso_increasing([p[0] for p in pts], [p[1] for p in pts], [p[4] for p in pts])
+    return [(p[0], f, p[2], p[3], p[5]) for p, f in zip(pts, fit)]
+
+def curve_quantile(curve, q):
+    """Final total t with P(T<=t)=q by linear interpolation inside the quoted range; None outside (insufficient ladder coverage)."""
+    if not curve or q < curve[0][1] or q > curve[-1][1]: return None
+    for (x0, y0, *_), (x1, y1, *_) in zip(curve, curve[1:]):
+        if y0 <= q <= y1: return x0 if y1 == y0 else x0 + (q - y0) / (y1 - y0) * (x1 - x0)
+    return None
+
+def spread_summary(q16, q50, q84):
+    if q16 is None or q84 is None: return {"w68": None, "median": q50, "note": "insufficient ladder coverage"}
+    return {"w68": (q84 - q16) / 2, "median": q50, "q16": q16, "q84": q84}
+
+def curve_p(curve, x):
+    """Market under probability at final-total x (interpolated, clamped to quoted range -> None outside)."""
+    if not curve or x < curve[0][0] or x > curve[-1][0]: return None
+    for (x0, y0, *_), (x1, y1, *_) in zip(curve, curve[1:]):
+        if x0 <= x <= x1: return y0 if x1 == x0 else y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    return None

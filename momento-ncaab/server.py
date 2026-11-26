@@ -6,7 +6,7 @@ from collections import deque
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import httpx, os, math
-import calc, house
+import calc, house, scalp
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -355,6 +355,7 @@ async def logger_loop():
                         "rungs": [[r["ticker"], r["strike"], r["yes_bid"], r["yes_ask"], r["no_bid"], r["no_ask"], r["yes_bid_sz"], r["yes_ask_sz"], r["updated"]] for r in ev["rungs"]]}
                 with open(LOGDIR / (dt.datetime.utcnow().strftime("%Y-%m-%d") + ".jsonl"), "a") as f: f.write(json.dumps(snap) + "\n")
                 left = g["left"]
+                scalp.observe(now, left, ev["rungs"])
                 for r in ev["rungs"]:
                     if now - _last_log.get(r["ticker"], 0) < 5: continue
                     d = calc.dislocation(ev["rungs"], r["ticker"])
@@ -449,6 +450,127 @@ async def card(ticker: str, gid: str, strike: float | None = None, qty: float = 
 
 @app.get("/api/house_backtest")
 async def house_bt(): return house.backtest()
+
+
+# ----------------------------------------------------------------------------------------------- decision ladder
+_books: dict = {}
+async def fetch_books(tickers):
+    """Batch order books (cached 2 s). Returns ticker -> {yes:[(p,q)], no:[(p,q)]} best-first."""
+    now = time.time(); need = [t for t in tickers if t not in _books or now - _books[t][0] > 2]
+    for i in range(0, len(need), 40):
+        chunk = need[i:i + 40]
+        try:
+            r = await get(f"{KALSHI}/markets/orderbooks", [("tickers", t) for t in chunk])
+            for ob in r.get("orderbooks", []):
+                f = ob.get("orderbook_fp") or {}
+                _books[ob["ticker"]] = (now, {"yes": sorted(([float(p), float(q)] for p, q in f.get("yes_dollars") or []), reverse=True),
+                                              "no": sorted(([float(p), float(q)] for p, q in f.get("no_dollars") or []), reverse=True)})
+        except Exception as ex:
+            S["book_err"] = repr(ex)
+    return {t: _books[t][1] for t in tickers if t in _books}
+
+def sd_if_supported(d):
+    w68 = (d.q(.84) - d.q(.16)) / 2
+    sym = abs((d.q(.84) - d.q(.5)) - (d.q(.5) - d.q(.16))) <= 0.25 * w68
+    return d.sd if sym and d.ess >= 200 else None
+
+@app.get("/api/ladder/{gid}")
+async def ladder(gid: str, qty: float = 100, event: str | None = None):
+    g = S["espn"].get(gid)
+    if not g: raise HTTPException(404, "unknown game")
+    now = time.time()
+    evs = [e for e in S["events"].values() if (m_ := match(e)) and m_["id"] == gid and (event is None or e["event"] == event)]
+    if not evs: return {"ok": False, "reason": "no Kalshi totals ladder for this game"}
+    ev = max(evs, key=lambda e: len(e["rungs"])); rungs = ev["rungs"]
+    S_ = g["home"]["score"] + g["away"]["score"]; period = g.get("period") or 0; live = g["state"] == "in"
+    m = g["left"] if (live and period <= 2) else (40.0 if g["state"] == "pre" else 0.0); el = g["elapsed"]
+    margin = g["home"]["score"] - g["away"]["score"]; pt = None
+    try:
+        d = await cached(_sum_cache, gid, 3, lambda: get("https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/summary", {"event": gid}))
+        for pk in d.get("pickcenter") or []:
+            if pk.get("overUnder"): pt = float(pk["overUnder"]); break
+    except Exception: pass
+    dist = house.distribution(S_, m, margin, pt) if live and period <= 2 and 0 < m < 40 else None
+    r_obs = S_ / el if (live and el and el > 0 and period <= 2) else None
+    r_house = (dist.E_R_reg / m) if dist else None
+    cand = [r for r in rungs if r["strike"] is not None and ((r.get("yes_bid") or 0) > 0 or (r.get("no_bid") or 0) > 0)]
+    cand.sort(key=lambda r: r["strike"])
+    books = await fetch_books([r["ticker"] for r in cand][:60])
+    curve = calc.market_curve(rungs)
+    mq = {"q16": calc.curve_quantile(curve, .16), "q50": calc.curve_quantile(curve, .5), "q84": calc.curve_quantile(curve, .84)}
+    msum = calc.spread_summary(mq["q16"], mq["q50"], mq["q84"]); msum["sd"] = None
+    hsum = None; shift = None; ratio = None
+    if dist:
+        hq = {"q16": dist.q(.16), "q50": dist.q(.5), "q84": dist.q(.84)}; hsum = {**hq, "w68": (hq["q84"] - hq["q16"]) / 2, "mean": dist.mean, "sd": sd_if_supported(dist),
+              "sd_note": None if sd_if_supported(dist) else "not shown: skewed / OT tail or small effective sample", "p_ot": dist.p_ot, "ess": dist.ess}
+        if msum.get("w68"): shift = msum["median"] - hq["q50"]; ratio = msum["w68"] / hsum["w68"] if hsum["w68"] else None
+    rows = []; prev = None
+    for r in cand:
+        K = r["strike"]; fl = math.floor(K); ht = calc.hurdle_text(K, S_, m if m > 0 else 0, period if live else 1)
+        bk = books.get(r["ticker"]); asks = calc.no_ask_levels(bk["yes"]) if bk else []
+        bc = calc.buy_cost(asks, qty) if asks else None
+        crossed = ht["state"] == "CROSSED"
+        p_h = 0.0 if crossed else (dist.p_le(fl) if dist else None)
+        nf = calc.neighbor_fair(rungs, r["ticker"])["p"]
+        row = {"ticker": r["ticker"], "strike": K, "floor": fl, "hurdle": ht, "r_required": ht.get("r_required"),
+               "g_observed": (ht["r_required"] - r_obs) if ht.get("r_required") is not None and r_obs is not None else None,
+               "g_house": (ht["r_required"] - r_house) if ht.get("r_required") is not None and r_house is not None else None,
+               "p_house": p_h, "p_market_excl": nf, "no_bid": r.get("no_bid"), "no_ask_top": (asks[0][0] if asks else None),
+               "buy": bc, "depth_ok": bool(bc and bc["depth_ok"]), "cost_c": bc["cost_c"] if bc else None, "crossed": crossed}
+        if crossed: row["cost_c"] = None
+        row["edge_c"] = calc.edge_c(p_h, row["cost_c"]) if row["depth_ok"] else None
+        row["breakeven_p"] = row["cost_c"] / 100 if row["cost_c"] is not None else None
+        row["need_p_125"] = (row["cost_c"] + 1.25) / 100 if row["cost_c"] is not None else None
+        row["edge_usd"] = row["edge_c"] * (bc["filled"] if bc else 0) / 100 if row["edge_c"] is not None else None
+        row["roc"] = row["edge_c"] / row["cost_c"] if row["edge_c"] is not None and row["cost_c"] else None
+        row["mkt_gap_c"] = 100 * (p_h - nf) if p_h is not None and nf is not None else None   # house under minus neighbor-implied under
+        if dist and shift is not None and ratio:
+            pc = dist.p_le(fl - shift); pw = dist.p_le(hq["q50"] + (fl - msum["median"]) / ratio)
+            row["why"] = {"center_c": 100 * (pc - p_h), "width_c": 100 * (pw - pc), "local_c": (100 * (nf - pw)) if nf is not None else None}
+        # upgrade vs the next lower strike with a usable ask (adjacent row) and any pair via /api/upgrade
+        if prev and row["depth_ok"] and prev["depth_ok"] and p_h is not None and prev["p_house"] is not None:
+            row["upgrade"] = calc.upgrade(prev["strike"], K, prev["p_house"], p_h, calc.no_ask_levels(books[prev["ticker"]]["yes"]), asks, qty)
+        # scalp view: maker bid conditional on fill + quote dynamics (cents)
+        nb, na = r.get("no_bid"), (1 - r["yes_bid"]) if r.get("yes_bid") is not None else None
+        spr = (na - nb) if nb is not None and na is not None else None
+        sc = {"bid_c": nb * 100 if nb is not None else None, "bid_ask_spread_c": spr * 100 if spr is not None else None,
+              "maker_fee_c": 100 * calc.fee(qty, nb, True) / qty if nb is not None else None,
+              "bid_vs_neighbor_c": 100 * (nb - nf) if nb is not None and nf is not None else None}
+        sc["settle_edge_if_filled_c"] = (100 * p_h - 100 * nb - sc["maker_fee_c"]) if p_h is not None and nb is not None else None
+        sc["dyn"] = {h: scalp.now_state(r["ticker"], h, g["left"], (nb + na) / 2 if spr is not None else None, spr, now) for h in scalp.HORIZONS}
+        row["scalp"] = sc; rows.append(row)
+        if row["depth_ok"] and not crossed: prev = row
+    ok_rows = [r for r in rows if r["edge_c"] is not None]
+    best = max(ok_rows, key=lambda r: r["edge_c"]) if ok_rows else None
+    gaps = [r for r in rows if r["g_observed"] is not None]
+    raw_gap = max(gaps, key=lambda r: r["g_observed"]) if gaps else None
+    # center / width / local diagnosis
+    diag = None
+    wy = [r["why"] for r in rows if r.get("why") and r["why"]["local_c"] is not None]
+    if wy:
+        mc = sum(abs(w["center_c"]) for w in wy) / len(wy); mw = sum(abs(w["width_c"]) for w in wy) / len(wy)
+        loc = sorted(((abs(r["why"]["local_c"]), r["strike"]) for r in rows if r.get("why") and r["why"]["local_c"] is not None), reverse=True)
+        if loc and loc[0][0] >= 3 and loc[0][0] >= 2 * (loc[1][0] if len(loc) > 1 else 0): diag = {"main": "one local strike", "strike": loc[0][1], "cents": loc[0][0]}
+        else: diag = {"main": "center" if mc >= mw else "width", "mean_center_c": mc, "mean_width_c": mw}
+    elif msum.get("w68") is None: diag = {"main": None, "note": "insufficient ladder coverage for market median / width"}
+    return {"ok": True, "gid": gid, "event": ev["event"], "qty": qty, "ts": now, "ladder_age_s": now - S["kalshi_ts"], "S": S_, "m": m if m > 0 else 0, "period": period, "state": g["state"],
+            "r_observed": r_obs, "r_house_reg": r_house, "pt": pt, "house": hsum, "market": msum, "shift_pts": shift, "width_ratio": ratio, "diagnosis": diag,
+            "house_source": "house-v0 (exploratory; empirical, pregame-anchored regression; not calibrated vs market)" if dist else None,
+            "house_unavailable": None if dist else "house needs live regulation play (2-40 min elapsed)", "rows": rows,
+            "best_hold": best["strike"] if best else None, "biggest_raw_gap": raw_gap["strike"] if raw_gap else None,
+            "all_negative": bool(ok_rows) and all(r["edge_c"] < 0 for r in ok_rows), "target_c": 1.25,
+            "scalp_unavailable": ["pre-resting vs reactive order comparison (queue, latency, partial fills, exit depth)", "fill probability", "15/30/60 s executable exits", "matched-control test"]}
+
+@app.get("/api/upgrade")
+async def upgrade_pair(gid: str, k1: str, k2: str, qty: float = 100):
+    L = await ladder(gid, qty)
+    if not L.get("ok"): return L
+    a = next((r for r in L["rows"] if r["ticker"] == k1), None); b = next((r for r in L["rows"] if r["ticker"] == k2), None)
+    if not a or not b or a["strike"] >= b["strike"]: return {"ok": False, "reason": "pick a lower then a higher strike"}
+    if not (a["depth_ok"] and b["depth_ok"]): return {"ok": False, "reason": "insufficient depth at this size"}
+    bk = await fetch_books([k1, k2])
+    u = calc.upgrade(a["strike"], b["strike"], a["p_house"], b["p_house"], calc.no_ask_levels(bk[k1]["yes"]), calc.no_ask_levels(bk[k2]["yes"]), qty)
+    return {"ok": True, **(u or {}), "k1": a["strike"], "k2": b["strike"]}
 
 @app.get("/")
 async def index(): return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})

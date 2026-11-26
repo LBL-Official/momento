@@ -62,13 +62,13 @@ function calc(g){const e=g.espn,o={live:false};if(!e)return o;const pts=e.home.s
 function render(){if(!ST)return;if(sel&&selRung[sel]&&selStrike[sel]==null){const f=ID.findByTicker(ST,selRung[sel]);if(f){selStrike[sel]=f.r.strike;startBook();startCard()}}const live=$('#onlylive').checked,thr=+$('#thr').value||6;
  let gs=ST.games.filter(g=>g.espn&&(!live||g.espn.state==='in'));gs.forEach(g=>g.c=calc(g));
  const ord={in:0,pre:1,post:2};gs.sort((a,b)=>ord[a.espn.state]-ord[b.espn.state]||(a.espn.state==='in'?((a.c.spread??1e9)-(b.c.spread??1e9)):a.espn.date.localeCompare(b.espn.date)));
- let h='<table><tr><th>Game</th><th>Clock</th><th>Pts</th><th>Impl. total</th><th>Rate/40</th><th>Impl. rate/40</th><th>Spread</th></tr>';
+ let h='<table><tr><th>Game</th><th>Clock</th><th>Pts</th><th>Impl. total</th><th>Rate/40</th><th>Impl. rate/40</th><th title="market-implied remaining scoring rate minus actual scoring rate, points per 40 min">Market scoring gap (pts/40)</th></tr>';
  for(const g of gs){const e=g.espn,k=g.c,t=e.state==='in'?`<span class=live>${e.period>2?'OT':'H'+e.period} ${e.clock}</span>`:e.state==='pre'?`<span class=pre>${new Date(e.date).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</span>`:'<span class=post>final</span>';
   const flag=k.spread!=null&&k.spread<=-thr;
   h+=`<tr data-id="${e.id}" class="${sel===e.id?'sel':''}"><td>${flag?'<i class=flag></i>':''}${e.away.abbr} @ ${e.home.abbr}</td><td>${t}</td><td>${e.state==='pre'?'':e.away.score+'-'+e.home.score}</td><td>${f1(k.T)}</td><td>${f1(k.pace,0)}</td><td>${f1(k.implRem,0)}</td><td class="${k.spread>0?'pos':k.spread<0?'neg':''}">${sg(k.spread)}</td></tr>`}
  $('#list').innerHTML=h+'</table>'+(gs.length?'':'<div class=empty>No games</div>');
  $('#list').querySelectorAll('tr[data-id]').forEach(r=>r.onclick=()=>{sel=r.dataset.id;location.hash='#/g/'+sel;book=null;startBook();fetchLive();render()});
- const rs=selRung[sel]&&ID.findByTicker(ST,selRung[sel]),g=(rs&&rs.g.espn&&rs.g.espn.id===sel?rs.g:null)||gs.find(x=>x.espn.id===sel)||ST.games.find(x=>x.espn&&x.espn.id===sel);if(g&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#posform'))){g.c=calc(g);detail(g,thr)}
+ const rs=selRung[sel]&&ID.findByTicker(ST,selRung[sel]),g=(rs&&rs.g.espn&&rs.g.espn.id===sel?rs.g:null)||gs.find(x=>x.espn.id===sel)||ST.games.find(x=>x.espn&&x.espn.id===sel);if(g&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#posform,#decform'))){g.c=calc(g);detail(g,thr)}
  const ka=ST.kalshi_age,ea=ST.espn_age;$('#st1').textContent='kalshi '+f1(ka,1)+'s';$('#st1').className='pill '+(ka!=null&&ka<8?'ok':'bad');
  $('#st2').textContent='espn '+f1(ea,1)+'s';$('#st2').className='pill '+(ea!=null&&ea<10?'ok':'bad')}
 function spark(g){const h=g.hist||[];if(h.length<2)return'<div class=mini>Score chart appears once the game has live samples.</div>';
@@ -90,13 +90,13 @@ function detail(g,thr){const e=g.espn,k=g.c,live=e.state==='in',B={no:'Over-NO b
  <div class=cell><div class=k>Gap (implied − actual rate)</div><div class="v ${k.spread>0?'pos':k.spread<0?'neg':''}">${sg(k.spread)}</div><div class=s>total gap ${sg(k.gapPts)} pts</div></div>
  <div class=cell><div class=k>Implied total by side</div><div class=v style="font-size:16px;line-height:1.5">NO ${f1(k.Tno)}<br>Mid ${f1(k.Tmid)}<br>YES ${f1(k.Tyes)}</div></div></div>
  <div class=verdict>${verdict}</div></div>
- <div id=pos></div><div id=sig></div><div class=card><h3>Score path vs market total (scoring rate)</h3>${spark(g)}</div>
+ <div id=dec></div><div id=pos></div><div id=sig></div><div class=card><h3>Score path vs market total (scoring rate)</h3>${spark(g)}</div>
  <div class=row2><div class=card><h3>Over / Under ladder — click a line for its book</h3><table id=ladder><tr><th>Line</th><th>NO bid</th><th>NO ask</th><th>sz</th><th>Mid</th><th>Spr</th><th>Req rate</th><th>vs game</th>${SG?"<th>Δ impl</th><th>P(over)</th><th>NO edge @bid</th>":""}</tr>`;
  for(const r of g.rungs){const nb=r.no_bid,na=r.yes_bid!=null?1-r.yes_bid:r.no_ask,mid=nb!=null&&na!=null?(nb+na)/2:null,sp=nb!=null&&na!=null?na-nb:null;
   const req=live&&e.left>.5?(r.strike-k.pts)/e.left*40:null,d=req!=null&&k.pace!=null?req-k.pace:null;
   h+=`<tr data-t="${r.ticker}" class="${selRung[sel]===r.ticker?'sel':''}"><td><b>O/U ${f1(r.strike)}</b></td><td class=pos>${c(nb)}</td><td>${c(na)}</td><td class=mut>${f1(r.yes_ask_sz,0)}</td><td>${mid==null?'—':(mid*100).toFixed(1)+'¢'}</td><td class="${sp>.05?'warn':''}">${sp==null?'—':(sp*100).toFixed(0)+'¢'}</td><td>${f1(req,0)}</td><td class="${d>thr?'pos':d<-thr?'neg':''}">${sg(d,0)}</td>${SG?sigCells(g,r,nb):""}</tr>`}
  h+=`</table><div class=mini>NO side = Under. “Req rate” = pts/40 min needed to clear the line; “vs game” = required − current scoring rate (positive: line needs a faster game than is being played).</div></div><div class=card id=bk><h3>Orderbook</h3><div class=empty>Click a line</div></div></div>`;
- const D=$('#detail'),sc=D.scrollTop;D.innerHTML=h;D.scrollTop=sc;drawPos();drawSig();
+ const D=$('#detail'),sc=D.scrollTop;D.innerHTML=h;D.scrollTop=sc;drawDec();drawPos();drawSig();
  D.querySelectorAll('#ladder tr[data-t]').forEach(r=>r.onclick=()=>{const t=r.dataset.t,rr=g.rungs.find(x=>x.ticker===t);selRung[sel]=t;selStrike[sel]=rr?rr.strike:null;location.hash='#/g/'+sel+'/t/'+t;book=null;startBook();startCard();render()});drawBook();drawPos()}
 
 let HIST=null,LIVE={};
@@ -208,6 +208,61 @@ function drawPos(){const el=$('#pos');if(!el)return;const t=selRung[sel];
  el.innerHTML=`<div class=card><h3>Position card · over ${R.rung.strike} · NO · ${t} <span class=pos>identity ✓</span></h3>${form}${body}</div>`;hookForm(t)}
 const f2=(x)=>x==null?'—':x.toFixed(2);
 
+
+let DEC={qty:+(localStorage.getItem('mn_qty')||100),view:'hold',unit:'c',more:false,sort:'strike',all:false,cmp:null},LAD=null,CMPR=null;
+const e1=(x,d=1)=>x==null||!isFinite(x)?'—':(x>0?'+':'')+x.toFixed(d);
+async function fetchLad(){if(!sel||!ST)return;const g=ST.games.find(x=>x.espn&&x.espn.id===sel);if(!g)return;try{const r=await fetch(`/api/ladder/${sel}?qty=${DEC.qty||100}`);if(r.ok){const L=await r.json();if(L.gid===sel||!L.ok){LAD=L;drawDec()}}}catch(e){}}
+function selRow(t,shift){const L=LAD;if(!L||!L.ok)return;const r=L.rows.find(x=>x.ticker===t);if(!r)return;
+ if(shift&&DEC.cmp&&DEC.cmp!==t){const a=L.rows.find(x=>x.ticker===DEC.cmp);const [lo,hi]=a.strike<r.strike?[a,r]:[r,a];fetch(`/api/upgrade?gid=${sel}&k1=${lo.ticker}&k2=${hi.ticker}&qty=${DEC.qty}`).then(x=>x.json()).then(j=>{CMPR=j;drawDec()});return}
+ DEC.cmp=t;CMPR=null;selRung[sel]=t;selStrike[sel]=r.strike;location.hash='#/g/'+sel+'/t/'+t;book=null;startBook();startCard();render()}
+function oppType(r){const sc=r.scalp,d=sc&&sc.dyn&&sc.dyn[30];let t=[];if(r.edge_c!=null&&r.edge_c>=LAD.target_c&&LAD.house)t.push('S');
+ if(d&&(d.event==='BID_WITHDRAWAL')&&((d.z_beta!=null&&d.z_beta<=-2)||(d.z_beta1!=null&&d.z_beta1<=-2)))t.push('D');return t.join('+')||'–'}
+function drawDec(){const el=$('#dec');if(!el||!sel)return;const L=LAD;const g=ST&&ST.games.find(x=>x.espn&&x.espn.id===sel);
+ const ctl=`<div id=decform style="display:flex;gap:12px;flex-wrap:wrap;align-items:end;padding:0 14px 8px"><label>Quantity<br><input id=dq type=number min=1 value="${DEC.qty}" style="width:80px"></label>
+  <label>View<br><select id=dv><option value=hold ${DEC.view==='hold'?'selected':''}>Hold to settlement</option><option value=scalp ${DEC.view==='scalp'?'selected':''}>Scalp / market make</option></select></label>
+  <label>Show edge as<br><select id=du><option value=c ${DEC.unit==='c'?'selected':''}>¢ per contract</option><option value=usd ${DEC.unit==='usd'?'selected':''}>$ at size</option><option value=roc ${DEC.unit==='roc'?'selected':''}>return on capital</option></select></label>
+  <label>Order<br><select id=ds><option value=strike ${DEC.sort==='strike'?'selected':''}>by strike</option><option value=rank ${DEC.sort==='rank'?'selected':''}>ranked by this view's economics</option></select></label>
+  <label><input type=checkbox id=dm ${DEC.more?'checked':''}> more columns</label><label><input type=checkbox id=da ${DEC.all?'checked':''}> all strikes</label>
+  <span class=mut>shift-click a second strike to compare any two</span></div>`;
+ let h=`<div class=card><h3>Strike selection · ${g?g.espn.away.abbr+' @ '+g.espn.home.abbr:''}</h3>${ctl}`;
+ if(!L||!L.ok){h+=`<div class=empty>${L?L.reason:'loading…'}</div></div>`;el.innerHTML=h;hookDec();return}
+ const rows0=L.rows.filter(r=>DEC.all||r.ticker===selRung[sel]||(r.cost_c!=null&&r.cost_c>=2&&r.cost_c<=98&&!r.crossed)||(r.scalp&&r.scalp.bid_c!=null&&r.scalp.bid_c>=2&&r.scalp.bid_c<=98));
+ const best=L.rows.find(r=>r.strike===L.best_hold),raw=L.rows.find(r=>r.strike===L.biggest_raw_gap);
+ let banner='';
+ if(L.house_unavailable)banner+=`<div class=mini style="color:var(--y)">House price unavailable: ${L.house_unavailable}. Market columns still shown.</div>`;
+ else banner+=`<div class=mini>House source: <b>${L.house_source}</b>. Edge = 100 × house P(T ≤ ⌊K⌋) − all-in cost (taker, fees included, size ${DEC.qty}). Target +${L.target_c}¢ net.</div>`;
+ if(DEC.view==='hold'){
+  if(L.all_negative)banner+=`<div class=verdict style="padding:6px 14px;color:var(--r)">Every strike has negative net edge at ${DEC.qty} contracts — no settlement trade here.</div>`;
+  else if(best)banner+=`<div class=verdict style="padding:6px 14px">Best-priced under: <b class=pos>O/U ${best.strike}</b> (${e1(best.edge_c)}¢ net, house ${(best.p_house*100).toFixed(0)}% vs cost ${best.cost_c.toFixed(0)}¢). Biggest raw scoring gap: <b>O/U ${raw?raw.strike:'—'}</b> (needs ${raw?raw.hurdle.H:'—'} at ${raw?f2(raw.r_required):'—'}/min). ${raw&&best&&raw.strike!==best.strike?'<b class=warn>Different strikes</b> — the biggest gap is not the best price.':''}</div>`}
+ else banner+=`<div class=mini style="color:var(--y)">Scalp view is conditional on a fill. Fill probability, queue, latency and 15/30/60 s exits are <b>not available</b> (no replay evidence yet): ${L.scalp_unavailable.join('; ')}. Quote dynamics below are measured in cents from receipt-time ladder snapshots.</div>`;
+ const unit=r=>DEC.unit==='c'?[r.edge_c,e1(r.edge_c)+'¢']:DEC.unit==='usd'?[r.edge_usd,r.edge_usd==null?'—':(r.edge_usd>=0?'+$':'-$')+Math.abs(r.edge_usd).toFixed(2)]:[r.roc,r.roc==null?'—':e1(r.roc*100,1)+'%'];
+ const col=v=>v==null?'':v>=(DEC.unit==='c'?L.target_c:0.0001)?'pos':v<0?'neg':'warn';
+ let rows=rows0.slice();
+ if(DEC.sort==='rank')rows.sort((a,b)=>DEC.view==='hold'?((b.edge_c??-1e9)-(a.edge_c??-1e9)):((b.scalp.settle_edge_if_filled_c??-1e9)-(a.scalp.settle_edge_if_filled_c??-1e9)));
+ if(DEC.view==='hold'){
+  h+=banner+`<table id=dtab><tr><th>Strike</th><th>Over needs</th><th>Required pts/min</th><th>House under %</th><th>All-in buy ¢</th><th>Net edge</th><th>Upgrade vs lower strike ¢</th><th>Type</th>${DEC.more?'<th>Δ vs scoring so far (pts/min)</th><th>Δ vs house (pts/min)</th><th>Market under % (excl. strike)</th><th>Break-even p</th><th>p for +1.25¢</th><th>Why house ≠ market (¢): center / width / local</th>':''}</tr>`;
+  rows.forEach((r,i)=>{const u=r.upgrade,[v,txt]=unit(r),isb=r.strike===L.best_hold,sl=r.ticker===selRung[sel],cm=r.ticker===DEC.cmp;
+   h+=`<tr data-t="${r.ticker}" class="${sl?'sel':''}" style="${isb&&!L.all_negative?'box-shadow:inset 3px 0 var(--g)':''}"><td><b>O/U ${r.strike}</b>${cm&&!sl?' ⇄':''}</td><td title="needs final ≥ ${r.floor+1}; distance to the ${r.strike} line is ${r.hurdle.distance_to_K==null?'—':f1(r.hurdle.distance_to_K)}">${r.hurdle.state==='LIVE'?r.hurdle.text:r.hurdle.text}</td><td>${r.r_required==null?'—':f2(r.r_required)}</td><td>${r.p_house==null?'unavailable':(r.p_house*100).toFixed(1)+'%'}</td><td>${r.depth_ok?r.cost_c.toFixed(1)+'¢':(r.buy&&r.buy.filled?'<span class=warn>depth '+r.buy.filled+'/'+DEC.qty+'</span>':'—')}</td><td class="${col(v)}"><b>${txt}</b></td><td title="${u?u.text.replace(/"/g,''):''}" class="${u?col(u.U):''}">${u?e1(u.U)+'¢':'—'}</td><td>${oppType(r)}</td>${DEC.more?`<td>${e1(r.g_observed==null?null:r.g_observed,2)}</td><td>${e1(r.g_house==null?null:r.g_house,2)}</td><td>${r.p_market_excl==null?'—':(r.p_market_excl*100).toFixed(1)+'%'}</td><td>${r.breakeven_p==null?'—':(r.breakeven_p*100).toFixed(1)+'%'}</td><td>${r.need_p_125==null?'—':(r.need_p_125*100).toFixed(1)+'%'}</td><td>${r.why?e1(r.why.center_c,1)+' / '+e1(r.why.width_c,1)+' / '+e1(r.why.local_c,1):'—'}</td>`:''}</tr>`});
+  h+='</table>';
+  const u=CMPR&&CMPR.ok?CMPR:null,sr=rows.find(r=>r.ticker===selRung[sel]);
+  h+=`<div class=mini style="padding:8px 14px"><b>Upgrade:</b> ${u?u.text:(CMPR?CMPR.reason:'select a strike, then shift-click another to compare; each row shows the step from the next lower strike.')}${u?` <span class=mut>(identity: E<sub>K2</sub>−E<sub>K1</sub> = ${e1(u.E_diff)}¢)</span>`:''}</div>`;
+ }else{
+  h+=banner+`<table id=dtab><tr><th>Strike</th><th>NO bid ¢</th><th>Bid–ask spread ¢</th><th>Bid vs neighbors ¢</th><th>Maker fee ¢</th><th>Settle edge if filled ¢</th><th>Δmid 30 s ¢</th><th>Δneighbors 30 s ¢</th><th>Residual β=1 ¢</th><th>Residual z (β̂)</th><th>Beta</th><th>Event</th><th>Fill prob</th></tr>`;
+  rows.forEach(r=>{const sc=r.scalp,d=sc.dyn&&sc.dyn[30],sl=r.ticker===selRung[sel];
+   h+=`<tr data-t="${r.ticker}" class="${sl?'sel':''}"><td><b>O/U ${r.strike}</b></td><td>${sc.bid_c==null?'—':sc.bid_c.toFixed(0)}</td><td>${sc.bid_ask_spread_c==null?'—':sc.bid_ask_spread_c.toFixed(0)}</td><td class="${sc.bid_vs_neighbor_c<-1?'neg':''}">${e1(sc.bid_vs_neighbor_c)}</td><td>${sc.maker_fee_c==null?'—':sc.maker_fee_c.toFixed(2)}</td><td class="${col(sc.settle_edge_if_filled_c)}">${e1(sc.settle_edge_if_filled_c)}</td><td>${d?e1(d.dP_c):'—'}</td><td>${d?e1(d.dB_c):'—'}</td><td>${d?e1(d.resid_beta1_c):'—'}</td><td>${d&&d.z_beta!=null?e1(d.z_beta,2)+'σ':'<span class=mut title="'+(d&&d.fit?d.fit.reason||'':'')+'">suppressed (n='+(d&&d.fit?d.fit.n:0)+')</span>'}</td><td>${d&&d.fit&&d.fit.ok?f2(d.fit.beta)+(d.fit.beta_adds_value?'':' (no gain vs 1)'):'—'}</td><td>${d?d.event.replace('_',' ').toLowerCase():'—'}</td><td class=mut>n/a</td></tr>`});
+  h+='</table>'}
+ // distribution panel
+ const H=L.house,M=L.market,dg=L.diagnosis;
+ h+=`<div class=grid4 style="padding:10px 14px"><div class=cell><div class=k>House final total (incl. OT)</div><div class=v style="font-size:18px;color:var(--bl)">${H?f1(H.q50,0):'—'}</div><div class=s>${H?`16th ${f1(H.q16,0)} · 84th ${f1(H.q84,0)} · mean ${f1(H.mean)} · P(OT) ${(H.p_ot*100).toFixed(1)}%<br>68% half-width ${f1(H.w68)} pts · σ ${H.sd==null?H.sd_note:f1(H.sd)}`:L.house_unavailable}</div></div>
+  <div class=cell><div class=k>Market-implied final total</div><div class=v style="font-size:18px;color:var(--y)">${M.median==null?'—':f1(M.median,1)}</div><div class=s>${M.w68==null?'insufficient ladder coverage':`16th ${f1(M.q16,1)} · 84th ${f1(M.q84,1)}<br>68% half-width ${f1(M.w68)} pts (σ not estimated)`}</div></div>
+  <div class=cell><div class=k>Disagreement is mainly</div><div class=v style="font-size:18px">${dg?(dg.main||'—'):'—'}</div><div class=s>${dg?(dg.main==='one local strike'?`O/U ${dg.strike} (${f1(dg.cents)}¢ off the shifted/scaled house curve)`:dg.main?`mean |center| ${f1(dg.mean_center_c)}¢ vs |width| ${f1(dg.mean_width_c)}¢ per strike`:dg.note):''}<br>center shift ${L.shift_pts==null?'—':e1(L.shift_pts)} pts · width ratio ${L.width_ratio==null?'—':f2(L.width_ratio)}</div></div>
+  <div class=cell><div class=k>Quote ages</div><div class=v style="font-size:16px">${age(L.ladder_age_s)}</div><div class=s>scored ${L.S} · ${f1(L.m,1)} min reg. left${L.r_observed!=null?` · observed ${f2(L.r_observed)}/min · house ${L.r_house_reg==null?'—':f2(L.r_house_reg)}/min`:''}</div></div></div>
+  <div class=mini>Width effects are computed from the fitted distributions (including OT skew), never assumed: wider at the same center helps low-strike unders and hurts high-strike ones only through the numbers in the “why” column.</div></div>`;
+ el.innerHTML=h;hookDec()}
+function hookDec(){const q=$('#dq');if(q)q.onchange=q.oninput=()=>{DEC.qty=Math.max(1,+q.value||1);try{localStorage.setItem('mn_qty',DEC.qty)}catch(e){}};if(q)q.onchange=()=>{DEC.qty=Math.max(1,+q.value||1);fetchLad()};
+ const set=(id,k,f)=>{const e=document.getElementById(id);if(e)e.onchange=()=>{DEC[k]=f(e);drawDec()}};set('dv','view',e=>e.value);set('du','unit',e=>e.value);set('ds','sort',e=>e.value);set('dm','more',e=>e.checked);set('da','all',e=>e.checked);
+ document.querySelectorAll('#dtab tr[data-t]').forEach(r=>r.onclick=ev=>selRow(r.dataset.t,ev.shiftKey))}
+
 function drawBook(){const el=$('#bk');if(!el)return;const t=selRung[sel];if(!t||!book||book.ticker!==t){if(t)el.innerHTML='<h3>Orderbook</h3><div class=empty>loading…</div>';return}
  const RS=RES();if(!RS.ok){el.innerHTML='<h3>Orderbook</h3><div class=empty style="color:var(--r)">IDENTITY MISMATCH — values suppressed<br><span class=mut>'+RS.reason+'</span></div>';return}
  const r=RS.rung,mx=Math.max(1,...book.no_bids.map(x=>x[1]),...book.yes_bids.map(x=>x[1]));
@@ -222,5 +277,5 @@ async function fetchBook(){const t=selRung[sel];if(!t)return;try{const r=await f
 function startBook(){clearInterval(bookT);fetchBook();bookT=setInterval(fetchBook,1000)}
 function connect(){const es=new EventSource('/api/stream');es.onmessage=m=>{ST=JSON.parse(m.data);const n=performance.now();if(n-lastRender>400){lastRender=n;render()}};
  es.onerror=()=>{$('#st1').className='pill bad';$('#st1').textContent='stream lost — reconnecting'}}
-const m=location.hash.match(/#\/g\/(\d+)(?:\/t\/(KXNCAAMBTOTAL-[A-Z0-9]+-\d+))?/);if(m){sel=m[1];if(m[2])selRung[sel]=m[2]}loadHist();connect();setInterval(fetchLive,3000);setInterval(()=>{if(sel&&selRung[sel]&&!CARD[selRung[sel]])startCard()},2000);setInterval(()=>{if(ST){ST.kalshi_age+=.5;ST.espn_age+=.5}},500);
+const m=location.hash.match(/#\/g\/(\d+)(?:\/t\/(KXNCAAMBTOTAL-[A-Z0-9]+-\d+))?/);if(m){sel=m[1];if(m[2])selRung[sel]=m[2]}loadHist();connect();setInterval(fetchLive,3000);setInterval(fetchLad,2000);setInterval(()=>{if(sel&&selRung[sel]&&!CARD[selRung[sel]])startCard()},2000);setInterval(()=>{if(ST){ST.kalshi_age+=.5;ST.espn_age+=.5}},500);
 </script></body></html>

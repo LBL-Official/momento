@@ -84,3 +84,23 @@ def backtest():
         r["n_test_pt"] = int(len(te25pt)); r["n_test_nopt"] = int(len(s25)); out[f"e{j}"] = r
     out["note"] = "values are [MAE, RMSE] in final-total points (regulation only, so OT games add error to all); no market prices in history, so log loss / calibration vs the market cannot be computed here"
     return out
+
+class Dist:
+    """Weighted empirical distribution of the FINAL total (including OT). p_le(x)=P(T<=x) is exact on integers, interpolated between them."""
+    def __init__(self, fin, w, S, m):
+        o = np.argsort(fin); self.fs = fin[o]; self.cw = np.cumsum(w[o]); self.S, self.m = S, m; self.fin, self.w = fin, w
+        self.mean = float((w * fin).sum()); self.sd = float(math.sqrt((w * (fin - self.mean) ** 2).sum()))
+    def p_le(self, x):
+        if x < self.fs[0]: return 0.0
+        i = np.searchsorted(self.fs, math.floor(x), side="right") - 1
+        return float(self.cw[i]) if i >= 0 else 0.0
+    def q(self, p): return float(self.fs[min(len(self.fs) - 1, np.searchsorted(self.cw, p))])
+
+def distribution(S, m, margin, pt=None):
+    if m <= 0 or m >= 40 or 40 - m < 2: return None
+    e = 40 - m; j = int(min(39, max(2, round(e)))); mj = 40 - j; use_pt = pt is not None
+    beta, idx, res = _fit(j, use_pt)
+    mu = max(0.0, (beta[0] + beta[1] * S + (beta[2] * pt if use_pt else 0.0)) * (m / mj))
+    sd_m = 3 + 0.6 * math.sqrt(mj); w = np.exp(-0.5 * ((MG[idx, j] - margin) / sd_m) ** 2); w /= w.sum()
+    fin = S + np.maximum(0, np.round(mu + res * math.sqrt(m / mj))) + OT[idx]
+    d = Dist(fin, w, S, m); d.E_R_reg = mu; d.p_ot = float(w[OT[idx] > 0].sum()); d.n = len(idx); d.ess = float(1 / (w ** 2).sum()); return d

@@ -72,3 +72,51 @@ def test_neighbor_suppressed_without_both_sides():
     assert calc.neighbor_fair([rg(140.5, .3, .32), rg(145.5, .4, .42)], "T145")["p"] is None
 def test_pav_fixes_violation():
     out = calc.iso_increasing([1, 2, 3], [.5, .4, .7], [1, 1, 1]); assert out[0] == out[1] and out[1] <= out[2]
+
+# ================= price-aware strike selection: BC-UCF fixture (first half 2:35 left, 23-19, elapsed 17:25, 22:35 remaining)
+BC_S, BC_M = 42, 22 + 35 / 60
+def test_bc_ucf_over_needs_87_91_95():
+    got = [calc.hurdle_text(k, BC_S, BC_M) for k in (128.5, 132.5, 136.5)]
+    assert [g["H"] for g in got] == [87, 91, 95] and [g["min_final"] for g in got] == [129, 133, 137]
+    assert got[0]["text"] == "Over needs 87 in 22:35"
+    assert got[0]["distance_to_K"] == 86.5      # distance to the 128.5 line is NOT the 87 needed to win: labeled separately
+
+def test_hurdle_states():
+    assert calc.hurdle_text(128.5, 130, 10)["state"] == "CROSSED"
+    assert calc.hurdle_text(128.5, 120, 0)["state"] == "REG_END"
+    assert calc.hurdle_text(128.5, 120, 0, period=3)["state"] == "OVERTIME"
+
+A = {128.5: [(0.48, 10_000)], 132.5: [(0.62, 10_000)], 136.5: [(0.73, 10_000)]}
+def test_upgrade_128_to_136_costs_25c_and_buys_129_through_136():
+    u = calc.upgrade(128.5, 136.5, 0.40, 0.70, A[128.5], A[136.5], 1)
+    assert round(u["top_diff_c"], 6) == 25.0 and u["finals"] == (129, 136) and u["n_finals"] == 8
+    assert round(u["mass_c"], 6) == 30.0            # synthetic house probabilities (labeled): P(129<=T<=136)=0.30
+
+def test_upgrade_identity_equals_edge_difference_any_pair():
+    for k1, k2 in ((128.5, 132.5), (132.5, 136.5), (128.5, 136.5)):
+        for q in (1, 100, 5000):
+            p1, p2 = {128.5: .40, 132.5: .58, 136.5: .70}[k1], {128.5: .40, 132.5: .58, 136.5: .70}[k2]
+            u = calc.upgrade(k1, k2, p1, p2, A[k1], A[k2], q)
+            assert math.isclose(u["U"], u["E_diff"], abs_tol=1e-9)
+
+def test_quantity_and_fee_effects_are_separate():
+    thin = {128.5: [(0.48, 50), (0.52, 10_000)], 136.5: [(0.73, 50), (0.76, 10_000)]}
+    small = calc.upgrade(128.5, 136.5, .40, .70, thin[128.5], thin[136.5], 50)
+    big = calc.upgrade(128.5, 136.5, .40, .70, thin[128.5], thin[136.5], 400)
+    assert abs(small["depth_effect_c"]) < 1e-9 and small["top_diff_c"] == big["top_diff_c"]
+    assert big["depth_effect_c"] < 0                # deeper walk raises the cheaper strike's average more in relative terms
+    assert abs(small["fee_diff_c"]) > 0
+    assert math.isclose(small["dC"], small["top_diff_c"] + small["depth_effect_c"] + small["fee_diff_c"], abs_tol=1e-9)
+
+def test_insufficient_depth_is_reported():
+    b = calc.buy_cost([(0.5, 30)], 100); assert not b["depth_ok"] and b["filled"] == 30
+
+def test_edge_and_breakeven():
+    b = calc.buy_cost([(0.48, 1000)], 100); assert 48 < b["cost_c"] < 50.5
+    assert math.isclose(calc.edge_c(0.55, b["cost_c"]), 55 - b["cost_c"])
+
+def test_market_curve_quantiles_and_coverage():
+    rungs = [{"ticker": f"T{k}", "strike": k, "no_bid": p - .01, "yes_bid": 1 - (p + .01)} for k, p in ((120.5, .1), (125.5, .3), (130.5, .5), (135.5, .7), (140.5, .9))]
+    c = calc.market_curve(rungs); assert abs(calc.curve_quantile(c, .5) - 130) < 1e-6
+    assert calc.curve_quantile(c, .05) is None and calc.spread_summary(None, 130, None)["note"] == "insufficient ladder coverage"
+    s = calc.spread_summary(calc.curve_quantile(c, .16), 130, calc.curve_quantile(c, .84)); assert s["w68"] > 0
