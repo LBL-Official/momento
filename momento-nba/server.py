@@ -397,6 +397,16 @@ async def orders_ep(request: Request, ticker: str | None = None):
     except Exception as ex: out = {"connected": False, "mode": a["mode"], "orders": [], "position": None, "error": repr(ex)[:200]}
     _acct[ticker or ""] = (time.time(), out); return out
 
+import edges
+@app.get("/api/edges")
+async def edges_ep(gid: str, scope: str = "full", qty: int = 100):
+    """Per-strike O/U edges. Market-only everywhere; plus house/historical for the NCAAB full game when the quant engine is up."""
+    g = S["games"].get(gid); e = find_event(g, scope) if g and scope in SCOPE else None
+    if not e: raise HTTPException(404, "unknown game or scope")
+    qty = max(1, min(int(qty), 5000)); out = {"scope": scope, "qty": qty, "market": edges.market_rows([r for r in e["rungs"] if r["strike"] is not None], qty), "engine": None}
+    if LEAGUE == "ncaab" and scope == "full" and await engine_up(): out["engine"] = await edges.engine_rows(http, ENGINE["url"], gid, qty)
+    return out
+
 @app.get("/static/decision.js")
 async def decision_js(): return FileResponse(HERE.parent / "momento-ncaab" / "web" / "decision.js", headers={"Cache-Control": "no-store"})   # one shared, tested module for both league apps
 

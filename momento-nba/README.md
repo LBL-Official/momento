@@ -16,3 +16,6 @@ Add `MOMENTO_NCAAB_TARGET=demo` for the demo exchange. LIVE needs the owner's ar
 - NBA has no engine yet (no NBA-trained models): the desk shows the market-implied pace, ladder, exit capacity and ticket only.
 - Trade view has no house model or historical distributions: those live in `momento-ncaab` (full-game NCAAB only). The market-implied pace, exit capacity and decision card are shared (`momento-ncaab/web/decision.js`).
 - Keys: ↑/↓ strike, ←/→ game, F/H scope, 1/2/3 size, B stage, Enter confirm, Esc cancel.
+
+- Per game: **⛶ Full screen** (key Z) enlarges the game view; **⧉ Pop out** opens the game alone in its own window (`/?solo=1#/g/<espn id>/<full|h1>`), so each game can have its own screen. The URL hash follows the selected game and scope.
+- O/U edges in the ladder (`/api/edges`, `edges.py`): House and Hist edge (NCAAB full game, from the engine, taker all-in cost at your size) and Market edge (neighbor-implied UNDER probability minus top-of-book cost; every league and scope). Show as ¢ per contract, $ at size, or return. Edges are model estimates, not fills.

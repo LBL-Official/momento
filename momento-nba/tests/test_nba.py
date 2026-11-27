@@ -36,3 +36,12 @@ def test_event_matches_game_with_espn_alias():
     S.S["games"] = {"g9": {"id": "g9", "key": "NYKMIA", "away": {"abbr": "NYK"}, "home": {"abbr": "MIA"}}, "g8": {"id": "g8", "key": "MIANYK", "away": {"abbr": "MIA"}, "home": {"abbr": "NYK"}}}
     S.S["ev"]["full"] = {"26NOV27NYKMIA": {"event": "KXNBATOTAL-26NOV27NYKMIA", "suffix": "26NOV27NYKMIA", "rungs": []}}; S.S["ev"]["h1"] = {}; S.S["mcache"] = {}
     S.reindex(); assert S.find_event(S.S["games"]["g9"], "full") is not None and S.find_event(S.S["games"]["g8"], "full") is None
+
+def test_market_edge_is_neighbor_under_probability_minus_all_in_cost():
+    import edges, calc
+    rungs = [{"ticker": f"T{k}", "strike": k, "yes_bid": yb, "yes_ask": ya, "no_bid": 1 - ya} for k, yb, ya in [(220.5, .70, .72), (222.5, .60, .62), (224.5, .53, .60), (226.5, .40, .42), (228.5, .30, .32)]]
+    m = edges.market_rows(rungs, 100)["T224.5"]                                        # the 224.5 quote is wide and rich: its neighbors say UNDER is worth more than the ask
+    assert m["p_nbr"] is not None and 0.4 < m["p_nbr"] < 0.6
+    na = 1 - .53; assert abs(m["cost_c"] - (100 * na + calc.fee(100, na) )) < 1e-9
+    assert abs(m["edge_nbr_c"] - (100 * m["p_nbr"] - m["cost_c"])) < 1e-9
+    assert edges.market_rows(rungs, 100)["T220.5"]["p_nbr"] is None                   # no neighbor below: no extrapolation
