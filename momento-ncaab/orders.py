@@ -21,7 +21,8 @@ DISARM_FILE = HOME / ".kalshi" / "ncaab-DISARM"
 AUDIT_DIR = HOME / "MomentoArchive" / "momento-ncaab" / "orders"
 TOKEN = secrets.token_urlsafe(24)
 NAMESPACE = "mm1-"          # this strategy's client_order_id prefix (see lots.py): mm1-<params hash>-<random>  (dots are rejected by the exchange)
-ALLOWED_HOSTS = {"127.0.0.1:3751", "localhost:3751"}
+ALLOWED_HOSTS = {"127.0.0.1:3751", "localhost:3751"}      # other league apps add their own host:port at import
+SERIES = ("KXNCAAMBTOTAL-", "KXNCAAMB1HTOTAL-", "KXNBATOTAL-", "KXNBA1HTOTAL-")    # totals ladders this module may touch (full game and first half)
 STAGE_TTL_S, EXPIRY_S = 10.0, 120
 LIMITS = {"ladder_age_s": 5.0, "book_age_s": 3.0, "espn_poll_age_s": 10.0, "score_age_s": 25.0}
 DEFAULT_CAPS = {"max_contracts": 5, "max_notional_usd": 5.0}        # used in DRY when no arming file exists
@@ -229,7 +230,7 @@ def list_orders() -> dict:
     if rest is None: raise RuntimeError("Kalshi refused the resting-orders read")
     out = []
     for t, os_ in rest.items():
-        if not str(t).startswith("KXNCAAMBTOTAL-"): continue
+        if not str(t).startswith(SERIES): continue
         for o in os_:
             if not str(o.get("client_order_id", "")).startswith(("man-", NAMESPACE)): continue          # other bots' orders are never listed or cancellable here
             sign = kc.order_sign(o); yp = kc.yes_px_of(o)
@@ -260,7 +261,7 @@ def position(ticker: str) -> dict:
                                        "resting": len(st["resting"])}
 
 def cancel(ticker: str, order_id: str) -> dict:
-    if not str(ticker).startswith("KXNCAAMBTOTAL-"): return {"ok": False, "message": "only KXNCAAMBTOTAL orders can be cancelled here"}
+    if not str(ticker).startswith(SERIES): return {"ok": False, "message": "only totals-ladder orders can be cancelled here"}
     if not sends_for_real(): audit("dry_cancel", ticker=ticker, order_id=order_id); return {"ok": True, "dry": True, "message": "DRY RUN: nothing was cancelled"}   # cancels stay allowed when DISARMED / expired: they only reduce risk
     kc = _kc(); k = client(); rest = kc.my_resting_tickers(k)
     if rest is None: return {"ok": False, "message": "could not read resting orders; nothing cancelled"}

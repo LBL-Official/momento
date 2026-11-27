@@ -1,0 +1,8 @@
+#!/bin/bash
+# MOMENTO NCAAB live desk (full game + 1st half): http://127.0.0.1:3771 (public GETs; orders DRY unless the owner arms them)
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$HERE/../graphento/backend/.venv/bin/python"
+case "${1:-start}" in
+  stop) lsof -nP -tiTCP:3771 -sTCP:LISTEN | xargs kill 2>/dev/null; echo stopped ;;
+  *) MOMENTO_LEAGUE=ncaab exec "$PY" "$HERE/server.py" ;;
+esac

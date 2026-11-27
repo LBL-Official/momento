@@ -27,21 +27,23 @@
   function buyCost(asks, qty) { const w = walk(asks || [], qty); return { qty: w.qty, unpriced: qty - w.qty, avg_c: w.avg_c, all_in_c: w.qty ? 100 * (w.gross + w.fees) / w.qty : null, total_usd: w.gross + w.fees, worst_c: w.worst_c }; }
 
   // Over needs H points in m regulation minutes; H uses the integer points required to win the over.
-  function scoring(K, S, m, period, state) {
+  function scoring(K, S, m, period, state, cfg) {
+    cfg = cfg || {}; const L = cfg.len || 40, per = cfg.per || 2, half = !!cfg.half;
     const fl = Math.floor(K), H = fl + 1 - S, o = { K, S, m, H, state: 'LIVE' };
     if (state === 'post') return Object.assign(o, { state: 'FINAL' });
     if (H <= 0) return Object.assign(o, { state: 'CROSSED' });                                // the over has already won: nothing left to accelerate
-    if (period >= 3) return Object.assign(o, { state: 'OVERTIME' });
-    if (state === 'pre' || m >= 40) return Object.assign(o, { state: 'PREGAME', r_req: H / 40 });
-    if (m <= 0) return Object.assign(o, { state: 'REG_END' });
-    o.r_req = H / m; o.r_obs = S / (40 - m); o.acc = (40 - m) > 0 && S > 0 ? 100 * (o.r_req / o.r_obs - 1) : null; return o;
+    if (period > per) return Object.assign(o, { state: half ? 'HALF_END' : 'OVERTIME' });
+    o.L = L; if (state === 'pre' || m >= L) return Object.assign(o, { state: 'PREGAME', r_req: H / L });
+    if (m <= 0) return Object.assign(o, { state: half ? 'HALF_END' : 'REG_END' });
+    o.r_req = H / m; o.r_obs = S / (L - m); o.acc = (L - m) > 0 && S > 0 ? 100 * (o.r_req / o.r_obs - 1) : null; return o;
   }
   const mmss = m => { let mm = Math.floor(m), ss = Math.round((m - mm) * 60); if (ss === 60) { mm += 1; ss = 0; } return mm + ':' + String(ss).padStart(2, '0'); };
   function scoringSentence(sc) {
     if (sc.state === 'CROSSED') return 'The over has already won (' + sc.S + ' points scored).';
     if (sc.state === 'FINAL') return 'Game is final.';
     if (sc.state === 'OVERTIME') return 'Overtime: regulation scoring rate does not apply (over needs ' + sc.H + ' more points).';
-    if (sc.state === 'PREGAME') return 'Pregame: over needs ' + sc.H + ' points in 40:00 (' + sc.r_req.toFixed(2) + '/min).';
+    if (sc.state === 'PREGAME') return 'Pregame: over needs ' + sc.H + ' points in ' + mmss(sc.L) + ' (' + sc.r_req.toFixed(2) + '/min).';
+    if (sc.state === 'HALF_END') return 'The half is over: this market is settling.';
     if (sc.state === 'REG_END') return 'Regulation is over: the over needs ' + sc.H + ' more points in overtime.';
     const base = 'Over needs ' + sc.H + ' points in ' + mmss(sc.m) + ' — ' + sc.r_req.toFixed(2) + '/min';
     if (sc.acc == null) return base + '; no observed rate yet.';
@@ -57,7 +59,7 @@
     r.book_state = bs; const stale = inp.book && inp.book.ageS != null && inp.book.ageS > (inp.bookStaleS || 3);
     if (stale && bs === 'ok') r.book_state = 'stale';
     r.cap = (r.book_state === 'ok') ? exitCapacity(inp.book.bids, inp.Q, r.delta) : null;
-    r.sc = inp.score ? scoring(inp.strike, inp.score.S, inp.score.m, inp.score.period, inp.score.state) : null;
+    r.sc = inp.score ? scoring(inp.strike, inp.score.S, inp.score.m, inp.score.period, inp.score.state, inp.score.cfg) : null;
     r.score_stale = !!(inp.score && inp.score.ageS != null && inp.score.ageS > (inp.scoreStaleS || 25) && !inp.score.timeout);
     if (r.cap && inp.mode === 'entry' && inp.book.asks) {
       const b = buyCost(inp.book.asks, inp.Q), s = walk(inp.book.bids, inp.Q);
