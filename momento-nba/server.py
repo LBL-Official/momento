@@ -235,11 +235,21 @@ def game_out(g):
     return {**{k: g[k] for k in ("id", "key", "away", "home", "state", "period", "clock", "elapsed", "start", "detail", "src")}, "score_age_s": sa, "timeout": bool(kx.get("timeout")),
             "has": {s: bool(find_event(g, s)) for s in SERIES}, "n_full": len((find_event(g, "full") or {}).get("rungs", [])), "n_h1": len((find_event(g, "h1") or {}).get("rungs", []))}
 
+ENGINE = {"url": "http://127.0.0.1:3751", "up": False, "ts": 0.0}
+async def engine_up():
+    """NCAAB only: the quant engine (momento-ncaab :3751) hosts the house model, distributions, evidence and the demo bot; its views are embedded in the Quant and Bot tabs."""
+    if LEAGUE != "ncaab": return False
+    if time.time() - ENGINE["ts"] > 5:
+        try: r = await http.get(ENGINE["url"] + "/api/order/status", timeout=1.5); ENGINE["up"] = r.status_code == 200
+        except Exception: ENGINE["up"] = False
+        ENGINE["ts"] = time.time()
+    return ENGINE["up"]
+
 @app.get("/api/state")
 async def state():
     now = time.time(); gs = sorted((game_out(g) for g in S["games"].values() if find_event(g, "full") or find_event(g, "h1")), key=lambda g: ({"in": 0, "pre": 1, "post": 2}[g["state"]] if g["state"] in ("in", "pre", "post") else 3, g["start"] or ""))
     return {"now": now, "games": gs, "kalshi_age_s": now - S["kalshi_ts"] if S["kalshi_ts"] else None, "espn_age_s": now - S["espn_ts"] if S["espn_ts"] else None,
-            "errors": {k: S[k] for k in ("kalshi_err", "espn_err", "kx_err") if S[k]}, "mode": orders.arming()["mode"], "league": CFG["label"], "scopes": SCOPE}
+            "errors": {k: S[k] for k in ("kalshi_err", "espn_err", "kx_err") if S[k]}, "mode": orders.arming()["mode"], "league": CFG["label"], "scopes": SCOPE, "engine": {"url": ENGINE["url"], "up": await engine_up()} if LEAGUE == "ncaab" else None}
 
 def pace_block(g, scope, rows):
     sc = SCOPE[scope]; L = sc["len"]; el = g["elapsed"]; live = g["state"] == "in" and g["period"] <= sc["per"] and el < L - 1e-6

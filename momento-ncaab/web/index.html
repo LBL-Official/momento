@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MOMENTO NCAAB</title>
+<title>MOMENTO NCAAB</title><script>(function(){var q=new URLSearchParams(location.search),h=document.documentElement;if(!q.get('classic'))h.classList.add('modern');if(q.get('embed'))h.classList.add('embed')})()</script>
 <style>
 :root{--bg:#0b0e13;--p:#121720;--p2:#171d29;--b:#232b3a;--t:#e6eaf2;--m:#8591a6;--g:#2ecc8f;--r:#ff5d6c;--y:#f5c451;--bl:#5aa9ff;--sel:#1d2a44}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:13px/1.35 ui-monospace,SFMono-Regular,Menlo,monospace}
@@ -98,6 +98,23 @@ main{flex:1;min-height:0;height:auto;grid-template-columns:330px 1fr!important}
 .dmore{margin-top:4px}.dl{font-size:12px;line-height:1.55}.dl .amber,.dl.amber{color:var(--y)}.dl .neg{color:var(--r)}.dl .pos{color:var(--g)}
 .dctl{display:flex;gap:6px;align-items:center;padding:5px 14px;background:var(--bg);border-bottom:1px solid var(--b);font-size:11px;color:var(--m)}.dctl button{background:var(--p2);color:var(--t);border:1px solid var(--b);border-radius:4px;padding:4px 10px;cursor:pointer;font:inherit}.dctl button.on{border-color:var(--bl);color:var(--bl);font-weight:700}
 @media(max-height:820px){.dmore{display:none}#dcard.open .dmore{display:block}.dh{font-size:26px}}
+
+/* ---- modern theme: same tokens as the live desk (navy from the logo, Inter bold, flat). ?classic=1 restores the old look. */
+html.modern{--bg:#0b142a;--p:#111c3a;--p2:#182548;--b:#243461;--t:#f5f7fc;--m:#8d99ba;--g:#2fd27a;--r:#ff5c5c;--y:#ffb938;--bl:#6b9bff;--sel:#1a2b57}
+html.modern body{font:600 13px/1.4 Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+html.modern b,html.modern .score,html.modern .cell .v{font-weight:800}
+html.modern header{background:var(--bg);padding:6px 16px}html.modern header h1{font-size:16px;font-weight:900;letter-spacing:.14em;display:flex;align-items:center;gap:10px}
+html.modern header h1::before{content:"";width:46px;height:34px;background:url(/static/logo.png) center/contain no-repeat}
+html.modern .card,html.modern .big{border-radius:10px;border-color:var(--b);background:var(--p)}
+html.modern .big.flagU,html.modern .big.flagO{box-shadow:none}
+html.modern th{font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:10.5px}
+html.modern td{border-bottom-color:#18264d}
+html.modern #list tr.sel td,html.modern #ladder tr.sel td{background:#fff;color:#0b142a}
+html.modern .card h3{font-weight:700;letter-spacing:.1em}
+html.modern #tabs b.on{background:#fff;color:#0b142a;border-radius:6px}
+html.modern button{background:var(--p2);color:var(--t);border:1px solid var(--b);border-radius:6px;padding:5px 11px;font:inherit;font-weight:700;cursor:pointer}html.modern button:hover{border-color:var(--m)}html.modern a{color:var(--bl)}
+html.embed header,html.embed #list,html.embed #tabs{display:none!important}
+html.embed main{grid-template-columns:1fr;height:100vh}html.embed #detail{padding:12px 16px 40px}
 </style></head><body>
 <header><h1>MOMENTO <b>NCAAB</b></h1><a href="http://127.0.0.1:3771" target="_blank" style="color:#fff;font-weight:700;text-decoration:none;border:1px solid #fff;border-radius:6px;padding:2px 9px;font-size:12px">Live desk · full game + 1st half →</a><span id="st1" class="pill">kalshi …</span><span id="st2" class="pill">espn …</span><span id="live" class="pill">…</span><span class="sp"></span>
 <label>Implied from <select id="basis"><option value="no">Over-NO best bid</option><option value="mid">Mid</option><option value="yes">Over-YES best bid</option></select></label>
@@ -381,8 +398,9 @@ function drawDist(){const el=$('#dist');if(!el||!sel)return;const D=DIST&&DIST.g
 
 
 /* ================= TRADE VIEW: one screen, no scrolling for the working path ================= */
-let TAB=(function(){try{return localStorage.getItem('mn_tab')||'trade'}catch(e){return'trade'}})(),TALL=false;
-function setTab(t){TAB=t;try{localStorage.setItem('mn_tab',t)}catch(e){}applyTab();if(t==='trade')drawTrade();else if(t==='bot'&&window.drawBot){BOTT=0;drawBot()}else if(typeof render==='function')render()}
+const EMB=new URLSearchParams(location.search).get('embed');
+let TAB=EMB||(function(){try{return localStorage.getItem('mn_tab')||'trade'}catch(e){return'trade'}})(),TALL=false;
+function setTab(t){TAB=t;if(!EMB)try{localStorage.setItem('mn_tab',t)}catch(e){}applyTab();if(t==='trade')drawTrade();else if(t==='bot'&&window.drawBot){BOTT=0;drawBot()}else if(typeof render==='function')render()}
 function applyTab(){const tv=$('#tv'),av=$('#av');if(!tv||!av)return;tv.style.display=TAB==='trade'?'':'none';av.style.display=TAB==='analysis'?'':'none';const bv=$('#bv');if(bv)bv.style.display=TAB==='bot'?'':'none';document.querySelectorAll('#tabs b').forEach(b=>b.classList.toggle('on',b.dataset.t===TAB))}
 function ensureShell(){const D=$('#detail');if($('#tv'))return;D.innerHTML=`<div id=tabs><b data-t=trade>TRADE</b><b data-t=analysis>ANALYSIS · evidence · distributions</b><b data-t=bot>BOT · rules · report</b></div>
  <div id=tv><div id=strip></div><div id=dcard></div><div id=tgrid><div id=tleft><div id=tctl><label>Order size<br><input id=tq type=number min=1 value="${DEC.qty}"></label><span id=tpre></span><label class=tall><input type=checkbox id=tall> all strikes</label><span id=tsum></span></div><div id=tlad></div></div>
@@ -487,6 +505,9 @@ function pickGame(id){sel=id;location.hash='#/g/'+sel;
  if(g&&!selRung[sel]){const r=defaultRung(g);if(r){selRung[sel]=r.ticker;selStrike[sel]=r.strike;location.hash='#/g/'+sel+'/t/'+r.ticker}}
  if(selRung[sel]){startBook();startCard()}
  fetchLive();fetchLad();fetchDist();render()}
+window.addEventListener('message',ev=>{if(!/^http:\/\/(127\.0\.0\.1|localhost):3771$/.test(ev.origin))return;const d=ev.data||{};if(!d.gid||!ST)return;
+ if(sel!==d.gid)pickGame(d.gid);
+ if(d.ticker&&/^KXNCAAMBTOTAL-/.test(d.ticker)&&selRung[sel]!==d.ticker){const g=ST.games.find(x=>x.espn&&x.espn.id===sel),rr=g&&g.rungs.find(x=>x.ticker===d.ticker);if(rr){selRung[sel]=d.ticker;selStrike[sel]=rr.strike;book=null;startBook();startCard();render()}}});
 function startBook(){clearInterval(bookT);fetchBook();bookT=setInterval(fetchBook,1000)}
 function connect(){const es=new EventSource('/api/stream');es.onmessage=m=>{ST=JSON.parse(m.data);RXT=Date.now();LASTTICK=RXT;const n=performance.now();if(n-lastRender>400){lastRender=n;render()}};
  es.onerror=()=>{$('#st1').className='pill bad';$('#st1').textContent='stream lost — reconnecting'};window.__es=es}
