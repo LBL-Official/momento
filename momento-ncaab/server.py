@@ -161,8 +161,8 @@ async def poll_espn():
             today = dt.datetime.now(ET).date()
             days = [today - dt.timedelta(days=1), today, today + dt.timedelta(days=1)]
             out = {}
-            for d in days:
-                r = await get(ESPN, {"groups": 50, "limit": 400, "dates": d.strftime("%Y%m%d")})
+            resps = await asyncio.gather(*(get(ESPN, {"groups": 50, "limit": 400, "dates": d.strftime("%Y%m%d")}) for d in days))      # three days in parallel, not one after another
+            for r in resps:
                 for ev in r.get("events", []):
                     c = ev["competitions"][0]; cs = {x["homeAway"]: x for x in c["competitors"]}
                     el, left, st = elapsed_left(ev["status"])
@@ -174,12 +174,21 @@ async def poll_espn():
                         "state": st, "detail": ev["status"]["type"].get("shortDetail"), "period": ev["status"].get("period"),
                         "clock": ev["status"].get("displayClock"), "elapsed": el, "left": left, "venue": (c.get("venue") or {}).get("fullName"),
                         "broadcast": ", ".join(b for x in c.get("broadcasts", []) for b in x.get("names", []))}
+            for gid, g in out.items():                       # keep each game's last-play age across polls: it is refreshed by its own loop, so it never blanks and reloads game by game
+                o = S["espn"].get(gid)
+                if o and o.get("last_play_wc"): g["last_play_wc"], g["last_play_text"] = o["last_play_wc"], o.get("last_play_text")
             _apply_kx(out, learn=True)
             S["espn"], S["espn_ts"], S["espn_err"] = out, time.time(), None
-            await _stamp_last_play([g for g in out.values() if g["state"] == "in"][:12])
         except Exception as ex:
             S["espn_err"] = repr(ex)
         await asyncio.sleep(3)
+
+async def stamp_loop():
+    """Refresh every live game's last-play age concurrently (cached summaries, 3 s) on its own clock; the scoreboard poll no longer waits for 12 summary fetches."""
+    while True:
+        try: await _stamp_last_play([g for g in list(S["espn"].values()) if g["state"] == "in"][:40])
+        except Exception: pass
+        await asyncio.sleep(1.5)
 
 def keys(team: dict):
     return {norm(team["name"]), norm(team["display"]), norm(team["abbr"] or "")} - {""}
@@ -233,7 +242,7 @@ def snapshot():
 async def _start():
     global http
     http = httpx.AsyncClient(timeout=15, headers={"User-Agent": "momento-ncaab/0.1 (public data, read-only)"})
-    asyncio.create_task(poll_kalshi()); asyncio.create_task(poll_espn()); asyncio.create_task(logger_loop()); asyncio.create_task(kx_loop()); asyncio.create_task(auto_loop())
+    asyncio.create_task(poll_kalshi()); asyncio.create_task(poll_espn()); asyncio.create_task(stamp_loop()); asyncio.create_task(logger_loop()); asyncio.create_task(kx_loop()); asyncio.create_task(auto_loop())
 
 @app.get("/api/state")
 async def state(): return snapshot()
