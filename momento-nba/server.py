@@ -249,7 +249,7 @@ async def engine_up():
 async def state():
     now = time.time(); gs = sorted((game_out(g) for g in S["games"].values() if find_event(g, "full") or find_event(g, "h1")), key=lambda g: ({"in": 0, "pre": 1, "post": 2}[g["state"]] if g["state"] in ("in", "pre", "post") else 3, g["start"] or ""))
     return {"now": now, "games": gs, "kalshi_age_s": now - S["kalshi_ts"] if S["kalshi_ts"] else None, "espn_age_s": now - S["espn_ts"] if S["espn_ts"] else None,
-            "errors": {k: S[k] for k in ("kalshi_err", "espn_err", "kx_err") if S[k]}, "mode": orders.arming()["mode"], "league": CFG["label"], "scopes": SCOPE, "engine": {"url": ENGINE["url"], "up": await engine_up()} if LEAGUE == "ncaab" else None}
+            "errors": {k: S[k] for k in ("kalshi_err", "espn_err", "kx_err") if S[k]}, "mode": orders.arming()["mode"], "league": CFG["label"], "scopes": SCOPE, "engine": {"url": ENGINE["url"], "up": await engine_up()} if LEAGUE == "ncaab" else {"url": "", "up": True, "native": True} if LEAGUE == "nba" else None}
 
 def pace_block(g, scope, rows):
     sc = SCOPE[scope]; L = sc["len"]; el = g["elapsed"]; live = g["state"] == "in" and g["period"] <= sc["per"] and el < L - 1e-6
@@ -406,6 +406,13 @@ async def edges_ep(gid: str, scope: str = "full", qty: int = 100):
     qty = max(1, min(int(qty), 5000)); out = {"scope": scope, "qty": qty, "market": edges.market_rows([r for r in e["rungs"] if r["strike"] is not None], qty), "engine": None}
     if LEAGUE == "ncaab" and scope == "full" and await engine_up(): out["engine"] = await edges.engine_rows(http, ENGINE["url"], gid, qty)
     return out
+
+if LEAGUE == "nba":                                                 # native NBA quant engine (house / historical comparable / pregame-line anchor / validation); NCAAB uses the :3751 engine
+    import nba_quant
+    def _full_rungs(gid):
+        g = S["games"].get(gid); e = find_event(g, "full") if g else None
+        return e, [r for r in (e or {}).get("rungs", []) if r["strike"] is not None]
+    nba_quant.register(app, S, get, fetch_books, _full_rungs)
 
 @app.get("/static/decision.js")
 async def decision_js(): return FileResponse(HERE.parent / "momento-ncaab" / "web" / "decision.js", headers={"Cache-Control": "no-store"})   # one shared, tested module for both league apps

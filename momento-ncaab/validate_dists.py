@@ -14,7 +14,7 @@ test = pts_idx[cut:]; folds = np.array_split(test, 5)
 
 def house_curve(j, S, margin, pt, train):
     use_pt = pt is not None
-    beta, idx, res = H._fit(j, use_pt, train); m = 40 - j
+    beta, idx, res = H._fit(j, use_pt, train); m = H.L - j
     mu = beta[0] + beta[1] * S + (beta[2] * pt if use_pt else 0.0)
     sd_m = 3 + 0.6 * math.sqrt(m); w = np.exp(-0.5 * ((MG[idx, j] - margin) / sd_m) ** 2); w /= w.sum()
     fin = S + np.maximum(0, np.round(mu + res)) + OT[idx]; o = np.argsort(fin); return fin[o], np.cumsum(w[o])
@@ -24,12 +24,12 @@ VARS = {"A margin only (all games)": (["margin"], False), "B margin+pretotal (ba
         "E +margin volatility": (["margin", "pt", "vol"], False), "F +lead changes": (["margin", "pt", "lc"], False),
         "G all features": (["margin", "pt", "score_dev", "rec5", "vol", "lc"], False), "H house-v0 regression": (None, True)}
 res = {}
-for j in (10, 20, 30):
+for j in (H.L // 4, H.L // 2, 3 * H.L // 4):
     f = dists.feat(j); rows = {v: [] for v in VARS}; meta = []
     for fold in folds:
         train_all = order[rank[order] < rank[fold].min()]; train_pt = train_all[HAS_PT[train_all]]
         for g in fold:
-            S = int(TP[g, j]); y = TP[g, 40] + OT[g]
+            S = int(TP[g, j]); y = TP[g, H.L] + OT[g]
             cur = {"margin": MG[g, j], "pt": PT[g], "score_dev": f["score_dev"][g], "rec5": f["rec5"][g], "vol": f["vol"][g], "lc": f["lc"][g]}
             meta.append((abs(MG[g, j]), y))
             for v, (use, hz) in VARS.items():
@@ -55,7 +55,7 @@ res["design"] = {"train": "strictly earlier games only (expanding window, 5 chro
                  "scoring": "CRPS of the weighted empirical final-total distribution (lower is better); 68%/90% interval coverage; paired game-bootstrap CI for CRPS difference vs baseline B",
                  "scope": "P5-vs-P5 2024-26 history; closing total available only 2025-26; no market prices -> market-width calibration NOT assessed",
                  "unavailable_features": dists.NOT_AVAILABLE}
-Path(__file__).with_name("hist").joinpath("validation.json").write_text(json.dumps(res, indent=1))
+H.HIST_PATH.with_name("validation.json").write_text(json.dumps(res, indent=1))
 for k, v in res.items():
     if not k.startswith("minute"): continue
     print(k, v["n_test_games"])

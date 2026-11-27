@@ -7,6 +7,7 @@ import numpy as np
 import house as H
 
 TP, MG, OT, PT, HAS_PT = H.TP, H.MG, H.OT, H.PT, H.HAS_PT
+L = H.L
 N = len(TP)
 _D = np.diff(MG, axis=1)
 def _lc_upto(j):
@@ -20,14 +21,14 @@ def feat(j):
     """Per-game features at game minute j, all computable at that clock."""
     if j in _cache: return _cache[j]
     f = {"margin": np.abs(MG[:, j]) if False else MG[:, j],
-         "score_dev": TP[:, j] - PT * j / 40.0,                       # score vs pregame-total expectation (pace relative to the line)
+         "score_dev": TP[:, j] - PT * j / L,                       # score vs pregame-total expectation (pace relative to the line)
          "rec5": TP[:, j] - TP[:, max(0, j - 5)],                     # points in the last 5 minutes
          "vol": _D[:, :j].std(axis=1) if j > 1 else np.zeros(N),      # 1-min margin-change volatility so far
          "lc": _lc_upto(j)}
     _cache[j] = f; return f
 
 def bandwidths(j):
-    mj = 40 - j
+    mj = L - j
     return {"margin": 3 + 0.6 * math.sqrt(mj), "pt": 6.0, "score_dev": 5.0 + 0.3 * j ** .5, "rec5": 4.5, "vol": 0.45, "lc": 1.6}
 
 AVAILABLE_NOW = ["clock", "margin", "pregame total", "score vs pregame pace (score_dev)", "points in last 5 min", "1-min margin volatility so far", "lead changes so far"]
@@ -49,7 +50,7 @@ def curve(j, S, cur, use, train=None, bw_mult=1.0):
     train = np.arange(N) if train is None else train
     if "pt" in use or "score_dev" in use: train = train[HAS_PT[train]]
     w = weights(j, cur, use, train, bw_mult)
-    rem_reg = TP[train, 40] - TP[train, j]; fin = S + rem_reg + OT[train]; fin_reg = S + rem_reg
+    rem_reg = TP[train, L] - TP[train, j]; fin = S + rem_reg + OT[train]; fin_reg = S + rem_reg
     o = np.argsort(fin); cw = np.cumsum(w[o]); fs = fin[o]
     q = lambda p: float(fs[min(len(fs) - 1, np.searchsorted(cw, p))])
     o2 = np.argsort(fin_reg); cw2 = np.cumsum(w[o2]); fs2 = fin_reg[o2]

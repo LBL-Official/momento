@@ -521,9 +521,9 @@
   "scope": "NBA regular season 2024-25 .. 2026-27, built from liveData play-by-play; closing total (ESPN pickcenter) for 2025-26 only",
   "market": "no historical in-play market prices: only the pregame-line anchor (variant P) is a market baseline; in-play market-implied calibration is NOT assessed",
   "unavailable_features": [
-   "team tempo deviation (needs team priors per historical game)",
-   "observed possessions / PPP (play-level, stored only as halftime aggregates)",
-   "3PA rate / FT trips / bonus status (halftime aggregates only)"
+   "team tempo / efficiency priors per historical game",
+   "lineups, injuries and rest",
+   "possession-level state, foul / bonus state and free-throw trips (history keeps score paths only)"
   ]
  }
 }

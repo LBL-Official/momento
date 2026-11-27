@@ -13,7 +13,7 @@ Add `MOMENTO_NCAAB_TARGET=demo` for the demo exchange. LIVE needs the owner's ar
 - Pace now = points per minute since tip. Market implies = (50% line − score) / minutes left, from the ladder's mid prices. Gap compares them (hidden in the last 2 minutes of the window).
 - Scope: Full game (NBA 48, NCAAB 40) or 1st half (NBA 24, NCAAB 20). 1st-half markets close at halftime.
 - NCAAB desk: **Trade | Quant | Bot** tabs. Quant and Bot embed the engine on `:3751` (house model, historical comparable, neighbor-implied fair, strike selection, evidence, halftime signals, 3PA/FT/bonus, position card, demo bot), themed to match; selection follows the desk. Quant is full-game only. If the engine is down the tabs disappear. `?classic=1` on :3751 restores the old look.
-- NBA has no engine yet (no NBA-trained models): the desk shows the market-implied pace, ladder, exit capacity and ticket only.
+- NBA desk: **Trade | Quant** tabs. Quant is native (`nba_quant.py`, `web/quant.html`, read-only `/api/q/{ladder,dists,validation,evidence}`): house-v0, historical comparable, pregame-line anchor and the Kalshi ladder's own distribution, strike table with edges, and a Validation page. Models are trained on NBA history (`hist/games.json`, rebuilt by `hist_build.py` from the rotations play-by-play; `validate_nba.py` re-runs the validation). Result: no model beats the pregame-line anchor, see `VALIDATION.md`. Full game only; no Bot tab.
 - Trade view has no house model or historical distributions: those live in `momento-ncaab` (full-game NCAAB only). The market-implied pace, exit capacity and decision card are shared (`momento-ncaab/web/decision.js`).
 - Keys: ↑/↓ strike, ←/→ game, F/H scope, 1/2/3 size, B stage, Enter confirm, Esc cancel.
 

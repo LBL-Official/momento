@@ -87,7 +87,7 @@ res["design"] = {"length_min": L, "train": "DEV: strictly earlier games only (ex
                  "scoring": "CRPS of the weighted empirical final-total distribution (lower is better); 68%/90% interval coverage; paired game-bootstrap CI for CRPS difference vs baseline",
                  "scope": "NBA regular season 2024-25 .. 2026-27, built from liveData play-by-play; closing total (ESPN pickcenter) for 2025-26 only",
                  "market": "no historical in-play market prices: only the pregame-line anchor (variant P) is a market baseline; in-play market-implied calibration is NOT assessed",
-                 "unavailable_features": dists.NOT_AVAILABLE}
+                 "unavailable_features": ["team tempo / efficiency priors per historical game", "lineups, injuries and rest", "possession-level state, foul / bonus state and free-throw trips (history keeps score paths only)"]}
 (HERE / "hist" / "validation.json").write_text(json.dumps(res, indent=1))
 for k, v in res.items():
     if not k.startswith("minute"): continue

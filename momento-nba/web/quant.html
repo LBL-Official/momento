@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Momento NBA Quant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b142a;--p:#111c3a;--p2:#182548;--line:#243461;--t:#f5f7fc;--m:#8d99ba;--d:#5d6a90;--g:#2fd27a;--r:#ff5c5c;--y:#ffb938;--bl:#6b9bff;--w:#fff}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--t);font:600 13px/1.35 Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:auto}
+b{font-weight:800}.mut{color:var(--m)}.neg{color:var(--r)}.pos{color:var(--g)}.amber{color:var(--y)}
+button{font:inherit;color:inherit}
+.seg{display:inline-flex;background:var(--p);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}
+.seg button{background:none;border:0;padding:5px 11px;border-radius:6px;cursor:pointer;color:var(--m);font-weight:700;font-size:12px}
+.seg button.on{background:var(--w);color:#0a0f1f}
+#bar{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#bar .sp{flex:1}
+.verdict{margin:12px 16px 0;padding:10px 14px;border:1px solid var(--y);border-radius:10px;background:rgba(255,185,56,.07);font-size:12.5px}
+.verdict b{color:var(--y)}
+.sec{margin:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--p);overflow:hidden}
+.sec h3{padding:9px 14px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--m);border-bottom:1px solid var(--line);font-weight:800;display:flex;gap:10px;align-items:center}
+.sec h3 span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--d)}
+.pad{padding:12px 14px}
+table{width:100%;border-collapse:collapse}
+th{font-size:10.5px;color:var(--m);text-transform:uppercase;letter-spacing:.06em;text-align:right;padding:6px 10px;font-weight:700;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--p)}
+td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(36,52,97,.55)}
+th:first-child,td:first-child{text-align:left}
+tr.sel td{background:var(--p2)}tr.cross td{opacity:.4}tr.best td:first-child{box-shadow:inset 3px 0 var(--g)}
+.grid2{display:grid;grid-template-columns:1.1fr 1fr;gap:0}
+.grid2>div+div{border-left:1px solid var(--line)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--m);padding:0 14px 10px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+svg text{fill:var(--m);font:600 10px Inter,sans-serif}
+#empty{padding:40px 16px;text-align:center;color:var(--m)}
+.tabs{margin:12px 16px 0}
+@media(max-width:980px){.grid2{grid-template-columns:1fr}.grid2>div+div{border-left:0;border-top:1px solid var(--line)}.sec{overflow-x:auto}}
+</style></head><body>
+<div id="bar"><div class="seg" id="views"><button data-v="live" class="on">Live</button><button data-v="val">Validation</button></div><span id="hdr" class="mut"></span><div class="sp"></div>
+  <span class="mut" id="szl">Size</span><div class="seg" id="sizes"><button data-n="100">100</button><button data-n="400">400</button><button data-n="800">800</button></div></div>
+<div id="root"></div>
+<script>
+const $=s=>document.querySelector(s),f1=(x,n=1)=>x==null?'—':x.toFixed(n),sgn=(x,n=1)=>x==null?'—':(x>=0?'+':'')+x.toFixed(n),pc=x=>x==null?'—':(100*x).toFixed(0)+'%';
+const UI={view:'live',gid:null,ticker:null,qty:100},D={ladder:null,val:null};
+(function(){const m=location.hash.match(/#\/g\/(\d+)/);if(m)UI.gid=m[1];try{UI.qty=+localStorage.getItem('nq_q')||100}catch(e){}})();
+window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data||{};if(d.gid&&d.gid!==UI.gid){UI.gid=d.gid;D.ladder=null;draw();poll()}if(d.ticker!==undefined&&d.ticker!==UI.ticker){UI.ticker=d.ticker;draw()}if(d.qty&&d.qty!==UI.qty){UI.qty=d.qty;markSize();poll()}});
+if(window.parent!==window)document.querySelectorAll('#sizes,#szl').forEach(e=>e.style.display='none');   // embedded in the desk: its own size selector drives this view
+document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>{UI.view=b.dataset.v;document.querySelectorAll('#views button').forEach(x=>x.classList.toggle('on',x===b));draw();if(UI.view==='val'&&!D.val)loadVal()});
+document.querySelectorAll('#sizes button').forEach(b=>b.onclick=()=>{UI.qty=+b.dataset.n;try{localStorage.setItem('nq_q',UI.qty)}catch(e){}markSize();poll()});
+function markSize(){document.querySelectorAll('#sizes button').forEach(b=>b.classList.toggle('on',+b.dataset.n===UI.qty))}markSize();
+async function j(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
+async function poll(){try{if(UI.gid){const k=UI.gid;const d=await j(`/api/q/ladder/${k}?qty=${UI.qty}`);if(k===UI.gid){D.ladder=d;if(UI.view==='live')draw()}}}catch(e){}}
+setInterval(poll,3000);poll();
+async function loadVal(){try{D.val=await j('/api/q/validation');D.ev=await j('/api/q/evidence')}catch(e){}if(UI.view==='val')draw()}
+loadVal();
+function verdictBar(){const v=D.ev&&D.ev.verdict;return v?`<div class="verdict"><b>Validation:</b> ${v.text} The pregame-line anchor is the bar to beat; the models here are exploratory context. <span class=mut>(Validation tab for the table.)</span></div>`:''}
+
+/* ---------- CDF chart: P(final total ≤ x) for each model + the market's implied curve */
+function chart(d){const g=d.grid,W=620,H=250,pl=34,pr=10,pt=10,pb=24,S=d.S;
+  const lo=Math.max(g.x[0],Math.floor((d.house.q16-35)/2)*2),hi=Math.min(g.x[g.x.length-1],Math.ceil((d.house.q84+35)/2)*2);
+  const X=x=>pl+(x-lo)/(hi-lo)*(W-pl-pr),Y=p=>pt+(1-p)*(H-pt-pb);
+  const line=(cdf,col,dash)=>{if(!cdf||!cdf.length)return'';let pts=[];g.x.forEach((x,i)=>{if(x>=lo&&x<=hi&&cdf[i]!=null)pts.push(X(x).toFixed(1)+','+Y(cdf[i]).toFixed(1))});return pts.length?`<polyline fill=none stroke="${col}" stroke-width=2 ${dash?'stroke-dasharray="5 4"':''} points="${pts.join(' ')}"/>`:''};
+  let s=`<svg viewBox="0 0 ${W} ${H}" width=100%>`;
+  for(const p of[0,.25,.5,.75,1])s+=`<line x1=${pl} x2=${W-pr} y1=${Y(p)} y2=${Y(p)} stroke="#243461" stroke-width=1 /><text x=${pl-5} y=${Y(p)+3} text-anchor=end>${Math.round(p*100)}%</text>`;
+  for(let x=Math.ceil(lo/10)*10;x<=hi;x+=10)s+=`<text x=${X(x)} y=${H-8} text-anchor=middle>${x}</text>`;
+  if(S>=lo&&S<=hi)s+=`<line x1=${X(S)} x2=${X(S)} y1=${pt} y2=${H-pb} stroke="#5d6a90" stroke-dasharray="3 3"/><text x=${X(S)+3} y=${pt+10}>score ${S}</text>`;
+  s+=line(g.hist_cdf,'#6b9bff')+line(g.house_cdf,'#2fd27a')+line(g.pre_cdf,'#ffb938')+line(g.market_cdf,'#ffffff',true);
+  return s+'</svg>'}
+
+function drawLive(){const d=D.ladder,r=$('#root');
+  if(!UI.gid){r.innerHTML='<div id=empty>Select a live game.</div>';return}
+  if(!d){r.innerHTML=verdictBar()+'<div id=empty>Loading…</div>';return}
+  if(!d.ok){r.innerHTML=verdictBar()+`<div id=empty>${d.reason||'Not available for this game right now.'}</div>`;return}
+  $('#hdr').textContent=`${d.S} pts · ${f1(d.m,1)} min left of ${d.L} · margin ${d.margin>0?'+':''}${d.margin} · pregame total ${d.pt??'n/a'}`;
+  const row=(lab,col,o,extra)=>o?`<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${col};margin-right:8px"></i>${lab}</td><td>${f1(o.q16,0)}</td><td><b>${f1(o.q50,0)}</b></td><td>${f1(o.q84,0)}</td><td>${f1(o.w68,1)}</td><td>${extra||''}</td></tr>`:'';
+  const hw=o=>o?(o.q84-o.q16)/2:null;
+  const sum=`<table><thead><tr><th>Model (final total incl. OT)</th><th>16%</th><th>Median</th><th>84%</th><th>±68%</th><th>Notes</th></tr></thead><tbody>
+   ${row('House v0','#2fd27a',{...d.house,w68:hw(d.house)},`ESS ${f1(d.house.ess,0)} · P(OT) ${pc(d.house.p_ot)}`)}
+   ${row('Historical comparable','#6b9bff',{...d.hist,q16:d.hist.q16,q50:d.hist.q50,q84:d.hist.q84,w68:hw(d.hist)},`n ${d.hist.n} · ESS ${f1(d.hist.ess,0)} · ${d.hist.features.join('+')}`)}
+   ${d.pre?row('Pregame-line anchor','#ffb938',{...d.pre,w68:hw(d.pre)},`validated baseline · sd ${f1(d.pre.sd,1)}`):`<tr><td colspan=6 class=mut>Pregame-line anchor needs the pregame total (ESPN has none for this game).</td></tr>`}
+   ${row('Market (Kalshi ladder)','#ffffff',d.market,d.market.q50==null?'ladder too thin':'')}
+  </tbody></table>`;
+  const rows=d.rows.filter(x=>!x.crossed&&Math.abs(x.strike-d.house.q50)<=28);
+  const ed=(e)=>e==null?'<td class=mut>—</td>':`<td class="${e>=0?'pos':'neg'}">${sgn(e)}</td>`;
+  let best=null;for(const x of rows)if(x.edge_pre_c!=null&&(!best||x.edge_pre_c>best.edge_pre_c))best=x;
+  const tbl=`<table><thead><tr><th>Line</th><th title="points still needed for OVER">Need</th><th title="neighbor-implied UNDER probability">Mkt U</th><th>House U</th><th>Hist U</th><th>Pre U</th><th title="all-in taker cost of NO at this size, cents">Cost¢</th><th title="breakeven UNDER probability">BE</th><th>Edge house</th><th>Edge hist</th><th>Edge pre</th><th>Edge mkt</th><th title="displayed exit depth within 1c at this size">Exit≤1c</th></tr></thead><tbody>
+   ${rows.map(x=>`<tr class="${x.ticker===UI.ticker?'sel':''} ${best&&x.ticker===best.ticker&&best.edge_pre_c>0?'best':''}"><td><b>${x.strike}</b></td><td>${x.need}</td><td>${pc(x.p_nbr)}</td><td>${pc(x.p_house)}</td><td>${pc(x.p_hist)}</td><td>${pc(x.p_pre)}</td><td>${f1(x.cost_c)}</td><td>${x.breakeven_p!=null?pc(x.breakeven_p):'—'}</td>${ed(x.edge_house_c)}${ed(x.edge_hist_c)}${ed(x.edge_pre_c)}${ed(x.edge_nbr_c)}<td>${x.exit?(x.exit.within_qty!=null?f1(x.exit.within_qty,0):(typeof x.exit==='object'?JSON.stringify(x.exit).slice(0,18):x.exit)):'—'}</td></tr>`).join('')}
+  </tbody></table>`;
+  r.innerHTML=verdictBar()+`<div class="sec"><h3>Final-total distributions <span>P(total ≤ line) · ${d.hist.label}</span></h3><div class="grid2"><div>${sum}</div><div class="pad">${chart(d)}</div></div>
+   <div class="legend"><span><i style="background:#2fd27a"></i>House</span><span><i style="background:#6b9bff"></i>Historical comparable</span><span><i style="background:#ffb938"></i>Pregame-line anchor</span><span><i style="background:#fff"></i>Market</span></div></div>
+   <div class="sec"><h3>Strike table <span>buying NO (= UNDER) at size ${d.qty} · cents per contract after fees · a model statement, not a fill</span></h3>${tbl}
+   <div class="pad mut" style="font-size:11.5px">${d.books_note||''}. Edges from house/hist did not survive validation against the pregame-line anchor; treat large edges as model disagreement with the market, not as a signal. NBA-specific inputs not modelled: ${(d.not_available||[]).join('; ')}.</div></div>`}
+
+function vtable(variants,base){return `<table><thead><tr><th>Variant</th><th>CRPS</th><th>Δ vs ${base}</th><th>95% CI</th><th>cov 68%</th><th>cov 90%</th><th>±68% width</th></tr></thead><tbody>${Object.entries(variants).map(([n,x])=>`<tr><td>${n}</td><td>${x.crps.toFixed(3)}</td><td class="${x.d_crps_vs_baseline<-1e-9?'pos':x.d_crps_vs_baseline>1e-9?'neg':''}">${sgn(x.d_crps_vs_baseline,3)}</td><td class=mut>${sgn(x.d_ci95[0],2)} … ${sgn(x.d_ci95[1],2)}</td><td>${pc(x.cov68)}</td><td>${pc(x.cov90)}</td><td>${x.w68!=null?f1(x.w68):'—'}</td></tr>`).join('')}</tbody></table>`}
+function drawVal(){const v=D.val,r=$('#root');if(!v||!v.design){r.innerHTML='<div id=empty>Validation file not found (run validate_nba.py).</div>';return}
+  let h=verdictBar()+`<div class="sec"><h3>Design</h3><div class="pad mut" style="line-height:1.55">${['train','holdout','scoring','scope','market'].map(k=>`<div><b style="color:var(--t)">${k}</b> — ${v.design[k]}</div>`).join('')}<div><b style="color:var(--t)">not available</b> — ${(v.design.unavailable_features||[]).join('; ')}</div></div></div>`;
+  for(const k of Object.keys(v).filter(k=>k.startsWith('minute'))){const x=v[k];
+    h+=`<div class="sec"><h3>${k.replace('_',' ')} <span>DEV · ${x.n_test_games} games · lower CRPS is better · baseline B = margin + pregame total</span></h3>${vtable(x.variants,'B')}</div>
+    <div class="sec"><h3>${k.replace('_',' ')} — sealed 2026-27 holdout <span>${x.holdout.n_games} games · scored once · no closing totals exist for these games</span></h3>${vtable(x.holdout.variants,'straight-line')}</div>`}
+  r.innerHTML=h}
+function draw(){UI.view==='val'?drawVal():drawLive()}
+draw();
+</script></body></html>
