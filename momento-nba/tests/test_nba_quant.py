@@ -92,3 +92,10 @@ def test_one_league_per_process_and_ncaab_default_is_unchanged():
     assert r.stdout.split() == ["40", "41", "40"], r.stderr
     r = _run("import house, dists; print(house.L, dists.L, house.forecast(100, 24, 0)['ok'])", {"MOMENTO_HIST": str(HERE / "hist" / "games.json")})
     assert r.stdout.split() == ["48", "48", "True"], r.stderr
+
+def test_edges_shape_matches_the_engine_contract():
+    rows = [{"ticker": "A", "p_house": .6, "p_hist": .5, "p_nbr": .55, "p_pre": .58, "cost_c": 50.0, "edge_house_c": 10.0, "edge_hist_c": 0.0, "edge_pre_c": 8.0, "breakeven_p": .5, "depth_ok": True},
+            {"ticker": "B", "p_house": .7, "p_hist": .6, "p_nbr": None, "cost_c": None, "edge_house_c": None, "edge_hist_c": None, "depth_ok": False}]
+    e = Q.edges_shape({"ok": True, "rows": rows, "hist": {"n": 9}}, 100)
+    assert e["rows"]["A"]["best"] and not e["rows"]["B"]["best"] and e["rows"]["A"]["edge_c"] == 10.0 and e["rows"]["A"]["edge_hist_c"] == 0.0
+    assert Q.edges_shape({"ok": False, "reason": "x"}, 100) == {"unavailable": "x", "rows": {}}

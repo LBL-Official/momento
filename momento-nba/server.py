@@ -405,6 +405,9 @@ async def edges_ep(gid: str, scope: str = "full", qty: int = 100):
     if not e: raise HTTPException(404, "unknown game or scope")
     qty = max(1, min(int(qty), 5000)); out = {"scope": scope, "qty": qty, "market": edges.market_rows([r for r in e["rungs"] if r["strike"] is not None], qty), "engine": None}
     if LEAGUE == "ncaab" and scope == "full" and await engine_up(): out["engine"] = await edges.engine_rows(http, ENGINE["url"], gid, qty)
+    elif LEAGUE == "nba" and scope == "full" and getattr(app.state, "nba_ladder", None):
+        try: out["engine"] = nba_quant.edges_shape(await app.state.nba_ladder(gid, qty), qty)
+        except Exception as ex: out["engine"] = {"unavailable": repr(ex)[:120], "rows": {}}
     return out
 
 if LEAGUE == "nba":                                                 # native NBA quant engine (house / historical comparable / pregame-line anchor / validation); NCAAB uses the :3751 engine

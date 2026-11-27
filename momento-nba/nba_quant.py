@@ -178,6 +178,8 @@ def register(app, S, get, fetch_books, match_rungs):
                    books_for=len(books), books_note="order-book depth is fetched for the 28 strikes nearest the model median; other rows show model probabilities without an executable edge")
         return out
 
+    app.state.nba_ladder = q_ladder
+
     @app.get("/api/q/validation")
     async def q_validation():
         p = HERE / "hist" / "validation.json"; return json.loads(p.read_text()) if p.exists() else {"ok": False}
@@ -199,3 +201,13 @@ def verdict(v):
         out.append({"minute": k, "best_model": best, "crps_best": x["variants"][best]["crps"], "crps_pregame_anchor": P["crps"], "diff": d, "beats_anchor": d < 0})
     return {"per_minute": out, "beats_market_anchor": any(o["beats_anchor"] for o in out),
             "text": "No model beat the pregame-line anchor at any checked minute (CRPS, chronological test)." if not any(o["beats_anchor"] for o in out) else "At least one model beat the pregame-line anchor on dev CRPS; see the per-minute table."}
+
+
+def edges_shape(d: dict, qty: int) -> dict:
+    """Map a /api/q/ladder payload to the `engine` shape of /api/edges (same keys the NCAAB engine returns), so the desk ladder shows House / Hist edges."""
+    if not d.get("ok"): return {"unavailable": d.get("reason") or "NBA engine has no ladder for this game", "rows": {}}
+    ok = [r for r in d["rows"] if r.get("edge_house_c") is not None]; best = max(ok, key=lambda r: r["edge_house_c"])["ticker"] if ok else None
+    rows = {r["ticker"]: {"p_house": r["p_house"], "p_hist": r["p_hist"], "p_nbr": r["p_nbr"], "p_pre": r.get("p_pre"), "cost_c": r["cost_c"], "edge_c": r["edge_house_c"], "edge_hist_c": r["edge_hist_c"],
+                          "edge_pre_c": r.get("edge_pre_c"), "be_p": r.get("breakeven_p"), "depth_ok": r["depth_ok"], "best": r["ticker"] == best} for r in d["rows"]}
+    return {"rows": rows, "house_source": "NBA house-v0 + historical comparable (exploratory; neither beat the pregame-line anchor in validation)", "diagnosis": None, "unavailable": None,
+            "target_c": None, "qty": qty, "best_hold": None, "biggest_raw_gap": None, "hist_n": d["hist"]["n"], "r_house": None}
