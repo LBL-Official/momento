@@ -7,7 +7,7 @@ import autobot, orders, autoreport
 CFG = autobot.validate_params({"min_elapsed": 5, "max_elapsed": 36, "game_budget_usd": 300, "max_strikes_per_game": 3, "strike_band_lo_c": 25, "strike_band_hi_c": 75, "min_spread_c": 2, "model_weight": 0.25,
     "max_tilt_c": 4, "max_model_gap": 0.10, "quote_edge_c": 2, "layers": 3, "layer_step_c": 2, "layer_decay": 0.6, "inv_skew_c_per_10": 0.5, "requote_c": 2, "order_expiry_s": 90, "take_enabled": 1, "take_edge_c": 5,
     "take_disl_c": 4, "take_clip": 20, "max_takes_per_pass": 1, "offer_enabled": 1, "max_order_qty": 60, "max_orders_per_min": 90, "daily_order_cap": 3000, "loop_s": 4,
-    "exit_controller": 0, "tp_target_c": 1.25, "allow_new_bids": 1, "allow_maker_exits": 1, "allow_reduce_only_taker_exits": 1, "age_reduce_s": 0, "age_max_loss_c": 3.0, "age_reduce_frac": 0.5, "flatten_elapsed": 38.0})   # fixed test config (not the live file)
+    "exit_controller": 0, "tp_target_c": 1.25, "allow_new_bids": 1, "allow_maker_exits": 1, "allow_reduce_only_taker_exits": 1, "age_reduce_s": 0, "age_max_loss_c": 3.0, "age_reduce_frac": 0.5, "flatten_elapsed": 38.0, "bid_improve": 1, "adverse_cancel_c": 0})   # fixed test config (not the live file)
 def row(t="T1", strike=150.5, bid=48, ask=52, bsz=200, asz=200, ph=0.50, ph2=0.50, nbr=0.50, crossed=False):
     return {"ticker": f"KXNCAAMBTOTAL-X-{t}", "strike": strike, "bid_c": bid, "ask_c": ask, "bid_sz": bsz, "ask_sz": asz, "p_house": ph, "p_hist": ph2, "p_nbr": nbr, "crossed": crossed}
 G = {"gid": "1", "elapsed": 20.0, "period": 2 if False else 1}
@@ -115,3 +115,17 @@ def test_report_reflects_current_parameters():
           "actions": [{"type": "place", "kind": "maker_buy_no", "ticker": "KXNCAAMBTOTAL-X-T1", "price_c": 49, "qty": 10, "why": "layer bid"}], "body": {"side": "ask"}, "gates": []}
     md = autoreport.render({**CFG, "game_budget_usd": 123.0, "min_elapsed": 7}, "abc123", ex, {"enabled": True}, None)
     assert "$123" in md and "minute **7**" in md and "abc123" in md and "maker_buy_no" in md and "Questions for the reviewer" in md
+
+# ---------------- replay-winner segment: join at fair - 4c, cancel on adverse fair move
+WIN = {**CFG, "layers": 1, "quote_edge_c": 4.0, "bid_improve": 0, "adverse_cancel_c": 2.0, "take_enabled": 0}
+def test_join_mode_never_improves_the_best_bid():
+    pl = autobot.plan(G, [row(bid=40, ask=50, ph=None, ph2=None, nbr=None)], {}, [], WIN)           # fair 45, fair-4 = 41, bid 40: join at 40, not 41
+    b = [a for a in pl["actions"] if a["type"] == "place" and a["kind"] == "maker_buy_no"]; assert b and b[0]["price_c"] == 40 and b[0]["fair0"] == 45
+    pl2 = autobot.plan(G, [row(bid=40, ask=50, ph=None, ph2=None, nbr=None)], {}, [], {**WIN, "bid_improve": 1})
+    assert [a for a in pl2["actions"] if a["type"] == "place"][0]["price_c"] == 41
+def test_adverse_cancel_fires_at_two_cents_and_only_with_a_recorded_fair():
+    r = row(bid=40, ask=50, ph=None, ph2=None, nbr=None); t = r["ticker"]; res = lambda f0: [{"order_id": "o1", "ticker": t, "kind": "bid", "price_c": 40, "remaining": 25, "fair0": f0}]
+    cx = lambda f0: [a for a in autobot.plan(G, [r], {}, res(f0), WIN)["actions"] if a["type"] == "cancel"]
+    assert cx(46.9) == [] and cx(47.0) and "adverse" in cx(47.0)[0]["why"]                         # fair now 45: moved 2.0c
+    assert cx(None) == []                                                                          # unknown placement fair (restart): no adverse cancel
+    assert autobot.plan(G, [r], {}, res(47.0), {**WIN, "adverse_cancel_c": 0})["actions"] == [a for a in autobot.plan(G, [r], {}, res(47.0), {**WIN, "adverse_cancel_c": 0})["actions"]]

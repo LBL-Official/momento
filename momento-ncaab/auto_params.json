@@ -9,7 +9,7 @@
   "model_weight": 0.0,
   "max_tilt_c": 4.0,
   "max_model_gap": 0.1,
-  "quote_edge_c": 2.0,
+  "quote_edge_c": 4.0,
   "layers": 1,
   "layer_step_c": 2,
   "layer_decay": 0.6,
@@ -26,7 +26,7 @@
   "max_orders_per_min": 90,
   "daily_order_cap": 3000,
   "loop_s": 4,
-  "exit_controller": 1,
+  "exit_controller": 0,
   "tp_target_c": 1.25,
   "allow_new_bids": 1,
   "allow_maker_exits": 1,
@@ -34,5 +34,7 @@
   "age_reduce_s": 0,
   "age_max_loss_c": 3.0,
   "age_reduce_frac": 0.5,
-  "flatten_elapsed": 38.0
+  "flatten_elapsed": 38.0,
+  "bid_improve": 0,
+  "adverse_cancel_c": 2.0
 }

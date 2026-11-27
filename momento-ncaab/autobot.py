@@ -19,8 +19,8 @@ BOUNDS = {"min_elapsed": (0, 39, float), "max_elapsed": (1, 40, float), "game_bu
           "take_disl_c": (0, 30, float), "take_clip": (1, 200, int), "max_takes_per_pass": (0, 5, int), "offer_enabled": (0, 1, int), "max_order_qty": (1, 300, int),
           "max_orders_per_min": (5, 300, int), "daily_order_cap": (10, 10000, int), "loop_s": (2, 60, int),
           "exit_controller": (0, 1, int), "tp_target_c": (0, 20, float), "allow_new_bids": (0, 1, int), "allow_maker_exits": (0, 1, int), "allow_reduce_only_taker_exits": (0, 1, int),
-          "age_reduce_s": (0, 3600, int), "age_max_loss_c": (0, 20, float), "age_reduce_frac": (0.1, 1, float), "flatten_elapsed": (30, 40, float)}
-PARAM_DOC = {"min_elapsed": "earliest game minute (of 40) it may quote", "max_elapsed": "latest game minute it may place NEW bids (offers/exits continue)",
+          "age_reduce_s": (0, 3600, int), "age_max_loss_c": (0, 20, float), "age_reduce_frac": (0.1, 1, float), "flatten_elapsed": (30, 40, float), "bid_improve": (0, 1, int), "adverse_cancel_c": (0, 10, float)}
+PARAM_DOC = {"bid_improve": "1 = a new bid may improve the best bid by 1¢ (V1); 0 = join: never above the best bid, capped at fair − quote_edge_c", "adverse_cancel_c": "cancel a resting bid when its fair value falls this many ¢ below the fair value at placement (0 = off)", "min_elapsed": "earliest game minute (of 40) it may quote", "max_elapsed": "latest game minute it may place NEW bids (offers/exits continue)",
              "game_budget_usd": "maximum dollars at risk per game: inventory cost + resting bid notional", "max_strikes_per_game": "how many strikes it quotes per game",
              "strike_band_lo_c": "lowest mid price (¢) of a strike it quotes", "strike_band_hi_c": "highest mid price (¢) of a strike it quotes", "min_spread_c": "narrowest bid–ask spread (¢) worth quoting",
              "model_weight": "share of the model-vs-market difference added to fair value (0 = pure market, 1 = pure model)", "max_tilt_c": "cap on the model's shift of fair value (¢)",
@@ -119,7 +119,7 @@ def plan(g: dict, rows: list[dict], inv: dict, resting: list[dict], cfg: dict, n
         f = fair_value(r, cfg); held = inv.get(r["ticker"], {}).get("no_held", 0.0); skew = cfg["inv_skew_c_per_10"] * held / 10
         q = {"strike": r["strike"], "ticker": r["ticker"], "bid_c": r["bid_c"], "ask_c": r["ask_c"], **f, "held": held, "skew_c": skew}
         if new_bids_ok and r in [x for x in chosen]:
-            b1 = min(math.floor(f["fair_c"] - cfg["quote_edge_c"] - skew), r["bid_c"] + 1, r["ask_c"] - 1)
+            b1 = min(math.floor(f["fair_c"] - cfg["quote_edge_c"] - skew), r["bid_c"] + (1 if cfg["bid_improve"] else 0), r["ask_c"] - 1)
             strike_budget = budget_left / n_bid_strikes
             if b1 >= 1 and strike_budget > 0:
                 qs = layer_sizes(strike_budget, b1, cfg)
@@ -138,7 +138,10 @@ def plan(g: dict, rows: list[dict], inv: dict, resting: list[dict], cfg: dict, n
         notes["quotes"].append(q)
     # ---- reconcile resting orders with the desired layers (hysteresis: keep a quote within requote_c that is not over-aggressive)
     pool = list(desired)
+    fair_now = {q_["ticker"]: q_["fair_c"] for q_ in notes["quotes"]}
     for o in resting:
+        if o["kind"] == "bid" and cfg["adverse_cancel_c"] > 0 and o.get("fair0") is not None and o["ticker"] in fair_now and fair_now[o["ticker"]] <= o["fair0"] - cfg["adverse_cancel_c"] + 1e-9:
+            actions.append({"type": "cancel", "order_id": o["order_id"], "ticker": o["ticker"], "why": f"adverse: fair {o['fair0']:.1f} -> {fair_now[o['ticker']]:.1f}"}); continue
         if exits_external and o["kind"] == "offer": continue                  # offers belong to the exit controller
         match = None
         for d in pool:
@@ -147,7 +150,7 @@ def plan(g: dict, rows: list[dict], inv: dict, resting: list[dict], cfg: dict, n
                 if ok: match = d; break
         if match: pool.remove(match)
         else: actions.append({"type": "cancel", "order_id": o["order_id"], "ticker": o["ticker"], "why": f"{o['kind']} {o['price_c']}¢ no longer wanted"})
-    for t, kind, p, qty in pool: actions.append({"type": "place", "kind": "maker_buy_no" if kind == "bid" else "maker_sell_no", "ticker": t, "price_c": p, "qty": qty, "why": f"layer {kind}"})
+    for t, kind, p, qty in pool: actions.append({"type": "place", "kind": "maker_buy_no" if kind == "bid" else "maker_sell_no", "ticker": t, "price_c": p, "qty": qty, "why": f"layer {kind}", "fair0": fair_now.get(t)})
     # ---- selective taker: only genuine dislocations (ask well below neighbor-implied AND below fair after taker fee), never above budget
     takes = 0
     if cfg["take_enabled"] and cfg["max_takes_per_pass"] > 0:

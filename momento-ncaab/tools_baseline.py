@@ -24,7 +24,7 @@ for t in sorted(tickers):
     mine_other = [f for f in fl if f.get("order_id") in manual and f.get("order_id") not in legacy]
     if mine_other: inv.setdefault(t, {})["manual_ticket_fills_not_owned"] = len(mine_other)
 p = json.loads((root / "auto_params_v1_baseline.json").read_text())
-v1 = {k: v for k, v in p.items() if k not in ("exit_controller", "tp_target_c", "allow_new_bids", "allow_maker_exits", "allow_reduce_only_taker_exits", "age_reduce_s", "age_max_loss_c", "age_reduce_frac", "flatten_elapsed")}
+v1 = {k: v for k, v in p.items() if k not in ("exit_controller", "tp_target_c", "allow_new_bids", "allow_maker_exits", "allow_reduce_only_taker_exits", "age_reduce_s", "age_max_loss_c", "age_reduce_frac", "flatten_elapsed", "bid_improve", "adverse_cancel_c")}
 out = {"recorded_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "code_commit": "ce377913 (V1 market maker); V2 changes on top are uncommitted at record time",
        "git_head": subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=root).stdout.strip(),
        "v1_params_hash": autobot.params_hash(v1), "v1_params": v1, "v1_hash_expected_active_segment": "847ac02307d0",

@@ -34,5 +34,7 @@
   "age_reduce_s": 0,
   "age_max_loss_c": 3.0,
   "age_reduce_frac": 0.5,
-  "flatten_elapsed": 38.0
+  "flatten_elapsed": 38.0,
+  "bid_improve": 1,
+  "adverse_cancel_c": 0
 }

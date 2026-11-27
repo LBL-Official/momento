@@ -963,7 +963,7 @@ async def _auto_pass():
         rows = _game_rows(ev, L)
         try: inv = await asyncio.to_thread(orders.positions_by_event, ev["event"])
         except Exception as ex: AUTO["err"] = f"positions: {ex!r}"[:200]; continue
-        resting = [o for o in resting_all if o["ticker"].rsplit("-", 1)[0] == ev["event"]]
+        resting = [{**o, "fair0": AUTO.get("fair0", {}).get(o["order_id"])} for o in resting_all if o["ticker"].rsplit("-", 1)[0] == ev["event"]]
         pl = autobot.plan({"gid": g["id"], "elapsed": g.get("elapsed"), "period": g.get("period") or 1}, rows, inv, resting, cfg, now)
         note = {"gid": g["id"], "game": f"{g['away']['abbr']}@{g['home']['abbr']}", "score": f"{g['away']['score']}-{g['home']['score']}", "clock": g.get("clock"), "elapsed": g.get("elapsed"),
                 "n_actions": len(pl["actions"]), "state": pl["notes"].get("state"), "inv_cost_usd": pl["notes"].get("inv_cost_usd"), "budget_left_usd": pl["notes"].get("budget_left_usd"), "hash": h}
@@ -989,6 +989,7 @@ async def _auto_execute(g, ev, actions, cfg, h, now):
         try: res = await asyncio.to_thread(orders.send_order, a_["kind"], t, a_["price_c"], a_["qty"], ctx["arming"], cfg["order_expiry_s"])
         except Exception as ex: autobot.log("send_error", {**a_, "error": repr(ex), "hash": h}); continue
         AUTO["n_today"] += 1; s_ = _stat(h); s_["orders"] += 1; s_["takes"] += 1 if a_["kind"].startswith("ioc") else 0
+        if res.get("order_id"): AUTO.setdefault("fair0", {})[res["order_id"]] = a_.get("fair0")
         autobot.log("order", {**a_, "gid": g["id"], "order_id": res.get("order_id"), "ok": res.get("ok"), "messages": res.get("messages"), "elapsed": g.get("elapsed"), "hash": h})
         if res.get("order_id") or a_["kind"].startswith("ioc"): AUTO["orders"].append({"order_id": res.get("order_id"), "ticker": t, "event": ev["event"], "kind": a_["kind"], "price_c": a_["price_c"], "qty": a_["qty"], "ts": time.time(), "hash": h})
 
@@ -1020,7 +1021,7 @@ async def _owned_snapshot(t, force=False):
 def _pending_sell(t, now):
     AUTO["pending"][t] = [(q, ts) for q, ts in AUTO["pending"].get(t, []) if now - ts < 6]; return sum(q for q, _ts in AUTO["pending"][t])
 
-async def _place(kind, g, ev, t, price_c, qty, cfg, h, now, why, ctx=None):
+async def _place(kind, g, ev, t, price_c, qty, cfg, h, now, why, ctx=None, fair0=None):
     rung = next((r for r in ev["rungs"] if r["ticker"] == t), None)
     if not rung: return None
     ctx = ctx if (ctx and not kind.startswith("ioc")) else await _order_ctx({"ticker": t, "gid": g["id"], "strike": rung["strike"], "price_c": price_c, "qty": qty}, fresh=kind.startswith("ioc"))
@@ -1034,7 +1035,7 @@ async def _place(kind, g, ev, t, price_c, qty, cfg, h, now, why, ctx=None):
     if not ok: return None
     res = await asyncio.to_thread(orders.send_order, kind, t, price_c, qty, ctx["arming"], cfg["order_expiry_s"], h)
     AUTO["n_today"] += 1; st_ = _stat(h); st_["orders"] += 1; st_["takes"] += 1 if kind.startswith("ioc") else 0; AUTO["active"].add(t)
-    if res.get("order_id"): AUTO["meta"][res["order_id"]] = {"hash": h, "signal": why}
+    if res.get("order_id"): AUTO["meta"][res["order_id"]] = {"hash": h, "signal": why}; AUTO.setdefault("fair0", {})[res["order_id"]] = fair0
     if kind in ("ioc_sell_no", "maker_sell_no") and res.get("ok"): AUTO["pending"].setdefault(t, []).append((qty, now))
     if kind == "ioc_sell_no": AUTO["last_taker"][t] = now
     AUTO["snap"].pop(t, None)                                                   # force a fresh read of fills/orders next pass
@@ -1116,7 +1117,7 @@ async def _auto_pass_v2():
         if not L.get("ok"): continue
         rows = _game_rows(ev, L); inv = {}; resting = []
         for t in [r["ticker"] for r in ev["rungs"] if r["ticker"] in AUTO["active"]]:
-            ls, rs, _h = await _owned_snapshot(t); inv[t] = {"no_held": ls["owned_qty"], "cost_usd": ls.get("cost_usd", 0.0)}; resting += rs
+            ls, rs, _h = await _owned_snapshot(t); inv[t] = {"no_held": ls["owned_qty"], "cost_usd": ls.get("cost_usd", 0.0)}; resting += [{**o_, "fair0": AUTO.get("fair0", {}).get(o_["order_id"])} for o_ in rs]
         pl = autobot.plan({"gid": g["id"], "elapsed": g.get("elapsed"), "period": g.get("period") or 1}, rows, inv, resting, cfg, now, exits_external=True)
         note = {"gid": g["id"], "game": f"{g['away']['abbr']}@{g['home']['abbr']}", "score": f"{g['away']['score']}-{g['home']['score']}", "clock": g.get("clock"), "elapsed": g.get("elapsed"), "n_actions": len(pl["actions"]),
                 "state": pl["notes"].get("state"), "inv_cost_usd": pl["notes"].get("inv_cost_usd"), "budget_left_usd": pl["notes"].get("budget_left_usd"), "hash": h}
@@ -1125,7 +1126,7 @@ async def _auto_pass_v2():
         for a_ in pl["actions"][:14]:
             if a_["type"] == "cancel":
                 res = await asyncio.to_thread(orders.cancel, a_.get("ticker"), a_["order_id"]); _stat(h)["cancels"] += 1; autobot.log("cancel", {**a_, "ok": res.get("ok"), "hash": h})
-            else: await _place(a_["kind"], g, ev, a_["ticker"], a_["price_c"], a_["qty"], cfg, h, now, a_["why"])
+            else: await _place(a_["kind"], g, ev, a_["ticker"], a_["price_c"], a_["qty"], cfg, h, now, a_["why"], fair0=a_.get("fair0"))
 
 async def _auto_resolve_v2(now):
     """Settlement: realized round trips (spread capture) + the settlement of any lot still open (carry) from OUR fills, once the market has a result."""
