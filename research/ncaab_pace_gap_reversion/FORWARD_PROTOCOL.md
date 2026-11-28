@@ -1,0 +1,13 @@
+# Forward test of the halftime pace-gap trade (frozen 2026-11-28, before any forward window was scored)
+
+Source of truth: the live ladder recorder `~/MomentoArchive/momento-ncaab/ladder/<date>.jsonl` (about 1 snapshot/s per live game: score, period, clock, every strike's top of book) plus Kalshi public trades (GET) for fills and Kalshi's settled value. Read-only; submits nothing; no demo or production order is placed by this test.
+
+Window: the halftime snapshot, defined as the first recorder row with period 1 and clock 0:00 that has persisted for >= 120 s with the score unchanged (the recorder carries no status flag; the study used the first STATUS_HALFTIME receipt, so this is a slightly later, conservative instant). Freshness: the recorder's per-strike timestamp is the last time that quote CHANGED (quiet strikes look old at halftime), so the study's 60 s age filter is dropped here; the quote itself is a ~2 s poll. (Amended 2026-11-28 before any window was scored, after the first run produced no windows.) Pace gap, implied total, eligibility (g0 >= +50%), strike choice, entry (100 NO resting at the NO bid for 300 s), strict fill rule (a YES-taker print with NO price strictly below our bid) and the time stop (game minute 32, taker at the bid) are exactly PROTOCOL.md Part B.
+
+**Frozen primary configuration:** maker sell at entry + 20c (fills on a NO-taker print strictly above it), no stop (the 10c stop destroyed the in-sample result), time stop at minute 32, otherwise held to settlement. This is the DEV-chosen config from the study (tp20_slNone), fixed now. The other 11 configs and the optimistic fill rule are reported for information only and are never used to select.
+
+Controls: the same rule on windows with g0 in [0, 50%) (does the gap condition matter?).
+
+Sets: FWD-0 = recorder days 2026-11-26 and 2026-11-27 (recorded before this protocol and not looked at; the owner's own trades, VILLKU and UCSBLEH, are excluded as in-sample). FWD-1 = every recorder day from 2026-11-28 on, scored prospectively. The two sets are reported separately and pooled.
+
+**Decision rule.** After >= 30 eligible windows with >= 15 strict fills (or 60 eligible windows, whichever first): PASS if the primary config's net $ per eligible window is > 0 with the lower bound of the game-clustered 95% bootstrap CI > 0 on FWD-1 alone, and the control (g0 0-50%) is not also positive by a comparable amount. Otherwise FAIL / CONTINUE. Nothing about the rule changes after the first window is scored; a changed rule starts a new forward test. A demo-account runner may be wired only after a PASS, and only with the owner's approval.
