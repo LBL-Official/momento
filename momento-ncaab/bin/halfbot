@@ -1,0 +1,11 @@
+#!/bin/bash
+# HALFBOT launcher (halftime pace-gap trade). demo = orders on the Kalshi DEMO exchange (fake money); shadow = logs decisions only; report = summary.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$HERE/../graphento/backend/.venv/bin/python"
+case "${1:-shadow}" in
+  demo)   export MOMENTO_NCAAB_ORDERS=1 MOMENTO_NCAAB_TARGET=demo MOMENTO_NCAAB_DEMO_MAX=100 MOMENTO_NCAAB_DEMO_NOTIONAL=70; exec "$PY" "$HERE/halfbot.py" demo ;;
+  shadow) exec "$PY" "$HERE/halfbot.py" shadow ;;
+  report) exec "$PY" "$HERE/halfbot.py" report ;;
+  pause)  mkdir -p ~/MomentoArchive/momento-ncaab/halfbot && touch ~/MomentoArchive/momento-ncaab/halfbot/PAUSE && echo paused ;;
+  resume) rm -f ~/MomentoArchive/momento-ncaab/halfbot/PAUSE && echo resumed ;;
+esac
