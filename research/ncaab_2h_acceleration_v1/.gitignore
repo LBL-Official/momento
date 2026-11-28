@@ -1,0 +1,7 @@
+out/entries/
+out/panel_all.pkl
+out/ucsb_account_raw.json
+out/ucsb_ladder.json
+out/ucsb_espn_summary.json
+__pycache__/
+code/__pycache__/

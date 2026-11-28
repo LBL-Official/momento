@@ -1,0 +1,30 @@
+{
+ "top20": {
+  "cells": 20,
+  "eval_mean_positive_share": 0.0,
+  "mean_dev": 7.981370582871678,
+  "mean_eval": -2.953600403010225,
+  "median_eval_games": 105.5
+ },
+ "top50": {
+  "cells": 50,
+  "eval_mean_positive_share": 0.16,
+  "mean_dev": 7.260699087996147,
+  "mean_eval": -3.660492219908381,
+  "median_eval_games": 105.0
+ },
+ "top200": {
+  "cells": 200,
+  "eval_mean_positive_share": 0.16,
+  "mean_dev": 5.648938680746052,
+  "mean_eval": -4.043851543242856,
+  "median_eval_games": 111.5
+ },
+ "corr_dev_eval_top200": -0.19267704254752976,
+ "settle_top200": {
+  "cells": 200,
+  "mean_dev": 5.648938680746052,
+  "mean_eval": -4.043851543242856,
+  "pos_share": 0.16
+ }
+}

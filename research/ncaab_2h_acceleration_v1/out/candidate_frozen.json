@@ -1,0 +1,48 @@
+{
+ "frozen_at": "2026-11-28 before any evaluation date was read",
+ "selection": "top DEV score (mean per-game net EV - 1 clustered SE) over 3,892 cells; DEV share of cells with score>0 = 7.97%",
+ "primary": {
+  "name": "P",
+  "window": "HALF",
+  "surprise_max": null,
+  "accel_lo": 40,
+  "accel_hi": 60,
+  "bid_lo": 75,
+  "bid_hi": 90,
+  "money": "ITM (atm_offset>=1)",
+  "policy": "settle",
+  "spread_max": 10,
+  "dev_games": 157,
+  "dev_mean_c": 9.131
+ },
+ "secondary_scalp": {
+  "name": "S1",
+  "window": "HALF",
+  "surprise_max": null,
+  "accel_lo": 50,
+  "accel_hi": 70,
+  "bid_lo": 75,
+  "bid_hi": 90,
+  "money": "ITM (atm_offset>=1)",
+  "policy": "nto",
+  "target": 10,
+  "spread_max": 10,
+  "dev_games": 103,
+  "dev_mean_c": 1.78
+ },
+ "secondary_low_scoring": {
+  "name": "S2",
+  "window": "HALF",
+  "surprise_max": -7.5238627103298015,
+  "accel_lo": 40,
+  "accel_hi": 60,
+  "bid_lo": 75,
+  "bid_hi": 90,
+  "money": "ITM (atm_offset>=1)",
+  "policy": "settle",
+  "spread_max": 10,
+  "dev_games": 76,
+  "dev_mean_c": 6.87
+ },
+ "note": "S1 and S2 are pre-declared secondaries (best scalp-policy cell; best cell with a low-scoring first-half cut). Three candidates are evaluated, so a 1/3 Bonferroni lens applies to any single pass."
+}
