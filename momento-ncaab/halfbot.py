@@ -198,15 +198,21 @@ async def run(mode):
     if mode == "demo":
         if not orders.demo(): sys.exit("refusing: set MOMENTO_NCAAB_ORDERS=1 and MOMENTO_NCAAB_TARGET=demo (use bin/halfbot demo)")
     state = json.loads(STATE_F.read_text()) if STATE_F.exists() else {}
-    async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "momento-halfbot/0.1 (public data)"}) as http:
+    async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "momento-hf/0.1 (public data)"}) as http:
         feed = LiveFeed(http); bot = Bot(feed, DemoExchange(), state=state)
         print(f"halfbot {mode}: arming={orders.arming()['mode']} caps={orders.arming()['caps']} state={len(state)} events", flush=True)
         last_k = last_e = 0.0
         while True:
             try:
                 now = time.time()
-                if now - last_k > 2: await feed.poll_kalshi(); last_k = now
-                if now - last_e > 3: await feed.poll_espn(); last_e = now
+                if now - last_k > 2:
+                    last_k = now
+                    try: await feed.poll_kalshi()
+                    except Exception as ex: log("error", error="kalshi " + repr(ex)[:200])
+                if now - last_e > 3:
+                    last_e = now
+                    try: await feed.poll_espn()
+                    except Exception as ex: log("error", error="espn " + repr(ex)[:200])
                 await bot.tick()
             except Exception as ex: log("error", error=repr(ex)[:300])
             await asyncio.sleep(2)
