@@ -83,6 +83,12 @@ class LiveFeed:
                 if "home" in teams and "away" in teams:
                     out[e["id"]] = {"id": e["id"], "start": e.get("date"), "home": teams["home"], "away": teams["away"], "status": st["type"]["name"], "state": st["type"]["state"], "period": int(st.get("period") or 0), "clock_s": float(st.get("clock") or 0)}
         self.games, self.e_ts = out, time.time()
+    async def demo_status(self, ticker):
+        """Status of the same market on the DEMO exchange (public GET). Demo lists and opens some markets later than production; an order on a not-yet-open market is refused (409 market_inactive)."""
+        try:
+            r = await self.http.get(f"https://{orders.DEMO_HOST}/trade-api/v2/markets/{ticker}")
+            return r.json()["market"].get("status") if r.status_code == 200 else f"http_{r.status_code}"
+        except Exception as ex: return f"error:{type(ex).__name__}"
     async def book(self, ticker):
         r = await self._get(f"{KALSHI}/markets/{ticker}/orderbook"); f = r.get("orderbook_fp") or {}
         yes = sorted(([float(p), float(q)] for p, q in f.get("yes_dollars") or []), reverse=True); no = sorted(([float(p), float(q)] for p, q in f.get("no_dollars") or []), reverse=True)
@@ -141,12 +147,17 @@ class Bot:
             if now - ht["t"] < R.DWELL_S: return
             I = R.implied_total(ev["rungs"]); gap = R.pace_gap(I, S0, 20.0); dec = {"I": I, "S": S0, "gap": gap, "t": now}; s["decision"] = dec; s["stage"] = "DONE"; s["result"] = "ineligible"
             if gap is None or gap < R.GAP_MIN: log("decision", event=ev["event"], eligible=False, **dec); return
-            ch = R.choose_entry(ev["rungs"]);
+            if self.ex.available() and now - self.feed.k_ts > 3.0:           # the decision is minutes old by now: refresh the ladder so the quote and the freshness gate are current
+                try: await self.feed.poll_kalshi(); ev = self.feed.events.get(ev["event"], ev)
+                except Exception as ex: log("error", error="refresh " + repr(ex)[:150])
+            ch = R.choose_entry(ev["rungs"])
             if not ch: log("decision", event=ev["event"], eligible=True, entry=None, why="no strike in band", **dec); s["result"] = "no_strike"; return
             if self.paused() or self.n_open() >= R.MAX_CONCURRENT or self.n_today() >= R.MAX_ENTRIES_PER_DAY: log("decision", event=ev["event"], eligible=True, entry=ch, why="paused / caps", **dec); s["result"] = "capped"; return
             tick = next((r["tick"] for r in ev["rungs"] if r["ticker"] == ch["ticker"]), None)
             if not self.ex.available():
                 log("intent", event=ev["event"], mode="SHADOW", entry=ch, qty=R.QTY, target_c=R.target_price_c(ch["bid_c"]), **dec); s["result"] = "shadow_intent"; return
+            ds = await self.feed.demo_status(ch["ticker"])
+            if ds != "active": log("intent", event=ev["event"], mode="DEMO_MARKET_" + str(ds), entry=ch, qty=R.QTY, target_c=R.target_price_c(ch["bid_c"]), **dec); s["result"] = "demo_market_unavailable"; return
             book = await self.feed.book(ch["ticker"]); fails = orders.gates(gate_ctx("maker_buy_no", ch["ticker"], ch["bid_c"], R.QTY, book, self.feed, tick))
             if fails: log("refused", event=ev["event"], entry=ch, fails=fails, **dec); s["result"] = "gate_refused"; return
             r = self.ex.send("maker_buy_no", ch["ticker"], ch["bid_c"], R.QTY, expiry_s=R.ENTRY_TTL_S); log("entry_send", event=ev["event"], entry=ch, qty=R.QTY, result=r, **dec)

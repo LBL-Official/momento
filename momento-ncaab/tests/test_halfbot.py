@@ -19,8 +19,10 @@ def test_game_minute_and_pnl():
     assert abs(R.pnl_usd(.52, 100, .72, "tp", 1.0) - 19.0) < 1e-9 and abs(R.pnl_usd(.52, 100, None, "settle_lose", 1.0) + 53.0) < 1e-9
 
 class FakeFeed:
-    def __init__(self): self.events = {}; self.games = {}; self.k_ts = time.time(); self.e_ts = time.time(); self.bk = {"best_no_bid_c": 52, "best_no_ask_c": 54}
+    def __init__(self): self.events = {}; self.games = {}; self.k_ts = time.time(); self.e_ts = time.time(); self.bk = {"best_no_bid_c": 52, "best_no_ask_c": 54}; self.demo = "active"
     async def book(self, t): return {"ts": time.time(), **self.bk}
+    async def demo_status(self, t): return self.demo
+    async def poll_kalshi(self): self.k_ts = time.time()
 
 class FakeEx:
     def __init__(self): self.sent = []; self.st = {}; self.cancelled = []; self.avail = True; self.n = 0
@@ -75,3 +77,7 @@ def test_halfbot_refuses_to_run_demo_mode_without_the_demo_target(monkeypatch):
     try: run(H.run("demo")); raise AssertionError("should have exited")
     except SystemExit as e: assert "refusing" in str(e)
     assert H.NS == "hg1-"
+
+def test_demo_market_not_open_logs_an_intent_and_sends_nothing(monkeypatch, tmp_path):
+    f, ex = mk(monkeypatch, tmp_path); f.demo = "initialized"; t = [1000.0]; b = H.Bot(f, ex, now=lambda: t[0]); run(b.tick()); t[0] += 130; run(b.tick())
+    assert not ex.sent and b.S["KXNCAAMBTOTAL-26NOV28AAABBB"]["result"] == "demo_market_unavailable"
