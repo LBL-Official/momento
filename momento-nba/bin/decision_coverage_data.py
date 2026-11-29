@@ -143,6 +143,9 @@ def read_triggers(since_ns):
     return [], set(), err
 
 
+HZ1_TRIG = os.path.join(A, "machine-feeds", "hz1_triggers.sqlite")
+HZ1_CAPTURE_START = "22:02:55Z"                     # hz-1 native capture/follower start: games in progress then are partial
+CLEAN_FROM_NS = 1795989600 * NS                      # tip >= 2026-11-29T22:00:00Z = clean test of hz-1 native capture
 OBS = os.path.join(A, "machine-feeds", "forecast_observed.jsonl")
 OBS_HB = os.path.join(A, "machine-feeds", "run", "forecast_observer_heartbeat.json")
 COVMON_LATEST = os.path.join(A, "machine-coverage", "COVERAGE_latest.json")
@@ -174,6 +177,40 @@ def read_observer(want, path=OBS):
     except OSError:
         pass
     return out
+
+
+def in_scope_ids(rows, retracted):
+    """{game: {trigger_id: type}} of the in-scope decision set (ELIGIBLE, not retracted, TIMEOUT/END_Q1-3)."""
+    out = {}
+    for t in rows:
+        if t.get("kind") == "TRIGGER" and t.get("trigger_type") in IN_SCOPE and t.get("eligibility") == "ELIGIBLE" and t["trigger_id"] not in retracted:
+            out.setdefault(t["game_id"], {})[t["trigger_id"]] = t["trigger_type"]
+    return out
+
+
+def compare_hosts(mac_ids, hz_ids):
+    """Per-host detection counts by type and the ids seen on one host only."""
+    def cnt(m):
+        c = {k: 0 for k in IN_SCOPE}
+        for ty in m.values():
+            c[ty] += 1
+        return c
+    return {"mac": cnt(mac_ids), "hz1": cnt(hz_ids), "only_mac": sorted(set(mac_ids) - set(hz_ids)), "only_hz1": sorted(set(hz_ids) - set(mac_ids))}
+
+
+def read_hz1_triggers(path=HZ1_TRIG):
+    """Same URI pattern as the coverage monitor / tfreader: mode=ro&immutable=1 (the file is atomically replaced). -> (rows, retracted, err)"""
+    try:
+        c = sqlite3.connect("file:%s?mode=ro&immutable=1" % os.path.abspath(path), uri=True, timeout=2)
+        try:
+            c.row_factory = sqlite3.Row
+            rows = [dict(r) for r in c.execute("select trigger_id, game_id, trigger_type, kind, eligibility, first_receipt_ns from triggers")]
+            retr = {r[0] for r in c.execute("select parent_trigger_id from triggers where kind='RETRACTION' and parent_trigger_id is not null")}
+            return rows, retr, None
+        finally:
+            c.close()
+    except Exception as e:
+        return [], set(), repr(e)[:120]
 
 
 def build(now_ns=None):
@@ -213,7 +250,11 @@ def build(now_ns=None):
         for g in src.get("games", []):
             if g.get("away") and g.get("home"):
                 names[g["game"]] = (g["away"], g["home"])
-    gids = set(decs) | set(excl)
+    hz_rows, hz_retr, hz_err = read_hz1_triggers()
+    if hz_err:
+        errors.append("hz1 triggers: " + hz_err)
+    hz_ids = in_scope_ids([t for t in hz_rows if int(t["first_receipt_ns"] or 0) >= since], hz_retr)
+    gids = set(decs) | set(excl) | set(hz_ids)
     for gid, g in cov_games.items():                      # started (cutoff = tip - 15 min, +15 min) but no trigger yet
         co = (g.get("cutoff") or {}).get("ns")
         if co and now_ns >= co + 900 * NS and now_ns <= co + WINDOW_H * 3600 * NS:
@@ -312,7 +353,11 @@ def build(now_ns=None):
         lt = last_trig.get(gid)
         quiet = (now_ns - lt) / NS if lt else None
         status = "live" if (lt is None or quiet <= LIVE_QUIET_S) else "final?"
-        games.append({"gid": gid, "away": a, "home": h, "status": status, "last_trigger_age_s": round(quiet, 1) if quiet is not None else None,
+        cmp_ = compare_hosts({t["trigger_id"]: t["trigger_type"] for t in decs.get(gid, [])}, hz_ids.get(gid, {}))
+        co = (cov_games.get(gid, {}).get("cutoff") or {}).get("ns")
+        cmp_["clean_test"] = bool(co and co + 900 * NS >= CLEAN_FROM_NS)
+        cmp_["hz1_available"] = hz_err is None
+        games.append({"gid": gid, "detect": cmp_, "away": a, "home": h, "status": status, "last_trigger_age_s": round(quiet, 1) if quiet is not None else None,
                       "excluded": {k: excl.get(gid, []).count(k) for k in set(excl.get(gid, []))}, "summary": s, "decisions": rows})
         all_views += views
     games.sort(key=lambda g: (g["status"] != "live", g["gid"]))

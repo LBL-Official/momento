@@ -49,4 +49,11 @@ json.dump({"schema": "timeout_coverage-1", "generated_utc": "x", "constants": {"
            "summary": {"finished_games": {"n_games": 5, "all": {"expected": 68, "detected": 36}}, "all_games_incl_live": {"n_games": 15, "all": {"expected": 80}}}, "games": []}, open(dc.COVMON_LATEST, "w"))
 m = dc.build()["coverage_monitor"]; os.remove(dc.COVMON_LATEST)
 assert m["finished"]["expected"] == 68 and m["finished"]["n_games"] == 5 and m["miss_causes"] == {"GRID_BACKLOG": 2} and m["timely_s"] == 300
+# host detection comparison
+rows = [{"kind": "TRIGGER", "game_id": "g", "trigger_id": i, "trigger_type": ty, "eligibility": el} for i, ty, el in
+        (("a", "TIMEOUT", "ELIGIBLE"), ("b", "END_Q1", "ELIGIBLE"), ("c", "TIMEOUT", "EXCLUDED_BATCH_RECEIPT"), ("d", "TIMEOUT", "ELIGIBLE"))]
+ids = dc.in_scope_ids(rows, {"d"}); assert ids == {"g": {"a": "TIMEOUT", "b": "END_Q1"}}
+cmpd = dc.compare_hosts(ids["g"], {"a": "TIMEOUT", "z": "END_Q2"})
+assert cmpd["mac"]["TIMEOUT"] == 1 and cmpd["mac"]["END_Q1"] == 1 and cmpd["hz1"]["END_Q2"] == 1 and cmpd["only_mac"] == ["b"] and cmpd["only_hz1"] == ["z"]
+assert dc.read_hz1_triggers("/nonexistent/x.sqlite")[2] is not None
 print("tests ok")
