@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Momento NBA · Slate forecasts</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b142a;--p:#111c3a;--p2:#182548;--line:#243461;--t:#f5f7fc;--m:#8d99ba;--d:#5d6a90;--g:#2fd27a;--r:#ff5c5c;--y:#ffb938;--bl:#6b9bff}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--t);font:600 13px/1.4 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+b{font-weight:800}.mut{color:var(--m)}.amber{color:var(--y)}
+#top{display:flex;align-items:center;gap:14px;height:56px;padding:0 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+#top img{height:34px}
+#top h1{font-size:15px;font-weight:900;letter-spacing:.12em}
+#top .sp{flex:1}
+#top .age{color:var(--m);font-size:12px}
+main{max-width:1180px;margin:0 auto;padding:16px}
+.note{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:10px 14px;color:var(--m);font-size:12px;margin-bottom:14px}
+.note b{color:var(--y)}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--m);font-weight:700}
+.tabs button.on{color:var(--t);border-color:var(--bl);background:var(--p2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.card{background:var(--p);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer}
+.card:hover{border-color:var(--d)}
+.card.open{grid-column:1/-1;cursor:default}
+.hd{display:flex;justify-content:space-between;align-items:baseline}
+.hd .tm{font-size:18px;font-weight:900;letter-spacing:.04em}
+.tip{color:var(--m);font-size:12px}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid var(--line);color:var(--m)}
+.bar{height:8px;border-radius:4px;background:var(--p2);overflow:hidden;margin:10px 0 4px;display:flex}
+.bar i{display:block;height:100%}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.kv div{background:var(--p2);border-radius:8px;padding:8px}
+.kv small{display:block;color:var(--m);font-size:11px;font-weight:600}
+.kv span{font-size:15px;font-weight:800}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px}
+th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--m);font-weight:700;font-size:11px;position:sticky;top:56px;background:var(--p)}
+.sec{margin-top:16px;font-size:11px;letter-spacing:.12em;color:var(--m);font-weight:800}
+.pend{color:var(--m);padding:18px 0;font-size:12.5px}
+.heat{color:var(--t)}
+.k{display:block;font-size:10.5px;color:var(--bl);font-weight:600;white-space:nowrap}
+.k.st{color:var(--y)}.gp{font-weight:800}.gp.pos{color:var(--g)}.gp.neg{color:var(--r)}
+.klab{font-size:11px;color:var(--bl);font-weight:700;letter-spacing:.04em;margin-top:6px}
+.mbh{background:var(--p);border:1px solid var(--bl);border-radius:10px;padding:8px 14px;font-size:12px;font-weight:700;margin-bottom:10px}
+.sigs{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:12.5px}
+.sigs.on{border-color:var(--y)}.sigs table{margin-top:6px}
+.flag{display:inline-block;padding:0 7px;border-radius:999px;background:var(--y);color:#0b142a;font-weight:800;font-size:11px}
+.unc{display:inline-block;padding:0 6px;border-radius:999px;border:1px solid var(--y);color:var(--y);font-size:10px;font-weight:700;margin-left:4px}
+tr.fl td{background:rgba(255,185,56,.10)}
+.mbt th{position:static}.mbt{margin-top:4px}
+details{margin-top:10px}summary{cursor:pointer;color:var(--m);font-size:11px;letter-spacing:.1em;font-weight:800}
+.mbm{margin-top:10px;font-size:12px;font-weight:800}
+@media(max-width:600px){#top h1{display:none}}
+</style></head><body>
+<div id="top"><img src="/static/logo.png" alt=""><h1>SLATE FORECASTS</h1><span class="sp"></span><span class="age" id="age"></span></div>
+<main>
+<div class="note"><b>Read this first.</b> Model forecasts for full-game win probability, total and margin, plus player points, rebounds, assists and threes, recorded before the cutoff (tip minus 15 min) by the prospective recorder (ADDENDUM_60). <b>Development-grade, not a trading signal:</b> on development data these models were worse than Kalshi in every scored cell, and no edge is claimed. No Kalshi price is an input here; Kalshi quotes shown beside the model numbers are for comparison only. <b>Quarter and half forecasts are uncalibrated and currently near-flat across games (a flat league-average forecast may do just as well); a calibration study is queued and its result will decide what is shown</b> (Q1 and 1H winner, total and margin from the same engine; no period calibration exists, and there are no team-total forecasts). Kalshi prices are shown for comparison only and are not model inputs; Kalshi winner quotes for games, quarters and halves are not recorded. Lineups are projected from each team's last game, so check injuries before leaning on any player line.</div>
+<div class="mbh">Development-grade model; Kalshi evaluation-only comparison; Pinnacle is the calibration reference; blend weights not supported in-game.</div>
+<div id="sigs"></div><div id="drift"></div>
+<div class="tabs" id="tabs"></div>
+<div class="grid" id="grid"></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
+const pc=x=>(100*x).toFixed(0)+"%",f1=x=>x.toFixed(1);
+const loc=ns=>new Date(ns/1e6).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+function etDate(g){return g.slate_et||"?"}
+async function load(){
+  try{const r=await fetch("/static/slate_data.json?"+Date.now(),{cache:"no-store"});D=await r.json()}catch(e){$("#age").textContent="data not available";return}
+  try{const r2=await fetch("/static/live_data.json?"+Date.now(),{cache:"no-store"});L=await r2.json()}catch(e){L={games:{}}}
+  try{const r3=await fetch("/static/kalshi_data.json?"+Date.now(),{cache:"no-store"});K=await r3.json()}catch(e){K={games:{}}}
+  try{const r4=await fetch("/static/periods_data.json?"+Date.now(),{cache:"no-store"});P=await r4.json()}catch(e){P={games:[]}}
+  try{const r5=await fetch("/static/periods_calibrated.json?"+Date.now(),{cache:"no-store"});PC=await r5.json()}catch(e){PC={games:[]}}
+  try{const r6=await fetch("/static/fresh64_data.json?"+Date.now(),{cache:"no-store"});F=await r6.json()}catch(e){F={games:{}}}
+  try{const r7=await fetch("/static/manual_board.json?"+Date.now(),{cache:"no-store"});MB=await r7.json();MBT=Date.now()}catch(e){MB=null}
+  const slates=[...new Set(D.games.map(etDate))].sort();
+  if(!slate||!slates.includes(slate)) slate=slates[0];
+  $("#tabs").innerHTML=slates.map(s=>`<button class="${s===slate?'on':''}" data-s="${s}">${s} ET</button>`).join("");
+  document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{slate=b.dataset.s;open=null;render();tabs()});
+  $("#age").textContent="updated "+new Date(D.built_utc).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+  render();
+}
+const PN=p=>p<=4?"Q"+p:"OT"+(p-4);
+function liveRows(gid){return (L.games&&L.games[gid]||[]).slice().sort((a,b)=>(a.period-b.period)||((b.clock_s??clk(b.clock))-(a.clock_s??clk(a.clock))))}
+function clk(c){const m=String(c||"").split(":");return m.length==2?(+m[0])*60+(+m[1]):0}
+function fmtClock(r){const c=r.clock_s!=null?r.clock_s:clk(r.clock);return Math.floor(c/60)+":"+String(Math.round(c%60)).padStart(2,"0")}
+function liveBlock(g,full){
+  const rs=liveRows(g.gid); if(!rs.length) return "";
+  const m5=rs.filter(r=>r.src==="M5xL8"), bl=rs.filter(r=>r.src!=="M5xL8");
+  const last=a=>a[a.length-1];
+  let h=`<div class="sec">LIVE CHECKPOINTS · win probability for ${g.home}</div>`;
+  if(!full){const l5=last(m5),lb=last(bl);
+    h+=`<div class="kv" style="grid-template-columns:repeat(2,1fr)">`+(l5?`<div><small>M5×L8 · ${PN(l5.period)} ${fmtClock(l5)}</small><span>${pc(l5.p_home)}</span></div>`:"")+(lb?`<div><small>Blend ensemble · ${PN(lb.period)} ${lb.clock}</small><span>${pc(lb.ensemble_home)}</span></div>`:"")+`</div>`;return h}
+  h+=`<table><tr><th>Model</th><th>Checkpoint</th><th>Score ${g.away}–${g.home}</th><th>${g.home} win %</th><th>Detail</th></tr>`;
+  h+=rs.map(r=>r.src==="M5xL8"?`<tr><td><b>M5×L8</b></td><td>${PN(r.period)} ${fmtClock(r)} ${r.trigger?`<span class="pill">${r.trigger}</span>`:""}</td><td>margin ${r.margin_home>=0?"+":""}${r.margin_home}</td><td><b>${pc(r.p_home)}</b></td><td class="mut">${r.matrix||""}${r.degraded?" · degraded":""}</td></tr>`
+   :`<tr><td><b>${r.src==="blend_v2"?"Blend v2":"Blend v1"}</b></td><td>${PN(r.period)} ${r.clock}</td><td>${r.away}–${r.home}</td><td><b>${pc(r.ensemble_home)}</b></td><td class="mut">${Object.entries(r.members||{}).map(([k,v])=>k.split("_")[0]+" "+pc(v)).join(" · ")}</td></tr>`).join("")+`</table>`;
+  return h;
+}
+function ladders(g){
+  const kv=(fam,x,home)=>{if(fam==='KXNBATOTAL')return kq(g.gid,fam,'over',x);return x>0?kq(g.gid,fam,g.home,x):kflip(kq(g.gid,fam,g.away,-x))};
+  const V=["pace","pace_pit_iso","pace_scale_shift","pace_asym"],NM={pace:"Pace arm",pace_pit_iso:"Recal. isotonic",pace_scale_shift:"Recal. scale",pace_asym:"Recal. asym."};
+  const t=(title,rows,lab,fam)=>`<div class="sec">${title}</div><table><tr><th>${lab}</th>${V.map(v=>`<th>${NM[v]}</th>`).join("")}<th>Raw arm</th></tr>`+rows.map(r=>{const kr=kv(fam,r.x);return `<tr><td><b>${r.x}</b></td>${V.map(v=>`<td>${v==="pace"?mcell(r.v[v],kr):pc(r.v[v])}</td>`).join("")}<td class="mut">${pc(r.v.raw)}</td></tr>`}).join("")+`</table>`;
+  return t(`TOTAL · model probability the total goes over the line`,g.total_ladder||[],"Over","KXNBATOTAL")+t(`SPREAD · model probability ${g.home} margin exceeds the line`,(g.margin_ladder||[]),"Home margin >","KXNBASPREAD")+KNOTE+`<div class="tip">Kalshi rows join on the exact strike; "Kalshi —" means no recorded quote at that strike (Kalshi lists strikes every 1–2 points). Home-margin lines below zero use the away-side contract, flipped.</div>`+
+  `<div class="tip" style="margin-top:8px">Raw arm (mean total ${f1(g.raw_arm.total_mean)}) is UNCALIBRATED AND IMPLAUSIBLE (far below real NBA totals); it is shown for transparency only and must not be read as a forecast; the pace arm and its recalibrations are the registered candidates. Recalibrations were fitted in-sample on 100 development games.</div>`;
+}
+/* Kalshi comparison (not a model input). Quote rows: [key,side,strike,bid_c,ask_c,bid_sz,ask_sz,recv_s,player?] */
+function kq(gid,fam,side,strike,player){
+  const g=K.games&&K.games[gid]; if(!g) return null; const rows=(g.families||{})[fam]; if(!rows) return null;
+  for(const r of rows){ if(r[1]!==side||r[2]!==strike) continue; if(player&&!(r[8]&&r[8].team===player.team&&r[8].key===player.key)) continue; return r; }
+  return null;
+}
+function kflip(r){return r&&[r[0],r[1],r[2],r[4]==null?null:100-r[4],r[3]==null?null:100-r[3],r[6],r[5],r[7]]}
+function kage(r){return Math.max(0,Date.now()/1000-r[7])}
+function fage(s){return s<120?Math.round(s)+"s":s<7200?Math.round(s/60)+"m":(s/3600).toFixed(1)+"h"}
+function kmid(r){return r&&r[3]!=null&&r[4]!=null&&r[4]>0?(r[3]+r[4])/2:null}
+function kcell(model,r){
+  if(!r) return `<span class="k mut">Kalshi —</span>`;
+  const m=kmid(r),age=kage(r),stale=age>60,gap=m!=null?100*model-m:null;
+  const ba=`${r[3]==null?"–":r[3]}/${r[4]==null?"–":r[4]}`;
+  const tip=`Kalshi yes bid/ask ${ba}c, sizes ${r[5]??"–"}/${r[6]??"–"}, quote age ${fage(age)}`;
+  return `<span class="k${stale?" st":""}" title="${tip}">Kalshi ${m==null?"–":m.toFixed(1)}c · ${ba} · ${fage(age)}${stale?" STALE":""}</span>`+
+    (gap==null?"":`<span class="k gp ${gap>0?"pos":"neg"}">gap ${gap>0?"+":""}${gap.toFixed(1)} pts</span>`);
+}
+const mcell=(model,r)=>`<b>${pc(model)}</b>${kcell(model,r)}`;
+function pkey(name){return name.toUpperCase().replace(/[^A-Z]/g,"")}
+const KNOTE=`<div class="klab">Kalshi (comparison only; not a model input) · yes mid, bid/ask in cents, quote age; gap = model minus Kalshi mid in percentage points; quotes older than 60 s flagged STALE</div>`;
+const PF={pts:"KXNBAPTS",reb:"KXNBAREB",ast:"KXNBAAST",fg3m:"KXNBA3PT"};
+function pk(g,r,st,thr,p){const kr=kq(g.gid,PF[st],"over",thr-0.5,{team:r.team,key:pkey(r.name)});return mcell(p,kr)}
+
+/* Quarter / half forecasts: SERVED variant only (flat league-average baseline unless the registered, gated calibration beat flat on dev test games). Raw arm never shown. */
+function PD(gid){return (PC.games||[]).find(x=>x.gid===gid&&x.ready&&x.periods&&x.periods.q1)}
+const PERS=[["q1","Q1","KXNBA1QTOTAL","KXNBA1QSPREAD"],["q2","Q2","KXNBA2QTOTAL","KXNBA2QSPREAD"],["q3","Q3","KXNBA3QTOTAL","KXNBA3QSPREAD"],["q4","Q4","KXNBA4QTOTAL","KXNBA4QSPREAD"],["h1","1H","KXNBA1HTOTAL","KXNBA1HSPREAD"]];
+function periodBlock(g,pd,key,label,famT,famS){
+  const p=pd.periods[key]; if(!p) return "";
+  const tt=p.total, mm=p.margin; if(!tt||!mm) return "";
+  const lookup=(lad,x)=>{const i=lad.strikes.findIndex(v=>Math.abs(v-x)<1e-9);return i<0?null:lad.p_over[i]};
+  const kt=x=>kq(g.gid,famT,'over',x), ks=x=>x>0?kq(g.gid,famS,g.home,x):kflip(kq(g.gid,famS,g.away,-x));
+  const kfam=(fam)=>((K.games&&K.games[g.gid]||{}).families||{})[fam]||[];
+  let tx=[...new Set(kfam(famT).filter(r=>r[1]==="over"&&Math.abs(r[2]-tt.mean)<=14).map(r=>r[2]))].sort((a,b)=>a-b);
+  let mx=[...new Set(kfam(famS).map(r=>r[1]===g.home?r[2]:r[1]===g.away?-r[2]:null).filter(v=>v!=null&&Math.abs(v-mm.mean)<=14))].sort((a,b)=>a-b);
+  const near=(lad,c)=>lad.strikes.map((x,i)=>({x,p:lad.p_over[i]})).filter(r=>Math.abs(r.x-c)<=6&&Math.round(r.x*2)%2===1&&Math.round(r.x-0.5)%2===0);
+  const trows=tx.length?tx.map(x=>({x,p:lookup(tt.ladder,x)})).filter(r=>r.p!=null):near(tt.ladder,tt.mean);
+  const mrows=mx.length?mx.map(x=>({x,p:lookup(mm.ladder,x)})).filter(r=>r.p!=null):near(mm.ladder,mm.mean);
+  const tr=trows.map(r=>`<tr><td><b>${r.x}</b></td><td>${mcell(r.p,kt(r.x))}</td></tr>`).join("");
+  const mr=mrows.map(r=>`<tr><td><b>${r.x}</b></td><td>${mcell(r.p,ks(r.x))}</td></tr>`).join("");
+  const ph=p.p_home_leads_ex_tie?p.p_home_leads_ex_tie.served:null;
+  return `<div class="sec">${label} · served: ${tt.served_label}${tt.engine_beats_flat?"":" · engine does not beat flat on dev test (or not yet tested)"}</div>
+  <div class="kv"><div><small>${g.home} leads after ${label} (ties excluded)</small><span>${ph==null?"–":pc(ph)}</span></div><div><small>Total (mean)</small><span>${f1(tt.mean)}</span></div><div><small>Margin (${g.home})</small><span>${mm.mean>=0?"+":""}${f1(mm.mean)}</span></div></div>
+  <table><tr><th>${label} total over</th><th>Served · Kalshi</th></tr>${tr}</table>
+  <table><tr><th>${g.home} margin &gt;</th><th>Served · Kalshi</th></tr>${mr}</table>`;
+}
+function periodsBlock(g,full){
+  const pd=PD(g.gid); if(!pd) return "";
+  const q=pd.periods.q1&&pd.periods.q1.total, h=pd.periods.h1&&pd.periods.h1.total;
+  const lab=(q&&q.served_label)||"flat league-average baseline";
+  let o=`<div class="sec">QUARTER AND HALF FORECASTS · ${lab} · the engine's own period forecasts were near-flat and uncalibrated, so the flat baseline is shown until the registered calibration passes its dev test (ADDENDUM_69/70). Raw arm hidden.</div>`;
+  if(!full){o+=`<div class="kv" style="grid-template-columns:repeat(2,1fr)"><div><small>Q1 total (mean)</small><span>${q?f1(q.mean):"–"}</span></div><div><small>1H total (mean)</small><span>${h?f1(h.mean):"–"}</span></div></div>`;return o}
+  return o+KNOTE+PERS.map(r=>periodBlock(g,pd,r[0],r[1],r[2],r[3])).join("");
+}
+
+/* All 64 M x L cells per game from the fresh64 collector (explicit status; null probability is never filled) + frozen voting block */
+const RS={FORECAST:["","var(--t)"],UNAVAILABLE:["unavail","var(--d)"],NOT_RUN_PENDING_OWNER:["owner","var(--y)"],NOT_RUN_NOT_RUNNABLE:["n/r","var(--r)"],PENDING_COMPUTE:["queued","var(--bl)"]};
+function gridBlock(gid,g){
+  const f=(F.games||{})[gid]; if(!f||!f.cells||!f.cells.length) return "";
+  const by={}; f.cells.forEach(c=>{by[c.c]=c});
+  const Ms=[1,2,3,4,5,6,7,8],Ls=[1,2,3,4,5,6,7,8];
+  const cell=(m,l)=>{const c=by["M"+m+"xL"+l]; if(!c) return `<td class="mut" title="no row">–</td>`;
+    const [lab,col]=RS[c.rs]||[c.rs,"var(--m)"]; const body=c.rs==="FORECAST"&&c.p!=null?`<b>${pc(c.p)}</b>${c.deg?` <small title="degraded: borrowed margin/total/pace or fallback">D</small>`:""}`:lab;
+    return `<td style="color:${col}" title="${(c.st||"")+" · "+(c.rs||"")+" · "+(c.why||"").replace(/"/g,"'")}">${body}</td>`};
+  const t=`<table><tr><th>${g.home} win % (M row × L col)</th>${Ls.map(l=>`<th>L${l}</th>`).join("")}</tr>`+Ms.map(m=>`<tr><td><b>M${m}</b></td>${Ls.map(l=>cell(m,l)).join("")}</tr>`).join("")+`</table>`;
+  const v=f.vote||{}, rules=Object.entries(v.rules||{});
+  const vt=`<table><tr><th>Vote rule (frozen weights)</th><th>Status</th><th>${g.home} win %</th><th>Members</th></tr>`+rules.map(([n,r])=>`<tr><td><b>${n}</b>${n===v.primary?` <span class="pill">primary display</span>`:""}</td><td class="mut">${r.status||""}</td><td>${r.p==null?"–":pc(r.p)}</td><td>${r.n}</td></tr>`).join("")+`</table>`;
+  const cnt=Object.entries(f.counts||{}).map(([k,n])=>k.replace("NOT_RUN_","")+" "+n).join(" · ");
+  return `<div class="sec">64-CELL GRID · checkpoint ${f.trigger||"?"} (period ${f.period||"?"}) · ${cnt}</div><div class="klab">Collector: fresh64 (ADDENDUM_71/72). "unavail" = the cell could not run for this game (reason on hover); "owner" = needs an owner decision (L5 uses a Kalshi quote); "n/r" = not runnable; "D" = degraded route. A cell with no forecast shows no probability and is never filled. ${v.claim||""}</div>`+t+vt;
+}
+/* ---- MANUAL BOARD (bin/manual_board_data.py -> manual_board.json; logic from Master slate_manual/slate_pinnacle/slate_drift, read-only) ---- */
+const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function det(id,title,html){if(!html)return "";return `<details data-d="${id}"${DT.has(id)?" open":""} ontoggle="this.open?DT.add(this.dataset.d):DT.delete(this.dataset.d)"><summary>${title}</summary>${html}</details>`}
+const bage=()=>MB&&MB.built_utc?Math.max(0,(Date.now()-Date.parse(MB.built_utc))/1000):0;
+const rAge=r=>r.kalshi&&r.kalshi.age_s!=null?r.kalshi.age_s+bage():null;
+const isFlag=r=>!!(r.signal&&r.signal.flag)&&rAge(r)!=null&&rAge(r)<=60;
+const sg=x=>(x>0?"+":"")+x.toFixed(1);
+function mbPin(r,m){const p=r.pinnacle; if(!p) return `<span class="mut">—</span>`;
+  if(!p.available) return p.p_stale!=null?`<span class="mut" title="${esc(p.reason)}">stale ${pc(p.p_stale)} · ${fage(p.age_s+bage())}</span>`:`<span class="mut" title="${esc(p.reason)}">—</span>`;
+  let h=`<b>${(100*p.p).toFixed(1)}%</b> · ${fage(p.age_s+bage())}`;
+  if(p.model_minus_pin_c!=null) h+=`<span class="k">model−Pin ${sg(p.model_minus_pin_c)}c</span>`;
+  const b=p.blend; if(b){ if(b.shown) h+=`<span class="k st" title="${esc(b.text)}">blend ${(100*b.p).toFixed(1)}% · λ ${b.lam.toFixed(2)} CI [${b.ci95?b.ci95[0].toFixed(2)+", "+b.ci95[1].toFixed(2):"—"}] n ${b.n_games}${b.ci_includes_zero?" · not supported":""}</span>`; else h+=`<span class="k mut" title="${esc(b.text)}">${b.status==="LAMBDA_0"?"lambda 0 (no blend)":"NO_LAMBDA"}</span>`}
+  return h}
+function mbRow(r,m){const mo=r.model,k=r.kalshi,fl=isFlag(r),ag=rAge(r);
+  const mc=mo?`<b>${(100*mo.p).toFixed(1)}%</b>${mo.ci_lo!=null?` <span class="mut">[${(100*mo.ci_lo).toFixed(0)}–${(100*mo.ci_hi).toFixed(0)}]</span>`:""}${m.calibration==="UNCALIBRATED"?`<span class="unc" title="empirical frequency, no calibration exists">UNCAL</span>`:m.calibration==="FLAT_BASELINE"?`<span class="unc">FLAT</span>`:""}`:`<span class="mut" title="${esc(r.no_model_reason)}">no model output</span>`;
+  const kc=k?`${k.bid_c==null?"–":k.bid_c}/${k.ask_c==null?"–":k.ask_c}/${k.mid_c==null?"–":k.mid_c.toFixed(1)} <span class="${ag>60?"amber":"mut"}">${fage(ag)}${ag>60?" STALE":""}</span>`:`<span class="mut">no quote</span>`;
+  const gp=r.gap_c==null?`<span class="mut">–</span>`:`<span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span>`;
+  return `<tr${fl?' class="fl"':""}><td>${esc(r.line)}</td><td>${mc}</td><td>${kc}</td><td>${gp}</td><td>${mbPin(r,m)}</td><td>${fl?`<span class="flag">SIGNAL</span>`:`<span class="mut" title="${esc(r.signal&&r.signal.reason||"")}">${r.signal&&r.signal.state&&r.signal.state!=="NONE"?r.signal.state.replace("_"," "):""}</span>`}</td></tr>`}
+function mbMarket(m){
+  const all=m.rows||[],rows=all.filter(r=>r.kalshi||r.model&&m.group==="winner"),hid=all.length-rows.length;
+  if(!rows.length) return "";
+  const idx=new Map(rows.map((r,i)=>[r,i])),sorted=rows.slice().sort((a,b)=>(isFlag(b)-isFlag(a))||(idx.get(a)-idx.get(b)));
+  return `<div class="mbm">${esc(m.title)} <span class="pill" title="${esc(m.model_label)}">${esc(m.calibration)}</span>${hid?` <span class="mut">· ${hid} model lines without a Kalshi quote hidden</span>`:""}</div>
+  <table class="mbt"><tr><th>Line</th><th>Model % [95% CI]</th><th>Kalshi bid/ask/mid · age</th><th>Gap c</th><th>Pinnacle devig · age</th><th>Flag</th></tr>${sorted.map(r=>mbRow(r,m)).join("")}</table>`}
+const MG=[["winner","Game winner"],["period_winner","Period winners"],["spread","Spreads"],["total","Totals"],["team_total","Team totals"],["prop","Player props"]];
+function mbBlock(gid){
+  const b=MB&&(MB.games||[]).find(x=>x.gid===gid);
+  if(!MB) return `<div class="sec">MANUAL BOARD</div><div class="pend">manual_board.json not available (run bin/manual_board_data.py).</div>`;
+  if(!b) return `<div class="sec">MANUAL BOARD</div><div class="pend">No board for this game.</div>`;
+  if(!b.available) return `<div class="sec">MANUAL BOARD</div><div class="pend">${esc(b.reason||"board unavailable")}</div>`;
+  const kq=b.kalshi||{},pn=b.pinnacle||{};
+  let h=`<div class="sec">MANUAL BOARD · built ${fage(bage())} ago · Kalshi newest receipt ${esc(kq.newest_receipt_utc||"–")} · Pinnacle ${pn.available?`${esc(pn.snapshot_kind)} snapshot ${fage(pn.age_s+bage())} old`:esc(pn.reason||"unavailable")}</div>
+  <div class="klab">Gap = model − Kalshi mid in cents; SIGNAL at |gap| ≥ ${b.threshold_c} c with a quote ≤ 60 s old (manual review, not an edge claim); UNCAL = uncalibrated engine output; Pinnacle devig only at exactly matching full-game lines.</div>`;
+  for(const [g,t] of MG){const ms=(b.markets||[]).filter(m=>m.group===g).map(mbMarket).join(""); if(!ms) continue;
+    h+=g==="prop"||g==="team_total"?det("mb"+gid+g,`${t.toUpperCase()}`,ms):`<div class="sec">${t.toUpperCase()}</div>${ms}`}
+  return h}
+function renderTop(){
+  const rows=[];
+  if(MB) for(const b of MB.games||[]) for(const m of b.markets||[]) for(const r of m.rows||[]) if(isFlag(r)) rows.push({b,m,r});
+  rows.sort((x,y)=>Math.abs(y.r.gap_c)-Math.abs(x.r.gap_c));
+  let h=`<div class="sec" style="margin-top:0">SIGNALS</div>`;
+  if(!rows.length) h+=`<div class="mut">no signals (no fresh Kalshi quotes or no gap >= 6c)</div>`;
+  else h+=`<table><tr><th>Game</th><th>Line</th><th>Model %</th><th>Kalshi mid</th><th>Gap c</th><th>Tag</th></tr>`+rows.map(({b,m,r})=>`<tr><td>${b.away} @ ${b.home}</td><td>${esc(m.title)} · ${esc(r.line)}</td><td><b>${(100*r.model.p).toFixed(1)}%</b></td><td>${r.kalshi.mid_c.toFixed(1)}c</td><td><span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span></td><td>${m.calibration==="UNCALIBRATED"?`<span class="unc">UNCALIBRATED</span>`:""}</td></tr>`).join("")+`</table>`;
+  if(MB&&MB.built_utc) h+=`<div class="tip" style="margin-top:6px">board built ${fage(bage())} ago${bage()>30?" (STALE: refresh loop may be stopped, flags need a quote ≤ 60 s old)":""}</div>`;
+  $("#sigs").className="sigs"+(rows.length?" on":""); $("#sigs").innerHTML=h;
+  const d=MB&&MB.drift; let dh="";
+  if(d&&d.available){const a=d.all.percentiles,sl=d.closure_slope;
+    dh=`<div class="sec" style="margin-top:0">DRIFT-LAG · Kalshi mid move toward the model after an in-game checkpoint</div>
+    <div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"><div><small>n (${d.n_games} games)</small><span>${d.n}</span></div><div><small>horizon</small><span>${d.horizon_s} s</span></div><div><small>p25 / p50 / p75 (c)</small><span>${a.p25} / ${a.p50} / ${a.p75}</span></div><div><small>closure slope</small><span>${sl}</span></div><div><small>gap ≥ 6c: n, p50</small><span>${d.gap_ge_6c.n}, ${d.gap_ge_6c.percentiles.p50}</span></div></div>
+    <div class="tip" style="margin-top:6px">${Math.abs(sl)<0.02?"closure about 0: no measurable closure of the gap in the window. ":""}${esc(d.label)} ${esc(d.scope)}.</div>`}
+  else if(d) dh=`<div class="sec" style="margin-top:0">DRIFT-LAG</div><div class="mut">unavailable: ${esc(d.reason)}</div>`;
+  $("#drift").className=dh?"sigs":""; $("#drift").innerHTML=dh;
+}
+function tabs(){document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.s===slate))}
+function card(g){
+  const head=`<div class="hd"><span class="tm">${g.away} <span class="mut">@</span> ${g.home}</span><span class="tip">${g.ready?"tip "+loc(g.tip_ns):"forecast due before "+g.cutoff_pacific.slice(11,16)+" PT cutoff"}</span></div>`;
+  if(!g.ready){const pd=PD(g.gid),op=open===g.gid;
+    return `<div class="card${op?" open":""}"${(pd||(F.games||{})[g.gid]||MB)?` data-g="${g.gid}"`:""}>${head}<div class="pend">Full-game forecast not recorded yet (the recorder runs each game about 60 minutes before tip).</div>${liveBlock(g,op)}${op?mbBlock(g.gid):""}${op?gridBlock(g.gid,g):""}${op?det('per'+g.gid,'DETAIL · quarter and half forecasts (old view)',periodsBlock(g,true)):periodsBlock(g,false)}${pd&&!op?`<div class="tip" style="margin-top:8px">Click for quarter and half detail</div>`:""}${op?`<div style="margin-top:10px"><button class="pill" style="cursor:pointer;background:none;color:var(--m)" onclick="open=null;render();event.stopPropagation()">Close</button></div>`:""}</div>`}
+  const ph=g.p_home, isOpen=open===g.gid;
+  const body=`${head}
+  <div class="bar"><i style="width:${100*(1-ph)}%;background:var(--bl)"></i><i style="width:${100*ph}%;background:var(--g)"></i></div>
+  <div class="hd"><span>${g.away} <b>${pc(1-ph)}</b></span><span class="mut">win probability</span><span><b>${pc(ph)}</b> ${g.home}</span></div>
+  <div class="kv"><div><small>Total (mean)</small><span>${f1(g.total_mean)}</span></div>
+  <div><small>Total 10–90%</small><span>${f1(g.total_q["0.10"])}–${f1(g.total_q["0.90"])}</span></div>
+  <div><small>Margin (${g.home})</small><span>${g.margin_mean>=0?"+":""}${f1(g.margin_mean)}</span></div></div>
+  ${liveBlock(g,isOpen)}
+  ${isOpen?mbBlock(g.gid):""}
+  ${isOpen?gridBlock(g.gid,g):""}
+  ${isOpen?`<div class="klab">Kalshi winner market: ${((K.games||{})[g.gid]||{}).families&&K.games[g.gid].families.KXNBAGAME?"":"no quote recorded (the recorder does not capture KXNBAGAME); "}comparison only</div>`+det('lad'+g.gid,'DETAIL · model ladders with Kalshi (old view)',ladders(g)):""}
+  ${isOpen?det('per'+g.gid,'DETAIL · quarter and half forecasts (old view)',periodsBlock(g,true)):periodsBlock(g,false)}
+  <div class="tip" style="margin-top:8px">${isOpen?"":"Click for player props and live detail"} <span class="pill">${g.evidence_class||"model"}</span> <span class="pill">${g.n_paths} paths</span></div>`;
+  if(!isOpen) return `<div class="card" data-g="${g.gid}">${body}</div>`;
+  const rows=(g.players||[]);
+  const tbl=t=>`<table><tr><th>${t}</th><th>min</th><th>P play</th><th>PTS</th><th>≥10</th><th>≥15</th><th>≥20</th><th>≥25</th><th>REB</th><th>≥6</th><th>≥8</th><th>≥10</th><th>AST</th><th>≥4</th><th>≥6</th><th>≥8</th><th>3PM</th><th>≥2</th><th>≥3</th></tr>`+
+   rows.filter(r=>r.team===t).slice(0,10).map(r=>`<tr><td><b>${r.name}</b>${r.status&&r.status!=="unlisted"?` <span class="pill amber">${r.status}</span>`:""}</td><td>${f1(r.mu_min)}</td><td>${pc(r.p_play)}</td>
+   <td><b>${f1(r.pts)}</b></td><td>${pk(g,r,'pts',10,r.ge.pts[0])}</td><td>${pk(g,r,'pts',15,r.ge.pts[1])}</td><td>${pk(g,r,'pts',20,r.ge.pts[2])}</td><td>${pk(g,r,'pts',25,r.ge.pts[3])}</td>
+   <td><b>${f1(r.reb)}</b></td><td>${pk(g,r,'reb',6,r.ge.reb[1])}</td><td>${pk(g,r,'reb',8,r.ge.reb[2])}</td><td>${pk(g,r,'reb',10,r.ge.reb[3])}</td>
+   <td><b>${f1(r.ast)}</b></td><td>${pk(g,r,'ast',4,r.ge.ast[1])}</td><td>${pk(g,r,'ast',6,r.ge.ast[2])}</td><td>${pk(g,r,'ast',8,r.ge.ast[3])}</td>
+   <td><b>${f1(r.fg3m)}</b></td><td>${pk(g,r,'fg3m',2,r.ge.fg3m[1])}</td><td>${pk(g,r,'fg3m',3,r.ge.fg3m[2])}</td></tr>`).join("")+`</table>`;
+  return `<div class="card open" data-g="${g.gid}">${body}
+  <div class="sec">PLAYER PROPS · means are given the player plays; ≥N is the model probability of reaching N</div>${KNOTE}
+  ${tbl(g.away)}${tbl(g.home)}
+  <div class="tip" style="margin-top:10px">${g.starter_basis||""}</div>
+  <div style="margin-top:10px"><button class="pill" style="cursor:pointer;background:none;color:var(--m)" onclick="open=null;render();event.stopPropagation()">Close</button></div></div>`;
+}
+function render(){
+  renderTop();
+  const gs=D.games.filter(g=>etDate(g)===slate).sort((a,b)=>(b.ready-a.ready)||((a.tip_ns||0)-(b.tip_ns||0)));
+  $("#grid").innerHTML=gs.map(card).join("");
+  document.querySelectorAll(".card[data-g]").forEach(c=>c.onclick=e=>{if(open!==c.dataset.g){open=c.dataset.g;render();c.scrollIntoView&&document.querySelector(`.card[data-g="${open}"]`).scrollIntoView({block:"start",behavior:"smooth"})}});
+}
+load();setInterval(load,5000);
+</script></body></html>
