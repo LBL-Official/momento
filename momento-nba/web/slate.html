@@ -75,7 +75,7 @@ async function load(){
   try{const r4=await fetch("/static/periods_data.json?"+Date.now(),{cache:"no-store"});P=await r4.json()}catch(e){P={games:[]}}
   try{const r5=await fetch("/static/periods_calibrated.json?"+Date.now(),{cache:"no-store"});PC=await r5.json()}catch(e){PC={games:[]}}
   try{const r6=await fetch("/static/fresh64_data.json?"+Date.now(),{cache:"no-store"});F=await r6.json()}catch(e){F={games:{}}}
-  try{const r7=await fetch("/static/manual_board.json?"+Date.now(),{cache:"no-store"});MB=await r7.json();MBT=Date.now()}catch(e){MB=null}
+  try{const r7=await fetch("/static/manual_board.json?"+Date.now(),{cache:"no-store"});MB=await r7.json();MBT=Date.now();tagRows()}catch(e){MB=null}
   try{const r8=await fetch("/static/ingame_chain.json?"+Date.now(),{cache:"no-store"});CH=await r8.json()}catch(e){CH=null}
   try{const r9=await fetch("/static/fresh64_hz1_data.json?"+Date.now(),{cache:"no-store"});HZ=await r9.json()}catch(e){HZ=null}
   try{const r10=await fetch("/static/drift_families.json?"+Date.now(),{cache:"no-store"});DF=await r10.json()}catch(e){DF=null}
@@ -190,8 +190,13 @@ const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",
 function det(id,title,html){if(!html)return "";return `<details data-d="${id}"${DT.has(id)?" open":""} ontoggle="this.open?DT.add(this.dataset.d):DT.delete(this.dataset.d)"><summary>${title}</summary>${html}</details>`}
 const bage=()=>MB&&MB.built_utc?Math.max(0,(Date.now()-Date.parse(MB.built_utc))/1000):0;
 const rAge=r=>r.kalshi&&r.kalshi.age_s!=null?r.kalshi.age_s+bage():null;
+function tagRows(){if(MB)for(const b of MB.games||[])for(const m of b.markets||[])for(const r of m.rows||[])r._g=b.gid}
 const calOK=m=>m&&(m.calibration==="CALIBRATED"||m.calibration==="FLAT_BASELINE");
-const rawFlag=r=>!!(r.signal&&r.signal.flag)&&rAge(r)!=null&&rAge(r)<=60;
+const INPROG="IN PROGRESS: pregame model vs live line, not comparable";
+function gStarted(gid,tipUtc,now){if(L&&L.games&&(L.games[gid]||[]).length)return true;const t=Date.parse(tipUtc);return !isNaN(t)&&t<=(now==null?Date.now():now)}
+const bTip=gid=>{const b=MB&&(MB.games||[]).find(x=>x.gid===gid);return b?b.tip_utc:null};
+const inProg=r=>r._g&&gStarted(r._g,bTip(r._g));
+const rawFlag=r=>!inProg(r)&&!!(r.signal&&r.signal.flag)&&rAge(r)!=null&&rAge(r)<=60;
 const isFlag=(r,m)=>rawFlag(r)&&(SHOWDEV||calOK(m));
 const sg=x=>(x>0?"+":"")+x.toFixed(1);
 function mbPin(r,m){const p=r.pinnacle; if(!p) return `<span class="mut">—</span>`;
@@ -203,8 +208,8 @@ function mbPin(r,m){const p=r.pinnacle; if(!p) return `<span class="mut">—</sp
 function mbRow(r,m){const mo=r.model,k=r.kalshi,fl=isFlag(r,m),ag=rAge(r);
   const mc=mo?`<b>${(100*mo.p).toFixed(1)}%</b>${mo.ci_lo!=null?` <span class="mut">[${(100*mo.ci_lo).toFixed(0)}–${(100*mo.ci_hi).toFixed(0)}]</span>`:""}${m.calibration==="UNCALIBRATED"?`<span class="unc" title="empirical frequency, no calibration exists">UNCAL</span>`:m.calibration==="FLAT_BASELINE"?`<span class="unc">FLAT</span>`:""}`:`<span class="mut" title="${esc(r.no_model_reason)}">no model output</span>`;
   const kc=k?`${k.bid_c==null?"–":k.bid_c}/${k.ask_c==null?"–":k.ask_c}/${k.mid_c==null?"–":k.mid_c.toFixed(1)} <span class="${ag>60?"amber":"mut"}">${fage(ag)}${ag>60?" STALE":""}</span>`:`<span class="mut">no quote</span>`;
-  const gp=r.gap_c==null?`<span class="mut">–</span>`:`<span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span>`;
-  return `<tr${fl?' class="fl"':""}><td>${esc(r.line)}</td><td>${mc}</td><td>${kc}</td><td>${gp}</td><td>${mbPin(r,m)}</td><td>${fl?`<span class="flag">SIGNAL</span>`:`<span class="mut" title="${esc(r.signal&&r.signal.reason||"")}">${r.signal&&r.signal.state&&r.signal.state!=="NONE"?r.signal.state.replace("_"," "):""}</span>`}</td></tr>`}
+  const ip=inProg(r);const gp=r.gap_c==null?`<span class="mut">–</span>`:ip?`<span class="mut" title="${INPROG}" style="text-decoration:line-through">${sg(r.gap_c)}</span>`:`<span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span>`;
+  return `<tr${fl?' class="fl"':""}><td>${esc(r.line)}</td><td>${mc}</td><td>${kc}</td><td>${gp}</td><td>${mbPin(r,m)}</td><td>${fl?`<span class="flag">SIGNAL</span>`:ip?`<span class="mut" title="${INPROG}">IN PROGRESS: not comparable</span>`:`<span class="mut" title="${esc(r.signal&&r.signal.reason||"")}">${r.signal&&r.signal.state&&r.signal.state!=="NONE"?r.signal.state.replace("_"," "):""}</span>`}</td></tr>`}
 function mbMarket(m){
   const all=m.rows||[],rows=all.filter(r=>r.kalshi||r.model&&m.group==="winner"),hid=all.length-rows.length;
   if(!rows.length) return "";
@@ -219,7 +224,7 @@ function mbBlock(gid){
   if(!b.available) return `<div class="sec">MANUAL BOARD</div><div class="pend">${esc(b.reason||"board unavailable")}</div>`;
   const kq=b.kalshi||{},pn=b.pinnacle||{};
   let h=`<div class="sec">MANUAL BOARD · built ${fage(bage())} ago · Kalshi newest receipt ${esc(kq.newest_receipt_utc||"–")} · Pinnacle ${pn.available?`${esc(pn.snapshot_kind)} snapshot ${fage(pn.age_s+bage())} old`:esc(pn.reason||"unavailable")}</div>
-  <div class="klab">Gap = model − Kalshi mid in cents; SIGNAL at |gap| ≥ ${b.threshold_c} c with a quote ≤ 60 s old (manual review, not an edge claim); flags shown only for CALIBRATED / FLAT_BASELINE rows unless the development toggle (top) is on; UNCAL = uncalibrated engine output; Pinnacle devig only at exactly matching full-game lines.</div>`;
+  <div class="klab">Gap = model − Kalshi mid in cents; SIGNAL at |gap| ≥ ${b.threshold_c} c with a quote ≤ 60 s old (manual review, not an edge claim); games already started never flag (pregame model vs live line is not comparable; gaps are information only); flags shown only for CALIBRATED / FLAT_BASELINE rows unless the development toggle (top) is on; UNCAL = uncalibrated engine output; Pinnacle devig only at exactly matching full-game lines.</div>`;
   for(const [g,t] of MG){const ms=(b.markets||[]).filter(m=>m.group===g).map(mbMarket).join(""); if(!ms) continue;
     h+=g==="prop"||g==="team_total"?det("mb"+gid+g,`${t.toUpperCase()}`,ms):`<div class="sec">${t.toUpperCase()}</div>${ms}`}
   return h}
