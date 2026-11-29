@@ -13,6 +13,7 @@ o = hz.make(p); c = {x["c"]: x for x in o["games"]["G1"]["cells"]}
 assert o["available"] and c["M1xL1"]["p"] == .6 and c["M1xL2"]["p"] is None
 # in-game trim
 ic.selftest()
+import grid_winner_data; grid_winner_data.selftest()
 # drift families
 assert df.family("KXNBATOTAL-26NOV27MIANYK-196") == "KXNBATOTAL" and df.family("junk") is None
 pts = [(0, 40.0), (60e9, 41.0), (125e9, 43.0), (300e9, 43.0)]

@@ -71,7 +71,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--m);font-size:11px;let
 <div class="grid" id="grid"></div>
 </main>
 <script>
-const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),SHOWDEV=false,FSRC='hz1',CH=null,CHG=null,CHD=null,HZ=null,DF=null,COV=null,covOpen=new Set(),covSig=null,D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
+const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),SHOWDEV=false,GW=null,SW=null,FSRC='hz1',CH=null,CHG=null,CHD=null,HZ=null,DF=null,COV=null,covOpen=new Set(),covSig=null,D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
 const pc=x=>(100*x).toFixed(0)+"%",f1=x=>x.toFixed(1);
 const loc=ns=>new Date(ns/1e6).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
 function etDate(g){return g.slate_et||"?"}
@@ -107,6 +107,8 @@ async function load(){
   P=await feed("periods_data.json",{games:[]});
   PC=await feed("periods_calibrated.json",{games:[]});
   F=await feed("fresh64_data.json",{games:{}});
+  GW=await feed("grid_winner.json",null);
+  SW=await feed("stack_winner.json",null);if(FEEDS["stack_winner.json"]&&!FEEDS["stack_winner.json"].ok){delete FEEDS["stack_winner.json"];SW=null}
   MB=await feed("manual_board.json",null);if(MB){MBT=Date.now();tagRows()}
   CH=await feed("ingame_chain.json",null);
   HZ=await feed("fresh64_hz1_data.json",null);
@@ -201,9 +203,11 @@ function periodsBlock(g,full){
 
 /* All 64 M x L cells per game from the fresh64 collector (explicit status; null probability is never filled) + frozen voting block */
 const RS={FORECAST:["","var(--t)"],UNAVAILABLE:["unavail","var(--d)"],NOT_RUN_PENDING_OWNER:["owner","var(--y)"],NOT_RUN_NOT_RUNNABLE:["n/r","var(--r)"],PENDING_COMPUTE:["queued","var(--bl)"]};
+function gwTimeline(gid,g){const x=GW&&GW.games&&GW.games[gid]; if(!x||!x.history||!x.history.length) return "";
+  return `<div class="klab">VOTE TIMELINE · ${g.home} win % (primary rule per decision, hz-1 record; ${GWLAB})</div><table class="mbt"><tr><th>#</th><th>trigger</th><th>period</th><th>time (UTC)</th><th>${g.home} win %</th><th>cells</th></tr>`+x.history.map((h,i)=>`<tr><td>${i+1}</td><td>${esc(h.trigger||"")}</td><td>${h.period?PN(h.period):""}</td><td>${h.T_d_ns?new Date(h.T_d_ns/1e6).toISOString().slice(11,19):""}</td><td>${h.p==null?"no vote yet":pc(h.p)}</td><td>${h.n??""}</td></tr>`).join("")+`</table>`}
 function fsrcToggle(){const hzOk=HZ&&HZ.available!==false&&HZ.games&&Object.keys(HZ.games).length;
   const b=(k,t,dis)=>`<button class="pill" ${dis?"disabled":""} style="cursor:pointer;background:${FSRC===k?"var(--p2)":"none"};color:${FSRC===k?"var(--t)":"var(--m)"};border-color:${FSRC===k?"var(--bl)":"var(--line)"}" onclick="FSRC='${k}';render();event.stopPropagation()">${t}</button>`;
-  return `<div class="klab" style="margin-top:8px">GRID SOURCE ${b("mac","Mac (legacy, being retired)")} ${b("hz1","Hetzner hz-1 (primary per owner)")} ${hzOk?`<span class="mut">PARITY NOT YET SHOWN: first Mac-vs-hz-1 diff (22:05Z) missed the 1e-6 gate (stale M5 anchor copy on hz-1, fixed 22:06Z; re-diff pending) · hz-1 shadow copy synced ${esc(HZ.source_mtime_utc||"?")}</span>`:`<span class="amber">hz-1 shadow not available</span>`}</div>`}
+  return `<div class="klab" style="margin-top:8px">GRID SOURCE ${b("mac","Mac (legacy, stopped 23:18Z; frozen)")} ${b("hz1","Hetzner hz-1 (primary per owner)")} ${hzOk?`<span class="mut">hz-1 is the record since 23:18Z (second Mac-vs-hz-1 diff after the M5 anchor fix: 143 cells, max |dp| 7e-6, 2 rows above 1e-6, 0 above 1e-3; first diff at 22:05Z missed the gate because of a stale anchor copy). No failover: an hz-1 outage means no 64-cell forecasts. · hz-1 shadow copy synced ${esc(HZ.source_mtime_utc||"?")}</span>`:`<span class="amber">hz-1 shadow not available</span>`}</div>`}
 function gridBlock(gid,g){
   const isHz=FSRC==="hz1"; const SRCF=isHz?HZ:F;
   const f=((SRCF&&SRCF.games)||{})[gid];
@@ -218,19 +222,52 @@ function gridBlock(gid,g){
   const v=f.vote||{}, rules=Object.entries(v.rules||{});
   const vt=`<table><tr><th>Vote rule (frozen weights)</th><th>Status</th><th>${g.home} win %</th><th>Members</th></tr>`+rules.map(([n,r])=>`<tr><td><b>${n}</b>${n===v.primary?` <span class="pill">primary display</span>`:""}</td><td class="mut">${r.status||""}</td><td>${r.p==null?"–":pc(r.p)}</td><td>${r.n}</td></tr>`).join("")+`</table>`;
   const cnt=Object.entries(f.counts||{}).map(([k,n])=>k.replace("NOT_RUN_","")+" "+n).join(" · ");
-  return `<div class="sec">64-CELL GRID · ${isHz?"hz-1 SHADOW RUN (not the release) · ":""}checkpoint ${f.trigger||"?"} (period ${f.period||"?"}) · ${cnt}</div><div class="klab">Collector: fresh64 (ADDENDUM_71/72). "unavail" = the cell could not run for this game (reason on hover); "owner" = needs an owner decision (L5 uses a Kalshi quote); "n/r" = not runnable; "D" = degraded route. A cell with no forecast shows no probability and is never filled. ${v.claim||""}</div>`+fsrcToggle()+(isHz?`<div class="note" style="margin:8px 0 0"><b>hz-1 shadow run.</b> Read-only copy of another machine's cell run; it is not the release and not the Mac collector. Compare cells only as a cross-check.</div>`:"")+t+vt;
+  return `<div class="sec">64-CELL GRID · ${isHz?"hz-1 SHADOW RUN (not the release) · ":""}checkpoint ${f.trigger||"?"} (period ${f.period||"?"}) · ${cnt}</div><div class="klab">Collector: fresh64 (ADDENDUM_71/72). "unavail" = the cell could not run for this game (reason on hover); "owner" = needs an owner decision (L5 uses a Kalshi quote); "n/r" = not runnable; "D" = degraded route. A cell with no forecast shows no probability and is never filled. ${v.claim||""}</div>`+fsrcToggle()+(isHz?`<div class="note" style="margin:8px 0 0"><b>hz-1 shadow run.</b> Read-only copy of another machine's cell run; it is not the release and not the Mac collector. Compare cells only as a cross-check.</div>`:"")+t+vt+gwTimeline(gid,g);
 }
 /* ---- MANUAL BOARD (bin/manual_board_data.py -> manual_board.json; logic from Master slate_manual/slate_pinnacle/slate_drift, read-only) ---- */
 const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function det(id,title,html){if(!html)return "";return `<details data-d="${id}"${DT.has(id)?" open":""} ontoggle="this.open?DT.add(this.dataset.d):DT.delete(this.dataset.d)"><summary>${title}</summary>${html}</details>`}
 const bage=()=>MB&&MB.built_utc?Math.max(0,(Date.now()-Date.parse(MB.built_utc))/1000):0;
 const rAge=r=>r.kalshi&&r.kalshi.age_s!=null?r.kalshi.age_s+bage():null;
-function tagRows(){if(MB)for(const b of MB.games||[])for(const m of b.markets||[])for(const r of m.rows||[])r._g=b.gid}
+const GWEV="dev evidence 2023-24 (1,319 pregame games): M5 ties Elo; M6-M8 and the equal-mean ensemble are worse than Elo; ensemble not yet shown to beat Elo; vs Pinnacle the fitted blend weight is 0 in-game; the in-game C22 panel found no voting rule beating Kalshi; in-game verdict: see ENSEMBLE_VERDICTS.md (docs/v1/evidence/heavy_rows/simquality/ENSEMBLE_VERDICTS.md; its in-game panel is not a fair test against Elo: it uses in-game state, Elo is pregame-only)";
+const GWLAB="ENSEMBLE (development evidence; owner-approved for display)";
+function gwAge(g){return g&&g.T_d_ns?Math.max(0,Date.now()/1000-g.T_d_ns/1e9):null}
+function gridMarket(b){
+  const g=GW&&GW.games&&GW.games[b.gid]; if(!g) return null;
+  const w=(b.markets||[]).find(m=>m.group==="winner"&&m.key==="winner"); const hr=w&&(w.rows||[]).find(r=>r.side===b.home);
+  const k=hr&&hr.kalshi?{...hr.kalshi}:null, age=gwAge(g);
+  const tag=g.p!=null?`${b.home} wins: 64-grid ensemble (${g.rule}, n=${g.n_members} weighted of ${g.n_members_total} cells)`:`${b.home} wins: 64-grid ensemble (no vote yet)`;
+  const row={line:tag,side:b.home,model:g.p!=null?{p:g.p,ci_lo:null,ci_hi:null}:null,no_model_reason:g.no_vote_reason||"no vote yet",kalshi:k,gap_c:null,signal:{flag:false,state:"NONE",reason:""},pinnacle:null,_grid:true,_g:b.gid,_gw:g};
+  if(g.p!=null&&k&&k.mid_c!=null){row.gap_c=100*g.p-k.mid_c;
+    const ka=k.age_s!=null?k.age_s+bage():null;
+    if(Math.abs(row.gap_c)>=(MB.threshold_c||6)&&ka!=null&&ka<=60&&age!=null&&age<=120) row.signal={flag:true,state:"SIGNAL",reason:""};
+    else if(Math.abs(row.gap_c)>=(MB.threshold_c||6)) row.signal={flag:false,state:"STALE",reason:age!=null&&age>120?"vote decision older than 120 s":"quote older than 60 s"};}
+  return {key:"grid_ensemble",group:"winner",title:"Game winner · 64-grid ensemble",calibration:"ENSEMBLE",model_label:GWLAB+" · decision-time model vs live Kalshi quote",rows:[row]};
+}
+function stackMarket(b){
+  const g=SW&&SW.games&&SW.games[b.gid]; if(!g) return null;
+  const w=(b.markets||[]).find(m=>m.group==="winner"&&m.key==="winner"); const hr=w&&(w.rows||[]).find(r=>r.side===b.home);
+  const k=hr&&hr.kalshi?{...hr.kalshi}:null, ok=g.status==="OK"&&g.p_home_stack!=null;
+  const E=g.p_home_E!=null?` · E ${(100*g.p_home_E).toFixed(1)}%`:" · E not available";
+  const row={line:`${b.home} wins: STACK (Elo-anchored ensemble) · ${g.status}${E}`,side:b.home,model:ok?{p:g.p_home_stack,ci_lo:null,ci_hi:null}:null,no_model_reason:"stack status "+g.status,kalshi:k,gap_c:null,signal:{flag:false,state:"NONE",reason:""},pinnacle:null,_g:b.gid,_sw:g};
+  if(ok&&k&&k.mid_c!=null){row.gap_c=100*g.p_home_stack-k.mid_c;const ka=k.age_s!=null?k.age_s+bage():null;
+    if(Math.abs(row.gap_c)>=(MB.threshold_c||6)&&ka!=null&&ka<=60) row.signal={flag:true,state:"SIGNAL",reason:""};}
+  return {key:"stack_winner",group:"winner",title:"Game winner · STACK (pregame)",calibration:"ENSEMBLE",model_label:(SW.label||"")+" · pregame model; for a started game it is not comparable with the live line",rows:[row]};
+}
+function swNote(gid){const g=SW&&SW.games&&SW.games[gid]; if(!g) return "";
+  return `<div class="klab">STACK (Elo-anchored ensemble, ADDENDUM_97) · status ${esc(g.status)}${g.known_at?" · known at "+esc(g.known_at):""}</div><div class="tip">${esc(SW.label||"")}<br>Members: ${Object.entries(g.members||{}).map(([k,v])=>esc(k)+" "+(v==null?"–":pc(v))).join(" · ")||"none"}. Registered serving winner model pregame; beat Elo on the later 40% of 2023-24 (Brier +0.0042, CI [+0.0007,+0.0075]) but this is not a clean holdout, one season, one split, gain mostly from M5. No gate passed: signals from this row stay behind the development toggle. The in-game winner row is the 64-grid vote below.</div>`}
+function tagRows(){if(MB)for(const b of MB.games||[]){b.markets=(b.markets||[]).filter(m=>m.key!=="grid_ensemble"&&m.key!=="stack_winner");const sm=stackMarket(b);if(sm)b.markets.push(sm);const gm=gridMarket(b);if(gm)b.markets.push(gm);for(const m of b.markets||[])for(const r of m.rows||[])if(!r._g)r._g=b.gid}}
+function gwNote(gid){const g=GW&&GW.games&&GW.games[gid]; if(!g) return GW&&GW.available===false?`<div class="tip">64-grid ensemble: not available (${esc(GW.reason||"")})</div>`:"";
+  const age=gwAge(g),s=g.state;
+  const rl=Object.entries(g.rules||{}).map(([n,r])=>`${n} ${r.p==null?"–":pc(r.p)}`).join(" · ");
+  const pre=g.pregame_anchor_mean!=null?`pregame equal mean of ${g.pregame_anchor_members.join(", ")} anchors (not a 64-grid vote): <b>${pc(g.pregame_anchor_mean)}</b> ${g.home}`:"pregame anchors not in the store";
+  return `<div class="klab">${GWLAB}</div><div class="tip">Decision: ${esc(g.trigger||"?")} ${g.period?PN(g.period):""}${s?` · score ${s.away}–${s.home} clock ${Math.floor(s.clock_s/60)}:${String(Math.round(s.clock_s%60)).padStart(2,"0")}`:" · score/clock not in the chain for this decision"} · decision age ${age==null?"–":fage(age)} · vote by rule: ${esc(rl)} · ${pre}</div>
+  <div class="tip"><b>Elo baseline (E):</b> not available (no per-game Elo in any store). <b>${GWEV}</b>. The grid has a vote only for the full-game winner; quarter and half winners from the grid are not shown (no vote for those horizons). Signals from this row stay behind the development toggle.</div>`}
 const calOK=m=>m&&(m.calibration==="CALIBRATED"||m.calibration==="FLAT_BASELINE");
 const INPROG="IN PROGRESS: pregame model vs live line, not comparable";
 function gStarted(gid,tipUtc,now){if(L&&L.games&&(L.games[gid]||[]).length)return true;const t=Date.parse(tipUtc);return !isNaN(t)&&t<=(now==null?Date.now():now)}
 const bTip=gid=>{const b=MB&&(MB.games||[]).find(x=>x.gid===gid);return b?b.tip_utc:null};
-const inProg=r=>r._g&&gStarted(r._g,bTip(r._g));
+const inProg=r=>r._g&&!r._grid&&gStarted(r._g,bTip(r._g));
 const rawFlag=r=>!inProg(r)&&!!(r.signal&&r.signal.flag)&&rAge(r)!=null&&rAge(r)<=60;
 const isFlag=(r,m)=>rawFlag(r)&&(SHOWDEV||calOK(m));
 const sg=x=>(x>0?"+":"")+x.toFixed(1);
@@ -241,7 +278,7 @@ function mbPin(r,m){const p=r.pinnacle; if(!p) return `<span class="mut">—</sp
   const b=p.blend; if(b){ if(b.shown) h+=`<span class="k st" title="${esc(b.text)}">blend ${(100*b.p).toFixed(1)}% · λ ${b.lam.toFixed(2)} CI [${b.ci95?b.ci95[0].toFixed(2)+", "+b.ci95[1].toFixed(2):"—"}] n ${b.n_games}${b.ci_includes_zero?" · not supported":""}</span>`; else h+=`<span class="k mut" title="${esc(b.text)}">${b.status==="LAMBDA_0"?"lambda 0 (no blend)":"NO_LAMBDA"}</span>`}
   return h}
 function mbRow(r,m){const mo=r.model,k=r.kalshi,fl=isFlag(r,m),ag=rAge(r);
-  const mc=mo?`<b>${(100*mo.p).toFixed(1)}%</b>${mo.ci_lo!=null?` <span class="mut">[${(100*mo.ci_lo).toFixed(0)}–${(100*mo.ci_hi).toFixed(0)}]</span>`:""}${m.calibration==="UNCALIBRATED"?`<span class="unc" title="empirical frequency, no calibration exists">UNCAL</span>`:m.calibration==="FLAT_BASELINE"?`<span class="unc">FLAT</span>`:""}`:`<span class="mut" title="${esc(r.no_model_reason)}">no model output</span>`;
+  const mc=mo?`<b>${(100*mo.p).toFixed(1)}%</b>${mo.ci_lo!=null?` <span class="mut">[${(100*mo.ci_lo).toFixed(0)}–${(100*mo.ci_hi).toFixed(0)}]</span>`:""}${m.calibration==="UNCALIBRATED"?`<span class="unc" title="empirical frequency, no calibration exists">UNCAL</span>`:m.calibration==="FLAT_BASELINE"?`<span class="unc">FLAT</span>`:m.calibration==="ENSEMBLE"?`<span class="unc" title="${esc(GWLAB)}">ENSEMBLE · dev</span>`:""}`:`<span class="mut" title="${esc(r.no_model_reason)}">${r._grid?"no vote yet":"no model output"}</span>`;
   const kc=k?`${k.bid_c==null?"–":k.bid_c}/${k.ask_c==null?"–":k.ask_c}/${k.mid_c==null?"–":k.mid_c.toFixed(1)} <span class="${ag>60?"amber":"mut"}">${fage(ag)}${ag>60?" STALE":""}</span>`:`<span class="mut">no quote</span>`;
   const ip=inProg(r);const gp=r.gap_c==null?`<span class="mut">–</span>`:ip?`<span class="mut" title="${INPROG}" style="text-decoration:line-through">${sg(r.gap_c)}</span>`:`<span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span>`;
   return `<tr${fl?' class="fl"':""}><td>${esc(r.line)}</td><td>${mc}</td><td>${kc}</td><td>${gp}</td><td>${mbPin(r,m)}</td><td>${fl?`<span class="flag" title="${esc(m.calibration==="CALIBRATED"?calLeg("CALIBRATED"):"")}">SIGNAL</span>`:ip?`<span class="mut" title="${INPROG}">IN PROGRESS: not comparable</span>`:`<span class="mut" title="${esc(r.signal&&r.signal.reason||"")}">${r.signal&&r.signal.state&&r.signal.state!=="NONE"?r.signal.state.replace("_"," "):""}</span>`}</td></tr>`}
@@ -261,7 +298,7 @@ function mbBlock(gid){
   let h=`<div class="sec">MANUAL BOARD · built ${fage(bage())} ago · Kalshi newest receipt ${esc(kq.newest_receipt_utc||"–")} · Pinnacle ${pn.available?`${esc(pn.snapshot_kind)} snapshot ${fage(pn.age_s+bage())} old`:esc(pn.reason||"unavailable")}</div>
   <div class="klab">Gap = model − Kalshi mid in cents; SIGNAL at |gap| ≥ ${b.threshold_c} c with a quote ≤ 60 s old (manual review, not an edge claim); games already started never flag (pregame model vs live line is not comparable; gaps are information only); flags shown only for CALIBRATED / FLAT_BASELINE rows unless the development toggle (top) is on; UNCAL = uncalibrated engine output; Pinnacle devig only at exactly matching full-game lines.</div>`;
   for(const [g,t] of MG){const ms=(b.markets||[]).filter(m=>m.group===g).map(mbMarket).join(""); if(!ms) continue;
-    h+=g==="prop"||g==="team_total"?det("mb"+gid+g,`${t.toUpperCase()}`,ms):`<div class="sec">${t.toUpperCase()}</div>${ms}`}
+    h+=g==="prop"||g==="team_total"?det("mb"+gid+g,`${t.toUpperCase()}`,ms):`<div class="sec">${t.toUpperCase()}</div>${ms}${g==="winner"?swNote(gid)+gwNote(gid):""}`}
   return h}
 const csv=()=>MB&&(MB.calibration_serving||((MB.games||[]).find(g=>g.calibration_serving)||{}).calibration_serving);
 const calLeg=k=>{const c=csv();return c&&c.available&&c.legend&&c.legend[k]?c.legend[k]:""};
