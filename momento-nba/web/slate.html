@@ -62,7 +62,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--m);font-size:11px;let
 <main>
 <div class="note"><b>Read this first.</b> Model forecasts for full-game win probability, total and margin, plus player points, rebounds, assists and threes, recorded before the cutoff (tip minus 15 min) by the prospective recorder (ADDENDUM_60). <b>Development-grade, not a trading signal:</b> on development data these models were worse than Kalshi in every scored cell, and no edge is claimed. No Kalshi price is an input here; Kalshi quotes shown beside the model numbers are for comparison only. <b>Quarter and half forecasts are uncalibrated and currently near-flat across games (a flat league-average forecast may do just as well); a calibration study is queued and its result will decide what is shown</b> (Q1 and 1H winner, total and margin from the same engine; no period calibration exists, and there are no team-total forecasts). Kalshi prices are shown for comparison only and are not model inputs; Kalshi winner quotes for games, quarters and halves are not recorded. Lineups are projected from each team's last game, so check injuries before leaning on any player line.</div>
 <div class="mbh">Development-grade model; Kalshi evaluation-only comparison; Pinnacle is the calibration reference; blend weights not supported in-game.</div>
-<div id="cov"></div><div id="sigs"></div><div id="chain"></div><div id="drift"></div>
+<div id="cov"></div><div id="calserv" class="mbh" style="font-weight:600"></div><div id="sigs"></div><div id="chain"></div><div id="drift"></div>
 <div class="tabs" id="tabs"></div>
 <div class="grid" id="grid"></div>
 </main>
@@ -214,12 +214,12 @@ function mbRow(r,m){const mo=r.model,k=r.kalshi,fl=isFlag(r,m),ag=rAge(r);
   const mc=mo?`<b>${(100*mo.p).toFixed(1)}%</b>${mo.ci_lo!=null?` <span class="mut">[${(100*mo.ci_lo).toFixed(0)}–${(100*mo.ci_hi).toFixed(0)}]</span>`:""}${m.calibration==="UNCALIBRATED"?`<span class="unc" title="empirical frequency, no calibration exists">UNCAL</span>`:m.calibration==="FLAT_BASELINE"?`<span class="unc">FLAT</span>`:""}`:`<span class="mut" title="${esc(r.no_model_reason)}">no model output</span>`;
   const kc=k?`${k.bid_c==null?"–":k.bid_c}/${k.ask_c==null?"–":k.ask_c}/${k.mid_c==null?"–":k.mid_c.toFixed(1)} <span class="${ag>60?"amber":"mut"}">${fage(ag)}${ag>60?" STALE":""}</span>`:`<span class="mut">no quote</span>`;
   const ip=inProg(r);const gp=r.gap_c==null?`<span class="mut">–</span>`:ip?`<span class="mut" title="${INPROG}" style="text-decoration:line-through">${sg(r.gap_c)}</span>`:`<span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span>`;
-  return `<tr${fl?' class="fl"':""}><td>${esc(r.line)}</td><td>${mc}</td><td>${kc}</td><td>${gp}</td><td>${mbPin(r,m)}</td><td>${fl?`<span class="flag">SIGNAL</span>`:ip?`<span class="mut" title="${INPROG}">IN PROGRESS: not comparable</span>`:`<span class="mut" title="${esc(r.signal&&r.signal.reason||"")}">${r.signal&&r.signal.state&&r.signal.state!=="NONE"?r.signal.state.replace("_"," "):""}</span>`}</td></tr>`}
+  return `<tr${fl?' class="fl"':""}><td>${esc(r.line)}</td><td>${mc}</td><td>${kc}</td><td>${gp}</td><td>${mbPin(r,m)}</td><td>${fl?`<span class="flag" title="${esc(m.calibration==="CALIBRATED"?calLeg("CALIBRATED"):"")}">SIGNAL</span>`:ip?`<span class="mut" title="${INPROG}">IN PROGRESS: not comparable</span>`:`<span class="mut" title="${esc(r.signal&&r.signal.reason||"")}">${r.signal&&r.signal.state&&r.signal.state!=="NONE"?r.signal.state.replace("_"," "):""}</span>`}</td></tr>`}
 function mbMarket(m){
   const all=m.rows||[],rows=all.filter(r=>r.kalshi||r.model&&m.group==="winner"),hid=all.length-rows.length;
   if(!rows.length) return "";
   const idx=new Map(rows.map((r,i)=>[r,i])),sorted=rows.slice().sort((a,b)=>(isFlag(b,m)-isFlag(a,m))||(isFlag(a,m)&&isFlag(b,m)?Math.abs(b.gap_c)-Math.abs(a.gap_c):0)||(idx.get(a)-idx.get(b)));
-  return `<div class="mbm">${esc(m.title)} <span class="pill" title="${esc(m.model_label)}">${esc(m.calibration)}</span>${hid?` <span class="mut">· ${hid} model lines without a Kalshi quote hidden</span>`:""}</div>
+  return `<div class="mbm">${esc(m.title)} <span class="pill" title="${esc(m.model_label)}${calLeg(m.calibration)?" · "+esc(calLeg(m.calibration)):""}">${esc(m.calibration)}</span>${m.calibration==="CALIBRATED"&&calLeg("CALIBRATED")?` <span class="mut" style="font-size:10.5px">${esc(calLeg("CALIBRATED"))}</span>`:""}${hid?` <span class="mut">· ${hid} model lines without a Kalshi quote hidden</span>`:""}</div>
   <table class="mbt"><tr><th>Line</th><th>Model % [95% CI]</th><th>Kalshi bid/ask/mid · age</th><th>Gap c</th><th>Pinnacle devig · age</th><th>Flag</th></tr>${sorted.map(r=>mbRow(r,m)).join("")}</table>`}
 const MG=[["winner","Game winner"],["period_winner","Period winners"],["spread","Spreads"],["total","Totals"],["team_total","Team totals"],["prop","Player props"]];
 function mbBlock(gid){
@@ -233,8 +233,17 @@ function mbBlock(gid){
   for(const [g,t] of MG){const ms=(b.markets||[]).filter(m=>m.group===g).map(mbMarket).join(""); if(!ms) continue;
     h+=g==="prop"||g==="team_total"?det("mb"+gid+g,`${t.toUpperCase()}`,ms):`<div class="sec">${t.toUpperCase()}</div>${ms}`}
   return h}
+const csv=()=>MB&&(MB.calibration_serving||((MB.games||[]).find(g=>g.calibration_serving)||{}).calibration_serving);
+const calLeg=k=>{const c=csv();return c&&c.available&&c.legend&&c.legend[k]?c.legend[k]:""};
+function calServ(){const c=csv(),el=$("#calserv");
+  if(!MB){el.style.display="none";return}el.style.display="";
+  if(!c){el.innerHTML=`<b>Calibration serving:</b> <span class="mut">not present in manual_board.json (labels cannot be explained; treat every row as development grade)</span>`;return}
+  if(!c.available){el.innerHTML=`<b>Calibration serving unavailable:</b> ${esc(c.reason||"no reason given")}`;return}
+  const L=c.legend||{};
+  el.innerHTML=`<b>CALIBRATED:</b> ${esc(L.CALIBRATED||"")}<br><b>FLAT_BASELINE:</b> ${esc(L.FLAT_BASELINE||"")}${c.gate?`<div class="tip" style="margin-top:4px">gate: ${esc(typeof c.gate==="string"?c.gate:JSON.stringify(c.gate))}</div>`:""}`}
 function setDev(v){SHOWDEV=!!v;render()}
 function renderTop(){
+  calServ();
   const rows=[];let hidDev=0;
   if(MB) for(const b of MB.games||[]) for(const m of b.markets||[]) for(const r of m.rows||[]){ if(isFlag(r,m)) rows.push({b,m,r}); else if(rawFlag(r)&&!calOK(m)) hidDev++; }
   rows.sort((x,y)=>Math.abs(y.r.gap_c)-Math.abs(x.r.gap_c));
@@ -242,7 +251,7 @@ function renderTop(){
   <label style="display:block;margin:6px 0;font-size:12px;cursor:pointer"><input type="checkbox" ${SHOWDEV?"checked":""} onchange="setDev(this.checked)"> <b class="amber">development, do not trade</b> <span class="mut">· also show UNCALIBRATED flags (${SHOWDEV?"shown":hidDev+" hidden"}); default off</span></label>`;
   if(!rows.length) h+=`<div class="mut">no signals (need a Kalshi quote ≤ 60 s old and |gap| ≥ ${MB&&MB.threshold_c||6} c on a calibrated or flat-baseline row${hidDev&&!SHOWDEV?"; "+hidDev+" UNCALIBRATED flags hidden":""})</div>`;
   else h+=`<table><tr><th>Game</th><th>Line</th><th>Model % [95% interval]</th><th>Kalshi mid</th><th>Gap c</th><th>Tag</th></tr>`+rows.map(({b,m,r})=>{const mo=r.model;const iv=mo.ci_lo!=null?` <span class="mut">[${(100*mo.ci_lo).toFixed(0)}–${(100*mo.ci_hi).toFixed(0)}]</span>`:` <span class="mut">[no interval]</span>`;
-    return `<tr><td>${b.away} @ ${b.home}</td><td>${esc(m.title)} · ${esc(r.line)}</td><td><b>${(100*mo.p).toFixed(1)}%</b>${iv}</td><td>${r.kalshi.mid_c.toFixed(1)}c</td><td><span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span></td><td>${m.calibration==="UNCALIBRATED"?`<span class="unc">UNCALIBRATED · development, do not trade</span>`:`<span class="pill">${esc(m.calibration)}</span>`}</td></tr>`}).join("")+`</table>`;
+    return `<tr><td>${b.away} @ ${b.home}</td><td>${esc(m.title)} · ${esc(r.line)}</td><td><b>${(100*mo.p).toFixed(1)}%</b>${iv}</td><td>${r.kalshi.mid_c.toFixed(1)}c</td><td><span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span></td><td>${m.calibration==="UNCALIBRATED"?`<span class="unc">UNCALIBRATED · development, do not trade</span>`:`<span class="pill" title="${esc(calLeg(m.calibration))}">${esc(m.calibration)}</span>${m.calibration==="CALIBRATED"&&calLeg("CALIBRATED")?` <span class="mut" style="font-size:10.5px" title="${esc(calLeg("CALIBRATED"))}">${esc(calLeg("CALIBRATED"))}</span>`:""}`}</td></tr>`}).join("")+`</table>`;
   if(MB&&MB.built_utc) h+=`<div class="tip" style="margin-top:6px">board built ${fage(bage())} ago${bage()>30?" (STALE: refresh loop may be stopped, flags need a quote ≤ 60 s old)":""}</div>`;
   $("#sigs").className="sigs"+(rows.length?" on":""); $("#sigs").innerHTML=h;
   const d=MB&&MB.drift; let dh="";

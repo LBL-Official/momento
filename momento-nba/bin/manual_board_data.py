@@ -84,6 +84,7 @@ def main():
         doc["drift"] = sd.panel()
     except Exception as e:
         doc["drift"] = {"available": False, "reason": f"{type(e).__name__}: {e}"}
+    doc["calibration_serving"] = next((g["calibration_serving"] for g in doc["games"] if g.get("calibration_serving")), None)   # same for every game; hoisted for the page
     doc["elapsed_s"] = round(time.time() - t0, 2)
     tmp = OUT.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(doc, separators=(",", ":"), default=str))
