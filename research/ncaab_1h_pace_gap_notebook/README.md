@@ -6,3 +6,9 @@
 - `code/make_notebook.py` regenerates the notebook; execute with `uv run --python 3.12 --with jupyter --with nbconvert --with ipykernel --with pandas --with pyarrow --with plotly --with scipy --with numpy jupyter nbconvert --to notebook --execute --inplace pace_gap_1h.ipynb`.
 - `artifact/` — the interactive page (private Claude artifact) and its JSON data; `code/export_artifact_data.py` rebuilds the JSON.
 Research only; no orders. Entries assume the NO bid fills. Data through 2026-11-27 (885 games, 26 with gap >= 50%).
+
+## Late-game realism and the forward shadow (sections 5g-5l, added 2026-11-29)
+- `code/build_late.py` (archive) and `code/build_late_rec.py` (ladder recorder): strike-level entries at 15/10/5/3 minutes left with bid, ask, mid, spread, forward paths and a print-based fill simulation for a resting NO bid (`data/late_entries/`, `data/late_entries_rec.parquet`).
+- `code/fetch_depth.py` / `attach_depth.py`: S3 5-minute full-depth book checkpoints (L2) joined to the entries (`data/late_depth.parquet`; raw checkpoints in `data/depth/` are not committed, rebuild with `fetch_depth.py`). `code/validate_panel.py`: panel quotes vs the exchange book at checkpoint instants (`data/panel_validation.parquet`).
+- `code/build_endgame.py`, `code/endgame_model.py`: play-by-play state as of each mark and the endgame forecast vs the ladder (`data/endgame_*.parquet`, `endgame_model_summary.json`).
+- `shadow_endgame_v1/`: frozen forward test (SPEC.md, FREEZE.sha256, `score.py`, `forward_score.sh`, `forward/` ledger and running table). No orders.

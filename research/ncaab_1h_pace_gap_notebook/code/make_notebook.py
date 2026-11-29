@@ -293,6 +293,8 @@ for L in (15, 10, 5):
 display(pd.DataFrame(rows)); pd.DataFrame(rows2)
 """)
 
+exec(open(Path(__file__).with_name("new_sections.py")).read(), globals())
+
 md("## 6. Is any of this stable across time? DEV (11-03..11-17), EVAL1 (11-18..23), EVAL2 (recorder 11-26/27)")
 code("""
 rows = []
