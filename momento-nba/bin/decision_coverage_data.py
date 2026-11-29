@@ -18,6 +18,12 @@ MON_GLOB = os.path.join(HOME, "Desktop", "Momento-machine-v1", "docs", "v1", "ev
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "web", "decision_coverage.json")
 NS = 10**9
 LATENCY_S = 30                       # cellrun LATENCY_S: T_d = first_receipt + 30 s
+def n_computed(cnt):
+    """Cells that were computed: FORECAST plus MARKET_INFORMED (L5 route, ADDENDUM_100; Kalshi-derived, excluded from votes but computed, not pending). Unknown status keys are ignored, never an error."""
+    cnt = cnt or {}
+    return (cnt.get("FORECAST", 0) or 0) + (cnt.get("MARKET_INFORMED", 0) or 0)
+
+
 RED_S = 120                          # pending longer than this after T_d -> red
 WINDOW_H = 14                        # games with a trigger in the last 14 h are the current slate
 LIVE_QUIET_S = 2400                  # no trigger for 40 min -> "final?" (heuristic; no game-status feed is read)
@@ -291,7 +297,7 @@ def build(now_ns=None):
             r["first_rev_ns"] = ts
         if r.get("_cts", 0) <= ts:                      # latest revision's counts
             r["_cts"] = ts; r["counts"] = b.get("run_state_counts")
-        fc = (b.get("run_state_counts") or {}).get("FORECAST", 0)
+        fc = n_computed(b.get("run_state_counts"))
         if fc and ts and (r["first_forecast_ns"] is None or ts < r["first_forecast_ns"]):
             r["first_forecast_ns"] = ts                 # a revision with FORECAST cells is also a write of a forecast
     for g in f64s.get("games", []):                    # latest decision per game (slate.json) fills a gap when the jsonl tail has no row yet
@@ -304,7 +310,7 @@ def build(now_ns=None):
         for h in g.get("history") or []:
             hzd[h.get("decision_id")] = {"computed": bool(h.get("complete") and (h.get("n_members") or 0) > 0), "n_members": h.get("n_members")}
         cnt = g.get("run_state_counts") or {}
-        hzd[g.get("decision_id")] = {"computed": (cnt.get("FORECAST", 0) or 0) > 0, "counts": cnt, "latest": True}
+        hzd[g.get("decision_id")] = {"computed": n_computed(cnt) > 0, "counts": cnt, "latest": True}
     for did in (HZ1,):
         for extra in ("slates.jsonl", "forecasts.jsonl"):
             if os.path.exists(os.path.join(did, extra)):
@@ -342,7 +348,7 @@ def build(now_ns=None):
             cnt = (f or {}).get("counts") or {}
             rows.append({"id": t["trigger_id"], "type": t["trigger_type"], "period": t["period"], "clock_ms": t["clock_ms"],
                          "score": [t["score_away"], t["score_home"]], "t_d_ns": t["T_d_ns"],
-                         "mac": {**v["mac"], "recorded": f is not None, "cells": {"forecast": cnt.get("FORECAST", 0), "pending_compute": cnt.get("PENDING_COMPUTE", 0),
+                         "mac": {**v["mac"], "recorded": f is not None, "cells": {"forecast": cnt.get("FORECAST", 0), "market_informed": cnt.get("MARKET_INFORMED", 0), "pending_compute": cnt.get("PENDING_COMPUTE", 0),
                                  "unavailable": cnt.get("UNAVAILABLE", 0), "not_run": cnt.get("NOT_RUN_NOT_RUNNABLE", 0) + cnt.get("NOT_RUN_PENDING_OWNER", 0)},
                                  "first_record_latency_s": round((f["first_rev_ns"] - t["T_d_ns"]) / NS, 1) if f and f.get("first_rev_ns") else None},
                          "hz1": {**v["hz1"], "latest": bool(hh and hh.get("latest")), "cells": (hh or {}).get("counts"), "missing": hh is None and not v["hz1"]["computed"]},
