@@ -59,12 +59,12 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--m);font-size:11px;let
 <main>
 <div class="note"><b>Read this first.</b> Model forecasts for full-game win probability, total and margin, plus player points, rebounds, assists and threes, recorded before the cutoff (tip minus 15 min) by the prospective recorder (ADDENDUM_60). <b>Development-grade, not a trading signal:</b> on development data these models were worse than Kalshi in every scored cell, and no edge is claimed. No Kalshi price is an input here; Kalshi quotes shown beside the model numbers are for comparison only. <b>Quarter and half forecasts are uncalibrated and currently near-flat across games (a flat league-average forecast may do just as well); a calibration study is queued and its result will decide what is shown</b> (Q1 and 1H winner, total and margin from the same engine; no period calibration exists, and there are no team-total forecasts). Kalshi prices are shown for comparison only and are not model inputs; Kalshi winner quotes for games, quarters and halves are not recorded. Lineups are projected from each team's last game, so check injuries before leaning on any player line.</div>
 <div class="mbh">Development-grade model; Kalshi evaluation-only comparison; Pinnacle is the calibration reference; blend weights not supported in-game.</div>
-<div id="sigs"></div><div id="drift"></div>
+<div id="sigs"></div><div id="chain"></div><div id="drift"></div>
 <div class="tabs" id="tabs"></div>
 <div class="grid" id="grid"></div>
 </main>
 <script>
-const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
+const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),SHOWDEV=false,FSRC='mac',CH=null,CHG=null,CHD=null,HZ=null,DF=null,D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
 const pc=x=>(100*x).toFixed(0)+"%",f1=x=>x.toFixed(1);
 const loc=ns=>new Date(ns/1e6).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
 function etDate(g){return g.slate_et||"?"}
@@ -76,6 +76,9 @@ async function load(){
   try{const r5=await fetch("/static/periods_calibrated.json?"+Date.now(),{cache:"no-store"});PC=await r5.json()}catch(e){PC={games:[]}}
   try{const r6=await fetch("/static/fresh64_data.json?"+Date.now(),{cache:"no-store"});F=await r6.json()}catch(e){F={games:{}}}
   try{const r7=await fetch("/static/manual_board.json?"+Date.now(),{cache:"no-store"});MB=await r7.json();MBT=Date.now()}catch(e){MB=null}
+  try{const r8=await fetch("/static/ingame_chain.json?"+Date.now(),{cache:"no-store"});CH=await r8.json()}catch(e){CH=null}
+  try{const r9=await fetch("/static/fresh64_hz1_data.json?"+Date.now(),{cache:"no-store"});HZ=await r9.json()}catch(e){HZ=null}
+  try{const r10=await fetch("/static/drift_families.json?"+Date.now(),{cache:"no-store"});DF=await r10.json()}catch(e){DF=null}
   const slates=[...new Set(D.games.map(etDate))].sort();
   if(!slate||!slates.includes(slate)) slate=slates[0];
   $("#tabs").innerHTML=slates.map(s=>`<button class="${s===slate?'on':''}" data-s="${s}">${s} ET</button>`).join("");
@@ -163,8 +166,14 @@ function periodsBlock(g,full){
 
 /* All 64 M x L cells per game from the fresh64 collector (explicit status; null probability is never filled) + frozen voting block */
 const RS={FORECAST:["","var(--t)"],UNAVAILABLE:["unavail","var(--d)"],NOT_RUN_PENDING_OWNER:["owner","var(--y)"],NOT_RUN_NOT_RUNNABLE:["n/r","var(--r)"],PENDING_COMPUTE:["queued","var(--bl)"]};
+function fsrcToggle(){const hzOk=HZ&&HZ.available!==false&&HZ.games&&Object.keys(HZ.games).length;
+  const b=(k,t,dis)=>`<button class="pill" ${dis?"disabled":""} style="cursor:pointer;background:${FSRC===k?"var(--p2)":"none"};color:${FSRC===k?"var(--t)":"var(--m)"};border-color:${FSRC===k?"var(--bl)":"var(--line)"}" onclick="FSRC='${k}';render();event.stopPropagation()">${t}</button>`;
+  return `<div class="klab" style="margin-top:8px">GRID SOURCE ${b("mac","Mac (local fresh64)")} ${b("hz1","hz-1 shadow")} ${hzOk?`<span class="mut">hz-1 shadow copy synced ${esc(HZ.source_mtime_utc||"?")}</span>`:`<span class="amber">hz-1 shadow not available</span>`}</div>`}
 function gridBlock(gid,g){
-  const f=(F.games||{})[gid]; if(!f||!f.cells||!f.cells.length) return "";
+  const isHz=FSRC==="hz1"; const SRCF=isHz?HZ:F;
+  const f=((SRCF&&SRCF.games)||{})[gid];
+  if(isHz&&(!f||!f.cells||!f.cells.length)) return `<div class="sec">64-CELL GRID · hz-1 SHADOW</div>${fsrcToggle()}<div class="pend">hz-1 shadow not available${HZ&&HZ.available===false?" ("+esc(HZ.reason||"")+")":" for this game"}. This is a shadow run, not the release.</div>`;
+  if(!f||!f.cells||!f.cells.length) return "";
   const by={}; f.cells.forEach(c=>{by[c.c]=c});
   const Ms=[1,2,3,4,5,6,7,8],Ls=[1,2,3,4,5,6,7,8];
   const cell=(m,l)=>{const c=by["M"+m+"xL"+l]; if(!c) return `<td class="mut" title="no row">–</td>`;
@@ -174,14 +183,16 @@ function gridBlock(gid,g){
   const v=f.vote||{}, rules=Object.entries(v.rules||{});
   const vt=`<table><tr><th>Vote rule (frozen weights)</th><th>Status</th><th>${g.home} win %</th><th>Members</th></tr>`+rules.map(([n,r])=>`<tr><td><b>${n}</b>${n===v.primary?` <span class="pill">primary display</span>`:""}</td><td class="mut">${r.status||""}</td><td>${r.p==null?"–":pc(r.p)}</td><td>${r.n}</td></tr>`).join("")+`</table>`;
   const cnt=Object.entries(f.counts||{}).map(([k,n])=>k.replace("NOT_RUN_","")+" "+n).join(" · ");
-  return `<div class="sec">64-CELL GRID · checkpoint ${f.trigger||"?"} (period ${f.period||"?"}) · ${cnt}</div><div class="klab">Collector: fresh64 (ADDENDUM_71/72). "unavail" = the cell could not run for this game (reason on hover); "owner" = needs an owner decision (L5 uses a Kalshi quote); "n/r" = not runnable; "D" = degraded route. A cell with no forecast shows no probability and is never filled. ${v.claim||""}</div>`+t+vt;
+  return `<div class="sec">64-CELL GRID · ${isHz?"hz-1 SHADOW RUN (not the release) · ":""}checkpoint ${f.trigger||"?"} (period ${f.period||"?"}) · ${cnt}</div><div class="klab">Collector: fresh64 (ADDENDUM_71/72). "unavail" = the cell could not run for this game (reason on hover); "owner" = needs an owner decision (L5 uses a Kalshi quote); "n/r" = not runnable; "D" = degraded route. A cell with no forecast shows no probability and is never filled. ${v.claim||""}</div>`+fsrcToggle()+(isHz?`<div class="note" style="margin:8px 0 0"><b>hz-1 shadow run.</b> Read-only copy of another machine's cell run; it is not the release and not the Mac collector. Compare cells only as a cross-check.</div>`:"")+t+vt;
 }
 /* ---- MANUAL BOARD (bin/manual_board_data.py -> manual_board.json; logic from Master slate_manual/slate_pinnacle/slate_drift, read-only) ---- */
 const esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function det(id,title,html){if(!html)return "";return `<details data-d="${id}"${DT.has(id)?" open":""} ontoggle="this.open?DT.add(this.dataset.d):DT.delete(this.dataset.d)"><summary>${title}</summary>${html}</details>`}
 const bage=()=>MB&&MB.built_utc?Math.max(0,(Date.now()-Date.parse(MB.built_utc))/1000):0;
 const rAge=r=>r.kalshi&&r.kalshi.age_s!=null?r.kalshi.age_s+bage():null;
-const isFlag=r=>!!(r.signal&&r.signal.flag)&&rAge(r)!=null&&rAge(r)<=60;
+const calOK=m=>m&&(m.calibration==="CALIBRATED"||m.calibration==="FLAT_BASELINE");
+const rawFlag=r=>!!(r.signal&&r.signal.flag)&&rAge(r)!=null&&rAge(r)<=60;
+const isFlag=(r,m)=>rawFlag(r)&&(SHOWDEV||calOK(m));
 const sg=x=>(x>0?"+":"")+x.toFixed(1);
 function mbPin(r,m){const p=r.pinnacle; if(!p) return `<span class="mut">—</span>`;
   if(!p.available) return p.p_stale!=null?`<span class="mut" title="${esc(p.reason)}">stale ${pc(p.p_stale)} · ${fage(p.age_s+bage())}</span>`:`<span class="mut" title="${esc(p.reason)}">—</span>`;
@@ -189,7 +200,7 @@ function mbPin(r,m){const p=r.pinnacle; if(!p) return `<span class="mut">—</sp
   if(p.model_minus_pin_c!=null) h+=`<span class="k">model−Pin ${sg(p.model_minus_pin_c)}c</span>`;
   const b=p.blend; if(b){ if(b.shown) h+=`<span class="k st" title="${esc(b.text)}">blend ${(100*b.p).toFixed(1)}% · λ ${b.lam.toFixed(2)} CI [${b.ci95?b.ci95[0].toFixed(2)+", "+b.ci95[1].toFixed(2):"—"}] n ${b.n_games}${b.ci_includes_zero?" · not supported":""}</span>`; else h+=`<span class="k mut" title="${esc(b.text)}">${b.status==="LAMBDA_0"?"lambda 0 (no blend)":"NO_LAMBDA"}</span>`}
   return h}
-function mbRow(r,m){const mo=r.model,k=r.kalshi,fl=isFlag(r),ag=rAge(r);
+function mbRow(r,m){const mo=r.model,k=r.kalshi,fl=isFlag(r,m),ag=rAge(r);
   const mc=mo?`<b>${(100*mo.p).toFixed(1)}%</b>${mo.ci_lo!=null?` <span class="mut">[${(100*mo.ci_lo).toFixed(0)}–${(100*mo.ci_hi).toFixed(0)}]</span>`:""}${m.calibration==="UNCALIBRATED"?`<span class="unc" title="empirical frequency, no calibration exists">UNCAL</span>`:m.calibration==="FLAT_BASELINE"?`<span class="unc">FLAT</span>`:""}`:`<span class="mut" title="${esc(r.no_model_reason)}">no model output</span>`;
   const kc=k?`${k.bid_c==null?"–":k.bid_c}/${k.ask_c==null?"–":k.ask_c}/${k.mid_c==null?"–":k.mid_c.toFixed(1)} <span class="${ag>60?"amber":"mut"}">${fage(ag)}${ag>60?" STALE":""}</span>`:`<span class="mut">no quote</span>`;
   const gp=r.gap_c==null?`<span class="mut">–</span>`:`<span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span>`;
@@ -197,7 +208,7 @@ function mbRow(r,m){const mo=r.model,k=r.kalshi,fl=isFlag(r),ag=rAge(r);
 function mbMarket(m){
   const all=m.rows||[],rows=all.filter(r=>r.kalshi||r.model&&m.group==="winner"),hid=all.length-rows.length;
   if(!rows.length) return "";
-  const idx=new Map(rows.map((r,i)=>[r,i])),sorted=rows.slice().sort((a,b)=>(isFlag(b)-isFlag(a))||(idx.get(a)-idx.get(b)));
+  const idx=new Map(rows.map((r,i)=>[r,i])),sorted=rows.slice().sort((a,b)=>(isFlag(b,m)-isFlag(a,m))||(isFlag(a,m)&&isFlag(b,m)?Math.abs(b.gap_c)-Math.abs(a.gap_c):0)||(idx.get(a)-idx.get(b)));
   return `<div class="mbm">${esc(m.title)} <span class="pill" title="${esc(m.model_label)}">${esc(m.calibration)}</span>${hid?` <span class="mut">· ${hid} model lines without a Kalshi quote hidden</span>`:""}</div>
   <table class="mbt"><tr><th>Line</th><th>Model % [95% CI]</th><th>Kalshi bid/ask/mid · age</th><th>Gap c</th><th>Pinnacle devig · age</th><th>Flag</th></tr>${sorted.map(r=>mbRow(r,m)).join("")}</table>`}
 const MG=[["winner","Game winner"],["period_winner","Period winners"],["spread","Spreads"],["total","Totals"],["team_total","Team totals"],["prop","Player props"]];
@@ -208,32 +219,79 @@ function mbBlock(gid){
   if(!b.available) return `<div class="sec">MANUAL BOARD</div><div class="pend">${esc(b.reason||"board unavailable")}</div>`;
   const kq=b.kalshi||{},pn=b.pinnacle||{};
   let h=`<div class="sec">MANUAL BOARD · built ${fage(bage())} ago · Kalshi newest receipt ${esc(kq.newest_receipt_utc||"–")} · Pinnacle ${pn.available?`${esc(pn.snapshot_kind)} snapshot ${fage(pn.age_s+bage())} old`:esc(pn.reason||"unavailable")}</div>
-  <div class="klab">Gap = model − Kalshi mid in cents; SIGNAL at |gap| ≥ ${b.threshold_c} c with a quote ≤ 60 s old (manual review, not an edge claim); UNCAL = uncalibrated engine output; Pinnacle devig only at exactly matching full-game lines.</div>`;
+  <div class="klab">Gap = model − Kalshi mid in cents; SIGNAL at |gap| ≥ ${b.threshold_c} c with a quote ≤ 60 s old (manual review, not an edge claim); flags shown only for CALIBRATED / FLAT_BASELINE rows unless the development toggle (top) is on; UNCAL = uncalibrated engine output; Pinnacle devig only at exactly matching full-game lines.</div>`;
   for(const [g,t] of MG){const ms=(b.markets||[]).filter(m=>m.group===g).map(mbMarket).join(""); if(!ms) continue;
     h+=g==="prop"||g==="team_total"?det("mb"+gid+g,`${t.toUpperCase()}`,ms):`<div class="sec">${t.toUpperCase()}</div>${ms}`}
   return h}
+function setDev(v){SHOWDEV=!!v;render()}
 function renderTop(){
-  const rows=[];
-  if(MB) for(const b of MB.games||[]) for(const m of b.markets||[]) for(const r of m.rows||[]) if(isFlag(r)) rows.push({b,m,r});
+  const rows=[];let hidDev=0;
+  if(MB) for(const b of MB.games||[]) for(const m of b.markets||[]) for(const r of m.rows||[]){ if(isFlag(r,m)) rows.push({b,m,r}); else if(rawFlag(r)&&!calOK(m)) hidDev++; }
   rows.sort((x,y)=>Math.abs(y.r.gap_c)-Math.abs(x.r.gap_c));
-  let h=`<div class="sec" style="margin-top:0">SIGNALS</div>`;
-  if(!rows.length) h+=`<div class="mut">no signals (no fresh Kalshi quotes or no gap >= 6c)</div>`;
-  else h+=`<table><tr><th>Game</th><th>Line</th><th>Model %</th><th>Kalshi mid</th><th>Gap c</th><th>Tag</th></tr>`+rows.map(({b,m,r})=>`<tr><td>${b.away} @ ${b.home}</td><td>${esc(m.title)} · ${esc(r.line)}</td><td><b>${(100*r.model.p).toFixed(1)}%</b></td><td>${r.kalshi.mid_c.toFixed(1)}c</td><td><span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span></td><td>${m.calibration==="UNCALIBRATED"?`<span class="unc">UNCALIBRATED</span>`:""}</td></tr>`).join("")+`</table>`;
+  let h=`<div class="sec" style="margin-top:0">SIGNALS · ranked by |gap| · CALIBRATED and FLAT_BASELINE rows only</div>
+  <label style="display:block;margin:6px 0;font-size:12px;cursor:pointer"><input type="checkbox" ${SHOWDEV?"checked":""} onchange="setDev(this.checked)"> <b class="amber">development, do not trade</b> <span class="mut">· also show UNCALIBRATED flags (${SHOWDEV?"shown":hidDev+" hidden"}); default off</span></label>`;
+  if(!rows.length) h+=`<div class="mut">no signals (need a Kalshi quote ≤ 60 s old and |gap| ≥ ${MB&&MB.threshold_c||6} c on a calibrated or flat-baseline row${hidDev&&!SHOWDEV?"; "+hidDev+" UNCALIBRATED flags hidden":""})</div>`;
+  else h+=`<table><tr><th>Game</th><th>Line</th><th>Model % [95% interval]</th><th>Kalshi mid</th><th>Gap c</th><th>Tag</th></tr>`+rows.map(({b,m,r})=>{const mo=r.model;const iv=mo.ci_lo!=null?` <span class="mut">[${(100*mo.ci_lo).toFixed(0)}–${(100*mo.ci_hi).toFixed(0)}]</span>`:` <span class="mut">[no interval]</span>`;
+    return `<tr><td>${b.away} @ ${b.home}</td><td>${esc(m.title)} · ${esc(r.line)}</td><td><b>${(100*mo.p).toFixed(1)}%</b>${iv}</td><td>${r.kalshi.mid_c.toFixed(1)}c</td><td><span class="gp ${r.gap_c>0?"pos":"neg"}">${sg(r.gap_c)}</span></td><td>${m.calibration==="UNCALIBRATED"?`<span class="unc">UNCALIBRATED · development, do not trade</span>`:`<span class="pill">${esc(m.calibration)}</span>`}</td></tr>`}).join("")+`</table>`;
   if(MB&&MB.built_utc) h+=`<div class="tip" style="margin-top:6px">board built ${fage(bage())} ago${bage()>30?" (STALE: refresh loop may be stopped, flags need a quote ≤ 60 s old)":""}</div>`;
   $("#sigs").className="sigs"+(rows.length?" on":""); $("#sigs").innerHTML=h;
   const d=MB&&MB.drift; let dh="";
   if(d&&d.available){const a=d.all.percentiles,sl=d.closure_slope;
-    dh=`<div class="sec" style="margin-top:0">DRIFT-LAG · Kalshi mid move toward the model after an in-game checkpoint</div>
+    dh=`<div class="sec" style="margin-top:0">DRIFT-LAG · Kalshi mid move toward the model after an in-game checkpoint · GAME WINNER ONLY</div>
     <div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"><div><small>n (${d.n_games} games)</small><span>${d.n}</span></div><div><small>horizon</small><span>${d.horizon_s} s</span></div><div><small>p25 / p50 / p75 (c)</small><span>${a.p25} / ${a.p50} / ${a.p75}</span></div><div><small>closure slope</small><span>${sl}</span></div><div><small>gap ≥ 6c: n, p50</small><span>${d.gap_ge_6c.n}, ${d.gap_ge_6c.percentiles.p50}</span></div></div>
-    <div class="tip" style="margin-top:6px">${Math.abs(sl)<0.02?"closure about 0: no measurable closure of the gap in the window. ":""}${esc(d.label)} ${esc(d.scope)}.</div>`}
+    <div class="tip" style="margin-top:6px"><b class="amber">This does not cover other markets.</b> It is measured only for the game-winner mid at in-game timeouts (periods 2 and 3); spreads, totals, team totals, props and period markets have no toward-model drift data. ${Math.abs(sl)<0.02?"Closure about 0: no measurable closure of the gap in the window. ":""}${esc(d.label)} ${esc(d.scope)}.</div>`}
   else if(d) dh=`<div class="sec" style="margin-top:0">DRIFT-LAG</div><div class="mut">unavailable: ${esc(d.reason)}</div>`;
+  dh+=driftFam();
   $("#drift").className=dh?"sigs":""; $("#drift").innerHTML=dh;
+  chainPanel();
+}
+function driftFam(){
+  if(!DF||!DF.families) return `<div class="tip" style="margin-top:8px">Per-family drift view: drift_families.json not available (run bin/drift_families_data.py). Every family other than the game winner has <b>no drift data</b>.</div>`;
+  const rs=DF.families.slice().sort((a,b)=>(!!b.abs_move_c-!!a.abs_move_c)||a.family.localeCompare(b.family));
+  const t=`<table><tr><th>Family</th><th>Toward-model drift</th><th>Quote-mid |move| over ~${DF.horizon_s} s: p50 / p75 / p90 / p99 (c)</th><th>pairs</th><th>markets</th></tr>`+rs.map(r=>{const m=r.abs_move_c;
+    return `<tr><td><b>${esc(r.family)}</b></td><td>${r.toward_model_drift?esc(r.toward_model_drift):`<span class="mut">no drift data</span>`}</td><td>${m?`${m.p50} / ${m.p75} / ${m.p90} / ${m.p99}`:`<span class="mut">no drift data (no quote pairs ~${DF.horizon_s} s apart)</span>`}</td><td>${r.n_pairs}</td><td>${r.n_markets}</td></tr>`}).join("")+`</table>`;
+  return det("driftfam",`PER-FAMILY VIEW · ${rs.filter(r=>r.abs_move_c).length} of ${rs.length} families have a computable quote-move statistic; none has toward-model drift except the game winner`,
+    `<div class="tip" style="margin-top:6px">${esc(DF.label)} Built ${esc(DF.built_utc)} from ${esc(DF.source)}.</div>`+t);
+}
+/* ---- IN-GAME LINE CHAIN (bin/ingame_chain_data.py -> ingame_chain.json; ADDENDUM_75; UNCALIBRATED) ---- */
+const gname=gid=>{const g=D&&D.games.find(x=>x.gid===gid);return g?g.away+" @ "+g.home:gid};
+function ladTbl(title,lad,unit){
+  if(!lad||!lad.lines) return `<div><div class="klab">${title}</div><div class="pend" style="padding:6px 0">not available for this decision</div></div>`;
+  const rs=lad.lines.map((x,i)=>[x,lad.p_over[i]]);
+  const mid=rs.reduce((b,r)=>Math.abs(r[1]-.5)<Math.abs(b[1]-.5)?r:b,rs[0]);
+  return `<div><div class="klab">${title} · mean ${lad.mean} · sd ${lad.sd} · n ${lad.n}</div><div style="max-height:300px;overflow:auto"><table class="mbt"><tr><th>${unit}</th><th>P(over) <span class="unc">UNCAL</span></th></tr>`+rs.map(r=>`<tr${r===mid?' class="fl"':""}><td><b>${r[0]}</b></td><td>${(100*r[1]).toFixed(1)}%</td></tr>`).join("")+`</table></div></div>`;
+}
+const dlab=(d,i)=>{const s=d.state||{};return `${i+1}. ${d.trigger_type} · ${s.period?PN(s.period):"?"} ${s.clock_s!=null?Math.floor(s.clock_s/60)+":"+String(Math.round(s.clock_s%60)).padStart(2,"0"):""} · ${s.away??"?"}–${s.home??"?"}${d.status!=="LADDER"?" · "+esc(d.status):""}`};
+function selChain(g,i){CHG=g;CHD=i;chainSig=null;chainPanel()}
+let chainSig=null;
+function chainPanel(){
+  const el=$("#chain"); if(!el) return;
+  const sig=JSON.stringify([CH&&CH.built_utc,CH&&CH.games&&CH.games.length,CHG,CHD,!!D]); if(sig===chainSig&&el.innerHTML) return; chainSig=sig;
+  if(!CH||!CH.games){el.className="";el.innerHTML="";return}
+  const NA=`<div class="tip" style="margin-top:8px"><b class="amber">Not available:</b> every ladder here is UNCALIBRATED (raw engine paths, K≈400, no calibration layer, no dev-season replay study): a probability shown is NOT a calibrated probability of that line and not a trading signal. No Kalshi in-game lines are joined on this view. No outcomes are read. No edge is claimed. Only timeout, END_Q1–Q3 and halftime decisions recorded since the recorder started are listed (no history before that, no team totals).</div>`;
+  const c=CH.chain||{},cov=CH.coverage||{};
+  let h=`<div class="sec" style="margin-top:0">IN-GAME LINE CHAIN · <span class="unc" style="margin-left:0">UNCALIBRATED</span> · chain ${c.verified?"verified":"NOT verified"} (${c.n} rows) · built ${esc(CH.built_utc||"")}${cov.ladders!=null?` · ${cov.ladders} ladders, ${cov.skips_total||0} skips`:""}</div>`;
+  if(!CH.games.length){el.className="sigs";el.innerHTML=h+`<div class="mut" style="margin-top:6px">no in-game decisions recorded yet</div>`+NA;return}
+  if(!CHG||!CH.games.find(x=>x.game_id===CHG)){CHG=CH.games[0].game_id;CHD=null}
+  const g=CH.games.find(x=>x.game_id===CHG),ds=g.decisions;
+  if(CHD==null||CHD>=ds.length) CHD=ds.length-1;
+  const btn=(on,txt,fn)=>`<button class="pill" style="cursor:pointer;margin:2px 4px 2px 0;background:${on?"var(--p2)":"none"};color:${on?"var(--t)":"var(--m)"};border-color:${on?"var(--bl)":"var(--line)"}" onclick="${fn}">${txt}</button>`;
+  h+=`<div style="margin-top:6px">`+CH.games.map(x=>btn(x.game_id===CHG,`${esc(gname(x.game_id))} (${x.decisions.length})`,`selChain('${x.game_id}',null)`)).join("")+`</div>`;
+  h+=`<div class="klab">TIMELINE · ${ds.length} decisions (timeouts, END_Q1–Q3, halftime), oldest first</div><div>`+ds.map((d,i)=>btn(i===CHD,esc(dlab(d,i)),`selChain('${g.game_id}',${i})`)).join("")+`</div>`;
+  const d=ds[CHD],L=d.ladders,s=d.state||{};
+  h+=`<div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))"><div><small>decision time (UTC)</small><span>${d.T_d_ns?new Date(d.T_d_ns/1e6).toISOString().slice(11,19):"–"}</span></div><div><small>score ${gname(g.game_id)}</small><span>${s.away??"–"}–${s.home??"–"}</span></div><div><small>period / clock</small><span>${s.period?PN(s.period):"–"} ${s.clock_s!=null?Math.floor(s.clock_s/60)+":"+String(Math.round(s.clock_s%60)).padStart(2,"0"):""}</span></div><div><small>trigger</small><span>${esc(d.trigger_type)}</span></div></div>`;
+  if(!L) h+=`<div class="pend">no ladder for this decision: ${esc(d.status)} ${esc(d.reason||"")}</div>`;
+  else{const cp="Q"+L.period==="Qundefined"?"current period":PN(L.period),np=L.next_period?PN(L.next_period):"next period";
+    h+=`<div class="sec">TOTAL ladders · P(total over line) · UNCALIBRATED</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${ladTbl("Full game total",L.game_total,"line")}${ladTbl(cp+" total (current period)",L.period_total,"line")}${ladTbl(np+" total (next period)",L.next_period_total,"line")}</div>
+    <div class="sec">MARGIN ladders · P(home − away over line; home = ${g.game_id?esc((gname(g.game_id).split(" @ ")[1])||"home"):"home"}) · UNCALIBRATED</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">${ladTbl("Full game margin",L.game_margin,"line")}${ladTbl(cp+" margin (current period)",L.period_margin,"line")}${ladTbl(np+" margin (next period)",L.next_period_margin,"line")}</div>
+    <div class="tip" style="margin-top:6px">Lines are half-integers, shown within ±12 of each ladder's mean (full ladders are in the store). Highlighted row = line nearest 50%.</div>`}
+  el.className="sigs";el.innerHTML=h+`<div class="tip" style="margin-top:6px">${esc(CH.label||"")}</div>`+NA;
 }
 function tabs(){document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.s===slate))}
 function card(g){
   const head=`<div class="hd"><span class="tm">${g.away} <span class="mut">@</span> ${g.home}</span><span class="tip">${g.ready?"tip "+loc(g.tip_ns):"forecast due before "+g.cutoff_pacific.slice(11,16)+" PT cutoff"}</span></div>`;
   if(!g.ready){const pd=PD(g.gid),op=open===g.gid;
-    return `<div class="card${op?" open":""}"${(pd||(F.games||{})[g.gid]||MB)?` data-g="${g.gid}"`:""}>${head}<div class="pend">Full-game forecast not recorded yet (the recorder runs each game about 60 minutes before tip).</div>${liveBlock(g,op)}${op?mbBlock(g.gid):""}${op?gridBlock(g.gid,g):""}${op?det('per'+g.gid,'DETAIL · quarter and half forecasts (old view)',periodsBlock(g,true)):periodsBlock(g,false)}${pd&&!op?`<div class="tip" style="margin-top:8px">Click for quarter and half detail</div>`:""}${op?`<div style="margin-top:10px"><button class="pill" style="cursor:pointer;background:none;color:var(--m)" onclick="open=null;render();event.stopPropagation()">Close</button></div>`:""}</div>`}
+    return `<div class="card${op?" open":""}"${(pd||(F.games||{})[g.gid]||(HZ&&HZ.games&&HZ.games[g.gid])||MB)?` data-g="${g.gid}"`:""}>${head}<div class="pend">Full-game forecast not recorded yet (the recorder runs each game about 60 minutes before tip).</div>${liveBlock(g,op)}${op?mbBlock(g.gid):""}${op?gridBlock(g.gid,g):""}${op?det('per'+g.gid,'DETAIL · quarter and half forecasts (old view)',periodsBlock(g,true)):periodsBlock(g,false)}${pd&&!op?`<div class="tip" style="margin-top:8px">Click for quarter and half detail</div>`:""}${op?`<div style="margin-top:10px"><button class="pill" style="cursor:pointer;background:none;color:var(--m)" onclick="open=null;render();event.stopPropagation()">Close</button></div>`:""}</div>`}
   const ph=g.p_home, isOpen=open===g.gid;
   const body=`${head}
   <div class="bar"><i style="width:${100*(1-ph)}%;background:var(--bl)"></i><i style="width:${100*ph}%;background:var(--g)"></i></div>
