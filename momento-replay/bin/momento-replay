@@ -1,0 +1,9 @@
+#!/bin/bash
+# MOMENTO REPLAY launcher: http://127.0.0.1:3781 (read-only on archives; simulation only; places NO orders)
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$HERE/../graphento/backend/.venv/bin/python"
+case "${1:-start}" in
+  stop) lsof -nP -tiTCP:3781 -sTCP:LISTEN | xargs kill 2>/dev/null; echo stopped ;;
+  test) exec "$PY" -m pytest -q "$HERE/tests" ;;
+  *) exec "$PY" "$HERE/server.py" ;;
+esac
