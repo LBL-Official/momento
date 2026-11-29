@@ -110,5 +110,69 @@ def group_status(fr):
     """Label per board group for pages/briefs: what is CALIBRATED, what is FLAT_BASELINE, what has no calibration yet."""
     g = fr["gate"] if fr else {}
     s = {k: ("CALIBRATED" if v == "calibrated" else "FLAT_BASELINE") for k, v in g.items()}
-    s.update({"props_pts_reb_ast_3pt": "UNCALIBRATED (no ADDENDUM yet: per-player dev study pending)", "pra_stl_blk_stock": "NO_MODEL"})
+    pf = load_props_frozen()
+    ps = props_group_status(pf) if pf else {}
+    s.update({"props_pts_reb_ast_3pt": ("; ".join(f"{k}={v}" for k, v in ps.items()) if ps else "UNCALIBRATED (no props frozen file)"), "pra_stl_blk_stock": "NO_MODEL"})
     return s
+
+
+# ---------------------------------------------------------------------------------------------------------------- ADDENDUM_94 player props (pts, reb, ast, fg3m)
+PROPS_FROZEN = os.environ.get("PROPS_FROZEN", os.path.join(ARCH, "props_cal", "PROPS_FROZEN_v1.json"))
+PROP_STATS = ("pts", "reb", "ast", "fg3m")
+PLAB = {"calibrated": "CALIBRATED", "baseline": "BASELINE", "uncal": "UNCALIBRATED"}
+PNOTE = {"calibrated": "calibrated: frozen dev-fitted recalibration of the props model beat the player season-to-date baseline on strictly later dev test games (ADDENDUM_94 gate); conditional on the player playing; the recalibration itself moves Brier by under 0.0002 versus the raw model (the gain is the model over the baseline); development-grade, not an edge claim",
+         "baseline": "player season-to-date rate baseline: the recalibrated props model did not beat it on dev test games (ADDENDUM_94), so the baseline is served; conditional on the player playing",
+         "uncal": "uncalibrated props model: the recalibration did not beat the season-to-date baseline on dev test games (ADDENDUM_94) and the model was no worse than the baseline on train; not calibrated; conditional on the player playing"}
+
+
+def load_props_frozen(path=PROPS_FROZEN):
+    try:
+        f = json.load(open(path))
+    except (OSError, ValueError):
+        return None
+    if f.get("schema") != "props_frozen_v1" or str(f.get("addendum", "UNREGISTERED")).startswith("UNREGISTERED"):
+        return None
+    return f
+
+
+def _tier(mu, edges):
+    return sum(1 for e in edges if mu >= e)
+
+
+def _pbucket(fr, stat, k):
+    g = fr["grid"][stat]; kk = min(max(int(k), g[0]), g[-1]); return fr["bucket"][stat][str(kk)]
+
+
+def _pcal(fr, stat, k, p):
+    """frozen shrunk recalibration (logit scale): bucket intercept + (1+d)*logit."""
+    eps = fr["eps"]; z = _logit(min(max(p, eps), 1 - eps)); m = fr["params"][stat][fr["served_member"]]
+    return _sig(z + m["a"][_pbucket(fr, stat, k)] + m["d"] * z)
+
+
+def _pbase(fr, stat, k, mu_min, std_games=None, std_hits=None):
+    """season-to-date baseline: (hits + m*prior)/(games + m); prior = frozen train league rate of the minutes tier. Without season-to-date counts it is the tier prior alone (flagged)."""
+    g = fr["grid"][stat]; kk = str(min(max(int(k), g[0]), g[-1])); b = fr["baseline"]
+    prior = b["prior"][stat][kk][_tier(mu_min, b["prior_tier_edges"])]
+    if std_games is None or std_hits is None:
+        return prior, False
+    return (std_hits + b["m"] * prior) / (std_games + b["m"]), True
+
+
+def serve_prop(fr, stat, k, p_model, mu_min=None, std_games=None, std_hits=None):
+    """One prop P(X >= k | player plays). p_model = survival from the props model draws (props.model, frozen PARAMS_v1) for threshold k.
+    Returns {"label","served","p","p_model_raw","note"}; the served variant is the frozen per-stat gate outcome (ADDENDUM_94). No frozen file -> the raw model, UNCALIBRATED.
+    When the served variant is the baseline, std_games/std_hits (the player's prior played games this season and how many reached k) are needed; if absent the tier prior is returned and flagged."""
+    raw = None if p_model is None else round(float(p_model), 5)
+    if not fr or stat not in PROP_STATS or fr["gate"].get(stat) is None:
+        return {"label": PLAB["uncal"], "served": "uncal", "p": raw, "p_model_raw": raw, "note": "no registered props calibration: raw model, not calibrated; conditional on the player playing"}
+    served = fr["gate"][stat]["served"]
+    if served == "shrunk" and p_model is not None:
+        return {"label": PLAB["calibrated"], "served": "calibrated", "p": round(_pcal(fr, stat, k, float(p_model)), 5), "p_model_raw": raw, "note": PNOTE["calibrated"]}
+    if served == "baseline" and mu_min is not None:
+        p, full = _pbase(fr, stat, k, float(mu_min), std_games, std_hits)
+        return {"label": PLAB["baseline"], "served": "baseline", "p": round(p, 5), "p_model_raw": raw, "note": PNOTE["baseline"] + ("" if full else " (no season-to-date counts supplied: minutes-tier prior only)")}
+    return {"label": PLAB["uncal"], "served": "uncal", "p": raw, "p_model_raw": raw, "note": PNOTE["uncal"]}
+
+
+def props_group_status(fr):
+    return {s: (PLAB.get({"shrunk": "calibrated"}.get(v["served"], v["served"]), "UNCALIBRATED")) for s, v in (fr["gate"].items() if fr else [])}
