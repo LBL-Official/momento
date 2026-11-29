@@ -27,4 +27,20 @@ s = dc.summarize(vs)
 assert s["seen"] == 4 and s["computed"] == 3 and s["lat_mac"] == {"n": 3, "median_s": 20.0, "max_s": 90.0}
 assert s["lat_chain"]["max_s"] == 180.0 and s["oldest_pending_s"] == 400.0 and s["compute_pending"] == 1 and s["red"]
 assert dc.summarize([])["oldest_pending_s"] is None and dc.lat_stats([None]) == {"n": 0, "median_s": None, "max_s": None}
+# observer-based: events win over write time; hz-1 earliest; baseline-only hz1 = computed without time
+v = dc.decision_view(d, {"first_forecast_ns": T + 400 * NS}, None, None, T + 500 * NS, {"mac": T + 90 * NS, "hz1": T + 60 * NS})
+assert v["mac"]["latency_s"] == 90.0 and v["mac"]["source"] == "observer" and v["hz1"]["latency_s"] == 60.0 and v["earliest"] == "hz1" and v["compute"]["latency_s"] == 60.0
+v = dc.decision_view(d, {"first_forecast_ns": T + 40 * NS}, {"computed": True}, None, T + 500 * NS, {})
+assert v["mac"]["source"] == "write_time" and v["earliest"] == "mac" and v["hz1"]["computed"] and v["hz1"]["state"] == "PENDING" and v["hz1"]["latency_s"] is None
+v = dc.decision_view(d, None, None, None, T + 100 * NS, {"hz1": T + 80 * NS}); assert v["earliest"] == "hz1" and not v["red"] and v["mac"]["state"] == "PENDING"
+s = dc.summarize([dc.decision_view(d, None, None, None, T + 500 * NS, {"mac": T + x * NS, "hz1": T + (x + 20) * NS}) for x in (10, 30, 50)])
+assert s["lat_hz1"] == {"n": 3, "median_s": 50.0, "max_s": 70.0} and s["lat_mac"]["median_s"] == 30.0
+# read_observer: baseline ignored for latency, first non-baseline wins
+import json, tempfile
+f = tempfile.mktemp(); open(f, "w").write("\n".join(json.dumps(r) for r in [
+  {"event": "FIRST_FORECAST", "host": "mac", "decision_id": "a", "baseline": True, "ts_ns": 5},
+  {"event": "FIRST_FORECAST", "host": "hz1", "decision_id": "a", "ts_ns": 9}, {"event": "FIRST_FORECAST", "host": "hz1", "decision_id": "a", "ts_ns": 7},
+  {"event": "SEEN", "host": "mac", "decision_id": "a", "ts_ns": 1}]) + "\n")
+o = dc.read_observer({"a"}, f)["a"]; os.remove(f)
+assert o == {"mac_base": True, "hz1": 7}, o
 print("tests ok")

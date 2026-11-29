@@ -40,30 +40,42 @@ def lat_stats(vals):
     return {"n": len(v), "median_s": round(statistics.median(v), 1) if v else None, "max_s": round(max(v), 1) if v else None}
 
 
-def decision_view(d, f64, hz, ch, now_ns):
-    """d: trigger dict (T_d_ns). f64: {'first_forecast_ns','first_rev_ns','counts'} or None. hz: {'computed':bool,...} or None. ch: {'recorded_at_ns','status','reason'} or None.
-    A decision is PENDING overall when neither host has FORECAST cells; chain is judged separately; red when either is pending > RED_S."""
+def decision_view(d, f64, hz, ch, now_ns, obs=None):
+    """d: trigger dict (T_d_ns). f64: {'first_forecast_ns',...} or None (old write-time method, fallback only). hz: {'computed':bool} or None.
+    obs: {'mac': ts_ns|None, 'hz1': ts_ns|None} = first non-baseline FIRST_FORECAST events of the forecast observer (10 s polling; hz-1 ~30 s resolution).
+    Mac time = observer event, else the fresh64 write time (decisions older than the observer). A decision is PENDING overall when neither host has FORECAST cells."""
+    obs = obs or {}
     t = d["T_d_ns"]
-    mac = classify(t, (f64 or {}).get("first_forecast_ns"), now_ns)
+    mac_ns = obs.get("mac") if obs.get("mac") is not None else (f64 or {}).get("first_forecast_ns")
+    mac = classify(t, mac_ns, now_ns)
+    mac["source"] = "observer" if obs.get("mac") is not None else ("write_time" if mac_ns is not None else None)
     chain = classify(t, (ch or {}).get("recorded_at_ns"), now_ns)
-    hz_done = bool(hz and hz.get("computed"))
-    # earliest host: hz-1 has no write times, so it can only be named when Mac has no forecast
-    if mac["state"] == "DONE":
+    hz_ns = obs.get("hz1")
+    hz1 = classify(t, hz_ns, now_ns)
+    hz_done = bool(hz_ns is not None or (hz and hz.get("computed")))
+    hz1["computed"] = hz_done
+    hz1["observed"] = hz_ns is not None
+    if mac_ns is not None and hz_ns is not None:
+        earliest = "mac" if mac_ns <= hz_ns else "hz1"
+    elif mac_ns is not None:
         earliest = "mac"
     elif hz_done:
         earliest = "hz1"
     else:
         earliest = None
-    if earliest:
+    if earliest == "mac":
         comp = {"state": "DONE", "latency_s": mac["latency_s"], "age_s": None, "red": False}
+    elif earliest == "hz1":
+        comp = {"state": "DONE", "latency_s": hz1["latency_s"], "age_s": None, "red": False}
     else:
         comp = classify(t, None, now_ns)
-    return {"mac": mac, "hz1_computed": hz_done, "earliest": earliest, "compute": comp, "chain": chain,
+    return {"mac": mac, "hz1": hz1, "hz1_computed": hz_done, "earliest": earliest, "compute": comp, "chain": chain,
             "red": bool(comp["red"] or chain["red"])}
 
 
 def summarize(views):
-    comp = [v["compute"]["latency_s"] for v in views if v["compute"]["state"] == "DONE" and v["earliest"] == "mac"]
+    comp = [v["compute"]["latency_s"] for v in views if v["compute"]["state"] == "DONE"]
+    hzl = [v["hz1"]["latency_s"] for v in views if v["hz1"]["state"] == "DONE"]
     mac = [v["mac"]["latency_s"] for v in views if v["mac"]["state"] == "DONE"]
     chn = [v["chain"]["latency_s"] for v in views if v["chain"]["state"] == "DONE"]
     pend = [v["compute"]["age_s"] for v in views if v["compute"]["state"] == "PENDING"] + [v["chain"]["age_s"] for v in views if v["chain"]["state"] == "PENDING"]
@@ -74,7 +86,7 @@ def summarize(views):
             "chain_done": sum(v["chain"]["state"] == "DONE" for v in views),
             "compute_pending": sum(v["compute"]["state"] == "PENDING" for v in views),
             "chain_pending": sum(v["chain"]["state"] == "PENDING" for v in views),
-            "lat_mac": lat_stats(mac), "lat_chain": lat_stats(chn), "lat_compute": lat_stats(comp),
+            "lat_mac": lat_stats(mac), "lat_hz1": lat_stats(hzl), "lat_chain": lat_stats(chn), "lat_compute": lat_stats(comp),
             "oldest_pending_s": max(pend) if pend else None,
             "red": any(v["red"] for v in views)}
 
@@ -129,6 +141,38 @@ def read_triggers(since_ns):
         except Exception as e:
             err = repr(e)[:160]
     return [], set(), err
+
+
+OBS = os.path.join(A, "machine-feeds", "forecast_observed.jsonl")
+OBS_HB = os.path.join(A, "machine-feeds", "run", "forecast_observer_heartbeat.json")
+COVMON_GLOB = os.path.join(HOME, "Desktop", "Momento-machine-v1", "docs", "v1", "evidence", "timeout_coverage", "COVERAGE_*.json")
+
+
+def read_observer(want, path=OBS):
+    """{decision_id: {'mac': ts, 'hz1': ts}} first non-baseline FIRST_FORECAST per host; {decision_id: {'mac_base':True,...}} marks baseline-only sightings."""
+    out = {}
+    try:
+        with open(path, "rb") as f:
+            for ln in f:
+                if b"FIRST_FORECAST" not in ln:
+                    continue
+                try:
+                    r = json.loads(ln)
+                except Exception:
+                    continue
+                did, host = r.get("decision_id"), r.get("host")
+                if did not in want or r.get("event") != "FIRST_FORECAST" or host not in ("mac", "hz1"):
+                    continue
+                o = out.setdefault(did, {})
+                if r.get("baseline"):
+                    o[host + "_base"] = True
+                else:
+                    ts = int(r["ts_ns"])
+                    if o.get(host) is None or ts < o[host]:
+                        o[host] = ts
+    except OSError:
+        pass
+    return out
 
 
 def build(now_ns=None):
@@ -223,6 +267,12 @@ def build(now_ns=None):
         for extra in ("slates.jsonl", "forecasts.jsonl"):
             if os.path.exists(os.path.join(did, extra)):
                 hz_mode += "; %s present but not read (add reader)" % extra
+    obs = read_observer(want)
+    for did, o in obs.items():                          # baseline-only sighting: computed, time unknown
+        if o.get("hz1_base") and did not in hzd:
+            hzd[did] = {"computed": True, "n_members": None}
+        elif o.get("hz1_base"):
+            hzd[did]["computed"] = True
     # chain rows (small file)
     chain = {}
     try:
@@ -245,7 +295,7 @@ def build(now_ns=None):
         rows, views = [], []
         for t in decs.get(gid, []):
             f, hh, c = f64.get(t["trigger_id"]), hzd.get(t["trigger_id"]), chain.get(t["trigger_id"])
-            v = decision_view(t, f, hh, c, now_ns)
+            v = decision_view(t, f, hh, c, now_ns, {k: (obs.get(t['trigger_id']) or {}).get(k) for k in ('mac', 'hz1')})
             views.append(v)
             cnt = (f or {}).get("counts") or {}
             rows.append({"id": t["trigger_id"], "type": t["trigger_type"], "period": t["period"], "clock_ms": t["clock_ms"],
@@ -253,7 +303,7 @@ def build(now_ns=None):
                          "mac": {**v["mac"], "recorded": f is not None, "cells": {"forecast": cnt.get("FORECAST", 0), "pending_compute": cnt.get("PENDING_COMPUTE", 0),
                                  "unavailable": cnt.get("UNAVAILABLE", 0), "not_run": cnt.get("NOT_RUN_NOT_RUNNABLE", 0) + cnt.get("NOT_RUN_PENDING_OWNER", 0)},
                                  "first_record_latency_s": round((f["first_rev_ns"] - t["T_d_ns"]) / NS, 1) if f and f.get("first_rev_ns") else None},
-                         "hz1": ({"computed": hh["computed"], "latest": bool(hh.get("latest")), "cells": hh.get("counts")} if hh else {"computed": False, "missing": True}),
+                         "hz1": {**v["hz1"], "latest": bool(hh and hh.get("latest")), "cells": (hh or {}).get("counts"), "missing": hh is None and not v["hz1"]["computed"]},
                          "earliest": v["earliest"], "compute": v["compute"],
                          "chain": {**v["chain"], "status": (chain.get(t["trigger_id"]) or {}).get("status"), "reason": (chain.get(t["trigger_id"]) or {}).get("reason")},
                          "red": v["red"]})
@@ -267,11 +317,17 @@ def build(now_ns=None):
     games.sort(key=lambda g: (g["status"] != "live", g["gid"]))
     # coverage monitor (V1 chat) if present
     mon = None
-    fl = sorted(glob.glob(MON_GLOB), key=lambda p: os.path.getmtime(p))
-    if fl:
-        mon = {"path": fl[-1], "age_s": round(time.time() - os.path.getmtime(fl[-1]), 1), "note": "file present; shape not yet integrated"}
+    fl = sorted(glob.glob(COVMON_GLOB))
+    mj = jload(fl[-1]) if fl else None
+    if mj and mj.get("schema", "").startswith("timeout_coverage-") and isinstance(mj.get("games"), list):
+        byg = {x.get("game_id"): x.get("all") or {} for x in mj["games"]}
+        for g in games:
+            a = byg.get(g["gid"])
+            if a:
+                g["monitor"] = {"expected": a.get("expected"), "detected": a.get("detected"), "in_scope": a.get("in_scope")}
+        mon = {"path": fl[-1], "generated_utc": mj.get("generated_utc"), "age_s": round(time.time() - os.path.getmtime(fl[-1]), 1)}
     srcs = {}
-    for k, p in (("timeoutflow_wal", TF_DB + "-wal"), ("fresh64_forecasts", os.path.join(F64, "forecasts.jsonl")), ("fresh64_slates", os.path.join(F64, "slates.jsonl")),
+    for k, p in (("observer", OBS), ("timeoutflow_wal", TF_DB + "-wal"), ("fresh64_forecasts", os.path.join(F64, "forecasts.jsonl")), ("fresh64_slates", os.path.join(F64, "slates.jsonl")),
                  ("hz1_slate", os.path.join(HZ1, "slate.json")), ("chain_rows", CHAIN)):
         try:
             srcs[k] = round(time.time() - os.path.getmtime(p), 1)
@@ -281,7 +337,7 @@ def build(now_ns=None):
     if not any(x.startswith("END_Q4") or x.startswith("OT") or x.startswith("START_OT") for x in types_seen):
         gaps.append("the trigger store emits no END_Q4 / overtime-start trigger type (types seen: %s); OT starts cannot be counted as decisions" % ", ".join(types_seen))
     return {"built_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now_ns / NS)), "now_ns": now_ns, "red_after_s": RED_S, "latency_basis": "T_d = first receipt + %d s; Mac latency = write time of the first FORECAST row of the decision minus T_d" % LATENCY_S,
-            "hz1_mode": hz_mode, "slate_rule": "games with a trigger in the last %d h, plus games whose cutoff+15 min has passed; status live/final? is a heuristic (no trigger for %d s)" % (WINDOW_H, LIVE_QUIET_S),
+            "hz1_mode": hz_mode + "; FIRST_FORECAST times come from the forecast observer (hz-1 refresh ~30 s, so ~30 s resolution)", "observer_heartbeat": jload(OBS_HB), "slate_rule": "games with a trigger in the last %d h, plus games whose cutoff+15 min has passed; status live/final? is a heuristic (no trigger for %d s)" % (WINDOW_H, LIVE_QUIET_S),
             "totals": summarize(all_views), "games": games, "coverage_monitor": mon, "source_age_s": srcs, "gaps": gaps, "errors": errors}
 
 
