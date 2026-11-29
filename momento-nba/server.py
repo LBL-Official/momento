@@ -91,13 +91,17 @@ def fmt_clock(sec: float) -> str: sec = max(0.0, sec); return f"{int(sec // 60)}
 async def poll_kalshi():
     while True:
         try:
-            for scope, series in SERIES.items():
+            async def _scope_markets(series):
                 ms, cur = [], None
                 while True:
                     p = {"series_ticker": series, "status": "open", "limit": 1000}
                     if cur: p["cursor"] = cur
                     r = await get(f"{KALSHI}/markets", p); ms += r["markets"]; cur = r.get("cursor")
                     if not cur: break
+                return ms
+            fetched = dict(zip(SERIES, await asyncio.gather(*(_scope_markets(sr) for sr in SERIES.values()))))      # full game and 1st half in parallel
+            for scope, series in SERIES.items():
+                ms = fetched[scope]
                 ev = {}
                 for m in ms:
                     suffix = m["event_ticker"].split("-", 1)[1]
@@ -112,17 +116,18 @@ async def poll_kalshi():
                 S["ev"][scope] = ev
             reindex(); S["kalshi_ts"], S["kalshi_err"] = time.time(), None
         except Exception as ex: S["kalshi_err"] = repr(ex)[:200]
-        await asyncio.sleep(2)
+        await asyncio.sleep(1)
 
 async def poll_espn():
     while True:
         try:
             out = {}; days = [None] if LEAGUE == "nba" else [(dt.datetime.now(dt.UTC).date() + dt.timedelta(days=k)).strftime("%Y%m%d") for k in (-1, 0, 1)]
             evs = []
-            for dd in days:
-                pr = dict(CFG["espn_params"] or {}); 
+            def _pr(dd):
+                pr = dict(CFG["espn_params"] or {})
                 if dd: pr["dates"] = dd
-                evs += (await get(ESPN, pr or None)).get("events", [])
+                return pr or None
+            for r_ in await asyncio.gather(*(get(ESPN, _pr(dd)) for dd in days)): evs += r_.get("events", [])        # the three NCAAB days in parallel
             for e in evs:
                 c = e["competitions"][0]; st = e["status"]; state = st["type"]["state"]; p = int(st.get("period") or 0); sec = float(st.get("clock") or 0)
                 teams = {}
@@ -143,7 +148,7 @@ async def poll_espn():
             S["games"], S["espn_ts"], S["espn_err"] = out, time.time(), None
             reindex(); _apply_kx(learn=False)
         except Exception as ex: S["espn_err"] = repr(ex)[:200]
-        await asyncio.sleep(3)
+        await asyncio.sleep(2)
 
 def find_event(g: dict, scope: str): return S["idx"].get((g["id"], scope))
 
@@ -397,13 +402,18 @@ async def orders_ep(request: Request, ticker: str | None = None):
     except Exception as ex: out = {"connected": False, "mode": a["mode"], "orders": [], "position": None, "error": repr(ex)[:200]}
     _acct[ticker or ""] = (time.time(), out); return out
 
-import edges
+import edges, pin as _pinmod
+PINB = _pinmod.Board()                                           # Pinnacle totals (divergence ingestor board file, read-only)
 @app.get("/api/edges")
 async def edges_ep(gid: str, scope: str = "full", qty: int = 100):
     """Per-strike O/U edges. Market-only everywhere; plus house/historical for the NCAAB full game when the quant engine is up."""
     g = S["games"].get(gid); e = find_event(g, scope) if g and scope in SCOPE else None
     if not e: raise HTTPException(404, "unknown game or scope")
-    qty = max(1, min(int(qty), 5000)); out = {"scope": scope, "qty": qty, "market": edges.market_rows([r for r in e["rungs"] if r["strike"] is not None], qty), "engine": None}
+    qty = max(1, min(int(qty), 5000))
+    import pin as _pin
+    pfit = PINB.for_kalshi(e["teams"][0], e["teams"][1], e.get("start"), league="NBA" if LEAGUE == "nba" else "NCAA", period="num_0" if scope == "full" else "num_1") if e.get("teams") and e["teams"][0] else None
+    out = {"scope": scope, "qty": qty, "market": edges.market_rows([r for r in e["rungs"] if r["strike"] is not None], qty, pfit), "engine": None,
+           "pin": ({k: pfit[k] for k in ("mu", "sigma", "age_s", "board_age_s", "live", "pin_game", "n", "resid_pp")} if pfit else None)}
     if LEAGUE == "ncaab" and scope == "full" and await engine_up(): out["engine"] = await edges.engine_rows(http, ENGINE["url"], gid, qty)
     elif LEAGUE == "nba" and scope == "full" and getattr(app.state, "nba_ladder", None):
         try: out["engine"] = nba_quant.edges_shape(await app.state.nba_ladder(gid, qty), qty)

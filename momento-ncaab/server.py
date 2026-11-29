@@ -6,7 +6,7 @@ from collections import deque
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import httpx, os, math, collections
-import calc, house, scalp, dists, orders, autobot, autoreport, lots, exits
+import calc, house, scalp, dists, orders, autobot, autoreport, lots, exits, pin
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
@@ -17,6 +17,7 @@ ESPN = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-ba
 WEB = Path(__file__).parent / "web"
 ET = ZoneInfo("America/New_York")
 app = FastAPI(title="momento-ncaab")
+PIN = pin.Board()                              # Pinnacle totals from the divergence ingestor's board file (read-only)
 S = {"events": {}, "espn": {}, "kalshi_ts": 0.0, "espn_ts": 0.0, "kalshi_err": None, "espn_err": None,
      "hist": {}, "version": 0, "book_focus": {}}
 http: httpx.AsyncClient | None = None
@@ -65,7 +66,7 @@ async def poll_kalshi():
             S["events"], S["kalshi_ts"], S["kalshi_err"] = ev, time.time(), None
         except Exception as ex:
             S["kalshi_err"] = repr(ex)
-        await asyncio.sleep(2)
+        await asyncio.sleep(1)
 
 S["kx"] = {}
 _ms: dict = {}
@@ -181,7 +182,7 @@ async def poll_espn():
             S["espn"], S["espn_ts"], S["espn_err"] = out, time.time(), None
         except Exception as ex:
             S["espn_err"] = repr(ex)
-        await asyncio.sleep(3)
+        await asyncio.sleep(2)
 
 async def stamp_loop():
     """Refresh every live game's last-play age concurrently (cached summaries, 3 s) on its own clock; the scoreboard poll no longer waits for 12 summary fetches."""
@@ -609,6 +610,7 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str
     mq = {"q16": calc.curve_quantile(curve, .16), "q50": calc.curve_quantile(curve, .5), "q84": calc.curve_quantile(curve, .84)}
     msum = calc.spread_summary(mq["q16"], mq["q50"], mq["q84"]); msum["sd"] = None
     hsum = None; shift = None; ratio = None
+    pfit = PIN.for_kalshi(ev["teams"][0], ev["teams"][1], ev.get("start")) if ev.get("teams") and ev["teams"][0] else None
     if dist:
         hq = {"q16": dist.q(.16), "q50": dist.q(.5), "q84": dist.q(.84)}; hsum = {**hq, "w68": (hq["q84"] - hq["q16"]) / 2, "mean": dist.mean, "sd": sd_if_supported(dist),
               "sd_note": None if sd_if_supported(dist) else "not shown: skewed / OT tail or small effective sample", "p_ot": dist.p_ot, "ess": dist.ess}
@@ -630,6 +632,9 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str
         row["edge_c"] = calc.edge_c(p_h, row["cost_c"]) if row["depth_ok"] else None
         row["p_hist"] = (0.0 if crossed else hist_p(fl)) if hist_p else None
         row["edge_hist_c"] = calc.edge_c(row["p_hist"], row["cost_c"]) if row["depth_ok"] else None
+        if pfit:                                                    # Pinnacle de-vigged fair P(under) at this strike, the edge vs the all-in cost and the highest maker bid that still clears fee + 1c
+            row["p_pin"] = 0.0 if crossed else pin.p_under(pfit, K); row["edge_pin_c"] = calc.edge_c(row["p_pin"], row["cost_c"]) if row["depth_ok"] else None
+            row["pin_bid_c"] = pin.max_maker_bid_c(row["p_pin"], qty) if not crossed else None
         row["breakeven_p"] = row["cost_c"] / 100 if row["cost_c"] is not None else None
         row["need_p_125"] = (row["cost_c"] + 1.25) / 100 if row["cost_c"] is not None else None
         row["exit"] = calc.exit_capacity([tuple(x) for x in bk["no"]], qty, 1) if bk else None          # displayed exit depth within 1c of the best bid, at the intended size
@@ -684,6 +689,7 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str
             "house_unavailable": None if dist else "house needs live regulation play (2-40 min elapsed)", "rows": rows,
             "switch": sw, "hist_ess": hist_ess, "hist_n": hist_n, "best_hold": best["strike"] if best else None, "biggest_raw_gap": raw_gap["strike"] if raw_gap else None,
             "all_negative": bool(ok_rows) and all(r["edge_c"] < 0 for r in ok_rows), "target_c": 1.25,
+            "pin": ({k: pfit[k] for k in ("mu", "sigma", "age_s", "board_age_s", "live", "pin_game", "n", "resid_pp")} if pfit else None), "pin_unavailable": None if pfit else "no Pinnacle total for this game (not on the board, or board stale)",
             "scalp_unavailable": ["pre-resting vs reactive order comparison (queue, latency, partial fills, exit depth)", "fill probability", "15/30/60 s executable exits", "matched-control test"]}
 
 

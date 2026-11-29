@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 sys.path.insert(0, str(Path(__file__).parent))
 import halfbot_rules as R
-import orders
+import orders, pin
 
 HOME = Path.home(); DIR = HOME / "MomentoArchive" / "momento-ncaab" / "halfbot"; STATE_F = DIR / "state.json"; PAUSE_F = DIR / "PAUSE"
 NS = "hg1-"                      # client-order-id namespace; applied to the orders module only inside DemoExchange (process-local)
@@ -120,8 +120,8 @@ def gate_ctx(kind, ticker, price_c, qty, book, feed, tick):
 
 # ------------------------------------------------------------------------------------------------ the bot
 class Bot:
-    def __init__(self, feed, ex, now=time.time, state=None):
-        self.feed, self.ex, self.now = feed, ex, now; self.S = state if state is not None else {}
+    def __init__(self, feed, ex, now=time.time, state=None, pinboard=None):
+        self.feed, self.ex, self.now = feed, ex, now; self.S = state if state is not None else {}; self.pin = pinboard      # Pinnacle board: logged beside the Kalshi gap, NEVER a rule input (the frozen rule stays Kalshi-only)
     def save(self):
         DIR.mkdir(parents=True, exist_ok=True); STATE_F.write_text(json.dumps(self.S, default=str))
     def paused(self): return PAUSE_F.exists() or orders.DISARM_FILE.exists()
@@ -146,6 +146,11 @@ class Bot:
             if ht["S"] != S0: s["ht"] = {"t": now, "S": S0}; return
             if now - ht["t"] < R.DWELL_S: return
             I = R.implied_total(ev["rungs"]); gap = R.pace_gap(I, S0, 20.0); dec = {"I": I, "S": S0, "gap": gap, "t": now}; s["decision"] = dec; s["stage"] = "DONE"; s["result"] = "ineligible"
+            if self.pin is not None and ev.get("teams") and ev["teams"][0]:
+                try:
+                    pf = self.pin.for_kalshi(ev["teams"][0], ev["teams"][1], ev.get("start"))
+                    if pf: dec.update(I_pin=pf["mu"], gap_pin=R.pace_gap(pf["mu"], S0, 20.0), pin_sigma=pf["sigma"], pin_age_s=pf["age_s"], pin_live=pf["live"])
+                except Exception as ex: dec["pin_error"] = repr(ex)[:80]
             if gap is None or gap < R.GAP_MIN: log("decision", event=ev["event"], eligible=False, **dec); return
             if self.ex.available() and now - self.feed.k_ts > 3.0:           # the decision is minutes old by now: refresh the ladder so the quote and the freshness gate are current
                 try: await self.feed.poll_kalshi(); ev = self.feed.events.get(ev["event"], ev)
@@ -210,7 +215,7 @@ async def run(mode):
         if not orders.demo(): sys.exit("refusing: set MOMENTO_NCAAB_ORDERS=1 and MOMENTO_NCAAB_TARGET=demo (use bin/halfbot demo)")
     state = json.loads(STATE_F.read_text()) if STATE_F.exists() else {}
     async with httpx.AsyncClient(timeout=15, headers={"User-Agent": "momento-hf/0.1 (public data)"}) as http:
-        feed = LiveFeed(http); bot = Bot(feed, DemoExchange(), state=state)
+        feed = LiveFeed(http); bot = Bot(feed, DemoExchange(), state=state, pinboard=pin.Board())
         print(f"halfbot {mode}: arming={orders.arming()['mode']} caps={orders.arming()['caps']} state={len(state)} events", flush=True)
         last_k = last_e = 0.0
         while True:

@@ -5,15 +5,18 @@ An edge is a model statement, not a fill: top-ranked displayed edges overstate (
 from __future__ import annotations
 import calc
 
-def market_rows(rungs: list[dict], qty: int) -> dict:
+def market_rows(rungs: list[dict], qty: int, pin_fit: dict | None = None) -> dict:
     out = {}
     for r in rungs:
         t = r["ticker"]; na = (1 - r["yes_bid"]) if r.get("yes_bid") is not None else None
         nf = calc.neighbor_fair(rungs, t) if na is not None else {"p": None}
-        row = {"p_nbr": nf.get("p"), "cost_c": None, "edge_nbr_c": None}
+        row = {"p_nbr": nf.get("p"), "cost_c": None, "edge_nbr_c": None, "p_pin": None, "edge_pin_c": None, "pin_bid_c": None}
+        if pin_fit and r.get("strike") is not None and abs(r["strike"] * 2 - round(r["strike"] * 2)) < 1e-9 and abs(r["strike"] - round(r["strike"])) > 1e-9:
+            import pin as _pin; row["p_pin"] = _pin.p_under(pin_fit, r["strike"]); row["pin_bid_c"] = _pin.max_maker_bid_c(row["p_pin"], qty)
         if na is not None and 0 < na < 1 and qty > 0:
             row["cost_c"] = 100 * na + 100 * calc.fee(qty, na) / qty                          # top-of-book taker, fee per contract (cent-ceiled per fill)
             if nf.get("p") is not None: row["edge_nbr_c"] = 100 * nf["p"] - row["cost_c"]
+            if row["p_pin"] is not None: row["edge_pin_c"] = 100 * row["p_pin"] - row["cost_c"]
         out[t] = row
     return out
 
