@@ -1,0 +1,187 @@
+<meta charset="utf-8">
+<title>Pace Gap at the Half</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Layout: one control bar on top, answer tiles, then charts and tables that all recompute from the controls. Dark navy from the Momento logo, Inter bold, flat. */
+:root{--bg:#0b142a;--panel:#111c3a;--panel2:#182548;--line:#243461;--fg:#f5f7fc;--muted:#8d99ba;--accent:#6b9bff;--up:#2fd27a;--down:#ff5c5c;--warn:#ffb938;--grid:#1b2a52;color-scheme:dark}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f3f5fb;--panel:#ffffff;--panel2:#e8ecf7;--line:#d3daec;--fg:#0b142a;--muted:#5a6684;--accent:#2d5bd6;--up:#12905a;--down:#d23b3b;--warn:#b87400;--grid:#e1e6f3;color-scheme:light}}
+:root[data-theme="light"]{--bg:#f3f5fb;--panel:#ffffff;--panel2:#e8ecf7;--line:#d3daec;--fg:#0b142a;--muted:#5a6684;--accent:#2d5bd6;--up:#12905a;--down:#d23b3b;--warn:#b87400;--grid:#e1e6f3;color-scheme:light}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:600 14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;padding-block:0 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto}
+header{padding:22px 0 14px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline}
+h1{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
+header p{margin:0;color:var(--muted);font-size:13px;font-weight:600;flex:1 1 420px;min-width:0}
+h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0 0 10px}
+.ctl{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-block:1px solid var(--line);padding:10px 0;display:flex;flex-wrap:wrap;gap:12px 26px;align-items:center}
+.ctl label{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted);font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.ctl output{color:var(--fg);min-width:3.4em;font-size:15px;font-weight:800}
+input[type=range]{accent-color:var(--accent);width:150px}
+.chk{display:flex;gap:12px}.chk label{text-transform:none;letter-spacing:0;font-size:13px;color:var(--fg)}
+select{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font:inherit}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin:16px 0;border-radius:10px;overflow:hidden}
+.tile{background:var(--panel);padding:14px 16px;min-width:0}
+.tile .l{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.tile .v{font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.15}.tile .v small{font-size:14px;color:var(--muted);font-weight:700;margin-left:4px;letter-spacing:0}
+.tile .s{color:var(--muted);font-size:12px;font-weight:600}
+.pos{color:var(--up)}.neg{color:var(--down)}.warn{color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+.plot{width:100%;height:340px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:right;padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:700}
+td{padding:6px 9px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap;font-weight:600}
+th:first-child,td:first-child{text-align:left}
+tr.hi td{background:var(--panel2)}
+.note{color:var(--muted);font-size:12.5px;font-weight:600;max-width:78ch}
+.finding{max-width:78ch}.finding li{margin-bottom:9px;font-weight:600}.finding b{font-weight:800}
+.small{font-size:11.5px}
+@media (max-width:640px){h1{font-size:22px}.tile .v{font-size:26px}.plot{height:300px}input[type=range]{width:120px}}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>Pace Gap at the Half</h1>
+  <p id="sub">Loading games…</p>
+</header>
+
+<section class="ctl" aria-label="Controls">
+  <label>Gap at least <input id="th" type="range" min="0" max="80" step="1" value="50"><output id="thv">50%</output></label>
+  <div class="chk" id="splits" role="group" aria-label="Period"></div>
+  <label>NO price <input id="p1" type="range" min="1" max="98" value="1"><output id="p1v">1¢</output> to <input id="p2" type="range" min="2" max="99" value="99"><output id="p2v">99¢</output></label>
+  <label>Strike <select id="money"><option value="all">all strikes</option><option>OTM2+</option><option>OTM1</option><option>ATM</option><option>ITM1</option><option>ITM2+</option></select></label>
+</section>
+
+<div class="tiles" id="tiles"></div>
+
+<div class="grid">
+  <div class="card"><h2>Gap at the half, every game</h2><div id="c-hist" class="plot"></div></div>
+  <div class="card"><h2>Second-half points: market-implied vs actual</h2><div id="c-scatter" class="plot"></div></div>
+</div>
+<div class="grid">
+  <div class="card"><h2>Final minus the market line, by gap band</h2><div id="c-band" class="plot"></div><p class="note small">Mean of final total minus the market's 50% line, 95% interval from resampling games. Above zero means more scoring than the market priced. Labels show games.</p></div>
+  <div class="card"><h2>Net result of buying NO at the half, by entry price</h2><div id="c-price" class="plot"></div><p class="note small">Cents per contract held to settlement, maker fee in, entry at the NO bid assumed filled. One value per game (average of its strikes in the cell), 95% interval from resampling games.</p></div>
+</div>
+
+<div class="card" style="margin-bottom:16px"><h2 id="t-games-h">Games at or above the threshold</h2><div class="scroll"><table id="t-games"></table></div></div>
+<div class="grid">
+  <div class="card"><h2>What is different about those first halves</h2><div class="scroll"><table id="t-feat"></table></div><p class="note small">Group means: games at or above the threshold vs the rest. Surprise is first-half points minus the expectation from the pregame total.</p></div>
+  <div class="card"><h2>Buying NO, by strike (selected games vs the rest)</h2><div class="scroll"><table id="t-money"></table></div><p class="note small">Uses the price range set above. "Games" is the number of distinct games behind each row; ten strikes in one game are one outcome.</p></div>
+</div>
+
+<div class="card"><h2>What the data says (885 games, 11-03 to 11-27)</h2>
+<ul class="finding">
+<li><b>A 50%+ gap means a very cold first half, not a market overreaction.</b> 26 games (2.9%): about 49 first-half points against 71, 0.76 points per possession against 1.05, 22% from three against 33%. The market's implied second-half pace is about 3.9 points a minute in every gap band.</li>
+<li><b>The market line is not too high in those games.</b> Finals landed +2.3 points above it on average (95% interval −2.4 to +7.3); 11 of 26 finished under it.</li>
+<li><b>Features did not explain the miss.</b> Rank correlations stay within ±0.06 across all games. The one borderline link, first-half 3-point shooting inside gap ≥ 30% games (ρ −0.17, interval −0.33 to 0.00), is one of 28 comparisons: a hypothesis to test forward, not a finding.</li>
+<li><b>Buying NO at the half was no better in 50%+ games.</b> Price-matched cells were worse in the middle prices and equal at 75–90¢; every interval crosses zero with 14–26 games per cell.</li>
+<li><b>Not out-of-sample.</b> 21 of the 26 are in the development period, 3 and 2 in the later two. Entries assume the NO bid fills, depth beyond the top of book is unknown, and 11-28 games are not in this panel yet.</li>
+</ul>
+<p class="note small">Source: halftime ladders and finals from the Kalshi order-book archive and the ladder recorder (11-03 to 11-27), prepared in <code>research/ncaab_1h_pace_gap_notebook</code>; the executed notebook <code>pace_gap_1h.ipynb</code> has the same tables with methods. Gap = I / S − 2 at the half, where I is the market-implied final total (50% crossing of the over curve, spread ≤ 15¢) and S the score. Bid–ask spread is kept as its own field.</p></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"></script>
+<script>
+(function(){
+var $=function(s){return document.querySelector(s)};
+var G=[],E=[],S={th:50,splits:{DEV:true,EVAL1:true,EVAL2:true},p1:1,p2:99,money:'all'};
+var SPL=[['DEV','11-03 to 11-17'],['EVAL1','11-18 to 11-23'],['EVAL2','11-26 to 11-27']];
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function mean(a){var s=0;for(var i=0;i<a.length;i++)s+=a[i];return a.length?s/a.length:NaN}
+function ci(a){if(a.length<5)return[NaN,NaN];var r=rng(7),n=a.length,m=[];for(var b=0;b<1500;b++){var s=0;for(var i=0;i<n;i++)s+=a[Math.floor(r()*n)];m.push(s/n)}m.sort(function(x,y){return x-y});return[m[Math.floor(.025*1500)],m[Math.floor(.975*1500)]]}
+function f(x,d){return x==null||!isFinite(x)?'—':x.toFixed(d==null?1:d)}
+function sg(x,d){return x==null||!isFinite(x)?'—':(x>=0?'+':'−')+Math.abs(x).toFixed(d==null?1:d)}
+function money(o){return o<=-2?'OTM2+':o===-1?'OTM1':o===0?'ATM':o===1?'ITM1':'ITM2+'}
+function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
+function lay(extra){var fg=css('--fg'),mu=css('--muted'),gr=css('--grid');var base={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{family:'Inter,system-ui,sans-serif',color:fg,size:12},margin:{l:52,r:14,t:10,b:44},xaxis:{gridcolor:gr,zerolinecolor:mu,linecolor:gr,tickfont:{color:mu}},yaxis:{gridcolor:gr,zerolinecolor:mu,linecolor:gr,tickfont:{color:mu}},legend:{orientation:'h',y:-0.2,font:{color:mu}}};
+  for(var k in extra){if(typeof extra[k]==='object'&&!Array.isArray(extra[k])&&base[k])base[k]=Object.assign({},base[k],extra[k]);else base[k]=extra[k]}return base}
+var CFG={displayModeBar:false,responsive:true};
+
+function inSplit(g){return S.splits[g.sp]}
+function build(){
+  var games=G.filter(inSplit), sel=games.filter(function(g){return g.gap>=S.th}), rest=games.filter(function(g){return g.gap<S.th});
+  var steps=[function(){tiles(games,sel,rest)},function(){gamesTable(sel)},function(){feat(sel,rest)},function(){moneyTable(sel,rest)},function(){hist(games)},function(){scatter(games)},function(){bands(games)},function(){tradeByPrice(games)}];
+  steps.forEach(function(fn){try{fn()}catch(e){if(window.console)console.error(e);var n=$('#sub');if(n&&!window.Plotly)n.textContent='Charts need the Plotly library (cdnjs) and did not load; the tables below still work.'}});
+}
+function tiles(games,sel,rest){
+  var miss=sel.map(function(g){return g.miss}),c=ci(miss),under=sel.filter(function(g){return g.F<g.I}).length;
+  var ri=mean(sel.map(function(g){return g.ri/20})),ra=mean(sel.map(function(g){return g.ra/20})),h1=mean(sel.map(function(g){return g.H1/20}));
+  var t=[['Games at gap ≥ '+S.th+'%',sel.length,'of '+games.length+' ('+f(100*sel.length/Math.max(1,games.length),1)+'%)',''],
+   ['Final vs market line',sg(mean(miss)),'points · 95% '+sg(c[0])+' to '+sg(c[1]),mean(miss)>=0?'pos':'neg'],
+   ['Finished under the line',under+' / '+sel.length,f(100*under/Math.max(1,sel.length),0)+'% (50% would be fair)',''],
+   ['Second-half pace',f(ra,2),'actual pts/min · market implied '+f(ri,2)+' · 1st half '+f(h1,2),'']];
+  $('#tiles').innerHTML=t.map(function(x){return '<div class="tile"><div class="l">'+x[0]+'</div><div class="v '+x[3]+'">'+x[1]+'</div><div class="s">'+x[2]+'</div></div>'}).join('');
+  $('#sub').textContent=games.length+' games with a halftime ladder, '+(G.length?'11-03 to 11-27':'')+'. Move the gap slider to change what counts as a big gap; everything on the page recomputes.';
+}
+function hist(games){
+  var x=games.map(function(g){return g.gap});
+  Plotly.react('c-hist',[{type:'histogram',x:x,xbins:{start:-30,end:100,size:5},marker:{color:css('--accent')},hovertemplate:'gap %{x}%: %{y} games<extra></extra>'}],
+   lay({xaxis:{title:'gap, %',range:[-30,100]},yaxis:{title:'games'},shapes:[{type:'line',x0:S.th,x1:S.th,yref:'paper',y0:0,y1:1,line:{color:css('--warn'),dash:'dash',width:2}}]}),CFG);
+}
+function scatter(games){
+  var lo=Math.min.apply(null,games.map(function(g){return g.ri}))-5,hi=Math.max.apply(null,games.map(function(g){return g.ri}))+5;
+  var a=games.filter(function(g){return g.gap<S.th}),b=games.filter(function(g){return g.gap>=S.th});
+  function tr(arr,name,col,sz){return{type:'scattergl',mode:'markers',name:name,x:arr.map(function(g){return g.ri}),y:arr.map(function(g){return g.ra}),text:arr.map(function(g){return g.e+' · H1 '+g.H1+' · line '+g.I+' · final '+g.F+' · gap '+g.gap+'%'}),hovertemplate:'%{text}<extra></extra>',marker:{color:col,size:sz,opacity:.85}}}
+  Plotly.react('c-scatter',[tr(a,'below threshold',css('--muted'),5),tr(b,'at or above',css('--warn'),9),{type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi],name:'market line = actual',line:{color:css('--fg'),dash:'dash',width:1}}],
+   lay({xaxis:{title:'implied second-half points (market line − first half)'},yaxis:{title:'actual second-half points'}}),CFG);
+}
+var BANDS=[[-1e9,0,'<0'],[0,10,'0–10'],[10,20,'10–20'],[20,30,'20–30'],[30,40,'30–40'],[40,50,'40–50'],[50,1e9,'50+']];
+function bands(games){
+  var X=[],Y=[],U=[],L=[],T=[],C=[];
+  BANDS.forEach(function(b){var g=games.filter(function(x){return x.gap>=b[0]&&x.gap<b[1]}),m=g.map(function(x){return x.miss}),c=ci(m),mu=mean(m);X.push(b[2]);Y.push(mu);U.push(c[1]-mu);L.push(mu-c[0]);T.push(g.length);C.push(mu>=0?css('--up'):css('--down'))});
+  Plotly.react('c-band',[{type:'bar',x:X,y:Y,error_y:{type:'data',symmetric:false,array:U,arrayminus:L,color:css('--muted')},marker:{color:C},text:T.map(String),textposition:'outside',cliponaxis:false,hovertemplate:'gap %{x}%: %{y:.1f} pts<extra></extra>'}],
+   lay({xaxis:{title:'gap at the half, %'},yaxis:{title:'points (final − market line)'},margin:{l:52,r:14,t:24,b:44}}),CFG);
+}
+function entryFilter(e){var p=e[1];if(p<S.p1||p>S.p2)return false;if(S.money!=='all'&&money(e[2])!==S.money)return false;return true}
+function perGame(rows,key){var m={};rows.forEach(function(e){(m[e[0]]=m[e[0]]||[]).push(e[key])});var out={};for(var k in m)out[k]=mean(m[k]);return out}
+var PB=[[1,25],[25,35],[35,45],[45,55],[55,65],[65,75],[75,90],[90,100]];
+function tradeByPrice(games){
+  var ids={};games.forEach(function(g){ids[g.i]=g});
+  var traces=[['at or above',true,css('--warn')],['below',false,css('--accent')]].map(function(s){
+    var X=[],Y=[],U=[],L=[],T=[];
+    PB.forEach(function(b){var rows=E.filter(function(e){var g=ids[e[0]];return g&&((g.gap>=S.th)===s[1])&&e[1]>=b[0]&&e[1]<b[1]&&(S.money==='all'||money(e[2])===S.money)});
+      var pg=perGame(rows,4),arr=Object.keys(pg).map(function(k){return pg[k]});if(arr.length<5)return;var c=ci(arr),mu=mean(arr);X.push(b[0]+'–'+b[1]);Y.push(mu);U.push(c[1]-mu);L.push(mu-c[0]);T.push(arr.length)});
+    return{type:'bar',name:s[0],x:X,y:Y,error_y:{type:'data',symmetric:false,array:U,arrayminus:L,color:css('--muted')},marker:{color:s[2]},text:T.map(String),textposition:'outside',cliponaxis:false,hovertemplate:s[0]+' %{x}¢: %{y:.1f}¢<extra></extra>'}});
+  Plotly.react('c-price',traces,lay({barmode:'group',xaxis:{title:'NO entry price, ¢'},yaxis:{title:'net ¢ per contract'},margin:{l:52,r:14,t:24,b:60}}),CFG);
+}
+function gamesTable(sel){
+  $('#t-games-h').textContent='Games at or above '+S.th+'% ('+sel.length+')';
+  var s=sel.slice().sort(function(a,b){return b.gap-a.gap}).slice(0,80);
+  var h='<tr><th>Game</th><th>Date</th><th>H1 pts</th><th>Line</th><th>Gap %</th><th>Final</th><th>Miss</th><th>Margin</th><th>Poss/40</th><th>PPP</th><th>3P %</th><th>FTA/FGA</th><th>Surprise</th><th>Spread ¢</th></tr>';
+  $('#t-games').innerHTML=h+s.map(function(g){return '<tr><td>'+g.e+'</td><td>'+g.d+'</td><td>'+g.H1+'</td><td>'+f(g.I,1)+'</td><td>'+f(g.gap,0)+'</td><td>'+g.F+'</td><td class="'+(g.miss>=0?'pos':'neg')+'">'+sg(g.miss)+'</td><td>'+f(g.mg,0)+'</td><td>'+f(g.p40,0)+'</td><td>'+f(g.ppp,2)+'</td><td>'+f(g.tp,0)+'</td><td>'+f(g.fta,2)+'</td><td>'+sg(g.ex)+'</td><td>'+f(g.spr,0)+'</td></tr>'}).join('')+(sel.length>80?'<tr><td colspan="14" class="note">Showing the 80 largest gaps.</td></tr>':'');
+}
+function feat(sel,rest){
+  var F=[['H1','First-half points',1],['p40','Possessions per 40',0],['ppp','Points per possession',2],['tp','3-point %',0],['fta','FTA per FGA',2],['ex','Surprise vs pregame (pts)',1],['mg','Margin at the half',1],['vol','Volatility of the line (pts/min)',2],['spr','Spread, median (¢)',1]];
+  var h='<tr><th>Feature</th><th>At or above</th><th>Rest</th><th>Difference</th></tr>';
+  function col(a,k){return a.map(function(g){return g[k]}).filter(function(v){return v!=null&&isFinite(v)})}
+  $('#t-feat').innerHTML=h+F.map(function(r){var a=mean(col(sel,r[0])),b=mean(col(rest,r[0]));return '<tr><td>'+r[1]+'</td><td>'+f(a,r[2])+'</td><td>'+f(b,r[2])+'</td><td>'+sg(a-b,r[2])+'</td></tr>'}).join('');
+}
+function moneyTable(sel,rest){
+  var gm={};G.forEach(function(g){gm[g.i]=g});var inSel={};sel.forEach(function(g){inSel[g.i]=1});var inRest={};rest.forEach(function(g){inRest[g.i]=1});
+  var h='<tr><th>Strike</th><th>Group</th><th>Games</th><th>Win rate</th><th>Avg price ¢</th><th>Net ¢ / contract</th><th>95% interval</th><th>To next timeout, ¢</th></tr>',out=[];
+  ['OTM2+','OTM1','ATM','ITM1','ITM2+'].forEach(function(m){if(S.money!=='all'&&S.money!==m)return;
+    [['at or above',inSel],['rest',inRest]].forEach(function(gr){
+      var rows=E.filter(function(e){return gr[1][e[0]]&&money(e[2])===m&&e[1]>=S.p1&&e[1]<=S.p2});if(!rows.length)return;
+      var pg=perGame(rows,4),arr=Object.keys(pg).map(function(k){return pg[k]}),c=ci(arr),mu=mean(arr),wr=mean(rows.map(function(e){return e[3]})),px=mean(rows.map(function(e){return e[1]}));
+      var nto=rows.map(function(e){return e[5]}).filter(function(v){return v!=null});
+      out.push('<tr class="'+(gr[0]==='rest'?'':'hi')+'"><td>'+m+'</td><td>'+gr[0]+'</td><td>'+arr.length+'</td><td>'+f(100*wr,0)+'%</td><td>'+f(px,1)+'</td><td class="'+(mu>=0?'pos':'neg')+'">'+sg(mu)+'</td><td>'+(arr.length<5?'too few games':sg(c[0])+' to '+sg(c[1]))+'</td><td>'+sg(mean(nto))+'</td></tr>')})});
+  $('#t-money').innerHTML=h+out.join('');
+}
+
+function wire(){
+  $('#splits').innerHTML=SPL.map(function(s){return '<label><input type="checkbox" id="sp-'+s[0]+'" checked> '+s[0]+' <span class="mut" style="color:var(--muted)">'+s[1]+'</span></label>'}).join('');
+  SPL.forEach(function(s){$('#sp-'+s[0]).onchange=function(e){S.splits[s[0]]=e.target.checked;build()}});
+  $('#th').oninput=function(e){S.th=+e.target.value;$('#thv').textContent=S.th+'%';build()};
+  $('#p1').oninput=function(e){S.p1=Math.min(+e.target.value,S.p2-1);e.target.value=S.p1;$('#p1v').textContent=S.p1+'¢';build()};
+  $('#p2').oninput=function(e){S.p2=Math.max(+e.target.value,S.p1+1);e.target.value=S.p2;$('#p2v').textContent=S.p2+'¢';build()};
+  $('#money').onchange=function(e){S.money=e.target.value;build()};
+  var rd=function(){if(G.length)build()};
+  if(window.matchMedia)window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',rd);
+  new MutationObserver(rd).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+}
+Promise.all([fetch('games.json').then(function(r){return r.json()}),fetch('entries.json').then(function(r){return r.json()})]).then(function(r){G=r[0];E=r[1];wire();build()}).catch(function(e){$('#sub').textContent='Could not load the data files: '+e});
+})();
+</script>
