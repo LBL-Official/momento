@@ -43,4 +43,10 @@ f = tempfile.mktemp(); open(f, "w").write("\n".join(json.dumps(r) for r in [
   {"event": "SEEN", "host": "mac", "decision_id": "a", "ts_ns": 1}]) + "\n")
 o = dc.read_observer({"a"}, f)["a"]; os.remove(f)
 assert o == {"mac_base": True, "hz1": 7}, o
+# coverage monitor passthrough (temp file, never persisted)
+dc.COVMON_LATEST = tempfile.mktemp()
+json.dump({"schema": "timeout_coverage-1", "generated_utc": "x", "constants": {"TIMELY_S": 300}, "miss_causes": {"GRID_BACKLOG": 2},
+           "summary": {"finished_games": {"n_games": 5, "all": {"expected": 68, "detected": 36}}, "all_games_incl_live": {"n_games": 15, "all": {"expected": 80}}}, "games": []}, open(dc.COVMON_LATEST, "w"))
+m = dc.build()["coverage_monitor"]; os.remove(dc.COVMON_LATEST)
+assert m["finished"]["expected"] == 68 and m["finished"]["n_games"] == 5 and m["miss_causes"] == {"GRID_BACKLOG": 2} and m["timely_s"] == 300
 print("tests ok")

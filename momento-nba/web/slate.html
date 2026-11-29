@@ -67,7 +67,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--m);font-size:11px;let
 <div class="grid" id="grid"></div>
 </main>
 <script>
-const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),SHOWDEV=false,FSRC='mac',CH=null,CHG=null,CHD=null,HZ=null,DF=null,COV=null,covOpen=new Set(),covSig=null,D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
+const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),SHOWDEV=false,FSRC='hz1',CH=null,CHG=null,CHD=null,HZ=null,DF=null,COV=null,covOpen=new Set(),covSig=null,D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
 const pc=x=>(100*x).toFixed(0)+"%",f1=x=>x.toFixed(1);
 const loc=ns=>new Date(ns/1e6).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
 function etDate(g){return g.slate_et||"?"}
@@ -173,7 +173,7 @@ function periodsBlock(g,full){
 const RS={FORECAST:["","var(--t)"],UNAVAILABLE:["unavail","var(--d)"],NOT_RUN_PENDING_OWNER:["owner","var(--y)"],NOT_RUN_NOT_RUNNABLE:["n/r","var(--r)"],PENDING_COMPUTE:["queued","var(--bl)"]};
 function fsrcToggle(){const hzOk=HZ&&HZ.available!==false&&HZ.games&&Object.keys(HZ.games).length;
   const b=(k,t,dis)=>`<button class="pill" ${dis?"disabled":""} style="cursor:pointer;background:${FSRC===k?"var(--p2)":"none"};color:${FSRC===k?"var(--t)":"var(--m)"};border-color:${FSRC===k?"var(--bl)":"var(--line)"}" onclick="FSRC='${k}';render();event.stopPropagation()">${t}</button>`;
-  return `<div class="klab" style="margin-top:8px">GRID SOURCE ${b("mac","Mac (local fresh64)")} ${b("hz1","hz-1 shadow")} ${hzOk?`<span class="mut">hz-1 shadow copy synced ${esc(HZ.source_mtime_utc||"?")}</span>`:`<span class="amber">hz-1 shadow not available</span>`}</div>`}
+  return `<div class="klab" style="margin-top:8px">GRID SOURCE ${b("mac","Mac (legacy, being retired)")} ${b("hz1","Hetzner hz-1 (primary per owner)")} ${hzOk?`<span class="mut">hz-1 shadow copy synced ${esc(HZ.source_mtime_utc||"?")}</span>`:`<span class="amber">hz-1 shadow not available</span>`}</div>`}
 function gridBlock(gid,g){
   const isHz=FSRC==="hz1"; const SRCF=isHz?HZ:F;
   const f=((SRCF&&SRCF.games)||{})[gid];
@@ -272,6 +272,11 @@ function covPanel(){
   const T=COV.totals,sa=COV.source_age_s||{};
   let h=`<div class="sec" style="margin-top:0">DECISION COVERAGE · every timeout, END_Q1–Q3 and halftime must be run · built ${esc(COV.built_utc)} · red = pending more than ${COV.red_after_s} s after T_d</div>
   <div class="tip" style="margin-top:4px"><b>All games:</b> ${T.seen} decisions seen · ${T.computed} computed (Mac ${T.mac_computed}, hz-1 ${T.hz1_computed}) · ${T.chain_done} with in-game chain row · ${T.compute_pending} compute pending · ${T.chain_pending} chain pending · first-FORECAST latency (from T_d): Mac median ${sfmt(T.lat_mac.median_s)} / max ${sfmt(T.lat_mac.max_s)} (n ${T.lat_mac.n}), hz-1 (~30 s res.) median ${sfmt(T.lat_hz1.median_s)} / max ${sfmt(T.lat_hz1.max_s)} (n ${T.lat_hz1.n}) · chain median ${sfmt(T.lat_chain.median_s)} / max ${sfmt(T.lat_chain.max_s)} · oldest pending ${sfmt(T.oldest_pending_s)}</div>`;
+  const M=COV.coverage_monitor;
+  if(M&&M.finished&&M.finished.expected!=null){const f=M.finished,pp=x=>x==null?"–":x.toFixed(0)+"%",L=f.latency_first_forecast_s||{},Lc=f.latency_cheap_complete_s||{},Lall=f.latency_all_complete_s||{};
+    h+=`<div class="sigs on" style="margin-top:8px;border-color:var(--r)"><b>MEASURED ON FINISHED GAMES (${f.n_games} games, coverage monitor generated ${esc(M.generated_utc)}, ${sfmt(M.age_s)} old):</b> of <b>${f.expected}</b> expected timeouts and intermissions, only <b>${f.detected}</b> were detected (${pp(f.detected_pct)}), <b>${f.in_scope}</b> in scope, <b>${f.any_forecast}</b> got any forecast (${pp(f.any_forecast_pct)}), cheap-complete ${f.cheap_complete} (${pp(f.cheap_complete_pct)}), all-complete ${f.all_complete} (${pp(f.all_complete_pct)}), and only <b>${f.timely}</b> (${pp(f.timely_pct)}) had a forecast within ${M.timely_s||300} s of T_d. Latency T_d to first FORECAST: median ${sfmt(L.median)} / p90 ${sfmt(L.p90)} / max ${sfmt(L.max)}; to cheap-complete median ${sfmt(Lc.median)} / max ${sfmt(Lc.max)}; to all-complete median ${sfmt(Lall.median)} / max ${sfmt(Lall.max)}.
+    <table class="mbt"><tr><th>Miss cause (all ${M.all_incl_live.n_games} games incl. live)</th><th>events</th></tr>${Object.entries(M.miss_causes).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v}</td></tr>`).join("")}</table></div>`}
+  else h+=`<div class="tip" style="margin-top:8px"><span class="mut">coverage monitor summary not available</span></div>`;
   h+=`<div style="overflow-x:auto"><table><tr><th>Game</th><th>Expected vs detected</th><th>Decisions seen</th><th>Computed (any host)</th><th>Mac</th><th>hz-1</th><th>Chain row</th><th>Mac latency med / max</th><th>hz-1 latency med / max (~30 s)</th><th>Chain latency med / max</th><th>Oldest pending</th></tr>`;
   const mon0=COV.coverage_monitor;const PH=`<span class="mut" title="tools/v1/coverage_monitor.py output not found yet">placeholder: monitor not available</span>`;
   const monc=g=>g.monitor?`expected ${g.monitor.expected} · detected ${g.monitor.detected} · in scope ${g.monitor.in_scope}`:PH;

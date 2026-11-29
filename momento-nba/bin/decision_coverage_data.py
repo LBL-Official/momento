@@ -145,6 +145,7 @@ def read_triggers(since_ns):
 
 OBS = os.path.join(A, "machine-feeds", "forecast_observed.jsonl")
 OBS_HB = os.path.join(A, "machine-feeds", "run", "forecast_observer_heartbeat.json")
+COVMON_LATEST = os.path.join(A, "machine-coverage", "COVERAGE_latest.json")
 COVMON_GLOB = os.path.join(HOME, "Desktop", "Momento-machine-v1", "docs", "v1", "evidence", "timeout_coverage", "COVERAGE_*.json")
 
 
@@ -317,7 +318,7 @@ def build(now_ns=None):
     games.sort(key=lambda g: (g["status"] != "live", g["gid"]))
     # coverage monitor (V1 chat) if present
     mon = None
-    fl = sorted(glob.glob(COVMON_GLOB))
+    fl = [COVMON_LATEST] if os.path.exists(COVMON_LATEST) else sorted(glob.glob(COVMON_GLOB))[-1:]
     mj = jload(fl[-1]) if fl else None
     if mj and mj.get("schema", "").startswith("timeout_coverage-") and isinstance(mj.get("games"), list):
         byg = {x.get("game_id"): x.get("all") or {} for x in mj["games"]}
@@ -325,7 +326,11 @@ def build(now_ns=None):
             a = byg.get(g["gid"])
             if a:
                 g["monitor"] = {"expected": a.get("expected"), "detected": a.get("detected"), "in_scope": a.get("in_scope")}
-        mon = {"path": fl[-1], "generated_utc": mj.get("generated_utc"), "age_s": round(time.time() - os.path.getmtime(fl[-1]), 1)}
+        sm = mj.get("summary") or {}
+        mon = {"path": fl[-1], "generated_utc": mj.get("generated_utc"), "age_s": round(time.time() - os.path.getmtime(fl[-1]), 1),
+               "finished": {"n_games": (sm.get("finished_games") or {}).get("n_games"), **((sm.get("finished_games") or {}).get("all") or {})},
+               "all_incl_live": {"n_games": (sm.get("all_games_incl_live") or {}).get("n_games"), **((sm.get("all_games_incl_live") or {}).get("all") or {})},
+               "miss_causes": mj.get("miss_causes") or {}, "timely_s": (mj.get("constants") or {}).get("TIMELY_S")}
     srcs = {}
     for k, p in (("observer", OBS), ("timeoutflow_wal", TF_DB + "-wal"), ("fresh64_forecasts", os.path.join(F64, "forecasts.jsonl")), ("fresh64_slates", os.path.join(F64, "slates.jsonl")),
                  ("hz1_slate", os.path.join(HZ1, "slate.json")), ("chain_rows", CHAIN)):
