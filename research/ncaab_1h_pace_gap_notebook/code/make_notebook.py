@@ -66,7 +66,7 @@ fig.show(); B
 md("## 3. The games with a gap of 50% or more (every one of them)")
 code("""
 X = G[G.gap >= .5].sort_values("gap", ascending=False)
-show = X[["date", "event", "H1", "I", "gap", "final_total", "miss", "margin", "pace40", "ppp", "tp_pct", "fta_rate", "fouls", "surprise", "vol_med", "mkt_sd", "spread_med"]].copy()
+show = X[["date", "event", "H1", "I", "gap", "final_total", "miss", "margin", "pace40", "ppp", "ppa", "xpa", "luck_pts", "tp_pct", "fta_rate", "fouls", "surprise", "vol_med", "mkt_sd", "spread_med"]].copy()
 show["event"] = show.event.str.replace("KXNCAAMBTOTAL-", ""); show["gap"] = 100 * show.gap
 show.rename(columns={"gap": "gap %", "H1": "H1 pts", "I": "mkt total", "final_total": "final", "spread_med": "spread c (median)"}).round(2)
 """)
@@ -81,7 +81,7 @@ print(f"under the market line: {int(X.under_I.sum())} of {len(X)} ({100*X.under_
 """)
 md("## 4. Features: what is different about 50%+ halves, and what explains the miss?")
 code("""
-FEATS = ["H1", "pace40", "ppp", "tp_pct", "fta_rate", "fouls", "abs_margin", "surprise", "pre_total", "vol_med", "mkt_sd", "spread_med", "n_strikes"]
+FEATS = ["H1", "pace40", "ppp", "ppa", "xpa", "luck_ppa", "luck_pts", "tp_pct", "p2_pct", "fta_rate", "fouls", "abs_margin", "surprise", "pre_total", "vol_med", "mkt_sd", "spread_med", "n_strikes"]
 hi_, lo_ = G[G.gap >= .5], G[G.gap < .5]
 rows = []
 for f in FEATS:
@@ -155,6 +155,55 @@ fig.add_hline(y=0, line_color=WHITE)
 fig.update_layout(**LAYOUT, title="Mean change in the NO bid after the half, gap >= 50%", yaxis_title="cents vs entry bid", height=400); fig.show()
 pd.DataFrame({h: [H[c].mean(), H[c].median(), (H[c] >= 10).mean() * 100, (H[c] <= -10).mean() * 100] for h, c in hz}, index=["mean c", "median c", "% entries +10c or more", "% entries -10c or less"])
 """)
+md("""
+## 5b. PPA and xPA: was the cold half cold shooting or bad shots?
+**PPA** = points per shot attempt = first-half points / (FGA + 0.44 FTA). **xPA** = the points per attempt league-average finishing would have produced on *this game's shot mix* (2-point, 3-point and free-throw attempts at the season's league 2P%, 3P%, FT%, leave-one-game-out). **luck = PPA - xPA** (per attempt) and `luck_pts = luck x attempts`, the first-half points above (+) or below (-) league-average finishing. xPA is a description of the half (season-wide rates), not an ex-ante forecast.
+""")
+code("""
+W = G.dropna(subset=["ppa", "xpa"]).copy()
+fig = px.scatter(W, x="xpa", y="ppa", color=100 * W.gap, color_continuous_scale="Turbo", range_color=(0, 60), hover_name="label", labels={"color": "gap %"})
+lo, hi = min(W.xpa.min(), W.ppa.min()) - .02, max(W.xpa.max(), W.ppa.max()) + .02
+fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", line=dict(color=WHITE, dash="dash"), name="league-average finishing"))
+fig.update_layout(**LAYOUT, title="Points per attempt: actual (y) vs expected from the shot mix (x)", xaxis_title="xPA", yaxis_title="PPA", height=480); fig.show()
+LB = W.groupby("band").agg(games=("ppa", "size"), PPA=("ppa", "mean"), xPA=("xpa", "mean"), luck_pts=("luck_pts", "mean")).reindex(order); LB
+""")
+code("""
+fig = go.Figure(go.Bar(x=LB.index, y=LB.luck_pts, marker_color=[GREEN if v > 0 else RED for v in LB.luck_pts], text=LB.games, textposition="outside"))
+fig.add_hline(y=0, line_color=WHITE)
+fig.update_layout(**LAYOUT, title="First-half points above/below league-average finishing, by gap band (label = games)", xaxis_title="gap band", yaxis_title="luck, points", height=380); fig.show()
+rows = []
+for nm, d in (("all games", W), ("gap >= 30%", W[W.gap >= .3]), ("gap >= 50%", W[W.gap >= .5])):
+    r, lo_, hi_, n = spear(d, "luck_pts"); rows.append(dict(subset=nm, n=n, rho_luck_vs_miss=r, ci_lo=lo_, ci_hi=hi_))
+pd.DataFrame(rows)
+""")
+md("""
+## 5c. The selection you asked for: in-the-money NO strikes at the half with the NO best bid between 40 and 75 cents
+**ITM** = a strike above the one nearest 50c NO (`atm_offset >= 1`, frozen at the half). Entry = the NO best bid, assumed filled, maker fee in, hold to settlement. Every game contributes one outcome: the average over its qualifying strikes.
+""")
+code("""
+SEL = E[(E.atm_offset >= 1) & E.entry_c.between(40, 75)].merge(G[["espn_id", "luck_pts", "luck_ppa", "ppa", "xpa", "miss", "H1", "final_total"]], on="espn_id")
+PG = SEL.groupby("espn_id").agg(pnl=("pnl_settle_c", "mean"), gap=("gap", "first"), band=("band", "first"), win=("no_wins", "mean"), entry=("entry_c", "mean"), n_strikes=("pnl_settle_c", "size"), nto=("dnto_c", "mean"), luck=("luck_pts", "first"), split=("split", "first"), miss=("miss", "first"))
+print(f"{len(SEL):,} qualifying entries in {PG.shape[0]} games; mean NO bid {SEL.entry_c.mean():.1f}c; win rate {SEL.no_wins.mean():.1%}; mean net {SEL.pnl_settle_c.mean():+.2f}c per contract (entries), {PG.pnl.mean():+.2f}c (equal game weights)")
+def row(x, nm): lo, hi = boot_mean(x.pnl); return dict(group=nm, games=len(x), win_rate=x.win.mean(), mean_NO_bid_c=x.entry.mean(), net_settle_c=x.pnl.mean(), ci_lo=lo, ci_hi=hi, bid_change_to_next_timeout_c=x.nto.mean())
+rows = [row(PG[PG.band == b], f"gap {b}") for b in order if (PG.band == b).any()]
+rows += [row(PG[PG.gap >= t], f"gap >= {int(100 * t)}% (all)") for t in (.3, .4, .5)] + [row(PG[PG.gap < .5], "gap < 50% (rest)")]
+pd.DataFrame(rows)
+""")
+code("""
+fig = go.Figure(go.Bar(x=[r["group"] for r in rows[:7]], y=[r["net_settle_c"] for r in rows[:7]], marker_color=BLUE, text=[r["games"] for r in rows[:7]], textposition="outside",
+                       error_y=dict(type="data", symmetric=False, array=[r["ci_hi"] - r["net_settle_c"] for r in rows[:7]], arrayminus=[r["net_settle_c"] - r["ci_lo"] for r in rows[:7]])))
+fig.add_hline(y=0, line_color=WHITE)
+fig.update_layout(**LAYOUT, title="ITM NO at 40-75c, held to settlement: net cents per contract by gap band (label = games)", yaxis_title="net cents per contract", height=420); fig.show()
+SEL["depth"] = np.where(SEL.atm_offset == 1, "ITM1", "ITM2+")
+d1 = SEL.groupby("depth").agg(entries=("pnl_settle_c", "size"), games=("espn_id", "nunique"), win_rate=("no_wins", "mean"), mean_NO_bid_c=("entry_c", "mean"), net_settle_c=("pnl_settle_c", "mean"))
+d2 = PG.groupby("split").apply(lambda x: pd.Series(row(x, "")), include_groups=False).drop(columns="group"); display(d1); d2
+""")
+code("""
+PG["luck_tercile"] = pd.qcut(PG.luck, 3, labels=["cold finishing", "middle", "hot finishing"])
+LT = pd.DataFrame([dict(tercile=t, **{k: v for k, v in row(x, t).items() if k != "group"}) for t, x in PG.groupby("luck_tercile", observed=True)])
+LT
+""")
+
 md("## 6. Is any of this stable across time? DEV (11-03..11-17), EVAL1 (11-18..23), EVAL2 (recorder 11-26/27)")
 code("""
 rows = []
@@ -168,6 +217,7 @@ code("""
 ex = pd.DataFrame([dict(game="Delaware State @ NC A&T (your 11-28 trade)", H1=52, I=126.5, final=133), dict(game="Villanova @ Kansas (halftime S=52, I~134.5)", H1=52, I=134.5, final=np.nan)])
 ex["gap %"] = 100 * (ex.I / ex.H1 - 2); ex["miss"] = ex.final - ex.I; ex
 """)
+
 if CONCL.exists(): md(CONCL.read_text())
 nb.cells = C; nb.metadata["kernelspec"] = {"display_name": "Python 3", "language": "python", "name": "python3"}
 nbf.write(nb, Path(__file__).resolve().parents[1] / "pace_gap_1h.ipynb"); print("wrote notebook", len(C), "cells")

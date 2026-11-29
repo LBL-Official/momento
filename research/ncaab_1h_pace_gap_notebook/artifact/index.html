@@ -51,8 +51,8 @@ tr.hi td{background:var(--panel2)}
 <section class="ctl" aria-label="Controls">
   <label>Gap at least <input id="th" type="range" min="0" max="80" step="1" value="50"><output id="thv">50%</output></label>
   <div class="chk" id="splits" role="group" aria-label="Period"></div>
-  <label>NO price <input id="p1" type="range" min="1" max="98" value="1"><output id="p1v">1¢</output> to <input id="p2" type="range" min="2" max="99" value="99"><output id="p2v">99¢</output></label>
-  <label>Strike <select id="money"><option value="all">all strikes</option><option>OTM2+</option><option>OTM1</option><option>ATM</option><option>ITM1</option><option>ITM2+</option></select></label>
+  <label>NO price <input id="p1" type="range" min="1" max="98" value="40"><output id="p1v">40¢</output> to <input id="p2" type="range" min="2" max="99" value="75"><output id="p2v">75¢</output></label>
+  <label>Strike <select id="money"><option value="ITM" selected>ITM (1+)</option><option value="all">all strikes</option><option>OTM2+</option><option>OTM1</option><option>ATM</option><option>ITM1</option><option>ITM2+</option></select></label>
 </section>
 
 <div class="tiles" id="tiles"></div>
@@ -60,6 +60,10 @@ tr.hi td{background:var(--panel2)}
 <div class="grid">
   <div class="card"><h2>Gap at the half, every game</h2><div id="c-hist" class="plot"></div></div>
   <div class="card"><h2>Second-half points: market-implied vs actual</h2><div id="c-scatter" class="plot"></div></div>
+</div>
+<div class="grid">
+  <div class="card"><h2>Points per attempt: actual vs expected from the shot mix</h2><div id="c-ppa" class="plot"></div><p class="note small">PPA = first-half points per shot attempt (FGA + 0.44 FTA). xPA = what league-average 2-point, 3-point and free-throw finishing would give on the same shots. Below the line means cold finishing.</p></div>
+  <div class="card"><h2>Shooting luck by gap band</h2><div id="c-luck" class="plot"></div><p class="note small">Mean first-half points above or below league-average finishing. Labels show games.</p></div>
 </div>
 <div class="grid">
   <div class="card"><h2>Final minus the market line, by gap band</h2><div id="c-band" class="plot"></div><p class="note small">Mean of final total minus the market's 50% line, 95% interval from resampling games. Above zero means more scoring than the market priced. Labels show games.</p></div>
@@ -78,6 +82,8 @@ tr.hi td{background:var(--panel2)}
 <li><b>The market line is not too high in those games.</b> Finals landed +2.3 points above it on average (95% interval −2.4 to +7.3); 11 of 26 finished under it.</li>
 <li><b>Features did not explain the miss.</b> Rank correlations stay within ±0.06 across all games. The one borderline link, first-half 3-point shooting inside gap ≥ 30% games (ρ −0.17, interval −0.33 to 0.00), is one of 28 comparisons: a hypothesis to test forward, not a finding.</li>
 <li><b>Buying NO at the half was no better in 50%+ games.</b> Price-matched cells were worse in the middle prices and equal at 75–90¢; every interval crosses zero with 14–26 games per cell.</li>
+<li><b>The cold half was cold finishing, not bad shots.</b> In the 50%+ games points per attempt were 0.81 against 1.07 expected from their shot mix: about 16 points of shooting luck. Luck barely predicts what follows (rank correlation with the miss −0.05 across all games, −0.35 in the 24 games with data, interval −0.73 to +0.14).</li>
+<li><b>ITM strikes with the NO bid at 40–75¢.</b> Averaged over entries it is +5.2¢ per contract held to settlement (70.7% wins at 65¢); with equal weight per game +2.9¢. In the 50%+ games it is +0.6¢ (interval about −16 to +16), no different from the rest (+3.0¢). It is not stable by period: DEV +4.8¢, EVAL1 −1.6¢, EVAL2 +4.0¢. The gain is in the deeper ITM strikes (ITM2+ +8.0¢, ITM1 −0.5¢).</li>
 <li><b>Not out-of-sample.</b> 21 of the 26 are in the development period, 3 and 2 in the later two. Entries assume the NO bid fills, depth beyond the top of book is unknown, and 11-28 games are not in this panel yet.</li>
 </ul>
 <p class="note small">Source: halftime ladders and finals from the Kalshi order-book archive and the ladder recorder (11-03 to 11-27), prepared in <code>research/ncaab_1h_pace_gap_notebook</code>; the executed notebook <code>pace_gap_1h.ipynb</code> has the same tables with methods. Gap = I / S − 2 at the half, where I is the market-implied final total (50% crossing of the over curve, spread ≤ 15¢) and S the score. Bid–ask spread is kept as its own field.</p></div>
@@ -87,13 +93,14 @@ tr.hi td{background:var(--panel2)}
 <script>
 (function(){
 var $=function(s){return document.querySelector(s)};
-var G=[],E=[],S={th:50,splits:{DEV:true,EVAL1:true,EVAL2:true},p1:1,p2:99,money:'all'};
+var G=[],E=[],S={th:50,splits:{DEV:true,EVAL1:true,EVAL2:true},p1:40,p2:75,money:'ITM'};
 var SPL=[['DEV','11-03 to 11-17'],['EVAL1','11-18 to 11-23'],['EVAL2','11-26 to 11-27']];
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function mean(a){var s=0;for(var i=0;i<a.length;i++)s+=a[i];return a.length?s/a.length:NaN}
 function ci(a){if(a.length<5)return[NaN,NaN];var r=rng(7),n=a.length,m=[];for(var b=0;b<1500;b++){var s=0;for(var i=0;i<n;i++)s+=a[Math.floor(r()*n)];m.push(s/n)}m.sort(function(x,y){return x-y});return[m[Math.floor(.025*1500)],m[Math.floor(.975*1500)]]}
 function f(x,d){return x==null||!isFinite(x)?'—':x.toFixed(d==null?1:d)}
 function sg(x,d){return x==null||!isFinite(x)?'—':(x>=0?'+':'−')+Math.abs(x).toFixed(d==null?1:d)}
+function okMoney(o){return S.money==='all'||(S.money==='ITM'?o>=1:money(o)===S.money)}
 function money(o){return o<=-2?'OTM2+':o===-1?'OTM1':o===0?'ATM':o===1?'ITM1':'ITM2+'}
 function css(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()}
 function lay(extra){var fg=css('--fg'),mu=css('--muted'),gr=css('--grid');var base={paper_bgcolor:'rgba(0,0,0,0)',plot_bgcolor:'rgba(0,0,0,0)',font:{family:'Inter,system-ui,sans-serif',color:fg,size:12},margin:{l:52,r:14,t:10,b:44},xaxis:{gridcolor:gr,zerolinecolor:mu,linecolor:gr,tickfont:{color:mu}},yaxis:{gridcolor:gr,zerolinecolor:mu,linecolor:gr,tickfont:{color:mu}},legend:{orientation:'h',y:-0.2,font:{color:mu}}};
@@ -103,16 +110,18 @@ var CFG={displayModeBar:false,responsive:true};
 function inSplit(g){return S.splits[g.sp]}
 function build(){
   var games=G.filter(inSplit), sel=games.filter(function(g){return g.gap>=S.th}), rest=games.filter(function(g){return g.gap<S.th});
-  var steps=[function(){tiles(games,sel,rest)},function(){gamesTable(sel)},function(){feat(sel,rest)},function(){moneyTable(sel,rest)},function(){hist(games)},function(){scatter(games)},function(){bands(games)},function(){tradeByPrice(games)}];
+  var steps=[function(){tiles(games,sel,rest)},function(){gamesTable(sel)},function(){feat(sel,rest)},function(){moneyTable(sel,rest)},function(){hist(games)},function(){scatter(games)},function(){ppaChart(games)},function(){luckChart(games)},function(){bands(games)},function(){tradeByPrice(games)}];
   steps.forEach(function(fn){try{fn()}catch(e){if(window.console)console.error(e);var n=$('#sub');if(n&&!window.Plotly)n.textContent='Charts need the Plotly library (cdnjs) and did not load; the tables below still work.'}});
 }
 function tiles(games,sel,rest){
   var miss=sel.map(function(g){return g.miss}),c=ci(miss),under=sel.filter(function(g){return g.F<g.I}).length;
   var ri=mean(sel.map(function(g){return g.ri/20})),ra=mean(sel.map(function(g){return g.ra/20})),h1=mean(sel.map(function(g){return g.H1/20}));
+  var selIds={};sel.forEach(function(g){selIds[g.i]=1});var er=E.filter(function(e){return selIds[e[0]]&&entryFilter(e)}),pg=perGame(er,4),arr=Object.keys(pg).map(function(k){return pg[k]}),cc=ci(arr),nm=mean(arr);
   var t=[['Games at gap ≥ '+S.th+'%',sel.length,'of '+games.length+' ('+f(100*sel.length/Math.max(1,games.length),1)+'%)',''],
    ['Final vs market line',sg(mean(miss)),'points · 95% '+sg(c[0])+' to '+sg(c[1]),mean(miss)>=0?'pos':'neg'],
    ['Finished under the line',under+' / '+sel.length,f(100*under/Math.max(1,sel.length),0)+'% (50% would be fair)',''],
-   ['Second-half pace',f(ra,2),'actual pts/min · market implied '+f(ri,2)+' · 1st half '+f(h1,2),'']];
+   ['Second-half pace',f(ra,2),'actual pts/min · market implied '+f(ri,2)+' · 1st half '+f(h1,2),''],
+   ['NO result, '+(S.money==='ITM'?'ITM':S.money==='all'?'all':S.money)+' '+S.p1+'–'+S.p2+'¢',sg(nm),'¢ per contract held to settlement · '+arr.length+' games · 95% '+(arr.length<5?'n/a':sg(cc[0])+' to '+sg(cc[1])),nm>=0?'pos':'neg']];
   $('#tiles').innerHTML=t.map(function(x){return '<div class="tile"><div class="l">'+x[0]+'</div><div class="v '+x[3]+'">'+x[1]+'</div><div class="s">'+x[2]+'</div></div>'}).join('');
   $('#sub').textContent=games.length+' games with a halftime ladder, '+(G.length?'11-03 to 11-27':'')+'. Move the gap slider to change what counts as a big gap; everything on the page recomputes.';
 }
@@ -128,6 +137,16 @@ function scatter(games){
   Plotly.react('c-scatter',[tr(a,'below threshold',css('--muted'),5),tr(b,'at or above',css('--warn'),9),{type:'scatter',mode:'lines',x:[lo,hi],y:[lo,hi],name:'market line = actual',line:{color:css('--fg'),dash:'dash',width:1}}],
    lay({xaxis:{title:'implied second-half points (market line − first half)'},yaxis:{title:'actual second-half points'}}),CFG);
 }
+function ppaChart(games){
+  var w=games.filter(function(g){return g.ppa!=null&&g.xpa!=null});
+  function tr(arr,name,col,sz){return{type:'scattergl',mode:'markers',name:name,x:arr.map(function(g){return g.xpa}),y:arr.map(function(g){return g.ppa}),text:arr.map(function(g){return g.e+' · gap '+g.gap+'% · luck '+g.lk+' pts'}),hovertemplate:'%{text}<extra></extra>',marker:{color:col,size:sz,opacity:.85}}}
+  Plotly.react('c-ppa',[tr(w.filter(function(g){return g.gap<S.th}),'below threshold',css('--muted'),5),tr(w.filter(function(g){return g.gap>=S.th}),'at or above',css('--warn'),9),{type:'scatter',mode:'lines',x:[0.98,1.2],y:[0.98,1.2],name:'league-average finishing',line:{color:css('--fg'),dash:'dash',width:1}}],
+   lay({xaxis:{title:'xPA (expected points per attempt)',range:[1.0,1.2]},yaxis:{title:'PPA (actual)',range:[0.55,1.65]}}),CFG);
+}
+function luckChart(games){
+  var X=[],Y=[],T=[],C=[];BANDS.forEach(function(b){var g=games.filter(function(x){return x.gap>=b[0]&&x.gap<b[1]&&x.lk!=null}),m=mean(g.map(function(x){return x.lk}));X.push(b[2]);Y.push(m);T.push(g.length);C.push(m>=0?css('--up'):css('--down'))});
+  Plotly.react('c-luck',[{type:'bar',x:X,y:Y,marker:{color:C},text:T.map(String),textposition:'outside',cliponaxis:false,hovertemplate:'gap %{x}%: %{y:.1f} pts<extra></extra>'}],lay({xaxis:{title:'gap at the half, %'},yaxis:{title:'points above / below league-average finishing'},margin:{l:52,r:14,t:24,b:44}}),CFG);
+}
 var BANDS=[[-1e9,0,'<0'],[0,10,'0–10'],[10,20,'10–20'],[20,30,'20–30'],[30,40,'30–40'],[40,50,'40–50'],[50,1e9,'50+']];
 function bands(games){
   var X=[],Y=[],U=[],L=[],T=[],C=[];
@@ -135,26 +154,26 @@ function bands(games){
   Plotly.react('c-band',[{type:'bar',x:X,y:Y,error_y:{type:'data',symmetric:false,array:U,arrayminus:L,color:css('--muted')},marker:{color:C},text:T.map(String),textposition:'outside',cliponaxis:false,hovertemplate:'gap %{x}%: %{y:.1f} pts<extra></extra>'}],
    lay({xaxis:{title:'gap at the half, %'},yaxis:{title:'points (final − market line)'},margin:{l:52,r:14,t:24,b:44}}),CFG);
 }
-function entryFilter(e){var p=e[1];if(p<S.p1||p>S.p2)return false;if(S.money!=='all'&&money(e[2])!==S.money)return false;return true}
+function entryFilter(e){var p=e[1];if(p<S.p1||p>S.p2)return false;if(!okMoney(e[2]))return false;return true}
 function perGame(rows,key){var m={};rows.forEach(function(e){(m[e[0]]=m[e[0]]||[]).push(e[key])});var out={};for(var k in m)out[k]=mean(m[k]);return out}
-var PB=[[1,25],[25,35],[35,45],[45,55],[55,65],[65,75],[75,90],[90,100]];
+function PBins(){var st=(S.p2-S.p1)<=40?5:10,out=[],a=S.p1;while(a<=S.p2){out.push([a,Math.min(S.p2+1,a+st)]);a+=st}return out}
 function tradeByPrice(games){
   var ids={};games.forEach(function(g){ids[g.i]=g});
   var traces=[['at or above',true,css('--warn')],['below',false,css('--accent')]].map(function(s){
     var X=[],Y=[],U=[],L=[],T=[];
-    PB.forEach(function(b){var rows=E.filter(function(e){var g=ids[e[0]];return g&&((g.gap>=S.th)===s[1])&&e[1]>=b[0]&&e[1]<b[1]&&(S.money==='all'||money(e[2])===S.money)});
-      var pg=perGame(rows,4),arr=Object.keys(pg).map(function(k){return pg[k]});if(arr.length<5)return;var c=ci(arr),mu=mean(arr);X.push(b[0]+'–'+b[1]);Y.push(mu);U.push(c[1]-mu);L.push(mu-c[0]);T.push(arr.length)});
+    PBins().forEach(function(b){var rows=E.filter(function(e){var g=ids[e[0]];return g&&((g.gap>=S.th)===s[1])&&e[1]>=b[0]&&e[1]<b[1]&&okMoney(e[2])});
+      var pg=perGame(rows,4),arr=Object.keys(pg).map(function(k){return pg[k]});if(arr.length<5)return;var c=ci(arr),mu=mean(arr);X.push(b[0]+'–'+(b[1]-1));Y.push(mu);U.push(c[1]-mu);L.push(mu-c[0]);T.push(arr.length)});
     return{type:'bar',name:s[0],x:X,y:Y,error_y:{type:'data',symmetric:false,array:U,arrayminus:L,color:css('--muted')},marker:{color:s[2]},text:T.map(String),textposition:'outside',cliponaxis:false,hovertemplate:s[0]+' %{x}¢: %{y:.1f}¢<extra></extra>'}});
   Plotly.react('c-price',traces,lay({barmode:'group',xaxis:{title:'NO entry price, ¢'},yaxis:{title:'net ¢ per contract'},margin:{l:52,r:14,t:24,b:60}}),CFG);
 }
 function gamesTable(sel){
   $('#t-games-h').textContent='Games at or above '+S.th+'% ('+sel.length+')';
   var s=sel.slice().sort(function(a,b){return b.gap-a.gap}).slice(0,80);
-  var h='<tr><th>Game</th><th>Date</th><th>H1 pts</th><th>Line</th><th>Gap %</th><th>Final</th><th>Miss</th><th>Margin</th><th>Poss/40</th><th>PPP</th><th>3P %</th><th>FTA/FGA</th><th>Surprise</th><th>Spread ¢</th></tr>';
-  $('#t-games').innerHTML=h+s.map(function(g){return '<tr><td>'+g.e+'</td><td>'+g.d+'</td><td>'+g.H1+'</td><td>'+f(g.I,1)+'</td><td>'+f(g.gap,0)+'</td><td>'+g.F+'</td><td class="'+(g.miss>=0?'pos':'neg')+'">'+sg(g.miss)+'</td><td>'+f(g.mg,0)+'</td><td>'+f(g.p40,0)+'</td><td>'+f(g.ppp,2)+'</td><td>'+f(g.tp,0)+'</td><td>'+f(g.fta,2)+'</td><td>'+sg(g.ex)+'</td><td>'+f(g.spr,0)+'</td></tr>'}).join('')+(sel.length>80?'<tr><td colspan="14" class="note">Showing the 80 largest gaps.</td></tr>':'');
+  var h='<tr><th>Game</th><th>Date</th><th>H1 pts</th><th>Line</th><th>Gap %</th><th>Final</th><th>Miss</th><th>Margin</th><th>Poss/40</th><th>PPP</th><th>PPA</th><th>xPA</th><th>Luck pts</th><th>3P %</th><th>FTA/FGA</th><th>Surprise</th><th>Spread ¢</th></tr>';
+  $('#t-games').innerHTML=h+s.map(function(g){return '<tr><td>'+g.e+'</td><td>'+g.d+'</td><td>'+g.H1+'</td><td>'+f(g.I,1)+'</td><td>'+f(g.gap,0)+'</td><td>'+g.F+'</td><td class="'+(g.miss>=0?'pos':'neg')+'">'+sg(g.miss)+'</td><td>'+f(g.mg,0)+'</td><td>'+f(g.p40,0)+'</td><td>'+f(g.ppp,2)+'</td><td>'+f(g.ppa,2)+'</td><td>'+f(g.xpa,2)+'</td><td class="'+(g.lk>=0?'pos':'neg')+'">'+sg(g.lk)+'</td><td>'+f(g.tp,0)+'</td><td>'+f(g.fta,2)+'</td><td>'+sg(g.ex)+'</td><td>'+f(g.spr,0)+'</td></tr>'}).join('')+(sel.length>80?'<tr><td colspan="17" class="note">Showing the 80 largest gaps.</td></tr>':'');
 }
 function feat(sel,rest){
-  var F=[['H1','First-half points',1],['p40','Possessions per 40',0],['ppp','Points per possession',2],['tp','3-point %',0],['fta','FTA per FGA',2],['ex','Surprise vs pregame (pts)',1],['mg','Margin at the half',1],['vol','Volatility of the line (pts/min)',2],['spr','Spread, median (¢)',1]];
+  var F=[['H1','First-half points',1],['p40','Possessions per 40',0],['ppp','Points per possession',2],['ppa','PPA (pts per attempt)',3],['xpa','xPA (expected from shot mix)',3],['lk','Shooting luck (pts above league avg)',1],['tp','3-point %',0],['p2','2-point %',0],['fta','FTA per FGA',2],['ex','Surprise vs pregame (pts)',1],['mg','Margin at the half',1],['vol','Volatility of the line (pts/min)',2],['spr','Spread, median (¢)',1]];
   var h='<tr><th>Feature</th><th>At or above</th><th>Rest</th><th>Difference</th></tr>';
   function col(a,k){return a.map(function(g){return g[k]}).filter(function(v){return v!=null&&isFinite(v)})}
   $('#t-feat').innerHTML=h+F.map(function(r){var a=mean(col(sel,r[0])),b=mean(col(rest,r[0]));return '<tr><td>'+r[1]+'</td><td>'+f(a,r[2])+'</td><td>'+f(b,r[2])+'</td><td>'+sg(a-b,r[2])+'</td></tr>'}).join('');
@@ -162,7 +181,7 @@ function feat(sel,rest){
 function moneyTable(sel,rest){
   var gm={};G.forEach(function(g){gm[g.i]=g});var inSel={};sel.forEach(function(g){inSel[g.i]=1});var inRest={};rest.forEach(function(g){inRest[g.i]=1});
   var h='<tr><th>Strike</th><th>Group</th><th>Games</th><th>Win rate</th><th>Avg price ¢</th><th>Net ¢ / contract</th><th>95% interval</th><th>To next timeout, ¢</th></tr>',out=[];
-  ['OTM2+','OTM1','ATM','ITM1','ITM2+'].forEach(function(m){if(S.money!=='all'&&S.money!==m)return;
+  ['OTM2+','OTM1','ATM','ITM1','ITM2+'].forEach(function(m){if(!(S.money==='all'||(S.money==='ITM'&&(m==='ITM1'||m==='ITM2+'))||S.money===m))return;
     [['at or above',inSel],['rest',inRest]].forEach(function(gr){
       var rows=E.filter(function(e){return gr[1][e[0]]&&money(e[2])===m&&e[1]>=S.p1&&e[1]<=S.p2});if(!rows.length)return;
       var pg=perGame(rows,4),arr=Object.keys(pg).map(function(k){return pg[k]}),c=ci(arr),mu=mean(arr),wr=mean(rows.map(function(e){return e[3]})),px=mean(rows.map(function(e){return e[1]}));

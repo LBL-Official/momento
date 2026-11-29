@@ -30,6 +30,21 @@ G["miss"] = G.final_total - G.I                                                 
 G["h2_rate"] = G.rem_actual / 20; G["under_I"] = (G.final_total < G.I).astype(int)
 G["ppp"] = G.H1 / G.poss.replace(0, np.nan); G["tp_pct"] = G.tpm / G.tpa.replace(0, np.nan); G["fta_rate"] = G.fta / G.fga.replace(0, np.nan)
 G["fouls"] = G.foul_h + G.foul_a; G["abs_margin"] = G.margin.abs(); G["pace40"] = 2 * G.poss
+# --- shot-quality features. PPA = points per shot attempt (FGA + 0.44 FTA). xPA = what league-average efficiency on THIS shot mix would have produced per attempt
+# (2P%, 3P%, FT% from every OTHER game this season, leave-one-game-out; descriptive of the half, so season-wide is acceptable but it is not an ex-ante forecast).
+G["fga2"] = G.fga - G.tpa; G["pm2"] = (G.H1 - 3 * G.tpm - G.ftm) / 2                     # H1 = both teams' points; 2PM from points, 3PM, FTM
+ok = G.fga.notna() & G.tpa.notna() & G.fta.notna() & (G.pm2 >= 0) & (G.fga2 > 0)
+tot = {k: G.loc[ok, c].sum() for k, c in (("fga2", "fga2"), ("pm2", "pm2"), ("tpa", "tpa"), ("tpm", "tpm"), ("fta", "fta"), ("ftm", "ftm"))}
+def loo(row, num, den): return (tot[num] - row[num]) / (tot[den] - row[den])
+G["att"] = G.fga + 0.44 * G.fta
+G["ppa"] = np.where(ok, G.H1 / G.att, np.nan)
+G["xpa"] = np.nan; G["p2_lg"] = np.nan; G["p3_lg"] = np.nan
+for i in G.index[ok]:
+    r = G.loc[i]; p2, p3, pf = loo(r, "pm2", "fga2"), loo(r, "tpm", "tpa"), loo(r, "ftm", "fta")
+    G.loc[i, "xpa"] = (r.fga2 * p2 * 2 + r.tpa * p3 * 3 + r.fta * pf) / r.att; G.loc[i, "p2_lg"] = p2; G.loc[i, "p3_lg"] = p3
+G["luck_ppa"] = G.ppa - G.xpa                                                    # shooting luck per attempt
+G["luck_pts"] = G.luck_ppa * G.att                                               # first-half points above (+) or below (-) league-average finishing
+G["p2_pct"] = G.pm2 / G.fga2.replace(0, np.nan)
 G["band"] = pd.cut(G.gap, [-1, 0, .1, .2, .3, .4, .5, 5], labels=["<0", "0-10", "10-20", "20-30", "30-40", "40-50", "50+"], right=False).astype(str)
 E = H[H.espn_id.isin(G.espn_id)].merge(G[["espn_id", "gap", "I", "band"]], on="espn_id")
 E = E[["espn_id", "date", "split", "ticker", "strike", "no_bid", "no_ask", "entry_c", "fee_in_c", "atm_offset", "no_wins", "pnl_settle_c", "d30_c", "d60_c", "d180_c", "d300_c", "dnto_c", "gap", "I", "band", "age", "T"]].copy()
