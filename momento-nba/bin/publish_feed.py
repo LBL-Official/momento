@@ -6,6 +6,14 @@
 Each file is copied to a temp name in the target dir then os.replace()d, so readers never see
 partial JSON. Files that do not parse as JSON are skipped (reported), never published.
 The manifest is written last: {generated_utc, files:{name:{sha256,bytes,mtime}}} (mtime = source mtime, UTC ISO).
+
+PRIVATE vs PUBLIC: this publisher copies the PRIVATE feed (includes Kalshi quotes, Pinnacle values, signals, drift) as-is;
+serve it only to the private page / trusted hosts. Anything public must be a SEPARATE directory produced by
+  python3 bin/public_feed_filter.py --in <private feed dir> --out <public feed dir>
+(forecasts only: drops every Kalshi/Pinnacle-derived field, omits kalshi_data.json and drift_families.json, scans its own
+output, writes its own feed_manifest.json with public_mode:true). The V1 feed-sync writes /var/lib/momento-v1/feed-public/.
+No written Kalshi authorization exists and Pinnacle is sportsbook-terms data: whether any of it may be shown publicly is an
+OWNER decision (D-OWNER-2026-10-29); until then public = forecasts only.
 Optional sync to S3-style storage is documented only (not run), e.g.:
   aws s3 sync /srv/feed/nba s3://BUCKET/nba --cache-control no-store --exclude '*' --include '*.json'
 Cron/systemd: run every 5-10 s after the builders (or `--loop 5`). Stdlib only, no network.
