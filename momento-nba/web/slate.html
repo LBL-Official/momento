@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Momento NBA · Slate forecasts</title>
-<link rel="icon" href="/static/logo.png">
+<script src="config.js"></script>
+<script>window.SLATE_DATA_BASE=window.SLATE_DATA_BASE||"/static/";window.SLATE_LOGO=window.SLATE_LOGO||"/static/logo.png";</script>
+<link rel="icon" href="" id="ico"><script>document.getElementById("ico").href=window.SLATE_LOGO</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
@@ -38,6 +40,7 @@ table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px}
 th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
 th{color:var(--m);font-weight:700;font-size:11px;position:sticky;top:56px;background:var(--p)}
+.feedbar{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:8px 14px;margin-bottom:10px;font-size:12px}.feedbar.warn{border-color:var(--r)}.feedbar.warn b{color:var(--r)}.feedbar summary{margin-top:0}
 .sec{margin-top:16px;font-size:11px;letter-spacing:.12em;color:var(--m);font-weight:800}
 .pend{color:var(--m);padding:18px 0;font-size:12.5px}
 .heat{color:var(--t)}
@@ -58,8 +61,9 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--m);font-size:11px;let
 .cov details{margin:0}.cov summary{letter-spacing:0;font-size:12.5px;color:var(--t)}.cov .dt{margin:4px 0 8px 14px}
 @media(max-width:600px){#top h1{display:none}}
 </style></head><body>
-<div id="top"><img src="/static/logo.png" alt=""><h1>SLATE FORECASTS</h1><span class="sp"></span><span class="age" id="age"></span></div>
+<div id="top"><img src="" alt="" id="logo"><script>document.getElementById("logo").src=window.SLATE_LOGO</script><h1>SLATE FORECASTS</h1><span class="sp"></span><span class="age" id="age"></span></div>
 <main>
+<div id="feedbar" style="display:none"></div>
 <div class="note"><b>Read this first.</b> Model forecasts for full-game win probability, total and margin, plus player points, rebounds, assists and threes, recorded before the cutoff (tip minus 15 min) by the prospective recorder (ADDENDUM_60). <b>Development-grade, not a trading signal:</b> on development data these models were worse than Kalshi in every scored cell, and no edge is claimed. No Kalshi price is an input here; Kalshi quotes shown beside the model numbers are for comparison only. <b>Quarter and half forecasts are uncalibrated and currently near-flat across games (a flat league-average forecast may do just as well); a calibration study is queued and its result will decide what is shown</b> (Q1 and 1H winner, total and margin from the same engine; no period calibration exists, and there are no team-total forecasts). Kalshi prices are shown for comparison only and are not model inputs; Kalshi winner quotes for games, quarters and halves are not recorded. Lineups are projected from each team's last game, so check injuries before leaning on any player line.</div>
 <div class="mbh">Development-grade model; Kalshi evaluation-only comparison; Pinnacle is the calibration reference; blend weights not supported in-game.</div>
 <div id="cov"></div><div id="calserv" class="mbh" style="font-weight:600"></div><div id="sigs"></div><div id="chain"></div><div id="drift"></div>
@@ -71,18 +75,44 @@ const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),SHOWDEV=fals
 const pc=x=>(100*x).toFixed(0)+"%",f1=x=>x.toFixed(1);
 const loc=ns=>new Date(ns/1e6).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
 function etDate(g){return g.slate_et||"?"}
+const BASE=(()=>{let b=window.SLATE_DATA_BASE||"/static/";return b.endsWith("/")?b:b+"/"})();
+const STALE_S=120,FEEDS={};
+async function feed(name,dflt){
+  const t0=Date.now(),F0={name,ok:false,fetched:t0,built:null,err:null};FEEDS[name]=F0;
+  try{
+    const r=await fetch(BASE+name+"?"+t0,{cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    const j=await r.json();F0.ok=true;
+    const bu=j&&(j.built_utc||j.generated_utc);let ts=bu?Date.parse(bu):NaN;
+    if(isNaN(ts)){const lm=r.headers.get("last-modified");ts=lm?Date.parse(lm):NaN}
+    F0.built=isNaN(ts)?null:ts;return j;
+  }catch(e){F0.err=String(e&&e.message||e);return dflt}
+}
+function feedBanner(){
+  const el=$("#feedbar");const now=Date.now(),L2=Object.values(FEEDS);
+  const bad=L2.filter(f=>!f.ok),old=L2.filter(f=>f.ok&&f.built!=null&&(now-f.built)/1000>STALE_S),unk=L2.filter(f=>f.ok&&f.built==null);
+  let h="";
+  if(bad.length===L2.length&&L2.length) h+=`<b>DATA FEED UNREACHABLE</b> - no feed could be fetched from ${esc(BASE)} (network, CORS or the feed host is down). Nothing below is live.`;
+  else if(bad.length) h+=`<b>DATA FEED UNREACHABLE for ${bad.length} file(s):</b> ${bad.map(f=>esc(f.name)).join(", ")}. Panels using them are empty or missing, not live.`;
+  if(old.length) h+=(h?"<br>":"")+`<b>STALE FEED (older than ${STALE_S} s, not live):</b> ${old.map(f=>esc(f.name)+" "+fage((now-f.built)/1000)).join(", ")}`;
+  const rows=L2.map(f=>`<tr><td>${esc(f.name)}</td><td>${f.ok?(f.built==null?"age unknown":fage(Math.max(0,(now-f.built)/1000))+(((now-f.built)/1000>STALE_S)?" STALE":"")):"UNREACHABLE"+(f.err?" ("+esc(f.err)+")":"")}</td></tr>`).join("");
+  el.style.display=(h||L2.length)?"block":"none";el.className="feedbar"+(h?" warn":"");
+  el.innerHTML=(h?`<div>${h}</div>`:"")+`<details${h?" open":""}><summary>FEED AGES</summary><table class="mbt">${rows}</table></details>`;
+}
 async function load(){
-  try{const r=await fetch("/static/slate_data.json?"+Date.now(),{cache:"no-store"});D=await r.json()}catch(e){$("#age").textContent="data not available";return}
-  try{const r2=await fetch("/static/live_data.json?"+Date.now(),{cache:"no-store"});L=await r2.json()}catch(e){L={games:{}}}
-  try{const r3=await fetch("/static/kalshi_data.json?"+Date.now(),{cache:"no-store"});K=await r3.json()}catch(e){K={games:{}}}
-  try{const r4=await fetch("/static/periods_data.json?"+Date.now(),{cache:"no-store"});P=await r4.json()}catch(e){P={games:[]}}
-  try{const r5=await fetch("/static/periods_calibrated.json?"+Date.now(),{cache:"no-store"});PC=await r5.json()}catch(e){PC={games:[]}}
-  try{const r6=await fetch("/static/fresh64_data.json?"+Date.now(),{cache:"no-store"});F=await r6.json()}catch(e){F={games:{}}}
-  try{const r7=await fetch("/static/manual_board.json?"+Date.now(),{cache:"no-store"});MB=await r7.json();MBT=Date.now();tagRows()}catch(e){MB=null}
-  try{const r8=await fetch("/static/ingame_chain.json?"+Date.now(),{cache:"no-store"});CH=await r8.json()}catch(e){CH=null}
-  try{const r9=await fetch("/static/fresh64_hz1_data.json?"+Date.now(),{cache:"no-store"});HZ=await r9.json()}catch(e){HZ=null}
-  try{const r10=await fetch("/static/drift_families.json?"+Date.now(),{cache:"no-store"});DF=await r10.json()}catch(e){DF=null}
-  try{const rc=await fetch("/static/decision_coverage.json?"+Date.now(),{cache:"no-store"});COV=await rc.json()}catch(e){COV=null}
+  D=await feed("slate_data.json",null);
+  if(!D){$("#age").textContent="data not available";feedBanner();return}
+  L=await feed("live_data.json",{games:{}});
+  K=await feed("kalshi_data.json",{games:{}});
+  P=await feed("periods_data.json",{games:[]});
+  PC=await feed("periods_calibrated.json",{games:[]});
+  F=await feed("fresh64_data.json",{games:{}});
+  MB=await feed("manual_board.json",null);if(MB){MBT=Date.now();tagRows()}
+  CH=await feed("ingame_chain.json",null);
+  HZ=await feed("fresh64_hz1_data.json",null);
+  DF=await feed("drift_families.json",null);
+  COV=await feed("decision_coverage.json",null);
+  feedBanner();
   covPanel();
   const slates=[...new Set(D.games.map(etDate))].sort();
   if(!slate||!slates.includes(slate)) slate=slates[0];

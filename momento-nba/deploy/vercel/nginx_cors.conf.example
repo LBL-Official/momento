@@ -1,0 +1,19 @@
+# hz-1 nginx: read-only static feed, CORS for the Vercel site. Not applied by any script.
+server {
+    listen 443 ssl;
+    server_name feed.example.com;            # your feed host
+    root /srv/feed;                          # publish_feed.py --target /srv/feed/nba  (atomic)
+
+    location /nba/ {
+        limit_except GET HEAD OPTIONS { deny all; }
+        add_header Access-Control-Allow-Origin "https://strykemachine.com" always;   # add previews explicitly if needed
+        add_header Access-Control-Allow-Methods "GET, HEAD, OPTIONS" always;
+        add_header Access-Control-Max-Age 600 always;
+        add_header Vary Origin always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
+        if ($request_method = OPTIONS) { return 204; }
+        default_type application/json;
+        autoindex off;
+    }
+}
