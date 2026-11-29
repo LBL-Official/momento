@@ -1,0 +1,7 @@
+# Your style, written down BEFORE any backtest result was computed (from the 19 recorder-covered fills >= 50 contracts, 6 games, 11-26..11-28; the 11-24/25 games have no recorder)
+Observed in your entries (contract-weighted): NO price 24-75c (median ~60), spread 1-3c (tight books), strike at or above the ladder median (K - I from -6 to +7 pts, mostly 0 to +7: in-the-money NO),
+desk pace gap +14% to +126% (market-implied remaining pace well above the pace the game has shown; observed pace 1.6-3.7 pts/min), entries in both halves (1H with 22-31 min left, 2H with 3-17 left), almost all makers, held to settlement (one early sale at +23c).
+Rule R (the strategy as I read it): at a first-half or second-half window, buy NO when the desk gap >= +15%, the strike is at or above the ladder median (K - I0 >= 0), the NO bid is 40-75c and the spread <= 3c.
+Sub-splits declared now: first-half windows (1H16/12/8/4, HALF) vs second-half windows (2H16/12/8). Backtest on archive games 11-03..11-23 (before your first totals trade: independent of the sample the rule came from), DEV 11-03..11-17 and EVAL 11-18..11-23 reported separately;
+recorder games 11-26..11-28 are excluded (your own trades are in them). Entry priced at the ASK (taker), the MID (reference) and the BID with the fill assumed (upper bound); held to settlement, fees per calc.py, one outcome per game (all qualifying strikes/windows of a game averaged).
+No parameter is tuned; gap floors 0/15/30 and the spread cap are shown as sensitivity, not selection.
