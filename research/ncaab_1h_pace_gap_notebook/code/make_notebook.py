@@ -204,6 +204,95 @@ LT = pd.DataFrame([dict(tercile=t, **{k: v for k, v in row(x, t).items() if k !=
 LT
 """)
 
+md("""
+## 5d. Does the gap revert? Following the gap through the second half
+Gap(t) uses the same definition at every moment: `[(I(t) - S(t)) / left(t)] / [S(t) / (40 - left(t))] - 1`, with the market-implied total `I(t)` from the ladder at that moment and the live score. Time is game minutes left (the half is a ~15 minute wall-clock pause, so wall minutes would mislead). 15 games whose first path block does not reproduce the halftime table are dropped.
+""")
+code("""
+import math
+P = pd.read_parquet("data/gap_paths_1h.parquet").rename(columns={"I0": "I0p", "S0": "S0p"}); EM = pd.read_parquet("data/entry_moves_1h.parquet")
+X = G.merge(P, on="espn_id"); X = X[(X.gap0 - X.gap).abs() <= 0.02].copy()
+X["hb"] = pd.cut(X.gap, [-9, 0, .15, .3, .5, 9], labels=["<0", "0-15", "15-30", "30-50", "50+"], right=False)
+print(f"{len(X)} games with a gap path ({len(G) - len(X)} of {len(G)} dropped: no path or mismatch)")
+LV = [("half (20 left)", "gap"), ("15 left", "gap_L15"), ("10 left", "gap_L10"), ("5 left", "gap_L5"), ("2 left", "gap_L2")]
+def lvl(df): return pd.Series({nm: df[c].mean() for nm, c in LV} | {"games": len(df)})
+T3 = X.groupby("hb", observed=True).apply(lvl, include_groups=False); T3.loc["all games"] = lvl(X); T3
+""")
+code("""
+fig = go.Figure()
+for b, col in zip(["<0", "0-15", "15-30", "30-50", "50+"], ["#6b9bff", "#2fd27a", "#ffb938", "#ff8a4c", "#ff5c5c"]):
+    d = X[X.hb == b]; fig.add_trace(go.Scatter(x=[20, 15, 10, 5, 2], y=[100 * d[c].mean() for _, c in LV], mode="lines+markers", name=f"gap at the half {b} (n={len(d)})", line=dict(color=col)))
+fig.add_hline(y=0, line_color=WHITE)
+fig.update_layout(**LAYOUT, title="Average gap by game minutes left, grouped by the gap at the half", xaxis_title="regulation minutes left", xaxis_autorange="reversed", yaxis_title="gap, %", height=460); fig.show()
+""")
+code("""
+# Persistence: gap(t) = a + b x gap(half). b near 1 = the gap persists; b near 0 = it forgets. The fixed point a / (1 - b) is where it drifts to.
+rows = []
+for L in (15, 10, 5):
+    d = X[["gap", f"gap_L{L}"]].dropna(); b, a = np.polyfit(d.gap, d[f"gap_L{L}"], 1)
+    bs = [np.polyfit(*d.sample(len(d), replace=True, random_state=int(rng.integers(1e9))).values.T, 1)[0] for _ in range(1000)]
+    rows.append(dict(minutes_left=L, games=len(d), slope_b=b, slope_lo=np.percentile(bs, 2.5), slope_hi=np.percentile(bs, 97.5), intercept_a=a, fixed_point=a / (1 - b), corr=np.corrcoef(d.gap, d[f"gap_L{L}"])[0, 1]))
+pd.DataFrame(rows)
+""")
+code("""
+H = X[X.gap >= .5]; rows = []
+for nm, c in LV[1:]:
+    d = H[c].dropna(); rows.append({"time": nm, "games": len(d), "mean gap %": 100 * d.mean(), "median gap %": 100 * d.median(), "share below 15%": 100 * (d < .15).mean(), "share below 25%": 100 * (d < .25).mean(), "share still >= 50%": 100 * (d >= .5).mean()})
+fig = go.Figure()
+for _, r in H.iterrows(): fig.add_trace(go.Scatter(x=[20, 15, 10, 5], y=[100 * r[c] for _, c in LV[:4]], mode="lines", line=dict(color="rgba(255,185,56,.35)", width=1), showlegend=False, hovertext=r.label))
+fig.add_trace(go.Scatter(x=[20, 15, 10, 5], y=[100 * H[c].mean() for _, c in LV[:4]], mode="lines+markers", line=dict(color=WHITE, width=3), name="mean"))
+fig.update_layout(**LAYOUT, title="The games that started at 50%+: each one's gap through the second half", xaxis_title="regulation minutes left", xaxis_autorange="reversed", yaxis_title="gap, %", height=440); fig.show()
+pd.DataFrame(rows)
+""")
+md("""
+## 5e. When the gap moves, does the NO price follow?
+For the ITM, NO-bid-40-75c entries at the half, compare the NO bid at 15, 10 and 5 minutes left with the entry bid, against how the gap changed. `dI` is the move in the market-implied total (a repricing); the gap also moves when the score moves. This is contemporaneous: it says what moved together, not what predicts the next move.
+""")
+code("""
+SELM = EM[(EM.atm_offset >= 1) & EM.entry_c.between(40, 75)].merge(X[["espn_id", "split", "gap", "I", "H1", "gap_L15", "I_L15", "gap_L10", "I_L10", "gap_L5", "I_L5"]], on="espn_id")
+rows, qrows = [], []
+for L in (15, 10, 5):
+    d = SELM.dropna(subset=[f"bid_L{L}", f"gap_L{L}"]).copy(); d["dbid"] = d[f"bid_L{L}"] - d.entry_c; d["dgap"] = 100 * (d[f"gap_L{L}"] - d.gap); d["dI"] = d[f"I_L{L}"] - d.I
+    pg = d.groupby("espn_id").agg(dbid=("dbid", "mean"), dgap=("dgap", "first"), dI=("dI", "first"), g0=("gap", "first"))
+    rows.append(dict(minutes_left=L, games=len(pg), mean_dbid_c=pg.dbid.mean(), rho_dgap_dbid=stats.spearmanr(pg.dgap, pg.dbid)[0], rho_dI_dbid=stats.spearmanr(pg.dI, pg.dbid)[0]))
+    pg["quartile"] = pd.qcut(pg.dgap, 4, labels=["gap fell most", "fell a little", "rose a little", "rose most"])
+    for q, x in pg.groupby("quartile", observed=True):
+        lo, hi = boot_mean(x.dbid); qrows.append(dict(minutes_left=L, quartile=q, games=len(x), d_gap_pp=x.dgap.mean(), d_implied_total=x.dI.mean(), d_NO_bid_c=x.dbid.mean(), ci_lo=lo, ci_hi=hi))
+Q = pd.DataFrame(qrows)
+fig = go.Figure()
+for L, col in zip((15, 10, 5), ("#6b9bff", "#ffb938", "#ff5c5c")):
+    q = Q[Q.minutes_left == L]; fig.add_trace(go.Bar(x=q.quartile, y=q.d_NO_bid_c, name=f"{L} min left", marker_color=col, error_y=dict(type="data", symmetric=False, array=q.ci_hi - q.d_NO_bid_c, arrayminus=q.d_NO_bid_c - q.ci_lo)))
+fig.add_hline(y=0, line_color=WHITE)
+fig.update_layout(**LAYOUT, barmode="group", title="Change in the NO bid since the half, by how the gap changed (quartiles of the gap change)", yaxis_title="cents vs the entry bid", height=440); fig.show()
+display(pd.DataFrame(rows)); Q
+""")
+code("""
+# The games that started at 50%+ only (10 minutes left): did the gap close, and what did the NO bid do?
+d = SELM[SELM.gap >= .5].dropna(subset=["bid_L10", "gap_L10"]).copy(); d["dbid"] = d.bid_L10 - d.entry_c; d["dgap"] = 100 * (d.gap_L10 - d.gap)
+pg = d.groupby("espn_id").agg(dbid=("dbid", "mean"), dgap=("dgap", "first"))
+print(f"{len(pg)} games; mean gap change {pg.dgap.mean():+.1f} pp; mean NO-bid change {pg.dbid.mean():+.2f}c (95% {boot_mean(pg.dbid)[0]:+.1f}..{boot_mean(pg.dbid)[1]:+.1f}); Spearman(gap change, NO-bid change) = {stats.spearmanr(pg.dgap, pg.dbid)[0]:+.2f}")
+""")
+md("""
+## 5f. Does the later gap level, or a gap that has already closed, predict returns? (enter later at the NO bid, hold to settlement)
+Same strikes (ITM at the half), but entering when 15, 10 or 5 minutes are left, if the NO bid is then 40-75c. Entry = that bid assumed filled, maker fee in. One outcome per game.
+""")
+code("""
+def fee_c(p, n=100):
+    p = p / 100; return math.ceil(round(0.0175 * n * p * (1 - p) * 100, 6)) / n if 0 < p < 1 else 0.0
+rows, rows2 = [], []
+for L in (15, 10, 5):
+    d = SELM.dropna(subset=[f"bid_L{L}", f"gap_L{L}"]).copy(); d = d[d[f"bid_L{L}"].between(40, 75)]
+    d["pnl"] = 100 * d.no_wins - d[f"bid_L{L}"] - d[f"bid_L{L}"].map(fee_c); d["dgap"] = 100 * (d[f"gap_L{L}"] - d.gap)
+    pg = d.groupby("espn_id").agg(pnl=("pnl", "mean"), g=(f"gap_L{L}", "first"), dg=("dgap", "first"), bid=(f"bid_L{L}", "mean"), win=("no_wins", "mean"), split=("split", "first"))
+    pg["level"] = pd.cut(pg.g, [-9, .1, .25, .4, .6, 9], labels=["<10%", "10-25%", "25-40%", "40-60%", "60%+"])
+    for k, x in pg.groupby("level", observed=True):
+        if len(x) >= 5: lo, hi = boot_mean(x.pnl); rows.append(dict(minutes_left=L, gap_then=k, games=len(x), mean_bid_c=x.bid.mean(), win_rate=x.win.mean(), net_c=x.pnl.mean(), ci_lo=lo, ci_hi=hi))
+    pg["change"] = pd.qcut(pg.dg, 3, labels=["gap fell", "flat", "gap rose"])
+    for k, x in pg.groupby("change", observed=True): lo, hi = boot_mean(x.pnl); rows2.append(dict(minutes_left=L, since_half=k, games=len(x), net_c=x.pnl.mean(), ci_lo=lo, ci_hi=hi))
+    for sp, x in pg.groupby("split"): lo, hi = boot_mean(x.pnl); rows2.append(dict(minutes_left=L, since_half=f"all, {sp}", games=len(x), net_c=x.pnl.mean(), ci_lo=lo, ci_hi=hi))
+display(pd.DataFrame(rows)); pd.DataFrame(rows2)
+""")
+
 md("## 6. Is any of this stable across time? DEV (11-03..11-17), EVAL1 (11-18..23), EVAL2 (recorder 11-26/27)")
 code("""
 rows = []
