@@ -53,18 +53,21 @@ tr.fl td{background:rgba(255,185,56,.10)}
 .mbt th{position:static}.mbt{margin-top:4px}
 details{margin-top:10px}summary{cursor:pointer;color:var(--m);font-size:11px;letter-spacing:.1em;font-weight:800}
 .mbm{margin-top:10px;font-size:12px;font-weight:800}
+.cov{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:12.5px}
+.cov table{margin-top:6px;white-space:nowrap}.cov th{position:static}.cov tr.rd td{background:rgba(255,80,80,.18)}.cov td.rd{color:#ff6b6b;font-weight:800}.cov td.am{color:var(--y);font-weight:700}
+.cov details{margin:0}.cov summary{letter-spacing:0;font-size:12.5px;color:var(--t)}.cov .dt{margin:4px 0 8px 14px}
 @media(max-width:600px){#top h1{display:none}}
 </style></head><body>
 <div id="top"><img src="/static/logo.png" alt=""><h1>SLATE FORECASTS</h1><span class="sp"></span><span class="age" id="age"></span></div>
 <main>
 <div class="note"><b>Read this first.</b> Model forecasts for full-game win probability, total and margin, plus player points, rebounds, assists and threes, recorded before the cutoff (tip minus 15 min) by the prospective recorder (ADDENDUM_60). <b>Development-grade, not a trading signal:</b> on development data these models were worse than Kalshi in every scored cell, and no edge is claimed. No Kalshi price is an input here; Kalshi quotes shown beside the model numbers are for comparison only. <b>Quarter and half forecasts are uncalibrated and currently near-flat across games (a flat league-average forecast may do just as well); a calibration study is queued and its result will decide what is shown</b> (Q1 and 1H winner, total and margin from the same engine; no period calibration exists, and there are no team-total forecasts). Kalshi prices are shown for comparison only and are not model inputs; Kalshi winner quotes for games, quarters and halves are not recorded. Lineups are projected from each team's last game, so check injuries before leaning on any player line.</div>
 <div class="mbh">Development-grade model; Kalshi evaluation-only comparison; Pinnacle is the calibration reference; blend weights not supported in-game.</div>
-<div id="sigs"></div><div id="chain"></div><div id="drift"></div>
+<div id="cov"></div><div id="sigs"></div><div id="chain"></div><div id="drift"></div>
 <div class="tabs" id="tabs"></div>
 <div class="grid" id="grid"></div>
 </main>
 <script>
-const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),SHOWDEV=false,FSRC='mac',CH=null,CHG=null,CHD=null,HZ=null,DF=null,D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
+const $=s=>document.querySelector(s);let MB=null,MBT=0,DT=new Set(),SHOWDEV=false,FSRC='mac',CH=null,CHG=null,CHD=null,HZ=null,DF=null,COV=null,covOpen=new Set(),covSig=null,D=null,L={games:{}},K={games:{}},P={games:[]},PC={games:[]},F={games:{}},slate=null,open=null;
 const pc=x=>(100*x).toFixed(0)+"%",f1=x=>x.toFixed(1);
 const loc=ns=>new Date(ns/1e6).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
 function etDate(g){return g.slate_et||"?"}
@@ -79,6 +82,8 @@ async function load(){
   try{const r8=await fetch("/static/ingame_chain.json?"+Date.now(),{cache:"no-store"});CH=await r8.json()}catch(e){CH=null}
   try{const r9=await fetch("/static/fresh64_hz1_data.json?"+Date.now(),{cache:"no-store"});HZ=await r9.json()}catch(e){HZ=null}
   try{const r10=await fetch("/static/drift_families.json?"+Date.now(),{cache:"no-store"});DF=await r10.json()}catch(e){DF=null}
+  try{const rc=await fetch("/static/decision_coverage.json?"+Date.now(),{cache:"no-store"});COV=await rc.json()}catch(e){COV=null}
+  covPanel();
   const slates=[...new Set(D.games.map(etDate))].sort();
   if(!slate||!slates.includes(slate)) slate=slates[0];
   $("#tabs").innerHTML=slates.map(s=>`<button class="${s===slate?'on':''}" data-s="${s}">${s} ET</button>`).join("");
@@ -257,6 +262,33 @@ function driftFam(){
     return `<tr><td><b>${esc(r.family)}</b></td><td>${r.toward_model_drift?esc(r.toward_model_drift):`<span class="mut">no drift data</span>`}</td><td>${m?`${m.p50} / ${m.p75} / ${m.p90} / ${m.p99}`:`<span class="mut">no drift data (no quote pairs ~${DF.horizon_s} s apart)</span>`}</td><td>${r.n_pairs}</td><td>${r.n_markets}</td></tr>`}).join("")+`</table>`;
   return det("driftfam",`PER-FAMILY VIEW · ${rs.filter(r=>r.abs_move_c).length} of ${rs.length} families have a computable quote-move statistic; none has toward-model drift except the game winner`,
     `<div class="tip" style="margin-top:6px">${esc(DF.label)} Built ${esc(DF.built_utc)} from ${esc(DF.source)}.</div>`+t);
+}
+/* ---- DECISION COVERAGE (bin/decision_coverage_data.py -> decision_coverage.json) ---- */
+const sfmt=x=>x==null?"–":(x>=600?(x/60).toFixed(1)+" min":Math.round(x)+" s");
+function covPanel(){
+  const el=$("#cov"); if(!el) return;
+  const sig=COV&&COV.built_utc+"|"+[...covOpen].join(","); if(sig===covSig&&el.innerHTML) return; covSig=sig;
+  if(!COV||!COV.games){el.className="cov";el.innerHTML=`<div class="sec" style="margin-top:0">DECISION COVERAGE</div><div class="mut">decision_coverage.json not available (builder bin/decision_coverage_data.py not running)</div>`;return}
+  const T=COV.totals,sa=COV.source_age_s||{};
+  let h=`<div class="sec" style="margin-top:0">DECISION COVERAGE · every timeout, END_Q1–Q3 and halftime must be run · built ${esc(COV.built_utc)} · red = pending more than ${COV.red_after_s} s after T_d</div>
+  <div class="tip" style="margin-top:4px"><b>All games:</b> ${T.seen} decisions seen · ${T.computed} computed (Mac ${T.mac_computed}, hz-1 ${T.hz1_computed}) · ${T.chain_done} with in-game chain row · ${T.compute_pending} compute pending · ${T.chain_pending} chain pending · latency to first FORECAST (Mac) median ${sfmt(T.lat_mac.median_s)} / max ${sfmt(T.lat_mac.max_s)} · chain median ${sfmt(T.lat_chain.median_s)} / max ${sfmt(T.lat_chain.max_s)} · oldest pending ${sfmt(T.oldest_pending_s)}</div>`;
+  h+=`<div style="overflow-x:auto"><table><tr><th>Game</th><th>Expected vs detected</th><th>Decisions seen</th><th>Computed (any host)</th><th>Mac</th><th>hz-1</th><th>Chain row</th><th>Mac latency med / max</th><th>Chain latency med / max</th><th>Oldest pending</th></tr>`;
+  const mon=COV.coverage_monitor?`monitor file present, not yet read`:`<span class="mut" title="tools/v1/coverage_monitor.py output not found yet">placeholder: monitor not available</span>`;
+  for(const g of COV.games){
+    const s=g.summary,open=covOpen.has(g.gid),nm=g.away?`${g.away} @ ${g.home}`:g.gid;
+    const bad=(a,b)=>a<b?' class="rd"':'';
+    h+=`<tr class="${s.red?"rd":""}"><td><b>${esc(nm)}</b> <span class="pill">${g.status}</span></td><td>${mon}</td><td>${s.seen}${Object.keys(g.excluded).length?` <span class="mut" title="seen but excluded: ${esc(JSON.stringify(g.excluded))}">(+${Object.values(g.excluded).reduce((a,b)=>a+b,0)} excl)</span>`:""}</td><td${bad(s.computed,s.seen)}>${s.computed} / ${s.seen}</td><td>${s.mac_computed}</td><td>${s.hz1_computed}</td><td${bad(s.chain_done,s.seen)}>${s.chain_done} / ${s.seen}</td><td>${sfmt(s.lat_mac.median_s)} / ${sfmt(s.lat_mac.max_s)}</td><td>${sfmt(s.lat_chain.median_s)} / ${sfmt(s.lat_chain.max_s)}</td><td${s.oldest_pending_s>COV.red_after_s?' class="rd"':""}>${sfmt(s.oldest_pending_s)}</td></tr>`;
+    h+=`<tr><td colspan="10" style="padding:0;border:0"><details data-g="${g.gid}"${open?" open":""}><summary>per-decision detail · ${esc(nm)} (${g.decisions.length})</summary><div class="dt" style="overflow-x:auto"><table><tr><th>#</th><th>Type</th><th>Period</th><th>Score A–H</th><th>T_d (UTC)</th><th>Mac computed at</th><th>Mac cells FORECAST / PENDING / UNAVAIL / not-run</th><th>hz-1</th><th>Earliest host</th><th>Chain</th></tr>`;
+    g.decisions.forEach((d,i)=>{const m=d.mac,c=m.cells,ch=d.chain;
+      const mc=m.state==="DONE"?`T+${Math.round(m.latency_s+30)} s from receipt (T_d+${Math.round(m.latency_s)} s)`:(m.recorded?`record only, no FORECAST yet`:"no record")+(m.state==="PENDING"?` · pending ${sfmt(m.age_s)}`:"");
+      const hz=d.hz1.missing?"no row":(d.hz1.computed?"FORECAST"+(d.hz1.latest?" (latest decision)":" (history flag)"):"pending");
+      const cht=ch.state==="DONE"?`${esc(ch.status)}${ch.reason?" · "+esc(ch.reason):""} · T_d+${Math.round(ch.latency_s)} s`:(ch.state==="WAITING"?"waiting for T_d":`<b>pending ${sfmt(ch.age_s)}</b>`);
+      h+=`<tr class="${d.red?"rd":""}"><td>${i+1}</td><td>${esc(d.type)}</td><td>${PN(d.period)}</td><td>${d.score[0]}–${d.score[1]}</td><td>${new Date(d.t_d_ns/1e6).toISOString().slice(11,19)}</td><td${m.state==="DONE"&&m.latency_s>COV.red_after_s?' class="am"':(m.state==="PENDING"&&m.red?' class="rd"':"")}>${mc}</td><td>${c.forecast} / ${c.pending_compute} / ${c.unavailable} / ${c.not_run}</td><td>${hz}</td><td>${d.earliest?(d.earliest==="mac"?"Mac":"hz-1 (no write time)"):`<b>none${d.compute.age_s!=null?" · pending "+sfmt(d.compute.age_s):""}</b>`}</td><td${ch.state==="PENDING"&&ch.red?' class="rd"':(ch.state==="DONE"&&ch.latency_s>COV.red_after_s?' class="am"':"")}>${cht}</td></tr>`});
+    h+=`</table></div></details></td></tr>`;
+  }
+  h+=`</table></div><div class="tip" style="margin-top:6px">Decision set = timeout store triggers that are ELIGIBLE, not retracted, TIMEOUT / END_Q1–Q3 (same as the chain's decision_set). ${esc(COV.latency_basis)}. hz-1: ${esc(COV.hz1_mode)}. Game status live / final? is a heuristic. Source file ages (s): ${Object.entries(sa).map(([k,v])=>k+" "+(v==null?"–":Math.round(v))).join(", ")}.${(COV.gaps||[]).map(x=>`<br><b class="amber">Gap:</b> ${esc(x)}`).join("")}${(COV.errors||[]).map(x=>`<br><b class="amber">Error:</b> ${esc(x)}`).join("")}</div>`;
+  el.className="cov";el.innerHTML=h;
+  el.querySelectorAll("details[data-g]").forEach(d=>d.addEventListener("toggle",()=>{if(d.open)covOpen.add(d.dataset.g);else covOpen.delete(d.dataset.g)}));
 }
 /* ---- IN-GAME LINE CHAIN (bin/ingame_chain_data.py -> ingame_chain.json; ADDENDUM_75; UNCALIBRATED) ---- */
 const gname=gid=>{const g=D&&D.games.find(x=>x.gid===gid);return g?g.away+" @ "+g.home:gid};

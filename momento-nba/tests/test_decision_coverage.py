@@ -1,0 +1,30 @@
+"""Run: python3 tests/test_decision_coverage.py  (plain asserts; pending/latency logic only, synthetic values in memory)"""
+import os, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin"))
+import decision_coverage_data as dc
+NS = dc.NS
+T = 1000 * NS
+# classify
+assert dc.classify(T, T + 45 * NS, T + 999 * NS) == {"state": "DONE", "latency_s": 45.0, "age_s": None, "red": False}
+assert dc.classify(T, None, T - 1)["state"] == "WAITING" and not dc.classify(T, None, T - 1)["red"]
+assert not dc.classify(T, None, T + 120 * NS)["red"]                       # exactly 120 s is not "more than"
+c = dc.classify(T, None, T + 121 * NS); assert c["state"] == "PENDING" and c["red"] and c["age_s"] == 121.0
+assert dc.classify(T, T + 500 * NS, T + 900 * NS)["red"] is False         # done late is not pending
+# decision_view: mac forecast -> computed by mac; hz1 only -> computed by hz1; neither -> pending/red; chain judged separately
+d = {"T_d_ns": T}
+v = dc.decision_view(d, {"first_forecast_ns": T + 60 * NS}, None, {"recorded_at_ns": T + 70 * NS}, T + 100 * NS)
+assert v["earliest"] == "mac" and v["compute"]["latency_s"] == 60.0 and v["chain"]["latency_s"] == 70.0 and not v["red"]
+v = dc.decision_view(d, {"first_forecast_ns": None, "counts": {"PENDING_COMPUTE": 53}}, {"computed": True}, None, T + 50 * NS)
+assert v["earliest"] == "hz1" and v["compute"]["state"] == "DONE" and v["chain"]["state"] == "PENDING" and not v["red"]
+v = dc.decision_view(d, None, None, None, T + 200 * NS)
+assert v["earliest"] is None and v["compute"]["red"] and v["chain"]["red"] and v["red"]
+v = dc.decision_view(d, {"first_forecast_ns": T + 10 * NS}, None, None, T + 300 * NS)
+assert v["red"] and not v["compute"]["red"] and v["chain"]["red"]          # chain pending >120 s turns the row red
+# summarize: median / max / oldest pending
+vs = [dc.decision_view(d, {"first_forecast_ns": T + x * NS}, None, {"recorded_at_ns": T + 2 * x * NS}, T + 400 * NS) for x in (10, 20, 90)]
+vs.append(dc.decision_view(d, None, None, None, T + 400 * NS))
+s = dc.summarize(vs)
+assert s["seen"] == 4 and s["computed"] == 3 and s["lat_mac"] == {"n": 3, "median_s": 20.0, "max_s": 90.0}
+assert s["lat_chain"]["max_s"] == 180.0 and s["oldest_pending_s"] == 400.0 and s["compute_pending"] == 1 and s["red"]
+assert dc.summarize([])["oldest_pending_s"] is None and dc.lat_stats([None]) == {"n": 0, "median_s": None, "max_s": None}
+print("tests ok")
