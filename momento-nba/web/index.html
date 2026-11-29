@@ -166,7 +166,7 @@ function drawGH(){const g=game(),el=$('#gh');if(!g){el.innerHTML='';return}
   const lines=(t)=>t.lines&&t.lines.length?t.lines.join(' · '):'';
   el.innerHTML=`<div class=score><span class=tm>${g.away.abbr}</span><span class=n>${g.away.score}</span><span class=sep>–</span><span class=n>${g.home.score}</span><span class=tm>${g.home.abbr}</span></div>
    <div id=gclock>${per}<small>${src}${g.state==='in'&&LG==='NBA'&&lines(g.away)?` · ${lines(g.away)} / ${lines(g.home)}`:''}</small></div><div class=sp></div>
-   <div class=seg id=winctl><button id=fsb title="Full screen (Z)">⛶ Full screen</button><button id=popb title="Open this game in its own window">⧉ Pop out</button></div>${ST.engine&&ST.engine.up?`<div class=seg id=views><button data-v=trade class="${UI.view==='trade'?'on':''}">Trade</button><button data-v=quant class="${UI.view==='quant'?'on':''}">Quant</button>${ST.engine.native?'':`<button data-v=bot class="${UI.view==='bot'?'on':''}">Bot</button>`}</div>`:''}<div class=seg id=scope><button data-s=full class="${UI.scope==='full'?'on':''}">Full game</button><button data-s=h1 class="${UI.scope==='h1'?'on':''}" ${g.has.h1?'':'disabled'}>1st half</button></div>
+   <div class=seg id=winctl><button id=fsb title="Full screen (Z)">⛶ Full screen</button><button id=popb title="Open this game in its own window">⧉ Pop out</button></div><div class=seg id=views><button data-v=trade class="${UI.view==='trade'?'on':''}">Trade</button><button data-v=maker class="${UI.view==='maker'?'on':''}" title="Which contract, size, exits, history and Pinnacle fair for market making">Maker</button>${ST.engine&&ST.engine.up?`<button data-v=quant class="${UI.view==='quant'?'on':''}">Quant</button>${ST.engine.native?'':`<button data-v=bot class="${UI.view==='bot'?'on':''}">Bot</button>`}`:''}</div><div class=seg id=scope><button data-s=full class="${UI.scope==='full'?'on':''}">Full game</button><button data-s=h1 class="${UI.scope==='h1'?'on':''}" ${g.has.h1?'':'disabled'}>1st half</button></div>
    <div id=sizebar>Size <div class=seg id=sizes><button data-usd=750 class="${UI.usd?'on':''}" title="Dynamic: about $750 of contracts at the selected strike's price, per game">$750</button>${[100,400,800].map(n=>`<button data-n=${n} class="${!UI.usd&&UI.qty===n?'on':''}">${n}</button>`).join('')}</div><input id=qty type=number min=1 step=1 value="${UI.qty}"></div>`;
   el.querySelectorAll('#scope button').forEach(b=>b.onclick=()=>setScope(b.dataset.s));
   $('#fsb').onclick=toggleFS;$('#popb').onclick=popOut;
@@ -281,15 +281,18 @@ function dynQty(force){if(!UI.usd||STG.s)return;const d=LAD.d,t=selTicker(),row=
   const key=selKey()+'|'+t;if(!force&&UI.dkey===key&&Math.abs(q-UI.qty)/UI.qty<0.04)return;UI.dkey=key;if(q!==UI.qty){setQty(q,true)}else drawGH()}
 setInterval(()=>dynQty(false),1000);
 function setView(v){UI.view=v;drawGH();applyView()}
-function applyView(){const fr=$('#frames'),eng=ST.engine&&ST.engine.up,v=eng?UI.view:'trade',trade=v==='trade';
+function applyView(){const fr=$('#frames'),eng=ST.engine&&ST.engine.up,v=(UI.view==='maker'||eng)?UI.view:'trade',trade=v==='trade';
   $('#pace').style.display=trade?'':'none';$('#main').style.display=trade?'':'none';fr.style.display=trade?'none':'flex';
   if(trade)return;
-  if(!fr.dataset.init){fr.dataset.init=1;fr.innerHTML=`<div class=fnote id=fnote></div><iframe id=f-quant data-src="${ST.engine.native?'/static/quant.html':ST.engine.url+'/?embed=analysis'}"></iframe>${ST.engine.native?'':`<iframe id=f-bot data-src="${ST.engine.url}/?embed=bot"></iframe>`}`}
-  const fq=$('#f-quant'),fb=$('#f-bot');for(const [f,name] of [[fq,'quant'],[fb,'bot']]){if(!f)continue;f.style.display=v===name?'block':'none';if(v===name&&!f.src){f.src=f.dataset.src+(UI.gid?'#/g/'+UI.gid:'')}}
+  if(!fr.dataset.init||(eng&&!fr.dataset.eng)){const first=!fr.dataset.init;fr.dataset.init=1;if(eng)fr.dataset.eng=1;
+    if(first)fr.innerHTML=`<div class=fnote id=fnote></div><iframe id=f-maker data-src="/static/maker.html"></iframe>`;
+    if(eng&&!$('#f-quant')){fr.insertAdjacentHTML('beforeend',`<iframe id=f-quant data-src="${ST.engine.native?'/static/quant.html':ST.engine.url+'/?embed=analysis'}"></iframe>${ST.engine.native?'':`<iframe id=f-bot data-src="${ST.engine.url}/?embed=bot"></iframe>`}`)}}
+  for(const [id,name] of [['#f-maker','maker'],['#f-quant','quant'],['#f-bot','bot']]){const f=$(id);if(!f)continue;f.style.display=v===name?'block':'none';if(v===name&&!f.src){f.src=f.dataset.src+(UI.gid?'#/g/'+UI.gid:'')}}
   $('#fnote').style.display=v==='quant'&&UI.scope==='h1'?'block':'none';$('#fnote').textContent='The house model, distributions and evidence cover the full game. 1st-half pricing uses the market-implied pace on the Trade tab.';
   syncFrames()}
-function syncFrames(){if(!ST.engine||!ST.engine.up||UI.view==='trade'||!UI.gid)return;const f=$(UI.view==='quant'?'#f-quant':'#f-bot');if(!f||!f.contentWindow||!f.src)return;
-  const t=UI.scope==='full'?selTicker():null;try{f.contentWindow.postMessage({gid:UI.gid,ticker:t,qty:UI.qty},ST.engine.native?location.origin:ST.engine.url)}catch(e){}}
+function syncFrames(){if(UI.view==='trade'||!UI.gid)return;const maker=UI.view==='maker';if(!maker&&(!ST.engine||!ST.engine.up))return;const f=$(maker?'#f-maker':UI.view==='quant'?'#f-quant':'#f-bot');if(!f||!f.contentWindow||!f.src)return;
+  const t=(maker||UI.scope==='full')?selTicker():null;try{f.contentWindow.postMessage({gid:UI.gid,ticker:t,qty:UI.qty,scope:UI.scope},(maker||ST.engine.native)?location.origin:ST.engine.url)}catch(e){}}
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.pickTicker)pickStrike(e.data.pickTicker)});
 setInterval(syncFrames,2000);
 function drawAll(){drawGH();drawPace();drawLeft();drawRight();applyView();syncFrames()}
 document.querySelectorAll('#gfilter button').forEach(b=>b.onclick=()=>{UI.filter=b.dataset.f;save();drawTop()});

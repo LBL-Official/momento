@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Momento Maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b142a;--p:#111c3a;--p2:#182548;--line:#243461;--t:#f5f7fc;--m:#8d99ba;--d:#5d6a90;--g:#2fd27a;--r:#ff5c5c;--y:#ffb938;--bl:#6b9bff;--w:#fff}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--t);font:600 13px/1.35 Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:auto}
+b{font-weight:800}.mut{color:var(--m)}.neg{color:var(--r)}.pos{color:var(--g)}.amber{color:var(--y)}
+button,input{font:inherit;color:inherit}
+.seg{display:inline-flex;background:var(--p);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}
+.seg button{background:none;border:0;padding:5px 11px;border-radius:6px;cursor:pointer;color:var(--m);font-weight:700;font-size:12px}
+.seg button.on{background:var(--w);color:#0a0f1f}
+#bar{display:flex;gap:14px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#bar .sp{flex:1}
+.badge{padding:3px 9px;border-radius:999px;background:var(--p2);border:1px solid var(--line);font-size:11px;font-weight:800;letter-spacing:.06em}
+.warn{margin:12px 16px 0;padding:10px 14px;border:1px solid var(--r);border-radius:10px;background:rgba(255,92,92,.09);font-size:13px;font-weight:700}
+.note{margin:12px 16px 0;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--p);font-size:12px;color:var(--m)}
+.sec{margin:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--p);overflow:hidden}
+.sec h3{padding:9px 14px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--m);border-bottom:1px solid var(--line);font-weight:800;display:flex;gap:10px;align-items:center}
+.sec h3 span{text-transform:none;letter-spacing:0;font-weight:600;color:var(--d)}
+.pad{padding:12px 14px}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:10.5px;color:var(--m);text-transform:uppercase;letter-spacing:.06em;text-align:right;padding:6px 9px;font-weight:700;border-bottom:1px solid var(--line);white-space:nowrap}
+td{text-align:right;padding:6px 9px;border-bottom:1px solid rgba(36,52,97,.55);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tr.row{cursor:pointer}tr.row:hover td{background:var(--p2)}tr.sel td{background:var(--p2)}tr.top td:first-child{box-shadow:inset 3px 0 var(--g)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cell{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cell .l{font-size:10.5px;color:var(--m);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.cell .v{font-size:20px;font-weight:800;margin-top:2px}
+.cell .s{font-size:11.5px;color:var(--m);margin-top:2px;font-weight:600}
+.clock{font-size:34px;font-weight:900;letter-spacing:.02em}
+.btn{background:var(--w);color:#0a0f1f;border:0;border-radius:8px;padding:7px 14px;font-weight:800;cursor:pointer}
+.btn.ghost{background:var(--p2);color:var(--t);border:1px solid var(--line)}
+input.n{width:84px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px;text-align:right;font-weight:700}
+#empty{padding:40px 16px;text-align:center;color:var(--m)}
+@media(max-width:980px){.grid{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<div id="bar"><span id="hdr" class="mut"></span><div class="sp"></div><span class="mut">Quote size $</span><input class="n" id="usd" type="number" min="50" step="50" value="1000"></div>
+<div id="root"></div>
+<script>
+const $=s=>document.querySelector(s),f1=(x,n=1)=>x==null?'—':x.toFixed(n),sg=(x,n=1)=>x==null?'—':(x>=0?'+':'')+x.toFixed(n),pc=x=>x==null?'—':Math.round(100*x)+'%';
+const UI={gid:null,ticker:null,usd:1000,scope:'full'},D={m:null},CL={t0:null,entry:null,qty:null};
+(function(){const m=location.hash.match(/#\/g\/(\d+)/);if(m)UI.gid=m[1];try{UI.usd=+localStorage.getItem('mk_usd')||1000}catch(e){}$('#usd').value=UI.usd})();
+window.addEventListener('message',e=>{if(e.origin!==location.origin)return;const d=e.data||{};if(d.gid&&d.gid!==UI.gid){UI.gid=d.gid;D.m=null;CL.t0=null;draw();poll()}if(d.ticker!==undefined&&d.ticker!==UI.ticker){UI.ticker=d.ticker;CL.t0=null;CL.entry=null;draw()}if(d.scope&&d.scope!==UI.scope){UI.scope=d.scope;poll()}});
+$('#usd').onchange=e=>{UI.usd=Math.max(50,+e.target.value||1000);try{localStorage.setItem('mk_usd',UI.usd)}catch(x){}poll()};
+async function poll(){try{if(UI.gid){const k=UI.gid;const r=await fetch(`/api/maker?gid=${k}&scope=${UI.scope}&usd=${UI.usd}`);if(r.ok){const d=await r.json();if(k===UI.gid){D.m=d;draw()}}}}catch(e){}}
+setInterval(poll,2000);poll();setInterval(()=>{if(CL.t0)tickClock()},500);
+const flowTxt=f=>!f?'—':f.pct_of_size==null?'—':`<span class="${f.pct_of_size>=60?'pos':f.pct_of_size>=20?'amber':'neg'}">${f1(f.pct_of_size,0)}%</span>`;
+const hitTxt=h=>!h||h.hit8==null?'—':`${pc(h.hit8)} / ${pc(h.hit12)} / ${pc(h.hit16)}`;
+function draw(){const d=D.m,r=$('#root');if(!UI.gid){r.innerHTML='<div id=empty>Select a game.</div>';return}
+  if(!d||!d.ok){r.innerHTML='<div id=empty>Loading…</div>';return}
+  const P=d.pin;$('#hdr').innerHTML=`<span class=badge>${d.window==='ALL'?'IN PLAY / PREGAME':d.window}</span> &nbsp; ${d.state==='in'?`${d.clock||''} · period ${d.period}`:d.state==='pre'?'pregame':'final'}${d.timeout?' · <b class=amber>TIMEOUT</b>':''}`;
+  const rows=d.rows,sel=rows.find(x=>x.ticker===UI.ticker);
+  let h='';
+  if(d.warning)h+=`<div class="warn">⚠ ${d.warning.text}</div>`;
+  if(!P)h+=`<div class="note">No Pinnacle line for this game (not on the board or the board is stale): the table still shows history and the order book, but no fair value, no suggested bid.</div>`;
+  else h+=`<div class="sec"><h3>Pinnacle ${P.live?'LIVE':'prematch'} <span>${P.pin_game} · ${f1(P.age_s,0)}s old · fit error ${f1(P.resid_pp,2)}pp</span></h3><div class="pad"><div class="grid">
+    <div class="cell"><div class="l">Expected total</div><div class="v">${f1(P.mu)}</div><div class="s">de-vigged, from ${P.n} lines</div></div>
+    <div class="cell"><div class="l">Spread of the total (σ)</div><div class="v">${f1(P.sigma)} pts</div><div class="s">±1σ = ${f1(P.mu-P.sigma,0)} – ${f1(P.mu+P.sigma,0)}</div></div>
+    <div class="cell"><div class="l">Value of 1 point</div><div class="v">${f1(rows.length?Math.max(...rows.map(x=>x.sens_c_per_pt||0)):null,1)}¢</div><div class="s">most a NO price moves per +1 on the line (at the money)</div></div>
+    <div class="cell"><div class="l">Quote size</div><div class="v">$${f1(d.usd,0)}</div><div class="s">contracts = size / bid</div></div></div></div></div>`;
+  // plan card for the selected strike
+  if(sel){const hs=sel.hist,b=sel.bid&&sel.bid.price_c;h+=`<div class="sec"><h3>Plan for ${sel.strike} <span>selected in the ladder</span></h3><div class="pad">
+    <div class="grid"><div class="cell"><div class="l">Pinnacle fair under</div><div class="v">${sel.p_pin==null?'—':pc(sel.p_pin)}</div><div class="s">market mid ${f1(sel.no_mid_c,1)}¢ · gap ${sg(sel.gap_c)}¢</div></div>
+    <div class="cell"><div class="l">Suggested bid</div><div class="v">${b!=null?b+'¢':'—'}</div><div class="s">${sel.bid&&sel.bid.note?sel.bid.note:`Pin bid ${sel.bid?sel.bid.pin_bid_c:'—'}¢ · edge ${sg(sel.edge_at_bid_c)}¢ after maker fee`}</div></div>
+    <div class="cell"><div class="l">Contracts at $${f1(d.usd,0)}</div><div class="v">${sel.qty||'—'}</div><div class="s">recent prints through your bid, 5 min: ${sel.flow?`${f1(sel.flow.through_5m,0)} (${flowTxt(sel.flow)} of size)`:'(loading)'}</div></div>
+    <div class="cell"><div class="l">Exit ladder</div><div class="v" style="font-size:16px">${b!=null?[8,12,16].map(x=>(b+x)+'¢').join(' · '):'—'}</div><div class="s">fair exit ${sel.p_pin!=null?Math.floor(100*sel.p_pin)+'¢':'—'} · Pinnacle stop: fair −3¢</div></div></div>
+    ${hs?`<div style="margin-top:10px" class="mut">History (${hs.window}, ${hs.bucket} NO price, ${hs.n} samples): a passive bid at the touch fills <b style="color:var(--t)">${pc(hs.fill_rate)}</b> of the time (strict) and ${pc(hs.opt_fill_rate)} (at-or-through); the median fill is <b style="color:var(--t)">${pc(hs.fill_frac_median)}</b> of a $1000 size. Given a fill, a maker sell reaches +8/+12/+16¢ within 5 min <b style="color:var(--t)">${hitTxt(hs)}</b> of the time, and the average result per filled contract after a 5-minute exit is <b class="${hs.ev12_c<0?'neg':'pos'}">${sg(hs.ev12_c)}¢</b> (strict) / <b class="${hs.opt_ev12_c<0?'neg':'pos'}">${sg(hs.opt_ev12_c)}¢</b> (at-or-through).</div>`:''}
+    <div style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="clock" id="clk">5:00</span><button class="btn" id="cstart">Start 5:00 clock</button><button class="btn ghost" id="creset">Reset</button>
+      <span class="mut">entry ¢</span><input class="n" id="centry" type="number" min="1" max="99" value="${CL.entry||b||''}"><span id="cpnl" class="mut"></span></div></div></div>`}
+  else h+=`<div class="note">Pick a line in the ladder (left) to see its plan, or click a row below.</div>`;
+  h+=`<div class="sec"><h3>Which contract <span>ranked by edge at the suggested bid · Pinnacle fair vs your bid, after the maker fee</span></h3><div class="tw"><table><thead><tr>
+    <th>Line</th><th>NO bid / ask</th><th title="Pinnacle de-vigged fair probability of the under">Pin fair</th><th title="Pinnacle fair minus the NO mid">Gap</th><th title="highest maker bid that clears fee + 1c against Pinnacle fair, never above ask-1">Bid</th><th title="Pinnacle fair minus bid minus maker fee, cents per contract">Edge</th><th>Contracts</th>
+    <th title="cents the NO price moves per +1 point on the expected total">¢ per pt</th><th title="history: share of $ size filled by prints, median (strict)">Hist fill</th><th title="history: given a fill, maker sell reaches +8 / +12 / +16c within 5 minutes">Hit +8/12/16</th><th title="history: average result per filled contract after a 5-minute exit, cents (strict)">Hist result</th><th title="printed volume through your bid in the last 5 minutes, share of your size">Flow</th></tr></thead><tbody>
+    ${rows.map((x,i)=>`<tr class="row ${x.ticker===UI.ticker?'sel':''} ${i===0&&x.edge_at_bid_c>0?'top':''}" data-t="${x.ticker}"><td><b>${x.strike}</b></td><td>${x.no_bid_c}¢ / ${x.no_ask_c}¢</td><td>${x.p_pin==null?'—':pc(x.p_pin)}</td><td class="${x.gap_c>=0?'pos':'neg'}">${sg(x.gap_c)}¢</td><td>${x.bid&&x.bid.price_c!=null?x.bid.price_c+'¢':'<span class=mut>—</span>'}</td><td class="${x.edge_at_bid_c>=1?'pos':'mut'}">${x.edge_at_bid_c==null?'—':sg(x.edge_at_bid_c)+'¢'}</td><td>${x.qty||'—'}</td><td>${f1(x.sens_c_per_pt)}</td><td>${x.hist?pc(x.hist.fill_frac_median):'—'}</td><td>${hitTxt(x.hist)}</td><td class="${x.hist&&x.hist.ev12_c<0?'neg':''}">${x.hist?sg(x.hist.ev12_c)+'¢':'—'}</td><td>${flowTxt(x.flow)}</td></tr>`).join('')}
+    </tbody></table></div><div class="pad mut" style="font-size:11.5px">History: ${d.hist_meta.games} NCAAB games, ${d.hist_meta.span?d.hist_meta.span.join(' → '):''}. ${d.hist_meta.note}. Edges are against Pinnacle's fair value, not a fill: in the replay, passive bids lost money even with Pinnacle selection (research/ncaab_pin_mm/RESULTS.md).</div></div>`;
+  const keep=document.activeElement&&document.activeElement.id==='centry'?$('#centry').value:null;r.innerHTML=h;
+  r.querySelectorAll('tr.row').forEach(t=>t.onclick=()=>{UI.ticker=t.dataset.t;CL.t0=null;CL.entry=null;draw();try{parent.postMessage({pickTicker:UI.ticker},location.origin)}catch(e){}});
+  const cs=$('#cstart');if(cs){cs.onclick=()=>{CL.t0=Date.now();CL.entry=+$('#centry').value||null;tickClock()};$('#creset').onclick=()=>{CL.t0=null;$('#clk').textContent='5:00';$('#cpnl').textContent=''};if(keep!=null)$('#centry').value=keep;if(CL.t0)tickClock()}}
+function tickClock(){const el=$('#clk');if(!el)return;const left=Math.max(0,300-(Date.now()-CL.t0)/1000);el.textContent=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');el.style.color=left<=0?'var(--r)':left<60?'var(--y)':'var(--t)';
+  const x=D.m&&D.m.rows.find(r=>r.ticker===UI.ticker),en=CL.entry;if(x&&en){const mk=x.no_bid_c;$('#cpnl').innerHTML=`bid now ${mk}¢ · <b class="${mk-en>=0?'pos':'neg'}">${sg(mk-en,0)}¢</b> vs entry · targets ${[8,12,16].map(k=>(en+k)+'¢').join(' / ')}${left<=0?' · <b class=neg>time stop: exit at the bid</b>':''}`}}
+draw();
+</script></body></html>

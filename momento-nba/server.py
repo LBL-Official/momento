@@ -404,6 +404,8 @@ async def orders_ep(request: Request, ticker: str | None = None):
 
 import edges, pin as _pinmod
 PINB = _pinmod.Board()                                           # Pinnacle totals (divergence ingestor board file, read-only)
+import maker as _maker
+_maker.register(app, S, get, find_event, PINB, _pinmod, calc, KALSHI, LEAGUE, SCOPE)         # /api/maker: the per-strike maker panel
 @app.get("/api/edges")
 async def edges_ep(gid: str, scope: str = "full", qty: int = 100):
     """Per-strike O/U edges. Market-only everywhere; plus house/historical for the NCAAB full game when the quant engine is up."""
