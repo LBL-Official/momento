@@ -11,10 +11,9 @@ cd "$HERE"
 uv run --python 3.12 --with numpy --with pandas --with pyarrow --with pyyaml python build.py full
 "${SSH[@]}" 'mkdir -p /var/www/pace-spread'
 rsync -az --delete -e "ssh -i $KEY -o ConnectTimeout=20" dist/full/ "$HOST:/var/www/pace-spread/"
-if [ -d "$HOME/MomentoArchive/gap/ticks" ]; then
-  "${SSH[@]}" 'mkdir -p /var/www/pace-spread-ticks'
-  rsync -az --delete -e "ssh -i $KEY -o ConnectTimeout=20" "$HOME/MomentoArchive/gap/ticks/" "$HOST:/var/www/pace-spread-ticks/"
-fi
+"${SSH[@]}" 'mkdir -p /var/www/pace-spread-ticks'
+[ -f "$HOME/MomentoArchive/gap/ticks/README.txt" ] && rsync -az -e "ssh -i $KEY -o ConnectTimeout=20" "$HOME/MomentoArchive/gap/ticks/README.txt" "$HOST:/var/www/pace-spread-ticks/"
+# the raw order-book files are large: push them with deploy/hz1/push_ticks.sh (resumable)
 CONF=deploy/hz1/momento-pace-spread.conf
 if ! "${SSH[@]}" "cmp -s - /etc/nginx/conf.d/momento-pace-spread.conf" < "$CONF" 2>/dev/null; then
   scp -i "$KEY" -q "$CONF" "$HOST:/etc/nginx/conf.d/momento-pace-spread.conf"; echo "nginx conf installed"
