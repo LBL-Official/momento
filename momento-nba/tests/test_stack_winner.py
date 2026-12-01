@@ -26,7 +26,7 @@ assert worst < 1e-9, worst
 print("(1) stack == runner on", len(idx), "dev records, max abs diff", worst)
 
 # (2) loader reproduces the study E for 2023-24
-allg, cov = sw.games_frame([])
+allg, cov = sw.games_frame([], refresh=False)
 ev, _, _ = sw.elo_E(allg, "2023-24")
 e = ev.set_index("gid").p_E; t = tab.set_index("gid").p_E; common = t.index.intersection(e.index)
 assert len(common) > 1200 and float(np.abs(e[common] - t[common]).max()) < 1e-9
@@ -63,4 +63,31 @@ for g in o["games"].values():
         if v: assert v["version"] == sw.VERSIONS[k] and v["known_at"] < g["tip"].replace("Z", "+00:00") or v["known_at"][:19] < g["tip"][:19]
 d = tempfile.mkdtemp(); p = os.path.join(d, "s.json"); sw.write(o, p)
 assert json.load(open(p))["n_games"] == 3 and not os.path.exists(p + ".tmp")
-print("(4) invariants ok\nALL OK")
+print("(4) invariants ok")
+# (5) sidecar refresh, mocked fetch (no network)
+import shutil, time as _t
+td = tempfile.mkdtemp(); sc = os.path.join(td, "results_sidecar.json"); sch = sw.SCHEDULE
+def ev(h, a, st, completed, hp, ap, date, slug="regular-season"):
+    return {"id": "1", "date": date, "season": {"slug": slug}, "competitions": [{"status": {"type": {"name": st, "completed": completed}}, "competitors": [
+        {"homeAway": "home", "team": {"abbreviation": h}, "score": str(hp)}, {"homeAway": "away", "team": {"abbreviation": a}, "score": str(ap)}]}]}
+calls = []
+def good(url):
+    calls.append(url)
+    return {"events": [ev("MEM", "LAL", "STATUS_FINAL", True, 95, 103, "2026-11-29T21:00Z"), ev("SAC", "NO", "STATUS_IN_PROGRESS", False, 46, 56, "2026-12-01T03:00Z"),
+                       ev("CLE", "MIA", "STATUS_FINAL", True, 119, 124, "2026-11-29T20:30Z", slug="preseason")]}
+now = 1796100000.0   # 2026-12-01T04:00Z
+r = sw.refresh_sidecar(sc, sch, "2026-11-28", fetch=good, now=now)
+j = json.load(open(sc))
+assert r["sidecar_refreshed"] and r["sidecar_error"] is None and list(j["games"]) == ["0022600302"], j["games"].keys()   # final only, no in-progress, no preseason
+assert j["games"]["0022600302"]["home_pts"] == 95 and j["games"]["0022600302"]["tip_utc"] == "2026-11-29T21:00Z" and len(calls) <= sw.MAX_REQ and not os.path.exists(sc + ".tmp")
+n = len(calls); r = sw.refresh_sidecar(sc, sch, "2026-11-28", fetch=good, now=now + 300)   # fresh (<10 min): no fetch
+assert len(calls) == n and not r["sidecar_refreshed"]
+def bad(url): raise OSError("net down")
+before = open(sc).read(); r = sw.refresh_sidecar(sc, sch, "2026-11-28", fetch=bad, now=now + 3600)   # failure: old sidecar kept, stale flagged
+assert open(sc).read() == before and "net down" in r["sidecar_error"] and r["sidecar_stale_since"] == j["fetched_utc"]
+n = len(calls); r = sw.refresh_sidecar(sc, sch, "2026-11-28", fetch=good, now=now + 3600 + 30)   # inside retry back-off after failure: no fetch, error still shown
+assert len(calls) == n and r["sidecar_error"]
+# merge into games_frame uses tip + 4 h as known_at, duckdb wins for gids it has
+a2, c2 = sw.games_frame([], sidecar=sc, refresh=False)
+x = a2[a2.gid == "0022600302"].iloc[0]; assert c2["sidecar_games_added"] == 1 and (x.known_at - x.tip) == __import__("pandas").Timedelta(hours=4) and x.home_pts == 95
+print("(5) sidecar refresh ok\nALL OK")

@@ -105,7 +105,84 @@ def final_2627(stryke, sqlite_path):
     raise RuntimeError("stryke.duckdb locked by another process and no cache yet: 2026-27 results unavailable (the NBA sqlite is stale since 2026-11-11 and is deliberately not used for 2026-27)")
 
 
-def games_frame(slate, stryke=STRYKE, sched=SCHEDULE, sqlite_path=NBA_SQLITE, extra_seasons=("2024-25", "2025-26"), sidecar=SIDECAR):
+ESPN_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates="
+ESPN_ABBR = {"SA": "SAS", "UTAH": "UTA", "NY": "NYK", "NO": "NOP", "GS": "GSW", "WSH": "WAS"}
+SIDECAR_MAX_AGE_S, ATTEMPT_MIN_GAP_S, MAX_REQ, REQ_TIMEOUT = 600, 120, 6, 8
+
+
+def _espn_get(url):
+    import urllib.request
+    return json.load(urllib.request.urlopen(url, timeout=REQ_TIMEOUT))
+
+
+def refresh_sidecar(sidecar, sched, last_date, fetch=None, now=None, force=False):
+    """Keep the ESPN results sidecar fresh. If its fetched_utc is older than 10 min: fetch the ESPN scoreboard for every US-Eastern date from last_date (duckdb last result) through today (<= 6 requests),
+    keep FINAL regular-season games only (STATUS_FINAL and completed; never in-progress), map to gid via the schedule (home+away tricode, start within 90 min), write atomically.
+    known_at rule (applied in games_frame): ESPN game start time + 4 h, identical to the duckdb rows (tip + 4 h). Any failure keeps the old sidecar untouched.
+    -> {"sidecar_error", "sidecar_stale_since", "sidecar_fetched_utc", "sidecar_refreshed"}"""
+    import datetime as dt
+    fetch = fetch or _espn_get; now = now if now is not None else time.time()
+    old = {}
+    try:
+        old = json.load(open(sidecar))
+    except (OSError, ValueError):
+        pass
+    ft = old.get("fetched_utc")
+    def age(t):
+        return now - dt.datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
+    st = {"sidecar_error": None, "sidecar_stale_since": None, "sidecar_fetched_utc": ft, "sidecar_refreshed": False}
+    if not force and ft and age(ft) < SIDECAR_MAX_AGE_S:
+        return st
+    attempt = os.path.join(os.path.dirname(sidecar), "results_sidecar_attempt.json")
+    try:
+        a = json.load(open(attempt))
+        if not force and a.get("error") and age(a["attempt_utc"]) < ATTEMPT_MIN_GAP_S:   # do not hammer a failing source on every run
+            st.update(sidecar_error=a["error"], sidecar_stale_since=ft or a["attempt_utc"]); return st
+    except (OSError, ValueError, KeyError):
+        pass
+    err = None; games = dict(old.get("games", {})); dates_f = dict(old.get("fetched_utc_by_date", {})); unmapped = []
+    try:
+        et = lambda t: (dt.datetime.fromtimestamp(t, dt.timezone.utc) - dt.timedelta(hours=5)).date()   # US-Eastern calendar day (EST in Nov-Mar; ESPN scoreboard days run to ~ET morning)
+        d0, d1 = dt.date.fromisoformat(str(last_date)[:10]), et(now)
+        days = [d0 + dt.timedelta(n) for n in range((d1 - d0).days + 1)][-MAX_REQ:]
+        if (d1 - d0).days + 1 > MAX_REQ:
+            err = f"gap longer than {MAX_REQ} days since last result {last_date}: only the latest {MAX_REQ} dates fetched"
+        sm = {}
+        for gd in json.load(open(sched)).get("gameDates", []):
+            for x in gd.get("games", []):
+                if x["gameId"].startswith("00226"):
+                    sm.setdefault((x["homeTeam"]["teamTricode"], x["awayTeam"]["teamTricode"]), []).append((x["gameId"], x["gameDateTimeUTC"]))
+        fresh, stamp = {}, utc(now)
+        for d in days:
+            ds = d.strftime("%Y%m%d"); j = fetch(ESPN_URL + ds)
+            for e in j["events"]:
+                c = e["competitions"][0]; t = c["status"]["type"]
+                if not t.get("completed") or t.get("name") != "STATUS_FINAL" or e.get("season", {}).get("slug") != "regular-season":
+                    continue
+                co = {x["homeAway"]: x for x in c["competitors"]}
+                h, a_ = (ESPN_ABBR.get(co[k]["team"]["abbreviation"], co[k]["team"]["abbreviation"]) for k in ("home", "away"))
+                start = dt.datetime.fromisoformat(e["date"].replace("Z", "+00:00"))
+                m = [g for g in sm.get((h, a_), []) if abs((dt.datetime.fromisoformat(g[1].replace("Z", "+00:00")) - start).total_seconds()) < 5400]
+                if len(m) != 1:
+                    unmapped.append([ds, h, a_, e["date"]]); continue
+                fresh[m[0][0]] = {"gid": m[0][0], "espn_id": e["id"], "espn_date": ds, "tip_utc": e["date"], "home": h, "away": a_, "home_pts": int(co["home"]["score"]), "away_pts": int(co["away"]["score"]), "status": t["name"]}
+            dates_f[ds] = stamp
+        games.update(fresh)
+        out = {"source": "ESPN site.api scoreboard (public), final regular-season games only", "url_template": ESPN_URL + "YYYYMMDD", "fetched_utc": stamp, "fetched_utc_by_date": dates_f,
+               "known_at_rule": "ESPN game start time + 4 h (same as duckdb rows: tip + 4 h)", "unmapped": unmapped, "n_games": len(games), "games": dict(sorted(games.items()))}
+        tmp = sidecar + ".tmp"; json.dump(out, open(tmp, "w"), indent=1); os.replace(tmp, sidecar)
+        st.update(sidecar_fetched_utc=stamp, sidecar_refreshed=True, sidecar_error=err, sidecar_stale_since=None)
+        try: os.remove(attempt)
+        except OSError: pass
+    except Exception as ex:   # keep the old sidecar; never fabricate
+        msg = f"{type(ex).__name__}: {ex}"[:200]
+        st.update(sidecar_error=msg, sidecar_stale_since=ft or utc(now))
+        try: json.dump({"attempt_utc": utc(now), "error": msg}, open(attempt, "w"))
+        except OSError: pass
+    return st
+
+
+def games_frame(slate, stryke=STRYKE, sched=SCHEDULE, sqlite_path=NBA_SQLITE, extra_seasons=("2024-25", "2025-26"), sidecar=SIDECAR, refresh=True, fetch=None, now=None):
     """The game table the study's Elo is built from, extended with 2026-27 (see module doc). Returns (DataFrame, coverage dict)."""
     import pandas as pd, duckdb
     sys.path.insert(0, os.path.join(V1, "machine", "marketeval"))
@@ -121,10 +198,11 @@ def games_frame(slate, stryke=STRYKE, sched=SCHEDULE, sqlite_path=NBA_SQLITE, ex
     r["tip"] = pd.to_datetime(r["tip"], utc=True)
     r["known_at"] = r["tip"] + pd.Timedelta(hours=LAG_H)
     side_dates = []
+    sst = refresh_sidecar(sidecar, sched, mx[0], fetch=fetch, now=now) if (sidecar and refresh) else {}
     if sidecar and os.path.exists(sidecar):   # final 2026-27 regular results after the duckdb's last result; gids the duckdb already has win; Elo definition unchanged (known_at = tip + 4 h)
         sc = json.load(open(sidecar)); have = set(r.gid); rows = []
         for gid, x in sc.get("games", {}).items():
-            if gid in have or x.get("status") != "STATUS_FINAL" or not gid.startswith("00226") or str(x["tip_utc"])[:10] <= str(mx[0]):
+            if gid in have or x.get("status") != "STATUS_FINAL" or not gid.startswith("00226"):
                 continue
             t = pd.Timestamp(x["tip_utc"])
             rows.append({"gid": gid, "season": SEASON, "stype": "regular", "date": str(t.tz_convert("America/Los_Angeles").date()), "tip": t, "home": x["home"], "away": x["away"],
@@ -151,7 +229,7 @@ def games_frame(slate, stryke=STRYKE, sched=SCHEDULE, sqlite_path=NBA_SQLITE, ex
             pend[gid] = (x["home"], x["away"], pd.Timestamp(x["tip"]))
     p = pd.DataFrame([{"gid": k, "season": SEASON, "stype": "regular", "date": str(v[2].date()), "tip": v[2], "home": v[0], "away": v[1], "home_pts": float("nan"), "away_pts": float("nan"), "known_at": pd.NaT} for k, v in pend.items()])
     allg = pd.concat([g, s, r, p], ignore_index=True).sort_values(["tip", "gid"]).reset_index(drop=True)
-    cov = {"games_2026_27_final_used": int(len(r)), "games_2026_27_source": src, "max_final_date": str(mx[0]), "max_known_at": str(mx[1]), "sidecar_games_added": n_side, "sidecar_dates_added": sorted(set(side_dates)), "sidecar_file": sidecar if n_side else None, "pending_schedule_games_in_rest_only": int(len(p)),
+    cov = {"games_2026_27_final_used": int(len(r)), "games_2026_27_source": src, "max_final_date": str(mx[0]), "max_known_at": str(mx[1]), **sst, "sidecar_games_added": n_side, "sidecar_dates_added": sorted(set(side_dates)), "sidecar_file": sidecar if n_side else None, "pending_schedule_games_in_rest_only": int(len(p)),
            "result_lag_h": LAG_H, "completed_gids": sorted(done)}
     return allg, cov
 
