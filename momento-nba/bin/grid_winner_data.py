@@ -34,7 +34,7 @@ def game_rec(g, chain_by_dec=None):
     pre, pre_m = anchor_mean(g.get("cells"))
     st = (chain_by_dec or {}).get(g.get("decision_id")) or {}
     return {"away": g.get("away"), "home": g.get("home"), "tip": g.get("tip"), "decision_id": g.get("decision_id"), "T_d_ns": g.get("T_d_ns"), "period": g.get("period"),
-            "trigger": g.get("trigger_type"), "rule": pr, "p": p, "n_members": nm if p is not None else 0, "n_members_total": v.get("n_members"), "rules": rules,
+            "trigger": g.get("trigger_type"), "pregame": str(g.get("trigger_type") or "").startswith("PREGAME_T-"), "rule": pr, "p": p, "n_members": nm if p is not None else 0, "n_members_total": v.get("n_members"), "rules": rules,
             "weights": prim.get("weights") if p is not None else None, "state": st.get("state"), "no_vote_reason": None if p is not None else (prim.get("reason") or "no members forecast for this decision"),
             "pregame_anchor_mean": pre, "pregame_anchor_members": pre_m,
             "history": [{"T_d_ns": h.get("T_d_ns"), "period": h.get("period"), "trigger": h.get("trigger_type"), "p": h.get("p_blend"), "n": h.get("n_members")} for h in g.get("history") or []]}

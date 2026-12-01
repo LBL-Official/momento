@@ -17,7 +17,7 @@ def build(src=None):
         rules = {n: {"status": r.get("status"), "p": r.get("p_home"), "n": len(r.get("members_used") or []), "why": (r.get("reason") or "")[:120]}
                  for n, r in (v.get("rules") or {}).items()}
         games[str(g.get("game"))] = {"away": g.get("away"), "home": g.get("home"), "tip": g.get("tip"), "period": g.get("period"), "trigger": g.get("trigger_type"),
-            "evidence": g.get("evidence_class"), "counts": g.get("run_state_counts"), "cells": cells,
+            "evidence": g.get("evidence_class"), "pregame": str(g.get("trigger_type") or "").startswith("PREGAME_T-"), "pregame_label": ("PREGAME_RUN " + str(g.get("trigger_type"))) if str(g.get("trigger_type") or "").startswith("PREGAME_T-") else None, "T_d_ns": g.get("T_d_ns"), "counts": g.get("run_state_counts"), "cells": cells,
             "vote": {"primary": v.get("primary_display_rule"), "p_blend": v.get("p_blend"), "n_members": v.get("n_members"), "family": v.get("family"), "rules": rules, "claim": v.get("claim")}}
     return {"generated_utc": d.get("generated_utc"), "claim": d.get("claim"), "cell_status_counts": d.get("cell_status_counts"), "kalshi_read": d.get("kalshi_read"), "frozen_weights_sha256": d.get("frozen_weights_sha256"), "games": games}
 if __name__ == "__main__":
