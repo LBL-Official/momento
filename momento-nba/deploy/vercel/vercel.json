@@ -7,6 +7,10 @@
     {
       "source": "/",
       "destination": "/slate.html"
+    },
+    {
+      "source": "/pace-spread/:path*",
+      "destination": "http://116.203.95.242:8082/:path*"
     }
   ],
   "headers": [
@@ -40,6 +44,13 @@
           "value": "no-referrer"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/pace-spread",
+      "destination": "/pace-spread/",
+      "permanent": false
     }
   ]
 }

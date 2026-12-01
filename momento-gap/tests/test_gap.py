@@ -198,3 +198,25 @@ def test_public_pack_has_scores_and_full_model_path(league):
     g = pack["games"][len(pack["games"]) // 2]
     assert len(g["sc"]) == tm + 1 and g["sc"][-1] == g["F"] - (0 if not g["ot"] else 0) or g["ot"]
     assert len(g["m"]["cg"]) >= (tm - hm) - 3                                    # MACHINE E[final | score] at (almost) every minute of the 2nd half
+
+
+# ------------------------------------------------------------------ deployable site (hz-1 origin) and the strykemachine.com proxy
+def test_full_build_has_orderbook_layer_without_private_banner():
+    if not all(p.exists() for p in PRIVATE_PACKS.values()):
+        pytest.skip("private packs not built on this machine")
+    with tempfile.TemporaryDirectory() as d:
+        out = B.build("full", Path(d) / "full")
+        h = (out / "index.html").read_text()
+        assert "GAP_LAYER='private'" in h and "GAP_FULL=true" in h and "market.js" in h and "PRIVATE BUILD" not in h
+        assert all((out / "data" / lg / "pack_private.json").exists() for lg in LEAGUES)
+
+
+def test_hz1_kit_and_vercel_proxy_are_consistent():
+    conf = (L.HERE / "deploy/hz1/momento-pace-spread.conf").read_text()
+    assert "listen 8082" in conf and "root /var/www/pace-spread" in conf and "limit_except GET HEAD OPTIONS" in conf
+    assert "proxy_pass" not in conf and "fastcgi" not in conf                    # static files only
+    sh = (L.HERE / "deploy/hz1/deploy.sh").read_text()
+    assert "nginx -t" in sh and "systemctl reload nginx" in sh and "restart" not in sh.replace("never a restart", "")
+    v = json.loads((L.REPO / "momento-nba/deploy/vercel/vercel.json").read_text())
+    assert any(r["source"] == "/pace-spread/:path*" and r["destination"].endswith(":8082/:path*") for r in v["rewrites"])
+    assert any(r["source"] == "/pace-spread" and r["destination"] == "/pace-spread/" for r in v["redirects"])

@@ -190,7 +190,7 @@ const GAP = (() => {
     LO = A.meta.pmf_lo; HALF = A.meta.half_min; TOT = A.meta.total_min; NSTEP = TOT - HALF; GAP.marks = A.meta.marks;
     $('title').textContent = `${A.meta.league_label} halftime pace gap · STRYKE / MACHINE`;
     $('leagues').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.l === A.league); b.onclick = () => { try { localStorage.setItem('gap-league', b.dataset.l); } catch (e) { } const u = new URL(location.href); u.searchParams.set('league', b.dataset.l); location.href = u.toString(); }; });
-    $('layertag').textContent = lay === 'private' ? 'PRIVATE · market layer on' : 'PUBLIC · model + ESPN only'; $('layertag').className = 'tag ' + (lay === 'private' ? 'red' : 'ok');
+    const full = !!window.GAP_FULL; $('layertag').textContent = lay === 'private' ? (full ? (window.GAP_TAG || 'FULL') : 'PRIVATE') : 'PUBLIC · model + ESPN only'; $('layertag').className = 'tag ' + (lay === 'private' ? (full ? 'ok' : 'red') : 'ok');
     if (lay === 'private' && GAP.ext.init) GAP.ext.init(A);
     A.ext.rng = A.ext.rng || [-20, 40];
     A.sel = A.games.slice().sort((a, b) => Math.abs(b.m.gap) - Math.abs(a.m.gap))[0].id;
