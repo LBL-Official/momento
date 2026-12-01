@@ -1,0 +1,33 @@
+[Unit]
+Description=StrykeMachine pace-spread live dashboard (READ-ONLY: Kalshi public REST + ESPN; no orders, no keys)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pacelive
+Group=pacelive
+Slice=momento-apps.slice
+WorkingDirectory=/opt/momento-pace-live/app
+ExecStart=/opt/momento-pace-live/venv/bin/uvicorn app_public:app --host 127.0.0.1 --port 3752 --log-level warning --no-server-header
+Restart=on-failure
+RestartSec=5
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryHigh=300M
+MemoryMax=450M
+TasksMax=64
+LimitNOFILE=2048
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/opt/momento-pace-live
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
