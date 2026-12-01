@@ -1,0 +1,80 @@
+/* PRIVATE market layer: ladder, market-implied total, market gap, NO prices, spreads, fills. Present ONLY in the private build. */
+(() => {
+  const U = GAP.util, $ = U.$, fx = U.fx, pc = U.pc, sg = U.sg, cls = U.cls, css = U.css, H = GAP.hooks;
+  let A, MK;
+  const fee = (p, taker) => { p /= 100; return p > 0 && p < 1 ? Math.ceil(Math.round((taker ? .07 : .0175) * 100 * p * (1 - p) * 100, 6)) / 100 : 0; };
+  const norm = (x, mu, sd) => Math.exp(-.5 * ((x - mu) / sd) ** 2) / (sd * Math.sqrt(2 * Math.PI));
+  const ncdf = z => { const t = 1 / (1 + .2316419 * Math.abs(z)), d = .3989423 * Math.exp(-z * z / 2), p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; };
+  // entry P&L at settlement (cents per contract, fee included) for a fill at the bid / mid / ask. Bid and mid are resting (maker fee); ask crosses (taker fee).
+  const entry = (r, basis) => basis === 'ask' ? r[2] : basis === 'mid' ? (r[1] + r[2]) / 2 : r[1];
+  const pnl = (r, basis) => { const e = entry(r, basis); return 100 * r[3] - e - fee(e, basis === 'ask'); };
+  GAP.ext.init = a => { A = a; MK = a.M.market; A.games.forEach(g => { g.k = MK[g.id]; if (g.k && g.k.sd == null) { g.k.sd = 11.5; g.k.sdAssumed = 1; } }); A.f.basis = 'bid'; Object.assign(A.f, { kmin: -99, kmax: 99, nmin: 1, nmax: 99, mgmin: -50, mgmax: 80, spmax: 20, gdmin: -200, gdmax: 200 }); };
+  H.filters.push(f => `<div class="note" style="margin:8px 0 4px;color:var(--r)">PRIVATE market filters</div>
+    <div class="f"><label>Market gap %</label><input type="number" data-k="mgmin" value="${f.mgmin}"><input type="number" data-k="mgmax" value="${f.mgmax}"></div>
+    <div class="f"><label>NO bid ¢</label><input type="number" data-k="nmin" value="${f.nmin}"><input type="number" data-k="nmax" value="${f.nmax}"></div>
+    <div class="f"><label>Strike − line</label><input type="number" data-k="kmin" value="${f.kmin}"><input type="number" data-k="kmax" value="${f.kmax}"></div>
+    <div class="f"><label>Max spread ¢</label><input type="number" data-k="spmax" value="${f.spmax}"><span></span></div>
+    <div class="f"><label>Fill basis</label><select data-k="basis" style="grid-column:2/4;text-align:left"><option value="bid">resting at the NO bid</option><option value="mid">at the mid</option><option value="ask">crossing the ask</option></select></div>`);
+  H.pass.push((g, f) => { const k = g.k; if (!k) return false; const mg = k.g * 100; return mg >= f.mgmin && mg <= f.mgmax && (k.spr == null || k.spr <= f.spmax); });
+  H.cols.push({ k: 'mk', lab: 'Mkt gap', fn: g => pc(g.k.g, 0), v: g => g.k.g }, { k: 'dm', lab: 'Mdl−Mkt', fn: g => sg(g.m.mu - g.k.I, 1), v: g => g.m.mu - g.k.I });
+  const rows = (g, f) => g.k.lad.filter(r => r[1] >= f.nmin && r[1] <= f.nmax && r[0] - g.k.I >= f.kmin && r[0] - g.k.I <= f.kmax);
+  // ----- game charts
+  H.dist.push(c => { const g = c.g, k = g.k; c.layers.push((sx, sy) => { const pts = []; for (let x = c.x[0]; x <= c.x[1]; x += .5) pts.push(sx(x).toFixed(1) + ',' + sy(norm(x, k.I, k.sd)).toFixed(1)); return `<polyline fill="none" stroke="${css('--bl')}" stroke-width="1.6" stroke-dasharray="3 3" points="${pts.join(' ')}"/>`; }, U.vline(k.I, css('--bl'), 'market median ' + fx(k.I), true, 48)); c.legend.push([css('--bl'), 'dashed: market normal (median, ladder sd)']); });
+  H.cdf.push((c, ctx) => { const g = c.g, k = g.k, ps = k.lad.map(r => [r[0], (r[1] + r[2]) / 200, `K ${r[0]} NO bid ${r[1]} ask ${r[2]}`]);
+    c.layers.push((sx, sy) => k.lad.map(r => `<line x1="${sx(r[0])}" x2="${sx(r[0])}" y1="${sy(r[1] / 100)}" y2="${sy(r[2] / 100)}" stroke="${css('--y')}" stroke-width="2.4" opacity=".7"/>`).join(''), U.dots(ps, css('--y'), 3.4), (sx, sy) => { const pts = []; for (let x = ctx.x[0]; x <= ctx.x[1]; x += .5) pts.push(sx(x).toFixed(1) + ',' + sy(ncdf((x - k.I) / k.sd)).toFixed(1)); return `<polyline fill="none" stroke="${css('--bl')}" stroke-dasharray="3 3" points="${pts.join(' ')}"/>`; });
+    c.legend.push([css('--y'), 'market NO bid–ask by strike (dot = mid)'], [css('--bl'), 'market normal']); });
+  H.traj.push(t => { const g = t.g, k = g.k; if (!k.gp) return; const pts = [[20, k.I]]; (U.MARKS.slice(1)).forEach(m => { const v = k.gp[m]; if (v) pts.push([40 - m, v[1]]); }); t.layers.push(U.path(pts, css('--bl'), 2.2), U.dots(pts, css('--bl'), 3.5)); t.extraY = pts.map(p => p[1]); t.legend.push([css('--bl'), 'market-implied final (median)']); });
+  H.side.push((g, st) => { const k = g.k, m = g.m, d = m.mu - k.I, mark = A_mark(); const gpm = k.gp && st && st.left !== 20 ? k.gp[st.left] : null;
+    const near = k.lad.reduce((b, r) => Math.abs(r[0] - A.K) < Math.abs(b[0] - A.K) ? r : b, k.lad[0]);
+    const fills = ['bid', 'mid', 'ask'].map(b => `<div class="row2"><span>NO @ ${b} (${fx(entry(near, b), 1)}¢) → settle P&L</span><span class="${cls(pnl(near, b))}">${sg(pnl(near, b), 1)}¢</span></div>`).join('');
+    return `<div class="box" style="border-color:var(--r)"><h5><span style="color:var(--r)">Market layer (private)</span><span class="mut">${k.ev}</span></h5>
+      <div class="row2"><span>Market-implied total (median) / ladder sd</span><span><b>${fx(k.I)}</b> / ${fx(k.sd)}${k.sdAssumed ? ' (assumed: ladder too thin to fit)' : ''}</span></div>
+      <div class="row2"><span>Market pace gap (I ÷ 1H − 2)</span><span><b>${pc(k.g)}</b></span></div>
+      <div class="row2"><span>MACHINE − market (points)</span><span><b class="${cls(d)}">${sg(d, 1)}</b></span></div>
+      <div class="row2"><span>MACHINE − market (σ of MACHINE / of ladder)</span><span>${sg(d / m.sd, 2)}σ / ${sg(d / k.sd, 2)}σ</span></div>
+      <div class="row2"><span>Final − market median</span><span class="${cls(g.F - k.I)}">${sg(g.F - k.I, 1)}</span></div>
+      ${gpm ? `<div class="row2"><span>Market gap at ${st.left} left (I ${fx(gpm[1])}) vs MACHINE</span><span>${pc(gpm[2], 0)} vs ${pc(st.gap, 0)}</span></div>` : ''}
+      <div class="row2"><span>Median ladder spread</span><span>${fx(k.spr, 1)}¢</span></div>
+      <div class="note" style="margin:6px 0 2px">Nearest ladder strike to K=${A.K}: <b>${near[0]}</b> · NO bid ${near[1]} / ask ${near[2]} · ${near[3] ? 'NO won' : 'NO lost'}</div>${fills}
+      <div class="note">Assumed fills are not fills: each line assumes an order at that price filled at the half. Fee: 1.75% maker (bid, mid), 7% taker (ask), per 100 contracts.</div></div>`; });
+  const A_mark = () => A.mark;
+  // ----- cohort
+  const gclust = (cs, f, fn) => cs.map(g => { const r = rows(g, f); return r.length ? { id: g.id, v: U.mean(r.map(x => fn(x, g))), n: r.length, w: r.length } : null; }).filter(Boolean);
+  H.cohort.push(cs => {
+    const f = A.f, R = A.M.results;
+    // model vs market gap scatter
+    const sc = cs.map(g => [g.k.g * 100, g.m.gap * 100, g.id + ' ' + g.d]);
+    const s1 = U.scatter(sc, { x: [-20, 80], y: [-20, 40], xf: v => v + '%', yf: v => v + '%', xl: 'market gap (I ÷ 1H − 2)', yl: 'MACHINE gap', diag: 1 });
+    // final - I by market gap band
+    const bands = [[-100, 0], [0, 10], [10, 20], [20, 30], [30, 40], [40, 50], [50, 999]];
+    const bt = bands.map(b => { const q = cs.filter(g => g.k.g * 100 >= b[0] && g.k.g * 100 < b[1]); const v = q.map(g => g.F - g.k.I); const c = U.ci(v); return [`${b[0] < 0 ? '<0' : b[0]}${b[1] > 900 ? '+' : b[0] < 0 ? '' : '–' + b[1]}%`, q.length, sg(U.mean(v), 1), `[${sg(c[0], 1)}, ${sg(c[1], 1)}]`, sg(U.mean(q.map(g => g.F - g.m.mu)), 1)]; });
+    // NO price bins with fill basis
+    const pb = [[1, 20], [20, 40], [40, 60], [60, 66], [66, 80], [80, 90], [90, 100]].map(b => { const sub = { ...f, nmin: b[0], nmax: b[1] - 1 }; const cl = gclust(cs, sub, r => pnl(r, f.basis)); const v = cl.map(x => x.v); const c = U.ci(v); const n = cl.reduce((s, x) => s + x.n, 0); return { b, n, games: cl.length, m: U.mean(v), c, win: U.mean(gclust(cs, sub, r => r[3]).map(x => x.v)) }; });
+    const mx = Math.max(...pb.map(p => Math.abs(p.m)), 5) * 1.3;
+    const bars = (sx, sy, G) => pb.map((p, i) => { const x0 = sx(i + .1), x1 = sx(i + .9); return `<rect x="${x0}" y="${Math.min(sy(p.m), sy(0))}" width="${x1 - x0}" height="${Math.abs(sy(p.m) - sy(0))}" fill="${p.m >= 0 ? css('--g') : css('--r')}" opacity=".8"/><line x1="${(x0 + x1) / 2}" x2="${(x0 + x1) / 2}" y1="${sy(p.c[0])}" y2="${sy(p.c[1])}" stroke="${css('--t')}"/><text x="${(x0 + x1) / 2}" y="${G.H - G.m.b + 12}" text-anchor="middle">${p.b[0]}–${p.b[1] - 1}</text><text x="${(x0 + x1) / 2}" y="${G.H - G.m.b + 23}" text-anchor="middle">n=${p.n}</text>`; }).join('');
+    const pchart = U.chart({ x: [0, 7], y: [-mx, mx], xt: [], m: { b: 40 }, h: 250, layers: [bars], yf: v => v.toFixed(0) + '¢', yl: 'avg settle P&L per contract' });
+    // NO price vs gap change (entries in the filtered cohort that have both)
+    const pts = []; cs.forEach(g => { if (!g.k.gp) return; rows(g, f).forEach(r => { if (r[8] != null) pts.push([(g.k.gp[5][2] - g.k.g) * 100, r[8] - r[1]]); }); });
+    const bin = []; for (let x = -40; x < 40; x += 10) { const q = pts.filter(p => p[0] >= x && p[0] < x + 10); if (q.length >= 15) bin.push([x + 5, U.mean(q.map(p => p[1])), `gap change ${x}..${x + 10}pp: mean NO-bid change ${fx(U.mean(q.map(p => p[1])), 1)}¢ (n=${q.length})`]); }
+    const s2 = U.chart({ x: [-40, 40], y: [-30, 30], xf: v => v + 'pp', yf: v => v + '¢', xl: 'change in market gap, half → 5 min left', yl: 'change in NO bid', h: 250, layers: [U.dots(pts.slice(0, 3000).map(p => [p[0], Math.max(-30, Math.min(30, p[1]))]), css('--d'), 1.7, .35), U.path(bin, css('--y'), 2.4), U.dots(bin, css('--y'), 4)] });
+    // headline cohort P&L
+    const all = gclust(cs, f, r => pnl(r, f.basis)), av = all.map(x => x.v), ac = U.ci(av), nn = all.reduce((s, x) => s + x.n, 0);
+    const sk = ['DEV', 'EVAL'].map(k => (R.strikes[k] || []).map(r => [k, r.dist, r.games, r.n, fx(r.brier_m, 3), fx(r.brier_k, 3), sg(r.dbrier, 4) + ` [${sg(r.dbrier_ci[0], 4)}, ${sg(r.dbrier_ci[1], 4)}]`, sg(r.dlog, 3) + ` [${sg(r.dlog_ci[0], 3)}, ${sg(r.dlog_ci[1], 3)}]`])).flat();
+    const sc2 = ['DEV', 'EVAL', 'ALL'].map(k => { const r = R[k], p = R[k]; return [k, r.crps_market.n, fx(r.crps_market.crps.mean, 2), fx(r.machine_minus_market_crps.mean, 2) + ` [${fx(r.machine_minus_market_crps.ci[0], 2)}, ${fx(r.machine_minus_market_crps.ci[1], 2)}]`, `${fx(r.mae_machine, 1)} / ${fx(r.mae_market, 1)}`, `${sg(r.bias_machine, 1)} / ${sg(r.bias_market, 1)}`]; });
+    return `<div class="pad"><div class="callout r"><b>PRIVATE.</b> Cohort of ${cs.length} games, ${nn} ladder entries passing the entry filters, basis <b>${f.basis}</b>: average settle P&L <b class="${cls(U.mean(av))}">${sg(U.mean(av), 1)}¢</b> per contract, game-clustered 95% [${sg(ac[0], 1)}, ${sg(ac[1], 1)}]. One value per game, fees included, <b>assumed fill — not a fill</b>.</div></div>
+      <div class="box" style="border-color:var(--r)"><h5><span>Does MACHINE beat the market at the half? (private)</span></h5>${U.table(['Split', 'Games', 'Market CRPS', 'MACHINE − market CRPS [95%]', 'MAE mach / mkt', 'Bias mach / mkt'], sc2)}<div class="note">CRPS of the 2H-points distribution (market = Normal(median, ladder sd), discretised). Negative difference = MACHINE better. Game-clustered bootstrap.</div></div>
+      <div class="box" style="border-color:var(--r)"><h5><span>P(under K) by strike distance: MACHINE vs market mid</span></h5>${U.table(['Split', '|K − line|', 'Games', 'Strikes', 'Brier mach', 'Brier mkt', 'Δ Brier [95%]', 'Δ log loss [95%]'], sk)}<div class="note">Negative Δ = MACHINE closer to the realised outcome than the market mid. Per-game averages, game-clustered.</div></div>
+      <div class="box" style="border-color:var(--r)"><h5><span>MACHINE gap vs market gap</span></h5><div class="chart">${s1}</div></div>
+      <div class="box" style="border-color:var(--r)"><h5><span>Final minus market median, by market gap band</span></h5>${U.table(['Gap band', 'Games', 'Final − line', '95%', 'Final − MACHINE'], bt)}</div>
+      <div class="box" style="border-color:var(--r)"><h5><span>NO price: average settle P&L by bid bin (${f.basis})</span></h5><div class="chart">${pchart}</div><div class="note">Bars = mean across games of the per-game mean; whiskers = game-clustered 95%. Switch the fill basis in the filters to see how much of a bin's edge is spread.</div></div>
+      <div class="box" style="border-color:var(--r)"><h5><span>NO bid change vs market-gap change</span></h5><div class="chart">${s2}${U.legend([[css('--d'), 'entries'], [css('--y'), '10pp bin means']])}</div><div class="note">A closing gap (negative change) comes with the NO bid falling: a gap that closes is the market repricing toward the pace, not a free move.</div></div>`;
+  });
+  H.findings.push(R0 => { const R = A.M.results, E = R.EVAL, D = R.DEV, s = R.gap_slopes, g5 = R.gap50, st = (R.strikes.EVAL || []);
+    const near = st[0], far = st[st.length - 1];
+    return `<h3 style="color:var(--r)">Market layer (private)</h3><ul>
+      <li><b>Does MACHINE beat the market at the half?</b> CRPS difference (MACHINE − market) on EVAL: ${sg(E.machine_minus_market_crps.mean, 2)} [${sg(E.machine_minus_market_crps.ci[0], 2)}, ${sg(E.machine_minus_market_crps.ci[1], 2)}] (n=${E.crps_market.n}); DEV ${sg(D.machine_minus_market_crps.mean, 2)}. Positive means the market median forecast is better. MAE ${fx(E.mae_machine, 1)} (MACHINE) vs ${fx(E.mae_market, 1)} (market).</li>
+      <li>Huge gaps are cold-finishing halves: the ${g5.n} games with market gap ≥50% averaged ${sg(g5.luck, 1)} points of first-half shooting luck (n=${g5.luck_n} with a box score), yet the market line was not too high: final minus line ${sg(g5.miss, 1)} [${sg(g5.ci[0], 1)}, ${sg(g5.ci[1], 1)}] versus ${sg(g5.all_miss, 1)} over all games.</li>
+      <li>The gap persists and then decays: regressing the gap at 15/10/5/2 minutes left on the gap at the half gives slopes ${['15', '10', '5', '2'].map(k => fx(s[k].slope, 2)).join(' / ')}. A closing gap comes with the NO bid falling.</li>
+      <li>MACHINE vs the market mid by strike distance, EVAL: ${near ? `|K−line| ${near.dist}: Δ Brier ${sg(near.dbrier, 4)} [${sg(near.dbrier_ci[0], 4)}, ${sg(near.dbrier_ci[1], 4)}]` : '–'}${far ? `; ${far.dist}: ${sg(far.dbrier, 4)} [${sg(far.dbrier_ci[0], 4)}, ${sg(far.dbrier_ci[1], 4)}]` : ''}.</li>
+      <li><b>The apparent edge at NO 66–99¢ with a large gap is mostly spread and a threshold choice.</b> Flip the fill basis in the filters (bid → mid → ask) and the price-bin chart shrinks toward zero or below; the baseline across all gaps moves the same way. No stable edge has been established, and these are assumed fills.</li></ul>`; });
+})();
