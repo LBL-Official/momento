@@ -1,0 +1,15 @@
+# Add to the Caddyfile that already fronts STRYKE / MACHINE on momento-hz-1 (or a new host entry). PRIVATE by default: HTTP Basic login.
+# Replace <hash> with `caddy hash-password` output. Do NOT remove basic_auth until Kalshi answers the data-permission request
+# (docs/operations/KALSHI_PERMISSIONS_REQUEST.md): the packs contain Kalshi-derived order-book data and Pinnacle (pinnodds) data.
+replay.strykemachine.example {   # hostname to be decided by the owner (e.g. a path or sub-domain of the STRYKE/MACHINE site)
+	encode zstd gzip
+	header { X-Content-Type-Options nosniff
+	         Referrer-Policy no-referrer
+	         -Server }
+	basic_auth { momento <hash> }
+	root * /var/www/momento-replay
+	file_server
+	@packs path *.json.gz
+	header @packs Cache-Control "public, max-age=86400"
+	header /index.html Cache-Control "no-cache"
+}

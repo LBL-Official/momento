@@ -1,9 +1,15 @@
 #!/bin/bash
-# MOMENTO REPLAY launcher: http://127.0.0.1:3781 (read-only on archives; simulation only; places NO orders)
+# MOMENTO REPLAY launcher. A fully static app (web/): http://127.0.0.1:3781  (no backend logic, no orders, read-only data packs in web/data)
+#   momento-replay [start]   serve web/ (builds the data packs first if web/data is missing)
+#   momento-replay export    (re)build the game packs from the archives (~10 min for all games)
+#   momento-replay test      node tests (engine parity vs the Python reference) + pytest
+#   momento-replay stop
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PY="$HERE/../graphento/backend/.venv/bin/python"
 case "${1:-start}" in
   stop) lsof -nP -tiTCP:3781 -sTCP:LISTEN | xargs kill 2>/dev/null; echo stopped ;;
-  test) exec "$PY" -m pytest -q "$HERE/tests" ;;
-  *) exec "$PY" "$HERE/server.py" ;;
+  export) exec "$PY" "$HERE/export.py" ;;
+  test) node --test "$HERE/tests/js/engine.test.mjs" && "$PY" -m pytest -q "$HERE/tests" ;;
+  *) [ -f "$HERE/web/data/index.json" ] || "$PY" "$HERE/export.py"
+     echo "MOMENTO REPLAY http://127.0.0.1:3781"; exec "$PY" "$HERE/serve.py" ;;
 esac

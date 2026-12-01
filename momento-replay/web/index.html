@@ -1,289 +1,143 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Momento Replay</title>
-<link rel="icon" href="/logo.png">
+<link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0b142a;--p:#111c3a;--p2:#182548;--line:#243461;--t:#f5f7fc;--m:#8d99ba;--d:#5d6a90;--g:#2fd27a;--r:#ff5c5c;--y:#ffb938;--bl:#6b9bff;--w:#fff;--row:#18264d;--hov:#122042;--ink:#0a0f1f;--sel:#44507a}
+:root{--bg:#0b142a;--p:#111c3a;--p2:#182548;--line:#243461;--t:#f5f7fc;--m:#8d99ba;--d:#5d6a90;--g:#2fd27a;--r:#ff5c5c;--y:#ffb938;--bl:#6b9bff;--w:#fff;--row:#18264d;--hov:#16264f;--ink:#0a0f1f;--sel:#44507a}
 :root[data-theme=light]{--bg:#f4f6fb;--p:#fff;--p2:#eef1f8;--line:#d5dcec;--t:#0b142a;--m:#55618a;--d:#8a94b3;--g:#0f9d58;--r:#d93636;--y:#b8740a;--bl:#2f5fd0;--w:#0b142a;--row:#e6eaf4;--hov:#e9eef9;--ink:#fff;--sel:#c9d3ee}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
-body{background:var(--bg);color:var(--t);font:600 13px/1.35 Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-button,input,select{font:inherit;color:inherit}
-b{font-weight:800}
-.mut{color:var(--m)}.neg{color:var(--r)}.pos{color:var(--g)}.amber{color:var(--y)}.blue{color:var(--bl)}
-#top{display:flex;align-items:center;gap:14px;min-height:54px;padding:6px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--t)}
-.brand img{height:34px;display:block}
-.brand span{font-weight:900;font-size:16px;letter-spacing:.14em}.brand span i{font-style:normal;color:var(--m);font-weight:800}
-.btn{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:800;font-size:12px;letter-spacing:.03em}
-.btn:hover{border-color:var(--d)}.btn.pri{background:var(--w);color:var(--ink);border-color:var(--w)}.btn.sm{padding:4px 8px;font-size:11px}
-.btn.go{background:var(--g);border-color:var(--g);color:#04210f}.btn.stop{background:var(--r);border-color:var(--r);color:#fff}
-.btn[disabled]{opacity:.4;cursor:not-allowed}
-.seg{display:inline-flex;background:var(--p);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}
-.seg button{background:none;border:0;padding:5px 10px;border-radius:6px;cursor:pointer;color:var(--m);font-weight:800;font-size:12px}
-.seg button.on{background:var(--w);color:var(--ink)}
-.tag{display:inline-block;padding:2px 7px;border-radius:5px;font-weight:800;letter-spacing:.06em;font-size:10.5px;border:1px solid var(--line);color:var(--m);margin-right:4px}
-.tag.warn{color:var(--y);border-color:var(--y)}.tag.ok{color:var(--g);border-color:var(--g)}.tag.red{color:var(--r);border-color:var(--r)}
-#sim{background:var(--y);color:#1d1300;font-weight:800;padding:6px 16px;letter-spacing:.03em;font-size:12px}
+body{background:var(--bg);color:var(--t);font:600 13px/1.35 Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;user-select:none}
+button,input{font:inherit;color:inherit}
+b{font-weight:800}.mut{color:var(--m)}.neg{color:var(--r)}.pos{color:var(--g)}.amber{color:var(--y)}.blue{color:var(--bl)}
+#sim{background:var(--y);color:#1d1300;font-weight:800;padding:5px 14px;font-size:11.5px;letter-spacing:.02em}
+#top{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--t)}.brand img{height:32px}
+.brand span{font-weight:900;font-size:15px;letter-spacing:.14em}.brand span i{font-style:normal;color:var(--m);font-weight:800}
+.btn{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:6px 11px;cursor:pointer;font-weight:800;font-size:12px;white-space:nowrap}
+.btn:hover{border-color:var(--d)}.btn.pri{background:var(--w);color:var(--ink);border-color:var(--w)}.btn.sm{padding:3px 8px;font-size:11px}
+.btn.go{background:var(--g);border-color:var(--g);color:#04210f}.btn.stop{background:var(--r);border-color:var(--r);color:#fff}.btn.on{background:var(--w);color:var(--ink)}
+.seg{display:inline-flex;background:var(--p);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}.seg button{background:none;border:0;padding:4px 9px;border-radius:6px;cursor:pointer;color:var(--m);font-weight:800;font-size:12px}.seg button.on{background:var(--w);color:var(--ink)}
+.tag{display:inline-block;padding:2px 7px;border-radius:5px;font-weight:800;letter-spacing:.05em;font-size:10px;border:1px solid var(--line);color:var(--m);margin-right:4px}.tag.ok{color:var(--g);border-color:var(--g)}.tag.warn{color:var(--y);border-color:var(--y)}.tag.red{color:var(--r);border-color:var(--r)}
 #title{font-weight:900;font-size:15px}
-#bar{padding:10px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
-#tr{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#tclock{margin-left:auto;font-weight:800;text-align:right}#tclock small{display:block;color:var(--m);font-weight:600;font-size:11px}
-#scrubwrap{position:relative;height:30px}
-#scrub{width:100%;position:absolute;top:0;accent-color:var(--bl)}
-#marks{position:absolute;top:20px;left:0;right:0;height:10px;pointer-events:none}
-#marks i{position:absolute;width:2px;height:8px;background:var(--d)}#marks i.half{background:var(--y);height:10px;width:3px}#marks i.tip{background:var(--g);height:10px;width:3px}#marks i.final{background:var(--r);height:10px;width:3px}#marks i.timeout{background:var(--bl)}
-#grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1.05fr);gap:0}
+#tbar{display:flex;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#clockro{margin-left:auto;text-align:right;font-weight:800}#clockro small{display:block;color:var(--m);font-size:11px;font-weight:600}
+#timeline{position:relative;height:30px;margin:0 14px 8px;cursor:pointer;touch-action:none}
+#timeline .bar{position:absolute;top:11px;left:0;right:0;height:8px;background:var(--p2);border-radius:4px;border:1px solid var(--line)}
+#timeline .fill{position:absolute;top:11px;left:0;height:8px;background:var(--bl);border-radius:4px 0 0 4px;opacity:.8}
+#timeline i{position:absolute;top:6px;width:2px;height:18px;background:var(--d)}#timeline i.half{background:var(--y);width:3px}#timeline i.tip{background:var(--g);width:3px}#timeline i.final{background:var(--r);width:3px}#timeline i.timeout{background:var(--bl);top:9px;height:12px}#timeline i.score{display:none}
+#timeline .knob{position:absolute;top:5px;width:4px;height:20px;background:var(--t);border-radius:2px}
+#main{display:grid;grid-template-columns:326px minmax(0,1fr) 372px;min-height:calc(100vh - 150px)}
 .col{border-right:1px solid var(--line);min-width:0}.col:last-child{border-right:0}
-.sec{padding:12px 16px;border-bottom:1px solid var(--line)}
-.sec h4{font-size:10.5px;color:var(--m);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sec{padding:10px 12px;border-bottom:1px solid var(--line)}
+.sec h4{font-size:10px;color:var(--m);letter-spacing:.1em;text-transform:uppercase;margin-bottom:7px;font-weight:800;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .note{color:var(--m);font-size:11.5px;font-weight:600;line-height:1.4}
-table{width:100%;border-collapse:collapse}
-th{text-align:right;padding:6px 8px;font-size:10px;color:var(--m);letter-spacing:.07em;text-transform:uppercase;font-weight:700;border-bottom:1px solid var(--line);white-space:nowrap}
-th:first-child,td:first-child{text-align:left}
-td{padding:0 8px;height:30px;text-align:right;border-bottom:1px solid var(--row);font-weight:700;white-space:nowrap}
-td.k{font-size:14px;font-weight:800}
-tr.row{cursor:pointer}tr.row:hover td{background:var(--hov)}
-tr.row.sel td{background:var(--w);color:var(--ink)}tr.row.sel .mut{color:var(--sel)}tr.row.sel .pos,tr.row.sel .neg{color:var(--ink)}
-tr.row.mkt td.k::after{content:"50%";margin-left:6px;font-size:9px;background:var(--bl);color:#fff;border-radius:3px;padding:1px 4px;font-weight:800;vertical-align:2px}
-tr.row.stale td{color:var(--d)}
-.score{display:flex;align-items:baseline;gap:12px;font-weight:900}
-.score .tm{font-size:13px;letter-spacing:.06em;color:var(--m)}.score .n{font-size:36px;line-height:1;letter-spacing:-.02em}
-.kv{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 14px}
-.kv .l{font-size:10px;color:var(--m);letter-spacing:.08em;text-transform:uppercase;font-weight:700}
-.kv .v{font-size:20px;font-weight:800;letter-spacing:-.01em}.kv .v small{font-size:11px;color:var(--m);font-weight:700;margin-left:3px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.box{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:9px 10px}
-.box h5{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--m);margin-bottom:6px;font-weight:800}
-.row2{display:flex;justify-content:space-between;gap:8px;padding:2px 0;font-size:12px}
-.row2 span:first-child{color:var(--m)}
-input[type=number],input[type=text]{background:var(--p);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-weight:800;width:80px;text-align:right}
-input[type=text]{text-align:left;width:100%}
-#ticket .line{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
-#ticket label{font-size:10px;color:var(--m);letter-spacing:.08em;text-transform:uppercase;font-weight:700;min-width:46px}
-.svg{width:100%;height:120px;display:block}
-.svg text{fill:var(--m);font-size:10px;font-weight:700}
-#overlay{position:fixed;inset:0;background:rgba(5,10,25,.7);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:9}
-#pick{background:var(--bg);border:1px solid var(--line);border-radius:12px;width:min(980px,100%);max-height:90vh;display:flex;flex-direction:column}
-#pick .hd{padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}
-#pick .bd{overflow:auto}
-#pick tr.g{cursor:pointer}#pick tr.g:hover td{background:var(--hov)}
-.scorecard{border:1px solid var(--g);border-radius:10px;padding:12px;background:var(--p)}
-.ev{padding:4px 0;border-bottom:1px solid var(--row);font-size:12px;display:flex;gap:8px}.ev .c{color:var(--m);min-width:64px}.ev.sc b{color:var(--t)}
-.scroll{max-height:250px;overflow:auto}
-#c3,#c2,#c1{overflow-x:hidden}
-#orders,#stats,#events,#fills{overflow-x:auto}
-@media (max-width:560px){.two{grid-template-columns:1fr}.kv .v{font-size:17px}}
-@media (max-width:1100px){#grid{grid-template-columns:1fr}.col{border-right:0;border-bottom:2px solid var(--line)}}
-@media (max-width:560px){.sec{padding:10px 12px}.score .n{font-size:30px}#top{padding:6px 12px}}
+table{width:100%;border-collapse:collapse}th{text-align:right;padding:5px 6px;font-size:10px;color:var(--m);letter-spacing:.07em;text-transform:uppercase;font-weight:700;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+td{padding:0 6px;height:27px;text-align:right;border-bottom:1px solid var(--row);font-weight:700;white-space:nowrap}
+tr.srow{cursor:pointer}tr.srow:hover td{background:var(--hov)}tr.srow.sel td{background:var(--w);color:var(--ink)}tr.srow.sel .mut{color:var(--sel)}tr.srow.mkt td:first-child::after{content:"50%";margin-left:5px;font-size:9px;background:var(--bl);color:#fff;border-radius:3px;padding:1px 4px;vertical-align:2px}
+tr.srow.stale td{color:var(--d)}
+#dom{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--p)}
+#dom .hd,#dom .r{display:grid;grid-template-columns:56px 52px 1fr 52px 56px;align-items:center;text-align:center;height:22px}
+#dom .hd{font-size:9.5px;color:var(--m);letter-spacing:.07em;font-weight:800;border-bottom:1px solid var(--line);height:20px}
+#dom .r{border-bottom:1px solid var(--row);font-weight:700;font-size:12px;position:relative}
+#dom .r>div{height:100%;display:flex;align-items:center;justify-content:center}
+#dom .r .L{cursor:pointer}#dom .r .R{cursor:pointer}#dom .r .L:hover{background:rgba(47,210,122,.28)}#dom .r .R:hover{background:rgba(255,92,92,.28)}
+#dom .r .P{font-weight:800}
+#dom .r.bb .P,#dom .r.bb .B{background:rgba(47,210,122,.22)}#dom .r.ba .P,#dom .r.ba .A{background:rgba(255,92,92,.22)}
+#dom .r.sp .P{background:rgba(107,155,255,.07)}
+#dom .r .me{font-weight:900}#dom .r .me.bid{color:var(--g)}#dom .r .me.off{color:var(--r)}
+#dom .r .pk{position:absolute;left:112px;width:3px;height:100%;background:var(--bl)}
+.pin-m{color:var(--bl);font-size:9px;margin-left:3px}.lp-m{color:var(--y);font-size:9px;margin-left:3px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.kv .l{font-size:9.5px;color:var(--m);letter-spacing:.08em;text-transform:uppercase;font-weight:800}.kv .v{font-size:19px;font-weight:800;letter-spacing:-.01em}.kv .v small{font-size:11px;color:var(--m);margin-left:3px}
+.score{display:flex;align-items:baseline;gap:10px;font-weight:900}.score .tm{font-size:12px;letter-spacing:.05em;color:var(--m)}.score .n{font-size:34px;line-height:1}
+.box{background:var(--p);border:1px solid var(--line);border-radius:8px;padding:8px 10px}.box h5{font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--m);margin-bottom:5px;font-weight:800}
+.row2{display:flex;justify-content:space-between;gap:8px;padding:1.5px 0;font-size:12px}.row2 span:first-child{color:var(--m)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+input[type=number]{background:var(--p);border:1px solid var(--line);border-radius:6px;padding:5px 7px;font-weight:800;width:78px;text-align:right;user-select:text}
+input[type=text]{background:var(--p);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-weight:700;width:100%;user-select:text}
+.chips{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+canvas{display:block;width:100%}
+.ctitle{display:flex;justify-content:space-between;align-items:center;padding:8px 14px 0;font-size:10px;color:var(--m);letter-spacing:.1em;text-transform:uppercase;font-weight:800;gap:8px;flex-wrap:wrap}
+.legend span{margin-right:10px;text-transform:none;letter-spacing:0;font-size:11px}.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px;border-radius:2px}
+.ev{padding:3px 0;border-bottom:1px solid var(--row);font-size:12px;display:flex;gap:8px}.ev .c{color:var(--m);min-width:58px}
+.scroll{max-height:200px;overflow:auto;user-select:text}
+#toasts{position:fixed;right:14px;top:62px;display:flex;flex-direction:column;gap:6px;z-index:20;pointer-events:none}
+.toast{background:var(--p);border:1px solid var(--line);border-left:4px solid var(--g);border-radius:8px;padding:8px 12px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.35);animation:in .15s}.toast.bad{border-left-color:var(--r)}.toast.warn{border-left-color:var(--y)}
+@keyframes in{from{opacity:0;transform:translateY(-6px)}}
+#overlay,#help{position:fixed;inset:0;background:rgba(5,10,25,.74);display:none;align-items:flex-start;justify-content:center;padding:4vh 12px;z-index:30}
+.modal{background:var(--bg);border:1px solid var(--line);border-radius:12px;width:min(1060px,100%);max-height:90vh;display:flex;flex-direction:column}
+.modal .hd{padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}.modal .bd{overflow:auto;padding:12px 16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.card{background:var(--p);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}.card:hover{border-color:var(--bl)}.card b{display:block;font-size:13px;margin-bottom:3px}
+.card .big{font-size:22px;font-weight:900}
+.scorecard{border:1px solid var(--g);border-radius:10px;padding:10px;background:var(--p)}
+#hotkeys span{display:inline-block;background:var(--p2);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin:0 2px;font-weight:800;font-size:11px}
+@media (max-width:1280px){#main{grid-template-columns:310px minmax(0,1fr)}#c3{grid-column:1/-1;border-top:2px solid var(--line)}}
+@media (max-width:820px){#main{grid-template-columns:1fr}.col{border-right:0;border-bottom:2px solid var(--line)}#c2{order:-1}.score .n{font-size:28px}}
 </style></head><body>
-<div id="sim">SIMULATION ONLY: replayed archived data. Every fill below is ASSUMED from the tape, not a real fill. No order is ever sent to Kalshi (this app has no order code).</div>
+<div id="sim">SIMULATION ONLY. Replayed archived data; every fill is ASSUMED from the tape, not a real fill. This page has no order code and sends nothing to Kalshi.</div>
 <div id="top">
-  <a class="brand" href="/"><img src="/logo.png" alt="Momento"><span>MOMENTO <i>REPLAY</i></span></a>
-  <button class="btn pri" id="pickbtn">Pick a game</button>
-  <div id="title" class="mut">No game loaded</div>
-  <div id="tags"></div>
-  <div style="margin-left:auto;display:flex;gap:8px;align-items:center"><span class="seg" id="theme"><button data-v="dark" class="on">Dark</button><button data-v="light">Light</button></span></div>
+  <a class="brand" href="#"><img src="logo.png" alt="Momento"><span>MOMENTO <i>REPLAY</i></span></a>
+  <button class="btn pri" id="pickbtn">Games</button><div id="title" class="mut">Loading…</div><div id="tags"></div>
+  <div style="margin-left:auto;display:flex;gap:8px;align-items:center"><button class="btn" id="helpbtn">How to play</button><span class="seg" id="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></span></div>
 </div>
-<div id="bar" style="display:none">
-  <div id="tr">
-    <button class="btn" id="b-start" title="back to start of the session">⏮</button>
-    <button class="btn" id="b-m30">−30s</button><button class="btn" id="b-m5">−5s</button>
-    <button class="btn go" id="b-play" style="min-width:74px">Play</button>
-    <button class="btn" id="b-p5">+5s</button><button class="btn" id="b-p30">+30s</button>
-    <span class="seg" id="speed"></span>
-    <span class="seg"><button data-j="tip">Tip</button><button data-j="half">Half</button><button data-j="timeout">Next TO</button><button data-j="score">Next score</button><button data-j="final">Final</button></span>
-    <div id="tclock"></div>
-  </div>
-  <div id="scrubwrap"><input type="range" id="scrub" min="0" max="1000" value="0"><div id="marks"></div></div>
+<div id="tbar">
+  <button class="btn" id="b-start" title="restart the session">⏮</button><button class="btn" data-step="-30">−30s</button><button class="btn" data-step="-5">−5s</button>
+  <button class="btn go" id="b-play" style="min-width:78px">Play</button><button class="btn" data-step="5">+5s</button><button class="btn" data-step="30">+30s</button>
+  <span class="seg" id="speed"></span>
+  <span class="seg"><button data-j="tip">Tip</button><button data-j="half">Half</button><button data-j="timeout">Next TO</button><button data-j="score">Next score</button><button data-j="final">Final</button></span>
+  <label class="note"><input type="checkbox" id="apause"> pause on fill</label>
+  <div id="clockro"></div>
 </div>
-<div id="grid" style="display:none">
+<div id="timeline"><div class="bar"></div><div class="fill" id="tfill"></div><div class="knob" id="tknob"></div></div>
+<div id="main">
   <div class="col" id="c1">
-    <div class="sec"><h4><span>Totals ladder · NO side (cents)</span><span><label class="note"><input type="checkbox" id="all"> all strikes</label></span></h4>
-      <div class="scroll" style="max-height:340px"><table id="lad"></table></div>
-      <div class="note" id="ladnote" style="margin-top:6px"></div></div>
-    <div class="sec" id="selbox"><h4><span id="selh">Selected strike</span><span class="note" id="seln"></span></h4>
-      <svg id="hist" class="svg" viewBox="0 0 600 130" preserveAspectRatio="none"></svg>
-      <div class="two" style="margin-top:8px"><div class="box"><h5>Top of book (L1)</h5><div id="l1"></div></div><div class="box"><h5>Prints on this strike</h5><div id="prints" class="scroll" style="max-height:110px"></div></div></div>
-    </div>
-    <div class="sec"><h4><span>Moneyline (L1, display only)</span></h4><div id="ml"></div></div>
+    <div class="sec"><h4><span id="domh">Price ladder · click to trade</span><span class="note" id="domn"></span></h4>
+      <div id="dom"></div>
+      <div class="note" style="margin-top:6px" id="domnote"></div></div>
+    <div class="sec"><h4><span>Strikes · NO side (¢)</span><label class="note"><input type="checkbox" id="all"> all</label></h4>
+      <div style="max-height:200px;overflow:auto"><table id="strikes"></table></div></div>
+    <div class="sec"><h4><span>Moneyline (display only)</span></h4><div id="ml"></div></div>
   </div>
   <div class="col" id="c2">
-    <div class="sec"><div class="score" id="score"></div><div class="note" id="gstate" style="margin-top:6px"></div></div>
-    <div class="sec"><h4><span>Pace gap</span><span class="note" id="pacenote"></span></h4><div class="kv" id="pace"></div></div>
-    <div class="sec"><h4><span>Pinnacle (de-vigged fair, power method)</span><span class="note" id="pinnote"></span></h4><div id="pin"></div></div>
-    <div class="sec"><h4><span>Game events</span></h4><div class="scroll" id="events"></div></div>
-    <div class="sec"><h4><span>Our stats by it</span><span class="note" id="statsnote"></span></h4><div id="stats"></div></div>
+    <div class="ctitle"><span id="ch1t">Strike chart</span><span class="legend"><span><i style="background:var(--g)"></i>NO bid</span><span><i style="background:var(--r)"></i>NO ask</span><span><i style="background:var(--bl)"></i>Pinnacle fair</span><span><i style="background:var(--y)"></i>prints</span><span>▲▼ my fills (solid = optimistic)</span></span>
+      <span class="seg" id="vmode"><button data-v="full" class="on">Full game</button><button data-v="15">15 min</button><button data-v="5">5 min</button></span></div>
+    <canvas id="ch1" style="height:300px;cursor:crosshair"></canvas>
+    <div class="ctitle"><span>Total: Kalshi implied vs Pinnacle vs pace</span><span class="legend"><span><i style="background:var(--t)"></i>Kalshi implied (50%)</span><span><i style="background:var(--bl)"></i>Pinnacle</span><span><i style="background:var(--y)"></i>observed pace ×40</span></span></div>
+    <canvas id="ch2" style="height:150px;cursor:crosshair"></canvas>
+    <div class="ctitle"><span>Your P&amp;L (simulated)</span><span class="legend"><span><i style="background:var(--bl)"></i>conservative</span><span><i style="background:var(--g)"></i>optimistic</span></span></div>
+    <canvas id="ch3" style="height:110px;cursor:crosshair"></canvas>
+    <div class="sec" style="margin-top:6px"><h4><span>Game events</span></h4><div class="scroll" id="events"></div></div>
+    <div class="sec" id="assume"></div>
   </div>
   <div class="col" id="c3">
-    <div class="sec" id="ticket"><h4><span>Market-maker ticket (simulated)</span><span class="note">post-only · NO side</span></h4>
-      <div class="line"><label>Strike</label><b id="tk">–</b><span class="note" id="tkn"></span></div>
-      <div class="line"><label>Price</label><button class="btn sm" id="px-">−</button><input type="number" id="px" min="1" max="99" step="1" value="50"><button class="btn sm" id="px+">+</button><span class="note">¢ NO</span>
-        <button class="btn sm" id="q-join">join bid</button><button class="btn sm" id="q-imp">bid+1</button><button class="btn sm" id="q-ask">ask−1</button></div>
-      <div class="line"><label>Size</label><input type="number" id="qty" min="1" step="1" value="100"><span class="note">contracts</span></div>
-      <div class="line"><button class="btn go" id="o-bid">BID (buy NO) · post</button><button class="btn stop" id="o-off">OFFER (sell NO) · post</button></div>
-      <div class="line"><button class="btn" id="t-buy">TAKE: buy NO at ask</button><button class="btn" id="t-sell">TAKE: sell NO at bid</button></div>
-      <div class="note" id="tmsg"></div>
-      <div class="note" style="margin-top:6px">An offer with no inventory is a short NO (= a YES bid at 100−p). Latency <b id="lat">1.0</b> s each way; post-only rejects a price that would take. Takers use L1 only.</div></div>
-    <div class="sec"><h4><span>Open orders</span><button class="btn sm" id="cancelall">Cancel all</button></h4><div id="orders"></div></div>
-    <div class="sec"><h4><span>P&amp;L (simulated)</span><span class="note">both fill bounds, same actions</span></h4><div class="two" id="pnl"></div>
-      <svg id="eq" class="svg" viewBox="0 0 600 110" preserveAspectRatio="none" style="margin-top:8px"></svg>
-      <div class="note" id="pnlnote" style="margin-top:6px"></div></div>
+    <div class="sec"><div class="score" id="score"></div><div class="note" id="gstate" style="margin-top:4px"></div></div>
+    <div class="sec"><h4><span>Pace gap</span><span class="note" id="pacenote"></span></h4><div class="kv" id="pace"></div></div>
+    <div class="sec"><h4><span>Pinnacle (de-vigged, power method)</span></h4><div id="pin"></div></div>
+    <div class="sec"><h4><span>Ticket</span><span class="note" id="tkn"></span></h4>
+      <div class="chips" id="qchips"></div>
+      <div class="chips" style="margin-top:7px"><button class="btn sm go" id="a-bid">Bid @ best</button><button class="btn sm stop" id="a-off">Offer @ best</button><button class="btn sm" id="a-both">Quote both</button><button class="btn sm" id="a-tb">Take buy</button><button class="btn sm" id="a-ts">Take sell</button><button class="btn sm" id="a-flat">Flatten</button><button class="btn sm" id="a-x">Cancel all</button></div>
+      <div class="note" style="margin-top:6px">Click a price in the ladder: left = bid (at/above the ask it takes), right = offer. Drag an order line on the chart to re-price it. Latency <b id="lat">1.0</b> s each way.</div>
+      <div id="hotkeys" class="note" style="margin-top:6px"><span>Space</span> play <span>←→</span> ±5s <span>⇧←→</span> ±30s <span>↑↓</span> strike <span>1-5</span> speed <span>B</span> bid <span>O</span> offer <span>X</span> cancel all</div></div>
+    <div class="sec"><h4><span>Open orders</span></h4><div id="orders"></div></div>
+    <div class="sec"><h4><span>P&amp;L</span><span class="note">same actions, two fill bounds</span></h4><div class="two" id="pnl"></div><div class="note" id="pnlnote" style="margin-top:6px"></div></div>
     <div class="sec" id="scbox" style="display:none"><h4><span>Score card</span></h4><div id="sc"></div></div>
     <div class="sec"><h4><span>Simulated fills</span></h4><div class="scroll" id="fills"></div></div>
-    <div class="sec"><h4><span>Assumptions</span></h4><div class="note" id="assume"></div></div>
+    <div class="sec"><h4><span>Our stats by it</span></h4><div id="stats"></div></div>
   </div>
 </div>
-<div id="overlay"><div id="pick"><div class="hd"><b>Pick a game</b><input type="text" id="q" placeholder="search team / code / date" style="width:220px">
+<div id="toasts"></div>
+<div id="overlay"><div class="modal"><div class="hd"><b>Pick a game</b><input type="text" id="q" placeholder="search team, code, date" style="width:230px">
   <span class="seg" id="fsrc"><button data-v="all" class="on">All</button><button data-v="h2">Prints</button><button data-v="ld">Sizes</button></span>
-  <label class="note"><input type="checkbox" id="fpin"> Pinnacle live only</label><span class="note" id="gcount"></span><button class="btn sm" id="pclose" style="margin-left:auto">Close</button></div>
-  <div class="bd"><table id="glist"></table></div></div></div>
-<script>
-const $=id=>document.getElementById(id);
-let M=null,SID=null,F=null,SC=null,SEL=null,playing=false,inflight=false,lastTick=0,GAMES=[];
-const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const fmt=(x,n=1)=>x==null?'–':Number(x).toFixed(n);
-const money=x=>x==null?'–':(x<0?'−$':'$')+Math.abs(x).toFixed(2);
-const cls=x=>x>0.005?'pos':(x<-0.005?'neg':'');
-const hhmm=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
-const rel=t=>{const d=t-M.tip,s=Math.abs(d)|0;return (d<0?'−':'+')+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
-async function api(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});if(!r.ok){const e=await r.text();throw new Error(e)}return r.json()}
-// ---------------------------------------------------------------- theme
-(function(){try{const t=localStorage.getItem('rp-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
- document.querySelectorAll('#theme button').forEach(b=>{b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.v;try{localStorage.setItem('rp-theme',b.dataset.v)}catch(e){};document.querySelectorAll('#theme button').forEach(x=>x.classList.toggle('on',x===b))};
-  b.classList.toggle('on',(document.documentElement.dataset.theme||'dark')===b.dataset.v)})})();
-// ---------------------------------------------------------------- game picker
-async function loadGames(){const r=await fetch('/api/games');const j=await r.json();GAMES=j.games;renderGames(j.ld_build)}
-function renderGames(b){
-  const q=$('q').value.toLowerCase(),src=document.querySelector('#fsrc .on').dataset.v,pl=$('fpin').checked;
-  let L=GAMES.filter(g=>(src==='all'||g.source===src)&&(!pl||(g.pin&&g.pin.n_live>50))&&(!q||(g.label+g.date+(g.pin&&g.pin.home||'')+(g.pin&&g.pin.away||'')).toLowerCase().includes(q)));
-  $('gcount').textContent=L.length+' games'+(b&&b.ld_building?` · building recorder catalog ${b.ld_done}/${b.ld_total}`:'');
-  $('glist').innerHTML='<tr><th>Date</th><th>Game</th><th>Source</th><th>Fills</th><th>Final</th><th>½ gap</th><th>Pinnacle</th></tr>'+L.slice(0,400).map(g=>`<tr class="g" data-id="${g.id}"><td>${g.date}</td><td>${esc(g.label)}</td><td>${g.source==='h2'?'h2pace':'recorder'}</td><td>${g.fidelity==='prints'?'<span class="tag ok">PRINTS</span>':'<span class="tag warn">QUOTE-CROSS</span>'}</td><td>${g.final_total??'–'}</td><td>${g.gap_half==null?'–':(g.gap_half*100).toFixed(0)+'%'}</td><td>${g.pin&&g.pin.matched?(g.pin.n_live>50?'<span class="tag ok">LIVE '+g.pin.n_live+'</span>':'<span class="tag warn">PREGAME</span>'):'<span class="tag">none</span>'}</td></tr>`).join('');
-  document.querySelectorAll('#glist tr.g').forEach(tr=>tr.onclick=()=>{$('overlay').style.display='none';start(tr.dataset.id)});
-}
-$('pickbtn').onclick=async()=>{$('overlay').style.display='flex';await loadGames()};$('pclose').onclick=()=>$('overlay').style.display='none';
-['q','fpin'].forEach(i=>$(i).oninput=()=>renderGames());document.querySelectorAll('#fsrc button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#fsrc button').forEach(x=>x.classList.toggle('on',x===b));renderGames()});
-// ---------------------------------------------------------------- session
-async function start(id){
-  $('title').textContent='Loading '+id+' …';
-  try{const r=await api('/api/session',{id});M=r.meta;SID=M.sid;F=r.frame;SC=null;SEL=null;playing=false}catch(e){$('title').textContent='Could not load: '+e.message;return}
-  $('bar').style.display='';$('grid').style.display='';setup();render()}
-function setup(){
-  $('title').textContent=M.title+'  ·  '+M.date;
-  $('tags').innerHTML=(M.has_prints?'<span class="tag ok">PRINT FILLS</span>':'<span class="tag warn">QUOTE-CROSS FILLS · LOW FIDELITY</span>')+'<span class="tag warn">L1 ONLY</span>'+(M.pin_meta?(M.pin_meta.n_live>50?'<span class="tag ok">PINNACLE LIVE</span>':'<span class="tag warn">PINNACLE PREGAME ONLY</span>'):'<span class="tag red">NO PINNACLE</span>')+(M.holdout?'<span class="tag">FORWARD DATE · rehearsal only, not aggregated</span>':'');
-  $('lat').textContent=M.latency_s.toFixed(1);
-  $('speed').innerHTML=[1,2,5,10,30].map(s=>`<button data-s="${s}" class="${s==1?'on':''}">${s}x</button>`).join('');
-  document.querySelectorAll('#speed button').forEach(b=>b.onclick=()=>ctl({do:'speed',speed:+b.dataset.s}));
-  $('marks').innerHTML=M.marks.filter(m=>m.kind!=='score').map(m=>`<i class="${m.kind}" style="left:${(m.t-M.t0)/(M.t1-M.t0)*100}%" title="${esc(m.label)}"></i>`).join('');
-  $('assume').innerHTML=`<b>Resting orders</b> fill from archived ${M.has_prints?'<b>prints</b>: conservative = prints strictly through your price, optimistic = at-or-through; each print used once; queue position unknown (not modelled).':'<b>quote crosses</b> (no prints in this source): conservative = archived NO ask strictly through your bid, optimistic = at-or-through; sized by the displayed size. Expect very few fills.'}<br>
-  <b>Latency</b> ${M.latency_s.toFixed(1)} s each way; fills only from data after arrival; cancel race: conservative bound still fills 1 s after an effective cancel.<br>
-  <b>Takers</b> at the visible L1 at arrival; ${M.sizes_known?'size capped at the displayed size (both bounds).':'conservative = only what prints support in the next 5 s; optimistic = full size at the touch.'} Depth beyond L1 is not archived.<br>
-  <b>Fees</b> calc.fee: maker 0.0175·p(1−p), taker 0.07·p(1−p), per fill, rounded up to the cent. P&amp;L marks long NO at the NO bid (short at the ask), before exit fees. Engine time is quantized to 1 s. Source: ${esc(M.note)}${M.n_block_trades_excluded?` (${M.n_block_trades_excluded} block trades excluded)`:''}.`;
-  if(!M.has_plays)$('assume').innerHTML+='<br><b>No play-by-play in this source</b>: PPA/xPA/luck and timeouts are unavailable; scoring events are derived from score changes.';
-}
-async function ctl(b){if(inflight)return;inflight=true;try{if(b.do==='play')playing=true;if(b.do==='pause'||b.do==='jump'||b.do==='step')playing=false;
-  const r=await api(`/api/s/${SID}/ctl`,{...b,sel:SEL});F=r.frame;SC=r.score;if(b.do==='speed')document.querySelectorAll('#speed button').forEach(x=>x.classList.toggle('on',+x.dataset.s===b.speed));if(b.do==='seek'||b.do==='reset'||b.do==='step'||b.do==='jump')playing=false;render()}catch(e){console.error(e)}finally{inflight=false}}
-async function order(b){const r=await api(`/api/s/${SID}/order`,{...b,sel:SEL});F=r.frame;SC=r.score;const res=r.result||{};$('tmsg').innerHTML=res.ok?'<span class="pos">sent (simulated)</span>':`<span class="neg">rejected: ${esc(res.reason||'')}</span>`;render()}
-setInterval(async()=>{if(!SID||!playing||inflight)return;const now=performance.now();const dt=lastTick?(now-lastTick)/1000:0.25;lastTick=now;inflight=true;
-  try{const r=await api(`/api/s/${SID}/tick`,{dt,sel:SEL});F=r.frame;SC=r.score;if(!F.clock.playing)playing=false;render()}catch(e){console.error(e)}finally{inflight=false}},250);
-$('b-play').onclick=()=>{lastTick=0;playing?ctl({do:'pause'}):ctl({do:'play'})};
-$('b-start').onclick=()=>ctl({do:'reset'});
-[['b-m30',-30],['b-m5',-5],['b-p5',5],['b-p30',30]].forEach(([i,d])=>$(i).onclick=()=>ctl({do:'step',dt:d}));
-document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>ctl({do:'jump',kind:b.dataset.j,dir:1}));
-$('scrub').oninput=e=>{const t=M.t0+(M.t1-M.t0)*e.target.value/1000;$('tclock').innerHTML=`${rel(t)} from tip<small>${hhmm(t)} · releasing seeks</small>`};
-$('scrub').onchange=e=>ctl({do:'seek',t:M.t0+(M.t1-M.t0)*e.target.value/1000});
-document.addEventListener('keydown',e=>{if(!SID||/INPUT|SELECT/.test(e.target.tagName))return;if(e.code==='Space'){e.preventDefault();$('b-play').click()}if(e.key==='ArrowRight')ctl({do:'step',dt:e.shiftKey?30:5});if(e.key==='ArrowLeft')ctl({do:'step',dt:e.shiftKey?-30:-5})});
-// ---------------------------------------------------------------- ticket
-const rowOf=s=>F.ladder.find(r=>r.s===s);
-$('px-').onclick=()=>$('px').value=Math.max(1,+$('px').value-1);$('px+').onclick=()=>$('px').value=Math.min(99,+$('px').value+1);
-$('q-join').onclick=()=>{const r=rowOf(SEL);if(r&&r.nb!=null)$('px').value=Math.round(r.nb)};$('q-imp').onclick=()=>{const r=rowOf(SEL);if(r&&r.nb!=null)$('px').value=Math.round(r.nb)+1};$('q-ask').onclick=()=>{const r=rowOf(SEL);if(r&&r.na!=null)$('px').value=Math.round(r.na)-1};
-function needSel(){if(SEL==null){$('tmsg').innerHTML='<span class="neg">select a strike in the ladder first</span>';return false}return true}
-$('o-bid').onclick=()=>needSel()&&order({kind:'place',s:SEL,side:'bid',px:+$('px').value,qty:+$('qty').value});
-$('o-off').onclick=()=>needSel()&&order({kind:'place',s:SEL,side:'offer',px:+$('px').value,qty:+$('qty').value});
-$('t-buy').onclick=()=>{if(!needSel())return;const r=rowOf(SEL);order({kind:'take',s:SEL,side:'buy',qty:+$('qty').value,limit:r&&r.na!=null?Math.min(99,Math.round(r.na)+1):99})};
-$('t-sell').onclick=()=>{if(!needSel())return;const r=rowOf(SEL);order({kind:'take',s:SEL,side:'sell',qty:+$('qty').value,limit:r&&r.nb!=null?Math.max(1,Math.round(r.nb)-1):1})};
-$('cancelall').onclick=()=>order({kind:'cancel_all'});
-// ---------------------------------------------------------------- render
-function line(xs,ys,W,H,x0,x1,y0,y1,cl){let d='';xs.forEach((x,i)=>{if(ys[i]==null)return;const px=(x-x0)/(x1-x0)*W,py=H-(ys[i]-y0)/(y1-y0)*H;d+=(d&&d.slice(-1)!=='M'?'L':'M')+px.toFixed(1)+' '+py.toFixed(1)});return `<path d="${d}" fill="none" stroke="${cl}" stroke-width="1.6"/>`}
-function render(){
-  if(!F)return;const t=F.t,st=F.state,pc=F.pace;
-  $('b-play').textContent=playing?'Pause':'Play';$('b-play').className='btn '+(playing?'stop':'go');$('b-play').style.minWidth='74px';
-  document.querySelectorAll('#speed button').forEach(x=>x.classList.toggle('on',+x.dataset.s===F.clock.speed));
-  $('scrub').value=((t-M.t0)/(M.t1-M.t0)*1000)|0;
-  $('tclock').innerHTML=`${rel(t)} from tip<small>${hhmm(t)} local · receipt time${F.over?' · GAME OVER':''}</small>`;
-  // score
-  const ps=st?(st.period<=2?(st.period===1?'1H':'2H'):'OT'+(st.period-2)):'PRE';
-  $('score').innerHTML=st?`<span class="tm">${esc(M.away||'AWAY')}</span><span class="n">${st.away}</span><span class="tm">–</span><span class="n">${st.home}</span><span class="tm">${esc(M.home||'HOME')}</span><span style="margin-left:auto;font-weight:800;font-size:15px">${ps} ${Math.floor(st.clock_s/60)}:${String(Math.floor(st.clock_s%60)).padStart(2,'0')}</span>`:'<span class="tm">pre-tip</span>';
-  $('gstate').textContent=st?`ESPN state first seen ${fmt(st.age,0)} s ago (receipt time; ESPN lags the court)`:'';
-  // pace
-  const gp=pc.gap;$('pace').innerHTML=[['Market-implied total (50% line)',pc.implied_total!=null?fmt(pc.implied_total,1):'–',pc.n_strikes_used+' fresh strikes'],['Gap (implied ÷ observed pace − 1)',gp==null?'–':(gp*100).toFixed(1)+'%','= I/S − 2 at the half'],
-    ['Observed pace',pc.obs_pace40!=null?fmt(pc.obs_pace40,1):'–','pts per 40'],['Market-implied pace',pc.impl_pace40!=null?fmt(pc.impl_pace40,1):'–','pts per 40 (final = I)'],
-    ['PPA / xPA',pc.ppa!=null?fmt(pc.ppa,2)+' / '+fmt(pc.xpa,2):'–',pc.shots?`${pc.shots.fga} FGA · ${pc.shots.tpa} 3PA · ${pc.shots.fta} FTA`:(M.has_plays?'':'no play-by-play')],['Shooting luck',pc.luck_pts!=null?(pc.luck_pts>0?'+':'')+fmt(pc.luck_pts,1):'–','pts vs league-avg finishing on this shot mix']]
-    .map(([l,v,s])=>`<div><div class="l">${l}</div><div class="v">${v}</div><div class="note">${s}</div></div>`).join('');
-  $('pacenote').textContent=pc.note||'';
-  // pinnacle
-  const p=F.pin;let ph='';
-  if(!p.covered)ph=`<div class="note neg">${esc(p.note)}</div>`;
-  else if(p.live===false&&p.note)ph=`<div class="note">${esc(p.note)}</div>`;
-  else{ph=`<div class="kv"><div><div class="l">Pinnacle total (50%)</div><div class="v">${fmt(p.total_line,1)}</div></div><div><div class="l">Kalshi implied − Pinnacle</div><div class="v ${p.gap_pts==null?'':cls(-Math.abs(p.gap_pts)+0.0001)}">${p.gap_pts==null?'–':(p.gap_pts>0?'+':'')+fmt(p.gap_pts,2)}<small>pts</small></div></div>
-    <div><div class="l">Pinnacle home win (fair)</div><div class="v">${p.ml_home==null?'–':fmt(p.ml_home,1)+'%'}</div></div><div><div class="l">Kalshi home mid − Pinnacle</div><div class="v">${p.ml_gap_pp==null?'–':(p.ml_gap_pp>0?'+':'')+fmt(p.ml_gap_pp,1)}<small>pp</small></div></div>
-    <div><div class="l">Pinnacle home margin (50%)</div><div class="v">${p.home_margin_line==null?'–':fmt(p.home_margin_line,1)}</div></div><div><div class="l">Row age</div><div class="v ${p.stale?'amber':''}">${fmt(p.age,0)}<small>s${p.suspended?' · SUSPENDED':''}</small></div></div></div>
-    ${p.note?`<div class="note amber" style="margin-top:6px">${esc(p.note)}</div>`:''}<div class="note" style="margin-top:6px">${esc((p.meta.away||'')+' at '+(p.meta.home||''))} · matched on team names + start time; Pinnacle receipt time aligned to Kalshi receipt time (small clock skew possible).</div>`}
-  $('pin').innerHTML=ph;$('pinnote').textContent=p.covered&&p.live===false?'':'';
-  // ladder
-  const all=$('all').checked;let rows=F.ladder.filter(r=>all||(r.mid!=null&&r.mid>3&&r.mid<97&&r.age<300));
-  const nearest=rows.filter(r=>r.mid!=null).reduce((a,r)=>!a||Math.abs(r.mid-50)<Math.abs(a.mid-50)?r:a,null);
-  $('lad').innerHTML='<tr><th>Strike</th><th>NO bid</th><th>NO ask</th><th>Sprd</th><th>Pin NO</th><th>Gap</th><th>Last</th><th>Pos c/o</th></tr>'+rows.map(r=>{const o=F.orders.filter(o=>o.s===r.s&&['pending','resting'].includes(o.cons.status)||o.s===r.s&&['pending','resting'].includes(o.opt.status)).length;
-    return `<tr class="row ${SEL===r.s?'sel':''} ${nearest&&nearest.s===r.s?'mkt':''} ${r.age>60?'stale':''}" data-s="${r.s}"><td class="k">${r.strike}</td><td>${fmt(r.nb,0)}${r.nbs!=null?` <span class="mut">${r.nbs|0}</span>`:''}</td><td>${fmt(r.na,0)}${r.nas!=null?` <span class="mut">${r.nas|0}</span>`:''}</td><td>${fmt(r.spread,0)}</td><td class="mut">${r.pin_no==null?'–':fmt(r.pin_no,1)+(r.pin_how==='interp'?'~':'')}</td><td class="${r.pin_gap==null?'':(r.pin_gap>0?'pos':'neg')}">${r.pin_gap==null?'–':(r.pin_gap>0?'+':'')+fmt(r.pin_gap,1)}</td><td class="mut">${r.last?fmt(r.last.px,0)+' ×'+Math.round(r.last.n):'–'}</td><td>${r.pos.cons||r.pos.opt||o?`${Math.round(r.pos.cons)}/${Math.round(r.pos.opt)}${o?' ●'+o:''}`:'<span class="mut">·</span>'}</td></tr>`}).join('');
-  document.querySelectorAll('#lad tr.row').forEach(tr=>tr.onclick=()=>{SEL=+tr.dataset.s;const r=rowOf(SEL);if(r&&r.nb!=null)$('px').value=Math.round(r.nb);ctl({do:'step',dt:0})});
-  $('ladnote').innerHTML=(M.sizes_known?'Sizes = displayed size at the best level (recorder). ':'This source has <b>no displayed sizes</b>. ')+'Book depth beyond L1 is <b>not archived</b>. “Pin NO” = Pinnacle fair NO at the same strike (~ = interpolated between posted lines). Gap = Kalshi NO mid − Pinnacle fair NO (pp).';
-  // selected strike
-  if(SEL!=null&&F.sel){const s=F.sel,r=rowOf(SEL);$('selh').textContent='Strike '+s.strike+' over (NO = under '+s.strike+')';$('seln').textContent=s.depth_note;$('tk').textContent=s.strike+' · NO';
-    const H=s.hist,W=600,Hh=130;const v=[...H.nb,...H.na].filter(x=>x!=null);const y0=Math.max(0,Math.min(...v,50)-3),y1=Math.min(100,Math.max(...v,50)+3);let svg='';
-    for(let g=Math.ceil(y0/5)*5;g<=y1;g+=5)svg+=`<line x1="0" x2="${W}" y1="${Hh-(g-y0)/(y1-y0)*Hh}" y2="${Hh-(g-y0)/(y1-y0)*Hh}" stroke="var(--row)"/><text x="2" y="${Hh-(g-y0)/(y1-y0)*Hh-2}">${g}</text>`;
-    svg+=line(H.t,H.nb,W,Hh,H.t[0],H.t[H.t.length-1],y0,y1,'var(--g)')+line(H.t,H.na,W,Hh,H.t[0],H.t[H.t.length-1],y0,y1,'var(--r)');
-    F.orders.filter(o=>o.s===SEL&&(['pending','resting','cancelling'].includes(o.cons.status)||['pending','resting','cancelling'].includes(o.opt.status))).forEach(o=>{const y=Hh-(o.px-y0)/(y1-y0)*Hh;svg+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="var(--bl)" stroke-dasharray="4 3"/><text x="${W-60}" y="${y-2}" style="fill:var(--bl)">my ${o.side} ${o.px}</text>`});
-    F.sim.opt.fills.concat(F.sim.cons.fills).filter(f=>f.s===SEL&&f.t>=H.t[0]).forEach(f=>{const x=(f.t-H.t[0])/(H.t[H.t.length-1]-H.t[0])*W,y=Hh-(f.px-y0)/(y1-y0)*Hh;svg+=`<circle cx="${x}" cy="${y}" r="3.5" fill="${f.side==='bid'?'var(--g)':'var(--r)'}" stroke="var(--t)"/>`});
-    s.prints.forEach(pp=>{if(pp.t<H.t[0])return;const x=(pp.t-H.t[0])/(H.t[H.t.length-1]-H.t[0])*W,y=Hh-(pp.px-y0)/(y1-y0)*Hh;svg+=`<rect x="${x-1.5}" y="${y-1.5}" width="3" height="3" fill="var(--y)"/>`});
-    $('hist').innerHTML=svg;
-    $('l1').innerHTML=`<div class="row2"><span>NO bid</span><b>${fmt(s.l1.nb,0)}¢${s.l1.nbs!=null?' × '+(s.l1.nbs|0):''}</b></div><div class="row2"><span>NO ask</span><b>${fmt(s.l1.na,0)}¢${s.l1.nas!=null?' × '+(s.l1.nas|0):''}</b></div><div class="row2"><span>spread</span><b>${s.l1.nb!=null&&s.l1.na!=null?fmt(s.l1.na-s.l1.nb,0)+'¢':'–'}</b></div><div class="row2"><span>YES bid / ask</span><b>${s.l1.na!=null?fmt(100-s.l1.na,0):'–'} / ${s.l1.nb!=null?fmt(100-s.l1.nb,0):'–'}¢</b></div><div class="note">Last 15 min: green = NO bid, red = NO ask, yellow = prints, blue = my orders, dots = my simulated fills.</div>`;
-    $('prints').innerHTML=s.prints.slice().reverse().map(pp=>`<div class="row2"><span>${rel(pp.t)}</span><b>${fmt(pp.px,0)}¢ × ${Math.round(pp.n)}</b></div>`).join('')||'<div class="note">'+(M.has_prints?'none yet':'no prints in this source')+'</div>'}
-  else{$('selh').textContent='Selected strike';$('seln').textContent='click a strike in the ladder';$('hist').innerHTML='';$('l1').innerHTML='';$('prints').innerHTML=''}
-  // moneyline
-  const ml=F.ml.kalshi;$('ml').innerHTML=Object.keys(ml).length?['away','home'].map(k=>ml[k]?`<div class="row2"><span>${k.toUpperCase()} YES bid / ask</span><b>${fmt(ml[k].yb,0)} / ${fmt(ml[k].ya,0)}¢</b></div>`:'').join('')+`<div class="note">Kalshi home mid ${fmt(F.ml.kal_home_mid,1)}¢ vs Pinnacle fair ${F.pin.ml_home==null?'–':fmt(F.pin.ml_home,1)}%.</div>`:'<div class="note">No moneyline in this source.</div>';
-  // events
-  $('events').innerHTML=F.events.slice().reverse().map(e=>`<div class="ev ${e.scoring?'sc':''}"><span class="c">${e.per}H ${esc(e.clock)}</span><span>${e.scoring?`<b>${e.away??''}–${e.home??''}</b> `:''}${esc(e.text||e.type)}</span></div>`).join('')||'<div class="note">no events yet</div>';
-  // orders
-  $('orders').innerHTML=F.orders.length?'<table><tr><th>#</th><th>Strike</th><th>Side</th><th>Px</th><th>Qty</th><th>Cons</th><th>Opt</th><th></th></tr>'+F.orders.map(o=>{const open=['pending','resting'].includes(o.cons.status)||['pending','resting'].includes(o.opt.status);return `<tr><td>${o.oid}</td><td>${M.strikes[o.s]}</td><td>${o.side}</td><td>${o.px}</td><td>${o.qty}</td><td>${o.cons.status} ${o.cons.filled||''}</td><td>${o.opt.status} ${o.opt.filled||''}</td><td>${open?`<button class="btn sm" data-c="${o.oid}">✕</button>`:''}</td></tr>`}).join('')+'</table>':'<div class="note">no orders yet</div>';
-  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>order({kind:'cancel',oid:+b.dataset.c}));
-  // pnl
-  const box=(k,n)=>{const x=F.sim[k];const inv=Object.entries(x.inventory).map(([s,v])=>`${M.strikes[s]}: ${v.q>0?'+':''}${v.q} @ ${v.avg_c}¢`).join(' · ')||'flat';
-    return `<div class="box"><h5>${n}</h5><div class="row2"><span>Inventory (NO)</span><b style="text-align:right">${inv}</b></div><div class="row2"><span>Realized (gross)</span><b class="${cls(x.realized)}">${money(x.realized)}</b></div><div class="row2"><span>Unrealized (mark-to-bid)</span><b class="${cls(x.unrealized)}">${money(x.unrealized)}</b></div><div class="row2"><span>Fees</span><b>${money(-x.fees)}</b></div><div class="row2"><span><b>Total</b></span><b class="${cls(x.total)}">${money(x.total)}</b></div><div class="row2"><span>Max drawdown</span><b>${money(-x.max_dd)}</b></div><div class="row2"><span>Time underwater</span><b>${fmt(x.underwater_s/60,1)} min</b></div><div class="row2"><span>Fills</span><b>${x.n_fills}</b></div>${x.taker_short>0?`<div class="note">taker size not supported: ${x.taker_short}</div>`:''}</div>`};
-  $('pnl').innerHTML=box('cons','CONSERVATIVE')+box('opt','OPTIMISTIC');
-  const ec=F.sim.cons.eq,eo=F.sim.opt.eq;let sv='';const allp=[...ec,...eo];
-  if(allp.length>1){const x0=Math.min(...allp.map(a=>a[0])),x1=Math.max(...allp.map(a=>a[0])),vs=allp.map(a=>a[1]),y0=Math.min(0,...vs),y1=Math.max(0.01,...vs);
-    const zy=110-(0-y0)/(y1-y0)*110;sv+=`<line x1="0" x2="600" y1="${zy}" y2="${zy}" stroke="var(--d)" stroke-dasharray="3 3"/>`+line(eo.map(a=>a[0]),eo.map(a=>a[1]),600,110,x0,x1,y0,y1,'var(--g)')+line(ec.map(a=>a[0]),ec.map(a=>a[1]),600,110,x0,x1,y0,y1,'var(--bl)')+`<text x="2" y="10">${money(y1)}</text><text x="2" y="108">${money(y0)}</text><text x="440" y="10" style="fill:var(--bl)">conservative</text><text x="520" y="10" style="fill:var(--g)">optimistic</text>`}
-  $('eq').innerHTML=sv;$('pnlnote').textContent='Equity sampled every 2 s of replay time. The two bounds bracket the assumption, not the truth: queue position and hidden depth are unknown, so the real result can sit outside them.';
-  const fl=F.sim.opt.fills.map(f=>({...f,b:'opt'})).concat(F.sim.cons.fills.map(f=>({...f,b:'cons'}))).sort((a,b)=>b.t-a.t).slice(0,40);
-  $('fills').innerHTML=fl.length?'<table><tr><th>t</th><th>Bound</th><th>Strike</th><th>Kind</th><th>Px</th><th>Qty</th><th>Fee</th></tr>'+fl.map(f=>`<tr><td>${rel(f.t)}</td><td>${f.b}</td><td>${M.strikes[f.s]}</td><td>${f.kind}</td><td>${f.px}¢</td><td>${f.qty}</td><td>${money(f.fee)}</td></tr>`).join('')+'</table><div class="note">ASSUMED fills ('+(M.has_prints?'print-based':'quote-cross')+'), not real fills.</div>':'<div class="note">no simulated fills yet</div>';
-  // scorecard
-  if(SC){$('scbox').style.display='';const r=k=>SC[k];$('sc').innerHTML=`<div class="scorecard"><div class="two"><div><div class="l note">CONSERVATIVE total</div><div class="v" style="font-size:24px;font-weight:900" >${money(r('cons').total)}</div></div><div><div class="l note">OPTIMISTIC total</div><div style="font-size:24px;font-weight:900">${money(r('opt').total)}</div></div></div>
-    <div class="row2"><span>Hold-the-entries baseline (cons / opt)</span><b>${money(r('cons').hold_entries)} / ${money(r('opt').hold_entries)}</b></div><div class="row2"><span>Fees (cons / opt)</span><b>${money(-r('cons').fees)} / ${money(-r('opt').fees)}</b></div><div class="row2"><span>Max drawdown (cons / opt)</span><b>${money(-r('cons').max_dd)} / ${money(-r('opt').max_dd)}</b></div>
-    <div class="note" style="margin-top:6px">Settlement: ${Object.entries(r('cons').by_strike).concat(Object.entries(r('opt').by_strike)).filter((x,i,a)=>a.findIndex(y=>y[0]===x[0])===i).map(([k,v])=>`${k}: NO ${v.no_wins?'won':'lost'}`).join(' · ')||'no inventory at settlement'}. Baseline = every NO you bought held to settlement at your average price, your sells ignored. Range between bounds = best/worst passive outcome of the SAME actions under the stated fill assumptions.</div></div>`}else $('scbox').style.display='none';
-  // stats
-  const S=F.stats;let sh='';
-  sh+=`<div class="note">Gap now <b>${gp==null?'–':(gp*100).toFixed(0)+'%'}</b> → band <b>${S.band||'–'}</b>. Base rates from ${S.span[2]} games, ${S.span[0]} to ${S.span[1]} (half-time table; research context, no repeatable edge was found).</div>`;
-  sh+='<div style="overflow-x:auto"><table style="margin-top:6px;min-width:430px"><tr><th>Gap band</th><th>Games</th><th>Under I</th><th>Final−I (pts)</th><th>Luck</th><th>ITM NO 40–75¢ n·win·EV</th></tr>'+S.bands.map(b=>{const it=S.itm_by_band.find(x=>x.band===b.band);return `<tr ${b.band===S.band?'style="background:var(--hov)"':''}><td>${b.band}</td><td>${b.n}</td><td>${(b.under_I*100).toFixed(0)}%</td><td>${b.miss>0?'+':''}${b.miss} <span class="mut">[${b.miss_lo},${b.miss_hi}]</span></td><td>${b.luck_pts==null?'–':b.luck_pts}</td><td>${it?`${it.n_entries} · ${(it.win*100).toFixed(0)}% · ${it.ev_c>0?'+':''}${it.ev_c}¢`:'–'}</td></tr>`}).join('')+'</table></div>';
-  sh+=`<div class="note" style="margin-top:6px">ITM NO at 40–75¢ held to settlement, all bands: ${S.itm_all.n_entries} entries in ${S.itm_all.n_games} games, win ${(S.itm_all.win*100).toFixed(0)}%, <b>${S.itm_all.ev_c>0?'+':''}${S.itm_all.ev_c}¢</b> per contract net of the maker fee, mean bid ${S.itm_all.mean_bid}¢. Entries assume the NO bid fills.</div>`;
-  if(S.half_row)sh+=`<div class="box" style="margin-top:8px"><h5>This game at the half (frozen table)</h5><div class="row2"><span>Gap / band</span><b>${(S.half_row.gap*100).toFixed(1)}% · ${S.half_row.band}</b></div><div class="row2"><span>H1 score / market I</span><b>${S.half_row.S} / ${S.half_row.I}</b></div><div class="row2"><span>PPA / xPA / luck</span><b>${S.half_row.ppa??'–'} / ${S.half_row.xpa??'–'} / ${S.half_row.luck_pts??'–'}</b></div></div>`;
-  sh+=`<div class="box" style="margin-top:8px"><h5>Your real fills on this game</h5>${S.real_fills.length?S.real_fills.map(f=>`<div class="row2"><span>${rel(f.t)} ${f.ticker.split('-').pop()}</span><b>${f.action} ${f.side} ${f.count} @ ${(f.no_px*100).toFixed(0)}¢ NO ${f.taker?'taker':'maker'}</b></div>`).join(''):'<div class="note">none on record up to this moment (mytrades, read-only)</div>'}</div>`;
-  sh+='<details style="margin-top:8px"><summary class="note">Study notes (verdicts, from the repo)</summary>'+S.notes.map(n=>`<div class="note" style="margin-top:6px"><b>${esc(n.title)}</b> <span class="mut">${esc(n.path)}</span><br>${esc(n.text)}</div>`).join('')+'</details>';
-  $('stats').innerHTML=sh;
-  if(F.notices&&F.notices.length&&F.notices[F.notices.length-1])$('tmsg').innerHTML+=` <span class="amber">${esc(F.notices[F.notices.length-1])}</span>`;
-}
-$('all').onchange=()=>render();
-loadGames();
-const qp=new URLSearchParams(location.search);if(qp.get('game'))start(qp.get('game'));
-</script></body></html>
+  <label class="note"><input type="checkbox" id="fpin"> Pinnacle live</label><label class="note"><input type="checkbox" id="fgap"> gap ≥ 30%</label><span class="note" id="gcount"></span><button class="btn sm" id="pclose" style="margin-left:auto">Close</button></div>
+  <div class="bd"><div class="note" style="margin-bottom:8px" id="featt"></div><div class="cards" id="cards"></div></div></div></div>
+<div id="help"><div class="modal" style="width:min(640px,100%)"><div class="hd"><b>How to play</b><button class="btn sm" id="hclose" style="margin-left:auto">Got it</button></div><div class="bd" style="line-height:1.55">
+  <p><b>1. Watch.</b> A real archived game replays on receipt time: the Kalshi totals ladder (top of book), the ESPN score, and Pinnacle's de-vigged line beside it. Press <b>Play</b> (speed up to 30x) or click anywhere on the charts or the timeline to jump. Nothing after the clock is revealed.</p>
+  <p style="margin-top:8px"><b>2. Make the market.</b> Pick a strike. In the price ladder click left of a price to post a bid on NO, right of it to post an offer. Posting at or through the touch takes instead. Drag order lines on the chart to re-price. Cancel from the order list.</p>
+  <p style="margin-top:8px"><b>3. See what would have filled.</b> Your orders are matched against the archived prints. Two bounds run side by side: <b>conservative</b> (prints strictly through your price) and <b>optimistic</b> (at-or-through). Fees follow the Kalshi formula. Inventory, P&amp;L, drawdown and settlement update live.</p>
+  <p style="margin-top:8px"><b>4. Check it against the record.</b> The right column shows the gap-band base rates and ITM-NO results from our own studies, and your real fills on that game.</p>
+  <p class="note" style="margin-top:10px">Honest limits: books are top-of-book only (no depth in the archive), queue position is unknown, and a simulated fill is not a real fill. Rewinding discards actions taken after that moment and re-simulates.</p></div></div></div>
+<script type="module" src="js/app.js"></script>
+</body></html>
