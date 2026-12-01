@@ -254,7 +254,7 @@ function applyView(){const fr=$('#frames'),eng=ST.engine&&ST.engine.up,v=eng?UI.
   if(trade)return;
   if(!fr.dataset.init||(eng&&!fr.dataset.eng)){const first=!fr.dataset.init;fr.dataset.init=1;if(eng)fr.dataset.eng=1;
     if(first)fr.innerHTML=`<div class=fnote id=fnote></div>`;
-    if(eng&&!$('#f-quant')){fr.insertAdjacentHTML('beforeend',`<iframe id=f-quant data-src="${ST.engine.native?'static/quant.html':'engine/?embed=analysis'}"></iframe>`)}}
+    if(eng&&!$('#f-quant')){fr.insertAdjacentHTML('beforeend',`<iframe id=f-quant data-src="${ST.engine.native?'quant':'engine/?embed=analysis'}"></iframe>`)}}
   for(const [id,name] of [['#f-quant','quant']]){const f=$(id);if(!f)continue;f.style.display=v===name?'block':'none';if(v===name&&!f.src){f.src=f.dataset.src+(UI.gid?'#/g/'+UI.gid:'')}}
   $('#fnote').style.display=v==='quant'&&UI.scope==='h1'?'block':'none';$('#fnote').textContent='The house model, distributions and evidence cover the full game. 1st-half pricing uses the market-implied pace on the Trade tab.';
   syncFrames()}

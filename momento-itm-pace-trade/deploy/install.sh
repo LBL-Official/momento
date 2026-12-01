@@ -5,7 +5,7 @@ set -euo pipefail
 HOST="${HZ1_HOST:-root@116.203.95.242}"; KEY="${HZ1_KEY:-$HOME/.ssh/momento_hetzner}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"; SSH=(ssh -i "$KEY" -o ConnectTimeout=20 "$HOST"); IP="${HOST#*@}"
 cd "$HERE"
-rollback() { echo "FAILED: rolling back"; bash "$HERE/deploy/rollback.sh" || true; exit 1; }
+rollback() { if [ "${ITM_KEEP:-0}" = 1 ]; then echo "FAILED (ITM_KEEP=1: not rolling back)"; exit 1; fi; echo "FAILED: rolling back"; bash "$HERE/deploy/rollback.sh" || true; exit 1; }
 trap rollback ERR
 echo "== 0. pre-check (load / RAM)"; "${SSH[@]}" 'L=$(cut -d" " -f1 /proc/loadavg); A=$(awk "/MemAvailable/ {print int(\$2/1024)}" /proc/meminfo); echo "load $L, available ${A} MB"; awk -v l="$L" "BEGIN{exit !(l<4.5)}" && [ "$A" -gt 800 ]'
 echo "== 1. package"; bash tools/package.sh

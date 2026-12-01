@@ -338,6 +338,9 @@ if LEAGUE == "nba":                                                 # native NBA
 @app.get("/static/decision.js")
 async def decision_js(): return FileResponse(WEB / "decision.js", headers={"Cache-Control": "no-store"})   # one shared, tested module for both league apps
 
+@app.get("/quant")
+async def quant_page(): return FileResponse(WEB / "quant.html", headers={"Cache-Control": "no-store"})
+
 @app.get("/")
 async def index(): return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})
 app.mount("/static", StaticFiles(directory=WEB), name="static")

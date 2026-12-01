@@ -48,9 +48,9 @@ document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>{UI.view=b.d
 document.querySelectorAll('#sizes button').forEach(b=>b.onclick=()=>{UI.qty=+b.dataset.n;try{localStorage.setItem('nq_q',UI.qty)}catch(e){}markSize();poll()});
 function markSize(){document.querySelectorAll('#sizes button').forEach(b=>b.classList.toggle('on',+b.dataset.n===UI.qty))}markSize();
 async function j(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return r.json()}
-async function poll(){try{if(UI.gid){const k=UI.gid;const d=await j(`../api/q/ladder/${k}?qty=${UI.qty}`);if(k===UI.gid){D.ladder=d;if(UI.view==='live')draw()}}}catch(e){}}
+async function poll(){try{if(UI.gid){const k=UI.gid;const d=await j(`api/q/ladder/${k}?qty=${UI.qty}`);if(k===UI.gid){D.ladder=d;if(UI.view==='live')draw()}}}catch(e){}}
 setInterval(poll,3000);poll();
-async function loadVal(){try{D.val=await j('../api/q/validation');D.ev=await j('../api/q/evidence')}catch(e){}if(UI.view==='val')draw()}
+async function loadVal(){try{D.val=await j('api/q/validation');D.ev=await j('api/q/evidence')}catch(e){}if(UI.view==='val')draw()}
 loadVal();
 function verdictBar(){const v=D.ev&&D.ev.verdict;return v?`<div class="verdict"><b>Validation:</b> ${v.text} The pregame-line anchor is the bar to beat; the models here are exploratory context. <span class=mut>(Validation tab for the table.)</span></div>`:''}
 

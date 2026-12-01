@@ -40,6 +40,7 @@ s = sub(s, 'ENGINE = {"url": "http://127.0.0.1:3751", "up": False, "ts": 0.0}', 
 s = sub(s, 'ENGINE["url"] + "/api/order/status"', 'ENGINE["url"] + "/api/state"')
 s = sub(s, 'return FileResponse(HERE.parent / "momento-ncaab" / "web" / "decision.js", headers={"Cache-Control": "no-store"})', 'return FileResponse(WEB / "decision.js", headers={"Cache-Control": "no-store"})')
 s = sub(s, '"""MOMENTO NBA: live NBA totals (full game + first half) ladders, game state, pace vs market-implied pace, order book, manual order ticket.\nPublic GETs (Kalshi market data, ESPN scoreboard). Orders go through ../momento-ncaab/orders.py: DRY unless the owner arms it; never automatic."""', '"""ITM Pace Trade (hosted, READ-ONLY): live totals ladders, game state, pace vs market-implied pace, order book. Public GETs only (Kalshi market data, ESPN)."""')
+s = sub(s, '@app.get("/")\nasync def index()', '@app.get("/quant")\nasync def quant_page(): return FileResponse(WEB / "quant.html", headers={"Cache-Control": "no-store"})\n\n@app.get("/")\nasync def index()')
 (DST / "desk/desk_server.py").write_text(s)
 
 h = (NBA / "web/index.html").read_text()
@@ -69,6 +70,7 @@ h = re.sub(r"(?<![A-Za-z0-9_.])/static/", "static/", h)
 a = h.index("${hasPin?'<th title=\"Pinnacle de-vigged"); b = h.index("':''}", a) + len("':''}")
 h = h[:a] + h[b:]
 h = h.replace("drawOrders", "drawRO")
+h = sub(h, "ST.engine.native?'static/quant.html'", "ST.engine.native?'quant'")
 h = sub(h, "decision card, depth, ticket, orders */", "decision card, depth */")
 h = sub(h, "read-only build: no ticket, no orders */", "read-only build: no ticket */")
 h = sub(h, "$(maker?'#f-maker':UI.view==='quant'?'#f-quant':'#f-bot')", "$('#f-quant')")
@@ -76,7 +78,7 @@ a = h.index("${PN?`"); b = h.index("' · no Pinnacle line for this game'}", a) +
 h = h[:a] + h[b:]
 (DST / "desk/web/index.html").write_text(h)
 q = (DST / "desk/web/quant.html").read_text()
-q = re.sub(r"([`'\"])/api/", r"\1../api/", q); (DST / "desk/web/quant.html").write_text(q)
+q = re.sub(r"([`'\"])/api/", r"\1api/", q); (DST / "desk/web/quant.html").write_text(q)
 
 # ---------------------------------------------------------------- engine (NCAAB quant, read-only; from momento-pace-public)
 for f in ("calc.py", "dists.py", "house.py"): shutil.copy(PUB / f, DST / "engine" / f)
