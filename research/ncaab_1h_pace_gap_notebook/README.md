@@ -12,3 +12,6 @@ Research only; no orders. Entries assume the NO bid fills. Data through 2026-11-
 - `code/fetch_depth.py` / `attach_depth.py`: S3 5-minute full-depth book checkpoints (L2) joined to the entries (`data/late_depth.parquet`; raw checkpoints in `data/depth/` are not committed, rebuild with `fetch_depth.py`). `code/validate_panel.py`: panel quotes vs the exchange book at checkpoint instants (`data/panel_validation.parquet`).
 - `code/build_endgame.py`, `code/endgame_model.py`: play-by-play state as of each mark and the endgame forecast vs the ladder (`data/endgame_*.parquet`, `endgame_model_summary.json`).
 - `shadow_endgame_v1/`: frozen forward test (SPEC.md, FREEZE.sha256, `score.py`, `forward_score.sh`, `forward/` ledger and running table). No orders.
+
+## Deep-ITM NO rule, fill-calibrated (2026-11-30)
+`deep_itm_normal_model.ipynb` / `.html` (generator `code/make_deep_notebook.py`), frozen spec `deep_itm_v1/SPEC.md` + `FREEZE.sha256`, tests `deep_itm_v1/tests/test_deep.py`. Builders: `code/deep_common.py`, `build_deep.py` (entries at 8 clock windows with print-based fills for bid / +1c / +2c), `deep_model.py` (Normal remaining-points model), `deep_score.py`, `deep_backtest.py`, `deep_orders.py` (your orders vs the fill model). Data in `data/deep*`.
