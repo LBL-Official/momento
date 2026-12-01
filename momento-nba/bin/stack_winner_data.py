@@ -22,8 +22,9 @@ OUT = os.path.join(HERE, "..", "web", "stack_winner.json")
 SLATE = os.path.join(HERE, "..", "web", "slate_data.json")
 COEFFS = os.path.join(V1, "docs/v1/evidence/heavy_rows/simquality/ENSEMBLE_STACK_COEFFS_FROZEN.json")
 NBA_SQLITE = os.path.expanduser("~/MomentoArchive/rotations/data/nba.sqlite")
-STRYKE = os.path.expanduser("~/MomentoArchive/stryke-local-2026-11-17/stryke.duckdb")
-SCHEDULE = os.path.expanduser("~/MomentoArchive/stryke-local-2026-11-17/schedule_v2.json")
+STRYKE = os.path.expanduser("~/MomentoArchive/stryke-local-2026-11-30/stryke.duckdb")   # 2026-11-17 dir vanished 2026-11-30; copy = hz-1 slim copy (mtime 2026-11-29 09:25Z)
+SCHEDULE = os.path.expanduser("~/MomentoArchive/stryke-local-2026-11-30/schedule_v2.json")
+SIDECAR = os.path.expanduser("~/MomentoArchive/stryke-local-2026-11-30/results_sidecar.json")   # ESPN finals for dates after the duckdb (bin/stack_winner_sidecar.py)
 SHADOW = os.path.expanduser("~/MomentoArchive/machine-prospective/store/shadow_forecasts.sqlite")
 CACHE = os.path.expanduser("~/MomentoArchive/machine-feeds/stack_winner_games_cache.json")
 SEASON, EPS, LAG_H = "2026-27", 1e-4, 4.0
@@ -104,7 +105,7 @@ def final_2627(stryke, sqlite_path):
     raise RuntimeError("stryke.duckdb locked by another process and no cache yet: 2026-27 results unavailable (the NBA sqlite is stale since 2026-11-11 and is deliberately not used for 2026-27)")
 
 
-def games_frame(slate, stryke=STRYKE, sched=SCHEDULE, sqlite_path=NBA_SQLITE, extra_seasons=("2024-25", "2025-26")):
+def games_frame(slate, stryke=STRYKE, sched=SCHEDULE, sqlite_path=NBA_SQLITE, extra_seasons=("2024-25", "2025-26"), sidecar=SIDECAR):
     """The game table the study's Elo is built from, extended with 2026-27 (see module doc). Returns (DataFrame, coverage dict)."""
     import pandas as pd, duckdb
     sys.path.insert(0, os.path.join(V1, "machine", "marketeval"))
@@ -119,6 +120,19 @@ def games_frame(slate, stryke=STRYKE, sched=SCHEDULE, sqlite_path=NBA_SQLITE, ex
     r, mx, src = final_2627(stryke, sqlite_path)
     r["tip"] = pd.to_datetime(r["tip"], utc=True)
     r["known_at"] = r["tip"] + pd.Timedelta(hours=LAG_H)
+    side_dates = []
+    if sidecar and os.path.exists(sidecar):   # final 2026-27 regular results after the duckdb's last result; gids the duckdb already has win; Elo definition unchanged (known_at = tip + 4 h)
+        sc = json.load(open(sidecar)); have = set(r.gid); rows = []
+        for gid, x in sc.get("games", {}).items():
+            if gid in have or x.get("status") != "STATUS_FINAL" or not gid.startswith("00226") or str(x["tip_utc"])[:10] <= str(mx[0]):
+                continue
+            t = pd.Timestamp(x["tip_utc"])
+            rows.append({"gid": gid, "season": SEASON, "stype": "regular", "date": str(t.tz_convert("America/Los_Angeles").date()), "tip": t, "home": x["home"], "away": x["away"],
+                         "home_pts": float(x["home_pts"]), "away_pts": float(x["away_pts"]), "known_at": t + pd.Timedelta(hours=LAG_H)})
+            side_dates.append(str(t.tz_convert("America/Los_Angeles").date()))
+        if rows:
+            r = pd.concat([r, pd.DataFrame(rows)], ignore_index=True)
+    n_side = len(side_dates)
     done = set(r.gid)
     tips = {x["gid"]: x for x in slate}
     horizon = max(pd.Timestamp(x["tip"]) for x in slate) if slate else pd.Timestamp.now(tz="UTC")
@@ -137,7 +151,7 @@ def games_frame(slate, stryke=STRYKE, sched=SCHEDULE, sqlite_path=NBA_SQLITE, ex
             pend[gid] = (x["home"], x["away"], pd.Timestamp(x["tip"]))
     p = pd.DataFrame([{"gid": k, "season": SEASON, "stype": "regular", "date": str(v[2].date()), "tip": v[2], "home": v[0], "away": v[1], "home_pts": float("nan"), "away_pts": float("nan"), "known_at": pd.NaT} for k, v in pend.items()])
     allg = pd.concat([g, s, r, p], ignore_index=True).sort_values(["tip", "gid"]).reset_index(drop=True)
-    cov = {"games_2026_27_final_used": int(len(r)), "games_2026_27_source": src, "max_final_date": str(mx[0]), "max_known_at": str(mx[1]), "pending_schedule_games_in_rest_only": int(len(p)),
+    cov = {"games_2026_27_final_used": int(len(r)), "games_2026_27_source": src, "max_final_date": str(mx[0]), "max_known_at": str(mx[1]), "sidecar_games_added": n_side, "sidecar_dates_added": sorted(set(side_dates)), "sidecar_file": sidecar if n_side else None, "pending_schedule_games_in_rest_only": int(len(p)),
            "result_lag_h": LAG_H, "completed_gids": sorted(done)}
     return allg, cov
 
@@ -185,7 +199,7 @@ def make(slate=None, now=None):
         return out
     mem, newest = members_for(slate)
     out["sources"] = {"members": SHADOW, "members_newest_recorded_at": newest, "nba_sqlite_2024_26": NBA_SQLITE, "nba_sqlite_mtime_utc": utc(os.path.getmtime(NBA_SQLITE)),
-                      "stryke_2026_27": STRYKE, "stryke_mtime_utc": utc(os.path.getmtime(STRYKE)), "schedule": SCHEDULE, "slate": "web/slate_data.json"}
+                      "stryke_2026_27": STRYKE, "stryke_mtime_utc": utc(os.path.getmtime(STRYKE)), "stryke_copy_origin": "hz-1 /home/momento-grid/MomentoArchive/stryke-local-2026-11-17/ (mtime 2026-11-29T09:25Z), pulled 2026-12-01 after the Mac dir vanished", "sidecar": SIDECAR if os.path.exists(SIDECAR) else None, "schedule": SCHEDULE, "slate": "web/slate_data.json"}
     E, cov, fit_n = {}, {}, None
     try:
         allg, cov = games_frame(slate)
