@@ -127,7 +127,7 @@ def build():
                     rb.append(round(float(nb[j]), 1)); ra.append(round(float(na[j]), 1))
                 else:
                     rb.append(None); ra.append(None)
-            if rb[24] is None: continue                         # keep strikes quoted two-sided at the half
+            if all(v is None for v in rb): continue             # every total strike that was ever two-sided is kept (nothing held back)
             Ks.append(float(m["strike"])); tl_nb.append(rb); tl_na.append(ra); wins.append(int(m["result"] == "no"))
         if len(Ks) < 5: continue
         if gi % 20 == 0: print(gi, g["id"], len(Ks), flush=True)
@@ -142,6 +142,7 @@ def build():
         if I[24] is None: continue
         lad = []
         for K, b, a, w in zip(Ks, tl_nb, tl_na, wins):
+            if b[24] is None: continue                         # the half ladder (fill P&L) uses the strikes two-sided at the half
             nbh, nah = b[24], a[24]; ent = nbh; fee = fee_c(ent / 100)
             lad.append([K, int(round(nbh)), int(round(nah)), w, round(100 * w - ent - fee, 2), round(fee, 2)] + [b[tm - m] for m in marks])
         gp = {}

@@ -59,16 +59,13 @@ def build_game(path):
     nb, na, keep = [], [], []
     t20 = tgrid[20]
     for si, K in enumerate(strikes):
-        if t20 is None: break
         if not istot[si]: continue
-        b, a = l1(si, t20)
-        if b is None or a is None: continue
-        keep.append(K)
         rb, ra = [], []
         for t in tgrid:
             x, y = (None, None) if t is None else l1(si, t)
             rb.append(x); ra.append(y)
-        nb.append(rb); na.append(ra)
+        if all(v is None for v in rb): continue                   # every total strike that was ever two-sided is kept (nothing held back)
+        keep.append(K); nb.append(rb); na.append(ra)
     I, sd, spr = [], [], []
     for j in range(len(E)):
         ks = [K for K, b, a in zip(keep, nb, na) if b[j] is not None and a[j] is not None]

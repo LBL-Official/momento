@@ -11,6 +11,10 @@ cd "$HERE"
 uv run --python 3.12 --with numpy --with pandas --with pyarrow --with pyyaml python build.py full
 "${SSH[@]}" 'mkdir -p /var/www/pace-spread'
 rsync -az --delete -e "ssh -i $KEY -o ConnectTimeout=20" dist/full/ "$HOST:/var/www/pace-spread/"
+if [ -d "$HOME/MomentoArchive/gap/ticks" ]; then
+  "${SSH[@]}" 'mkdir -p /var/www/pace-spread-ticks'
+  rsync -az --delete -e "ssh -i $KEY -o ConnectTimeout=20" "$HOME/MomentoArchive/gap/ticks/" "$HOST:/var/www/pace-spread-ticks/"
+fi
 CONF=deploy/hz1/momento-pace-spread.conf
 if ! "${SSH[@]}" "cmp -s - /etc/nginx/conf.d/momento-pace-spread.conf" < "$CONF" 2>/dev/null; then
   scp -i "$KEY" -q "$CONF" "$HOST:/etc/nginx/conf.d/momento-pace-spread.conf"; echo "nginx conf installed"
@@ -20,4 +24,5 @@ IP="${HOST#*@}"
 curl -fsS -m 20 "http://$IP:8082/health" && curl -fsS -m 30 -o /dev/null -w "index %{http_code}\n" "http://$IP:8082/" \
   && curl -fsS -m 60 -o /dev/null -w "ncaab pack %{http_code} %{size_download}B (gzip)\n" -H 'Accept-Encoding: gzip' "http://$IP:8082/data/ncaab/pack_private.json" \
   && curl -fsS -m 60 -o /dev/null -w "nba pack %{http_code} %{size_download}B (gzip)\n" -H 'Accept-Encoding: gzip' "http://$IP:8082/data/nba/pack_private.json"
+curl -fsS -m 30 -o /dev/null -w "ticks index %{http_code}\n" "http://$IP:8082/ticks/"
 echo "pace-spread is live at http://$IP:8082/"
