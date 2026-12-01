@@ -59,5 +59,6 @@ h = re.sub(r"\$\{C\.orders&&C\.orders\.length\?' · open orders \(not held\): '\
 h = re.sub(r'<a [^>]*href="http://127\.0\.0\.1:3771"[^>]*>[^<]*</a>', '<a href="https://strykemachine.com/pace-spread/" style="color:inherit">Halftime pace-spread study &rarr;</a>', h)
 h = sub(h, "<b data-t=trade>TRADE</b>", "<b data-t=trade>LADDER · decision</b>")
 h = re.sub(r"([`'\"])/(api|static)/", r"\1\2/", h)       # relative URLs: the app works at / (local) and under a path prefix such as /pace-live/ (proxy)
+h = re.sub(r"(?<![A-Za-z0-9_.])/static/", "static/", h)      # any remaining absolute asset URL (img src, CSS url())
 (DST / "web/index.html").write_text(h)
 print("derived")
