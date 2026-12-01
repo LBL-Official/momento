@@ -42,3 +42,17 @@ PROVISIONAL college coefficients (never fitted on college data), no home-court t
 2026-27 engine (two 20-minute halves, 1-and-1 at 7 team fouls, double bonus at 10, fouls reset at the half, 30 s shot clock). This app starts
 the kernel at period 2, 20:00, with the observed halftime score; both offences use the game's own first-half rates (shrunk toward earlier-date league
 rates, point-in-time) because per-team inputs do not exist yet. Runs are classified `retrospective_research`. It is a model, not a signal.
+
+## Site integration (prepared, not merged, not deployed)
+
+"strykemachine.com" is the owner's name for the STRYKE + MACHINE web presence: the repo only shows it as the planned domain for the live-slate
+page (`momento-nba/deploy/vercel/README_DEPLOY.md`) and as a hostname placeholder (`momento-replay/deploy/Caddyfile.snippet`). The live sites are the two
+Astro projects in `momentosystems-web/`: `sites/machine` (machine.momentosystems.com) and `sites/stryke` (stryke.momentosystems.com).
+
+Ready-to-merge branch: `feature/gap-halftime-page` in `momentosystems-web` (worktree `~/MomentoArchive/worktrees/msw-gap`, based on `origin/main` 23d3c5c, one commit,
+not pushed). It adds only `sites/machine/public/gap/` (the PUBLIC build; Astro serves `public/` as is, so the page appears at `/gap/`). No layout, nav or
+page file changed and nothing links to it. To refresh it: `python build.py public`, copy `dist/public/*` over `sites/machine/public/gap/`.
+
+Before merging: (1) the owner's go; (2) the sites currently answer 503 with the Dec-1 launch notice (`src/middleware.ts` OFFLINE), so `/gap/` is also behind it; (3) the PRIVATE build must never be
+copied there: it carries Kalshi-derived data and stays blocked until Kalshi authorises it in writing (an authorised version would need a login, e.g. the
+HTTP-Basic pattern of `replay/deploy/hetzner`); (4) the public pack redistributes ESPN box-score numbers: confirm that is acceptable before it goes public.
