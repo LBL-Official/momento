@@ -5,11 +5,14 @@ import numpy as np, pandas as pd, pytest
 import build as B
 import gap_lib as L
 
-PRIVATE_PACK = L.ARCHIVE / "private/pack_private.json"
+LEAGUES = ["ncaab", "nba"]
+PRIVATE_PACKS = {lg: L.ARCHIVE / f"private/pack_private_{lg}.json" for lg in LEAGUES}
+PRIVATE_PACK = PRIVATE_PACKS["ncaab"]
+HAVE_NBA = (L.ARCHIVE / "nba_states.parquet").exists()
 
 
-def _games():
-    return L.load_games()
+def _games(league="ncaab"):
+    return L.load_games(league)
 
 
 # ------------------------------------------------------------------ point-in-time
@@ -71,9 +74,13 @@ def _walk(o, path=""):
             yield from _walk(v, path)
 
 
-def test_public_pack_has_no_market_fields():
-    pack = json.loads((L.HERE / "export/pack_public.json").read_text())
-    assert pack["meta"]["layer"] == "public" and len(pack["games"]) > 700
+@pytest.mark.parametrize("league", LEAGUES)
+def test_public_pack_has_no_market_fields(league):
+    f = L.HERE / f"export/pack_public_{league}.json"
+    if not f.exists():
+        pytest.skip("pack not built")
+    pack = json.loads(f.read_text())
+    assert pack["meta"]["layer"] == "public" and pack["meta"]["league"] == league and len(pack["games"]) > 700
     allowed_game = {"id", "d", "sp", "S", "mg", "hs", "poss", "fga", "fta", "ftm", "tpa", "tpm", "fh", "fa", "ppa", "xpa", "lk", "F", "ot", "m", "pri"}
     for g in pack["games"][:50]:
         assert set(g) <= allowed_game, set(g) - allowed_game
@@ -89,6 +96,7 @@ def test_public_build_output_greps_clean():
         out = B.build("public", Path(d) / "public")
         files = [p for p in out.rglob("*") if p.is_file()]
         names = {p.name for p in files}
+        assert {"pack_public.json"} == {p.name for p in (out / "data").rglob("*.json")}
         assert "market.js" not in names and "pack_private.json" not in names
         for p in files:
             if p.suffix in {".html", ".js", ".json", ".css"}:
@@ -97,26 +105,29 @@ def test_public_build_output_greps_clean():
                     assert tok not in t, (p.name, tok)
         assert "PRIVATE BUILD" not in (out / "index.html").read_text()
         # no private value leaks: every ticker / event id of the private pack is absent from the public output
-        if PRIVATE_PACK.exists():
-            ev = [v["ev"] for v in json.loads(PRIVATE_PACK.read_text())["market"].values()][:300]
-            blob = "".join(p.read_text() for p in files if p.suffix in {".html", ".js", ".json"})
-            assert not any(e in blob for e in ev)
+        blob = "".join(p.read_text() for p in files if p.suffix in {".html", ".js", ".json"})
+        for pk in PRIVATE_PACKS.values():
+            if pk.exists():
+                ev = [v["ev"] for v in json.loads(pk.read_text())["market"].values()][:300]
+                assert not any(e in blob for e in ev)
 
 
-@pytest.mark.skipif(not PRIVATE_PACK.exists(), reason="private pack not built on this machine")
+@pytest.mark.skipif(not all(p.exists() for p in PRIVATE_PACKS.values()), reason="private packs not built on this machine")
 def test_private_build_has_market_layer():
     with tempfile.TemporaryDirectory() as d:
         out = B.build("private", Path(d) / "private")
-        assert (out / "market.js").exists() and (out / "data/pack_private.json").exists()
+        assert (out / "market.js").exists() and all((out / "data" / lg / "pack_private.json").exists() for lg in LEAGUES)
         h = (out / "index.html").read_text()
         assert "PRIVATE BUILD" in h and "market.js" in h and "GAP_LAYER='private'" in h
-        m = json.loads((out / "data/pack_private.json").read_text())
+        m = json.loads((out / "data/ncaab/pack_private.json").read_text())
         assert m["meta"]["layer"] == "private" and "market" in m and len(m["market"]) > 800
+        n = json.loads((out / "data/nba/pack_private.json").read_text())
+        assert n["meta"]["league"] == "nba" and len(n["market"]) > 20
 
 
 def test_repo_tracks_no_private_or_built_files():
     out = subprocess.run(["git", "ls-files", str(L.HERE)], capture_output=True, text=True, cwd=L.REPO).stdout
-    assert "pack_private" not in out and "/dist/" not in out and "private/" not in out
+    assert "pack_private" not in out and "nba_candles" not in out and "nba_events" not in out and "/dist/" not in out and "private/" not in out
     ign = (L.HERE / ".gitignore").read_text()
     assert "dist/" in ign and "private/" in ign
 
@@ -125,3 +136,40 @@ def test_build_refuses_without_private_pack(monkeypatch, tmp_path):
     monkeypatch.setattr(L, "ARCHIVE", tmp_path)
     with pytest.raises(SystemExit):
         B.build("private", tmp_path / "x")
+
+
+# ------------------------------------------------------------------ NBA
+@pytest.mark.skipif(not HAVE_NBA, reason="NBA states not built on this machine")
+def test_nba_states_are_consistent():
+    D = _games("nba")
+    assert len(D) > 1000 and set(D.split) == {"DEV", "EVAL"}
+    assert ((D.q1h + D.q2h + D.q1a + D.q2a) == D.H1).all() and (D.h1_home + D.h1_away == D.H1).all()
+    assert (D.final_total >= D.H1).all() and D.poss.between(60, 140).all()
+    assert D[D.split == "DEV"].date.max() < D[D.split == "EVAL"].date.min()          # chronological split
+
+
+def test_nba_rules_config():
+    R = L.nba_rules()
+    assert R.n_regulation_periods == 4 and R.period_length_s(1) == 720.0 and R.max_possession_s() == 29.0
+    assert [R.trip_kind(n) for n in (0, 4, 5, 9)] == ["shooting", "shooting", "two", "two"]       # penalty from the 5th team foul, no one-and-one
+    assert R.team_fouls_reset(3) is True
+
+
+@pytest.mark.skipif(not HAVE_NBA, reason="NBA states not built on this machine")
+def test_nba_halftime_run_deterministic_and_starts_in_q3():
+    G = _games("nba"); r = G[G.split == "EVAL"].iloc[40]; pr = L.league_prior(G, r.date, "nba"); cfg = dict(ratio=1.0, w=0.6, K=400.0, sigma=0.0)
+    a = L.run_halftime(r, pr, cfg, 1000, league="nba"); b = L.run_halftime(r, pr, cfg, 1000, league="nba")
+    pa, pb = L.pmf_2h(a[0], *a[4], 40, 260), L.pmf_2h(b[0], *b[4], 40, 260)
+    assert np.array_equal(pa, pb) and abs(pa.sum() - 1) < 1e-9
+    assert a[4] == (int(r.h1_home), int(r.h1_away))
+    tot = a[0].home_final + a[0].away_final
+    assert tot.min() >= r.H1 and 180 < tot.mean() < 280
+
+
+def test_nba_prior_is_point_in_time():
+    if not HAVE_NBA:
+        pytest.skip("no NBA states")
+    G = _games("nba"); d = sorted(G.date.unique())[120]
+    pr = L.league_prior(G, d, "nba")
+    G2 = G.copy(); G2.loc[G2.date >= d, ["tpm", "ftm"]] *= 3
+    assert L.league_prior(G2, d, "nba")["p3"] == pr["p3"]

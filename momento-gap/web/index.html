@@ -7,11 +7,11 @@
 <link rel="stylesheet" href="style.css">
 </head><body>
 <!--PRIVATE_START--><div id="privbanner">PRIVATE BUILD — contains company-only order-book data (ladder, implied totals, prices, fills). Do not publish, deploy or share this folder.</div><!--PRIVATE_END-->
-<div id="sim">RESEARCH · MACHINE-NCAAB v0 (PROVISIONAL college coefficients) run from archived halftime states · assumed fills are not fills · not a trading signal</div>
+<div id="sim">RESEARCH · MACHINE kernel v0 (PROVISIONAL coefficients, never fitted on this league) run from archived halftime states · assumed fills are not fills · not a trading signal</div>
 <header id="top">
   <a class="brand" href="#"><img src="logo.png" alt=""><span>MOMENTO <i>GAP</i></span></a>
   <span id="title">NCAAB halftime pace gap · STRYKE / MACHINE</span>
-  <span class="tag" id="layertag"></span><span class="tag warn" id="mat">MACHINE v0 · provisional</span>
+  <div class="seg" id="leagues"><button data-l="ncaab">NCAAB</button><button data-l="nba">NBA</button></div><span class="tag" id="layertag"></span><span class="tag warn" id="mat">MACHINE v0 · provisional</span>
   <span style="flex:1"></span>
   <div class="seg" id="tabs"><button data-t="game" class="on">Game</button><button data-t="cohort">Cohort</button><button data-t="findings">Findings</button></div>
   <button class="btn sm" id="theme">Light / dark</button>

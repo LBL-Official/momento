@@ -1,7 +1,7 @@
 """Build the static app.   python build.py public|private [--out DIR]
 
-public  -> dist/public/   core.js + export/pack_public.json. No market code, no market fields, no market text.
-private -> dist/private/  adds market.js and the private pack (read from ~/MomentoArchive/gap/private, never from the repo).
+public  -> dist/public/   core.js + export/pack_public_<league>.json for each league. No market code, no market fields, no market text.
+private -> dist/private/  adds market.js and the private packs (read from ~/MomentoArchive/gap/private, never from the repo).
 Neither is deployed by this script. dist/ is git-ignored.
 """
 import json, re, shutil, sys
@@ -9,6 +9,7 @@ from pathlib import Path
 import gap_lib as L
 
 HERE = L.HERE
+LEAGUES = ["ncaab", "nba"]
 FORBIDDEN = ["kalshi", "ladder", "no_bid", "no_ask", "strike", "implied", "pre_total", "mkt_", "spread_med", "entry_c", "pnl_settle", "ticker", "kxncaamb",
              "market median", "market gap", "market_", "order book", "order-book", "orderbook", "fill basis", "maker fee", "taker fee"]
 PUBLIC_KEYS = {"meta", "games", "results", "version", "data_through", "games_total", "games_with_box", "machine", "inputs", "split", "layer", "package", "kernel", "contract", "rules", "maturity",
@@ -23,7 +24,8 @@ def build(layer: str, out: Path | None = None) -> Path:
     out = Path(out) if out else HERE / "dist" / layer
     if out.exists():
         shutil.rmtree(out)
-    (out / "data").mkdir(parents=True)
+    for lg in LEAGUES:
+        (out / "data" / lg).mkdir(parents=True)
     html = (HERE / "web/index.html").read_text()
     html = html.replace("<script src=\"core.js\"></script>", f"<script>window.GAP_LAYER='{layer}';</script>\n<script src=\"core.js\"></script>")
     if layer == "public":
@@ -31,15 +33,17 @@ def build(layer: str, out: Path | None = None) -> Path:
     else:
         html = html.replace("<!--PRIVATE_START-->", "").replace("<!--PRIVATE_END-->", "")
         shutil.copy(HERE / "web/market.js", out / "market.js")
-        pp = L.ARCHIVE / "private/pack_private.json"
-        if not pp.exists():
-            raise SystemExit(f"private pack missing: {pp} (run build_packs.py)")
-        shutil.copy(pp, out / "data/pack_private.json")
+        for lg in LEAGUES:
+            pp = L.ARCHIVE / f"private/pack_private_{lg}.json"
+            if not pp.exists():
+                raise SystemExit(f"private pack missing: {pp} (run build_packs.py {lg})")
+            shutil.copy(pp, out / "data" / lg / "pack_private.json")
     (out / "index.html").write_text(html)
     for f in ("core.js", "style.css", "logo.png"):
         shutil.copy(HERE / "web" / f, out / f)
-    shutil.copy(HERE / "export/pack_public.json", out / "data/pack_public.json")
-    (out / "BUILD.json").write_text(json.dumps({"layer": layer, "version": json.loads((HERE / "export/pack_public.json").read_text())["meta"]["version"]}))
+    for lg in LEAGUES:
+        shutil.copy(HERE / f"export/pack_public_{lg}.json", out / "data" / lg / "pack_public.json")
+    (out / "BUILD.json").write_text(json.dumps({"layer": layer, "leagues": LEAGUES, "version": json.loads((HERE / "export/pack_public_ncaab.json").read_text())["meta"]["version"]}))
     return out
 
 

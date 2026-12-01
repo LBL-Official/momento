@@ -1,4 +1,4 @@
-# momento-gap — halftime pace gap on STRYKE / MACHINE (research)
+# momento-gap — halftime pace gap on STRYKE / MACHINE, NCAAB and NBA (research)
 
 Interactive explorer for the NCAAB halftime pace-gap study (`research/ncaab_1h_pace_gap_notebook/`), rebuilt as a static
 browser app in the spirit of `momento-replay/` and extended with **MACHINE-NCAAB** run from each archived halftime state.
@@ -9,9 +9,11 @@ Research only. Submits nothing. Not deployed anywhere.
 ```bash
 cd momento-gap
 uv run --python 3.12 --with numpy --with pandas --with pyarrow --with pyyaml python build.py private   # needs ~/MomentoArchive/gap/private/pack_private.json
-python3 serve.py private            # http://127.0.0.1:3791  (company-only, red banner)
+python3 serve.py private            # http://127.0.0.1:3791  (company-only, red banner); NBA at ?league=nba, or use the NCAAB / NBA switch in the header
 python3 build.py public && python3 serve.py public --port 3792   # http://127.0.0.1:3792  (model + ESPN only)
 ```
+
+Leagues: `ncaab` and `nba`. NBA extras: `nba_states.py` (halftime states from the NBA play-by-play mirror, regular seasons 2025-26 and 2026-27) and `nba_fetch_market.py` (PRIVATE: Kalshi KXNBATOTAL 1-minute candle closes via public GETs; candle closes are not the book).
 
 Tests: `uv run --python 3.12 --with pytest --with numpy --with pandas --with pyarrow --with pyyaml python -m pytest tests -q`
 
@@ -22,17 +24,17 @@ MARKET REPLAY stays private).
 
 | Layer | Contents | Where it lives |
 | --- | --- | --- |
-| PUBLIC | ESPN first-half box, PPA / xPA / luck, the NCAA rules context, MACHINE-NCAAB distribution of the final total, the model's own pace gap, MACHINE vs a public statistical baseline | `export/pack_public.json` (committed), `dist/public/` |
-| PRIVATE | Kalshi ladder, market-implied total and gap, NO bid / ask, spreads, tickers, fills, market-vs-MACHINE scores | `~/MomentoArchive/gap/private/pack_private.json` (outside the repo), `dist/private/` (git-ignored) |
+| PUBLIC | ESPN first-half box, PPA / xPA / luck, the NCAA rules context, MACHINE-NCAAB distribution of the final total, the model's own pace gap, MACHINE vs a public statistical baseline | `export/pack_public_<league>.json` (committed), `dist/public/` |
+| PRIVATE | Kalshi ladder, market-implied total and gap, NO bid / ask, spreads, tickers, fills, market-vs-MACHINE scores | `~/MomentoArchive/gap/private/pack_private_<league>.json` (outside the repo), `dist/private/` (git-ignored) |
 
 `python build.py public` emits no market code, no market fields and no market text; `tests/test_gap.py` greps the output for the
-forbidden tokens and for every private ticker. `build.py private` refuses to run without the private pack.
+forbidden tokens and for every private ticker. `build.py private` refuses to run without both private packs.
 
 ## Pipeline
 
-1. `run_machine.py grid` — DEV-only config grid for the MACHINE halftime run (ratio of 2H to 1H possessions, weight on observed 1H pace, shrink of 1H shooting). Chosen by mean CRPS of the 2H-points forecast on DEV; EVAL is never used.
-2. `run_machine.py final` — chosen config + a pace shock measured on DEV, 4,000 paths per game, every game with an ESPN box (`~/MomentoArchive/gap/runs.pkl`).
-3. `build_packs.py` — scoring (CRPS, calibration, strike-level Brier / log loss, game-clustered bootstrap) and the two packs.
+1. `run_machine.py grid <league>` — DEV-only config grid for the MACHINE halftime run (ratio of 2H to 1H possessions, weight on observed 1H pace, shrink of 1H shooting). Chosen by mean CRPS of the 2H-points forecast on DEV; EVAL is never used.
+2. `run_machine.py final <league>` — chosen config + a pace shock measured on DEV, 4,000 paths per game, every game with an ESPN box (`~/MomentoArchive/gap/runs.pkl`).
+3. `build_packs.py <league>` — scoring (CRPS, calibration, strike-level Brier / log loss, game-clustered bootstrap) and the two packs.
 4. `build.py public|private` — static app in `dist/`.
 
 ## What MACHINE is here (maturity)
@@ -56,3 +58,12 @@ page file changed and nothing links to it. To refresh it: `python build.py publi
 Before merging: (1) the owner's go; (2) the sites currently answer 503 with the Dec-1 launch notice (`src/middleware.ts` OFFLINE), so `/gap/` is also behind it; (3) the PRIVATE build must never be
 copied there: it carries Kalshi-derived data and stays blocked until Kalshi authorises it in writing (an authorised version would need a login, e.g. the
 HTTP-Basic pattern of `replay/deploy/hetzner`); (4) the public pack redistributes ESPN box-score numbers: confirm that is acceptable before it goes public.
+
+
+## NBA specifics and what differs from NCAAB
+
+- **State:** halftime = end of Q2, start of period 3, 24 of 48 minutes; marks at 18/12/6/2 minutes left; gap = I/S - 2 as before. Box inputs include observed turnovers and offensive rebounds.
+- **Rules:** a provisional NBA `ConfigRules` (4 x 12 min, 24 s clock, penalty from the 5th team foul per quarter, fouls reset each quarter and each OT). Not a canonical rules engine; the last-two-minutes penalty rule and OT foul carry are not modelled.
+- **MACHINE:** the NCAAB v0 kernel with NBA rules and PIT-estimated rates. It is NOT the STRYKE-driven NBA MACHINE (that needs STRYKE live inference, which is not ready), so it does not use players, lineups or rotations.
+- **Split:** DEV = 2025-26 regular season (config chosen on every 3rd game), EVAL = 2026-27 regular season through 2026-11-11 (the local play-by-play stops there). Market comparison exists only for 2026-27 games whose ladder was fetched.
+- **Market layer:** one-minute candle closes (bid / ask) two minutes into the halftime break, not the order book; the NCAAB layer uses the notebook's frozen ladder files.
