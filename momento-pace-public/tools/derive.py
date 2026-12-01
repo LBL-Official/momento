@@ -61,4 +61,9 @@ h = sub(h, "<b data-t=trade>TRADE</b>", "<b data-t=trade>LADDER · decision</b>"
 h = re.sub(r"([`'\"])/(api|static)/", r"\1\2/", h)       # relative URLs: the app works at / (local) and under a path prefix such as /pace-live/ (proxy)
 h = re.sub(r"(?<![A-Za-z0-9_.])/static/", "static/", h)      # any remaining absolute asset URL (img src, CSS url())
 (DST / "web/index.html").write_text(h)
+import sys; sys.path.insert(0, str(Path(__file__).parent)); import strip_positions as SP
+(DST / "calc.py").write_text(SP.calc_py((DST / "calc.py").read_text()))
+(DST / "server.py").write_text(SP.server((DST / "server.py").read_text()))
+(DST / "web/decision.js").write_text(SP.decision_js((DST / "web/decision.js").read_text()))
+(DST / "web/index.html").write_text(SP.engine_html((DST / "web/index.html").read_text()))
 print("derived")

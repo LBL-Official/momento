@@ -61,8 +61,8 @@ def limit(fn):
 
 TTL = [(r"/api/state$", 1.0), (r"/api/ladder", 2.0), (r"/api/edges", 2.0), (r"/api/book/", 2.0), (r"/api/card/", 2.0), (r"/api/live/", 5.0), (r"/api/dists/", 5.0), (r"/api/upgrade", 3.0),
        (r"/api/q/ladder", 3.0), (r"/api/q/evidence", 60.0), (r"/api/q/validation", 600.0), (r"/api/evidence", 60.0), (r"/api/validation", 600.0), (r"/api/hist", 60.0), (r"/api/house_backtest", 600.0)]
-ALLOWED_Q = {"qty", "event", "held", "hqty", "strike", "avg", "gid", "k1", "k2", "scope", "ticker"}
-CLAMP = {"qty": (0.0, 5000.0), "hqty": (0.0, 5000.0), "avg": (0.0, 1.0), "strike": (0.0, 400.0)}
+ALLOWED_Q = {"qty", "event", "strike", "gid", "k1", "k2", "scope", "ticker"}
+CLAMP = {"qty": (0.0, 5000.0), "strike": (0.0, 400.0)}
 PER_IP_RPS, PER_IP_BURST, GLOBAL_RPS, MAX_URL, MAX_CACHE = 20.0, 60.0, 250.0, 600, 400
 
 

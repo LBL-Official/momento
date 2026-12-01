@@ -137,3 +137,27 @@ en = sub(en, old, new)
 en = sub(en, '            S["kalshi_err"] = repr(ex)\n        await asyncio.sleep(1)\n', '            S["kalshi_err"] = repr(ex)\n        await asyncio.sleep(float(os.environ.get("ITM_MARKETS_S", "4")))\n')
 (DST / "engine/engine_server.py").write_text(en)
 print("derived")
+
+# ---------------------------------------------------------------- no positions in public builds (owner 2026-12-01): same rules as momento-pace-public/tools/strip_positions.py
+import sys
+sys.path.insert(0, str(PUB / "tools")); import strip_positions as SP
+(DST / "desk/calc.py").write_text(SP.calc_py((DST / "desk/calc.py").read_text()))
+(DST / "desk/web/decision.js").write_text(SP.decision_js((DST / "desk/web/decision.js").read_text()))
+dh = (DST / "desk/web/index.html").read_text()
+dh = sub(dh, ",mode:'entry',held:0,basis:null,autoSel:true}", ",mode:'entry',autoSel:true}")
+dh = sub(dh, ", ORD={d:null,ok:0,status:null}", "")
+dh = sub(dh, "mode=(ORD.status&&ORD.status.mode)||d.mode||'OFF'", "mode=d.mode||'OFF'")
+dh = sub(dh, "const rk=[t,UI.mode,UI.scope,ORD.status&&ORD.status.mode,!!(ORD.d&&ORD.d.position&&ORD.d.position.ticker===t)].join('|');", "const rk=[t,UI.scope].join('|');")
+dh = dh.replace("acct=ORD.d&&ORD.d.connected&&ORD.d.position&&ORD.d.position.ticker===t?ORD.d.position:null;", ";")
+dh = dh.replace("acct=ORD.d&&ORD.d.connected&&ORD.d.position&&ORD.d.position.ticker===t?ORD.d.position:null,live=", "live=")
+dh = sub(dh, "const B=BK.d&&BK.d.ticker===t?BK.d:null,;", "const B=BK.d&&BK.d.ticker===t?BK.d:null;") if "const B=BK.d&&BK.d.ticker===t?BK.d:null,;" in dh else dh
+dh = sub(dh, "  const held=acct?acct.no_held:UI.held;\n", "")
+a = dh.index("<div class=dctl><div class=seg id=dmode>"); b = dh.index("<div id=card></div>", a)
+dh = dh[:a] + "<div class=dctl><span class=mut>Generic read-only calculator: exit depth and scoring at the size you type. Nothing here stores or shows anyone's holdings.</span></div>\n    " + dh[b:]
+dh = re.sub(r"  el\.querySelectorAll\('#dmode button'\)\.forEach\(b=>b\.onclick=\(\)=>\{UI\.mode=b\.dataset\.m;save\(\);drawRight\(\)\}\);\n  const hi=\$\('#held'\);if\(hi\)hi\.oninput=e=>\{UI\.held=\+e\.target\.value\|\|0;drawCardOnly\(\)\};const bi=\$\('#basis'\);if\(bi\)bi\.oninput=e=>\{UI\.basis=e\.target\.value===''\?null:\+e\.target\.value;drawCardOnly\(\)\};\n", "", dh)
+dh = sub(dh, "{mode:UI.mode,ticker:t,", "{mode:'entry',ticker:t,")
+dh = sub(dh, ",Q:UI.qty,held:acct?acct.no_held:UI.held,basisC:UI.basis,manualInventory:!acct,", ",Q:UI.qty,")
+dh = sub(dh, ";UI.mode=localStorage.getItem('mn_m')||UI.mode}catch(e){}", "}catch(e){}")
+dh = sub(dh, ";localStorage.setItem('mn_m',UI.mode)}catch(e){}}", "}catch(e){}}")
+(DST / "desk/web/index.html").write_text(dh)
+print("positions stripped")

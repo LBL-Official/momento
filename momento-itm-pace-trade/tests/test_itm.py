@@ -4,7 +4,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN = [r"orders", r"send_order", r"kalshi_common", r"(~|/|\")\.kalshi", r"/api/order", r"X-Ticket-Token", r"autobot", r"api/auto", r"pinnacle", r"KALSHI_API_KEY", r"PRIVATE KEY",
              r"Path\.home\(\)", r"expanduser", r"MomentoArchive", r"confirmOrder", r"stage_id", r"id=conf\b", r"id=stage\b", r"f-bot", r"maker\.html"]
+POS_FORBIDDEN = [r"(?i)managing", r"MANAGING POSITION", r"(?i)position card", r"manualInventory", r"mn_pos", r"mn_dmode", r"mn_m\b", r"\bheld\b", r"basisC", r"basis_c", r"entry_basis", r"(?i)entry basis",
+                 r"avg ¢", r"no_held", r"/api/orders", r"\.position\b", r"[\"']position[\"']", r"\bORD\b", r"\bacct\b", r"(?i)account", r"(?i)mytrades", r"(?i)portfolio", r"hqty", r"(?i)fills? (and|&) cancels"]
 BANNED = ["orders.py", "autobot.py", "exits.py", "lots.py", "pin.py", "scalp.py", "maker.py", "kalshi_common.py", "ticket.js", "maker.html"]
+FORBIDDEN = FORBIDDEN + POS_FORBIDDEN                                                    # no position / account / holdings feature in a public build
 
 
 def _scan(files, base):

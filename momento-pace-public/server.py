@@ -434,7 +434,7 @@ async def live(gid: str):
     return f
 
 
-# ----------------------------------------------------------------------------------------------- position card
+# ----------------------------------------------------------------------------------------------- strike card
 _resid: dict = {}      # (side, clock bucket, spread bucket) -> [(ts, d_cents)]
 _last_log: dict = {}
 def _bucket(clock_left, spread):
@@ -477,7 +477,7 @@ def find_contract(ticker):
     return None, None
 
 @app.get("/api/card/{ticker}")
-async def card(ticker: str, gid: str, strike: float | None = None, qty: float = 0, avg: float | None = None):
+async def card(ticker: str, gid: str, strike: float | None = None):
     if not re.fullmatch(r"KXNCAAMBTOTAL-[A-Z0-9]+-[0-9]+", ticker): raise HTTPException(400, "bad ticker")
     now = time.time(); ev, rung = find_contract(ticker)
     ident = {"ticker": ticker, "side": "NO", "gid": gid, "ok": True, "reason": None}
@@ -527,15 +527,6 @@ async def card(ticker: str, gid: str, strike: float | None = None, qty: float = 
     if last_play and last_play.get("wallclock"):
         try: out["timestamps"]["last_play_age_s"] = now - dt.datetime.fromisoformat(last_play["wallclock"].replace("Z", "+00:00")).timestamp()
         except Exception: pass
-    if qty > 0:
-        sizes = [100, 400, 800]
-        out["trims"] = calc.trim_table([tuple(x) for x in nob], sizes, qty)
-        out["position"] = {"qty": qty, "avg": avg, "cost": qty * avg if avg is not None else None,
-                           "win_net": qty - qty * avg if avg is not None else None, "lose_net": -qty * avg if avg is not None else None}
-        ph = hz["strikes"][K]["p_under"] if hz.get("ok") else None
-        if avg is not None:
-            out["decision"] = calc.decision(qty, qty * avg, ph, [tuple(x) for x in nob])
-            out["ev_settle_c"] = calc.ev_settle_cents(ph, qty * avg, qty); out["target_c"] = 1.25
     out["scalp"] = {"available": False, "reason": "no replay evidence yet: scalp fill/exit economics need archived order-book tape for NCAAB totals; the recorder started with this build (ladder snapshots)"}
     return out
 
@@ -567,7 +558,7 @@ def sd_if_supported(d):
     return d.sd if sym and d.ess >= 200 else None
 
 @app.get("/api/ladder/{gid}")
-async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str | None = None, hqty: float = 0):
+async def ladder(gid: str, qty: float = 100, event: str | None = None):
     g = S["espn"].get(gid)
     if not g: raise HTTPException(404, "unknown game")
     now = time.time()
@@ -640,18 +631,6 @@ async def ladder(gid: str, qty: float = 100, event: str | None = None, held: str
         row["scalp"] = sc; rows.append(row)
         if row["depth_ok"] and not crossed: prev = row
     sw = None
-    if held and hqty > 0:
-        hr = next((r for r in rows if r["ticker"] == held), None); hb = books.get(held) if hr else None
-        if hr and hb and hr["p_house"] is not None:
-            sell = calc.walk_bids([tuple(x) for x in hb["no"]], hqty, hqty)
-            sw = {"held": held, "strike": hr["strike"], "qty": hqty, "sell_net": sell["net"], "sell_executable": sell["executable"], "full_depth": sell["executable"] >= hqty}
-            for r in rows:
-                if r["ticker"] == held or not r["depth_ok"] or r["p_house"] is None or not sw["full_depth"]: continue
-                bcq = calc.buy_cost([(p_, q_) for p_, q_ in calc.no_ask_levels(books[r["ticker"]]["yes"])], hqty)
-                if not bcq["depth_ok"]: continue
-                total = bcq["gross"] + bcq["fees"]
-                r["switch"] = {"buy_total": total, "sell_net": sell["net"], "cash_cost": total - sell["net"], "value_change": hqty * (r["p_house"] - hr["p_house"]) - (total - sell["net"]),
-                               "value_change_hist": (hqty * (r["p_hist"] - hr["p_hist"]) - (total - sell["net"])) if r.get("p_hist") is not None and hr.get("p_hist") is not None else None}
     ok_rows = [r for r in rows if r["edge_c"] is not None]
     best = max(ok_rows, key=lambda r: r["edge_c"]) if ok_rows else None
     gaps = [r for r in rows if r["g_observed"] is not None]

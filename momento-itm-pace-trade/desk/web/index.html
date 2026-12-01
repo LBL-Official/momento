@@ -118,13 +118,13 @@ html.fs #top{height:46px}html.fs #gh{padding:14px 20px 12px}html.fs .score .n{fo
 <script>
 const $=s=>document.querySelector(s), f0=x=>x==null?'—':Math.round(x).toLocaleString('en-US'), f1=(x,n=1)=>x==null?'—':x.toFixed(n), sgn=(x,n=1)=>x==null?'—':(x>=0?'+':'')+x.toFixed(n);
 const EDG={d:null,key:''},SOLO=new URLSearchParams(location.search).get('solo')==='1';
-const ST={games:[],ok:0,t:0}, UI={view:'trade',gid:null,scope:'full',filter:'live',qty:100,sel:{},mode:'entry',held:0,basis:null,autoSel:true}, LAD={d:null,ok:0,key:''}, BK={d:null,ok:0}, ORD={d:null,ok:0,status:null}, STG={s:null,t:0,price:null};
+const ST={games:[],ok:0,t:0}, UI={view:'trade',gid:null,scope:'full',filter:'live',qty:100,sel:{},mode:'entry',autoSel:true}, LAD={d:null,ok:0,key:''}, BK={d:null,ok:0}, STG={s:null,t:0,price:null};
 let SCOPE={full:{len:48,per:4,half:false},h1:{len:24,per:2,half:true}},LG='NBA';
 const plabel=g=>{const reg=SCOPE.full.per;return g.period>reg?'OT'+(g.period-reg):(LG==='NBA'?'Q':'H')+g.period};
 (function(){const m=location.hash.match(/#\/g\/(\d+)(?:\/(full|h1))?/);if(m){UI.gid=m[1];if(m[2])UI.scope=m[2];UI.hashed=true}if(SOLO)document.documentElement.classList.add('solo')})();
-try{UI.filter=localStorage.getItem('mn_f')||UI.filter;if(!UI.hashed)UI.scope=localStorage.getItem('mn_s')||UI.scope;UI.qty=+localStorage.getItem('mn_q')||UI.qty;UI.mode=localStorage.getItem('mn_m')||UI.mode}catch(e){}
+try{UI.filter=localStorage.getItem('mn_f')||UI.filter;if(!UI.hashed)UI.scope=localStorage.getItem('mn_s')||UI.scope;UI.qty=+localStorage.getItem('mn_q')||UI.qty}catch(e){}
 UI.usd=750;try{const u=localStorage.getItem('mn_usd');if(u!==null)UI.usd=+u||null}catch(e){}
-const save=()=>{try{localStorage.setItem('mn_usd',UI.usd||0);localStorage.setItem('mn_f',UI.filter);localStorage.setItem('mn_s',UI.scope);localStorage.setItem('mn_q',UI.qty);localStorage.setItem('mn_m',UI.mode)}catch(e){}};
+const save=()=>{try{localStorage.setItem('mn_usd',UI.usd||0);localStorage.setItem('mn_f',UI.filter);localStorage.setItem('mn_s',UI.scope);localStorage.setItem('mn_q',UI.qty)}catch(e){}};
 const game=()=>ST.games.find(g=>g.id===UI.gid);
 const selKey=()=>UI.gid+'|'+UI.scope, selTicker=()=>UI.sel[selKey()];
 const tipET=iso=>iso?new Date(iso).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'';
@@ -146,7 +146,7 @@ function drawTop(){const chips=$('#chips');const gs=ST.games.filter(g=>UI.filter
     return `<div class="chip ${g.id===UI.gid?'on':''}" data-id="${g.id}"><span class=a>${g.away.abbr} @ ${g.home.abbr}</span><span class=b>${line2}</span></div>`}).join('')||'<span class=mut style="align-self:center">no live games — switch to All</span>';
   chips.querySelectorAll('.chip').forEach(c=>c.onclick=()=>pick(c.dataset.id));
   document.querySelectorAll('#gfilter button').forEach(b=>b.classList.toggle('on',b.dataset.f===UI.filter));
-  const d=ST.d||{},ka=d.kalshi_age_s,ea=d.espn_age_s,g=game(),mode=(ORD.status&&ORD.status.mode)||d.mode||'OFF';
+  const d=ST.d||{},ka=d.kalshi_age_s,ea=d.espn_age_s,g=game(),mode=d.mode||'OFF';
   const cls=a=>a==null||a>8?'bad':a>4?'warn':'';
   $('#health').innerHTML=`<span class=hide><i class="dot ${cls(ka)}"></i>Kalshi ${f1(ka)}s</span><span class=hide><i class="dot ${cls(ea)}"></i>ESPN ${f1(ea)}s</span><span class="mode ${mode}">${mode}</span>`;
   const stale=Date.now()-ST.ok>5000||!ST.ok,bn=$('#banner');
@@ -207,23 +207,19 @@ function moveStrike(dir){const d=LAD.d;if(!d||!d.ok)return;const i=d.rows.findIn
 /* ---------- right panel: decision card, depth */
 function ctx(){const g=game(),d=LAD.d,t=selTicker();const row=d&&d.ok?d.rows.find(r=>r.ticker===t):null;return{g,d,t,row}}
 function drawRight(){const el=$('#right'),{g,d,t,row}=ctx();if(!g||!d||!d.ok||!row||LAD.key!==selKey()){el.innerHTML='';return}
-  const rk=[t,UI.mode,UI.scope,ORD.status&&ORD.status.mode,!!(ORD.d&&ORD.d.position&&ORD.d.position.ticker===t)].join('|');
+  const rk=[t,UI.scope].join('|');
   if(UI.rkey===rk&&$('#card')){const B0=BK.d&&BK.d.ticker===t?BK.d:null;drawCardOnly();drawDepth(B0);refreshTicketLive();const ag=el.querySelector('.sec h4 .mut');if(ag)ag.textContent=B0?f1(B0.age_s)+'s old':'loading';drawRO();return}
   UI.rkey=rk;
-  const B=BK.d&&BK.d.ticker===t?BK.d:null,acct=ORD.d&&ORD.d.connected&&ORD.d.position&&ORD.d.position.ticker===t?ORD.d.position:null;
-  const held=acct?acct.no_held:UI.held;
-  el.innerHTML=`<div class=dctl><div class=seg id=dmode><button data-m=entry class="${UI.mode==='entry'?'on':''}">Entering</button><button data-m=manage class="${UI.mode==='manage'?'on':''}">Managing</button></div>
-    ${UI.mode==='manage'?`<span>held</span><input id=held type=number min=0 value="${acct?acct.no_held:UI.held||''}" ${acct?'disabled':''}><span>avg ¢</span><input id=basis type=number step=0.1 value="${UI.basis==null?'':UI.basis}">`:''}</div>
+  const B=BK.d&&BK.d.ticker===t?BK.d:null;
+  el.innerHTML=`<div class=dctl><span class=mut>Generic read-only calculator: exit depth and scoring at the size you type. Nothing here stores or shows anyone's holdings.</span></div>
     <div id=card></div>
     <div class=sec><h4><span>Order book · NO side</span><span class=mut>${B?f1(B.age_s)+'s old':'loading'}</span></h4><div id=depth></div></div>
     <div class=sec><h4><span>Read-only</span></h4><div id=ticket></div></div>`;
-  el.querySelectorAll('#dmode button').forEach(b=>b.onclick=()=>{UI.mode=b.dataset.m;save();drawRight()});
-  const hi=$('#held');if(hi)hi.oninput=e=>{UI.held=+e.target.value||0;drawCardOnly()};const bi=$('#basis');if(bi)bi.oninput=e=>{UI.basis=e.target.value===''?null:+e.target.value;drawCardOnly()};
   drawCardOnly();drawDepth(B);drawTicket(B);drawRO()}
 function drawCardOnly(){const c=$('#card');if(!c)return;const{g,d,t,row}=ctx();if(!g||!row)return;const B=BK.d&&BK.d.ticker===t?BK.d:null,sc=SCOPE[UI.scope],p=d.pace;
-  const acct=ORD.d&&ORD.d.connected&&ORD.d.position&&ORD.d.position.ticker===t?ORD.d.position:null,live=g.state==='in';
+  const live=g.state==='in';
   const m=live?(p.live?p.left:0):(g.state==='pre'?sc.len:0);
-  const inp={mode:UI.mode,ticker:t,strike:row.strike,teams:`${g.away.abbr}–${g.home.abbr}${UI.scope==='h1'?' · 1ST HALF':''}`,Q:UI.qty,held:acct?acct.no_held:UI.held,basisC:UI.basis,manualInventory:!acct,
+  const inp={mode:'entry',ticker:t,strike:row.strike,teams:`${g.away.abbr}–${g.home.abbr}${UI.scope==='h1'?' · 1ST HALF':''}`,Q:UI.qty,
     book:B?{bids:B.no_bids,asks:B.no_asks,ageS:B.age_s}:null,bookState:B?null:'loading',
     score:{S:p.S,m,period:g.period,state:g.state,ageS:g.score_age_s,timeout:g.timeout,cfg:{len:sc.len,per:sc.per,half:sc.half}},margin:g.home.score-g.away.score,nowLabel:new Date().toLocaleTimeString()};
   c.innerHTML=DECISION.buildCard(inp)}

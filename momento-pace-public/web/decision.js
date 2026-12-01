@@ -1,4 +1,4 @@
-/* Manual trade decision card: exit capacity first, scoring acceleration second. Pure functions (testable in Node) + one HTML builder.
+/* Trade decision card: exit capacity first, scoring acceleration second. Pure functions (testable in Node) + one HTML builder.
    Prices are dollars (0-1) as returned by the order book; bids/asks are [[price, qty], ...] best first. Quantities stay fractional in every calculation;
    rounding happens only when text is produced. This file only computes; nothing here acts on the exchange. */
 (function (root) {
@@ -61,21 +61,17 @@
     r.cap = (r.book_state === 'ok') ? exitCapacity(inp.book.bids, inp.Q, r.delta) : null;
     r.sc = inp.score ? scoring(inp.strike, inp.score.S, inp.score.m, inp.score.period, inp.score.state, inp.score.cfg) : null;
     r.score_stale = !!(inp.score && inp.score.ageS != null && inp.score.ageS > (inp.scoreStaleS || 25) && !inp.score.timeout);
-    if (r.cap && inp.mode === 'entry' && inp.book.asks) {
+    if (r.cap && inp.book.asks) {
       const b = buyCost(inp.book.asks, inp.Q), s = walk(inp.book.bids, inp.Q);
       r.entry = { all_in_c: b.all_in_c, ask_unpriced: b.unpriced, resale_net_usd: s.qty >= inp.Q - 1e-9 ? s.net : null, resale_unpriced: inp.Q - s.qty, resale_c: s.qty >= inp.Q - 1e-9 ? 100 * s.net / inp.Q : null };
       if (r.entry.all_in_c != null && r.entry.resale_c != null) { r.entry.rt_c = r.entry.all_in_c - r.entry.resale_c; r.entry.rt_usd = b.total_usd - s.net; }
-    }
-    if (r.cap && inp.mode === 'manage' && inp.held > 0 && inp.basisC != null) {
-      const q = Math.min(inp.Q, inp.held), s = walk(inp.book.bids, q), cost = q * inp.basisC / 100;
-      r.manage = { qty: q, held: inp.held, basis_c: inp.basisC, sell_net_usd: s.net, depth_ok: q - s.qty < 1e-9, unpriced: q - s.qty, pnl_usd: s.qty ? s.net - s.qty * inp.basisC / 100 : null, p_breakeven: s.qty >= q - 1e-9 ? s.net / q : null, house_p: inp.housePUnder == null ? null : inp.housePUnder };
     }
     return r;
   }
 
   function buildCard(inp) {
     const r = compute(inp), team = inp.teams || '', Q = inp.Q, fmtQ = f0(Q);
-    const mode = inp.mode === 'manage' ? 'MANAGING POSITION' : 'CONSIDERING ENTRY';
+    const mode = 'CONSIDERING ENTRY';
     let cls = 'neutral', head, sub = '';
     if (inp.bookState === 'mismatch') { cls = 'red'; head = 'TICKER MISMATCH — values suppressed'; sub = inp.mismatchReason || ''; }
     else if (inp.bookState === 'loading') { cls = 'grey'; head = 'loading book…'; }
@@ -97,10 +93,6 @@
       const e = r.entry;
       det += '<div class=dl>entry all-in <b>' + (e.all_in_c == null ? '—' : e.all_in_c.toFixed(1) + '¢') + '</b>' + (e.ask_unpriced > 1e-9 ? ' <span class=amber>(' + f0(e.ask_unpriced) + ' beyond visible asks)</span>' : '') + ' · sell the same ' + fmtQ + ' now: ' + (e.resale_c == null ? '<span class=amber>' + f0(e.resale_unpriced) + ' unpriced</span>' : '<b>' + e.resale_c.toFixed(1) + '¢</b> net') + (e.rt_c != null ? ' · <b>round trip costs ' + e.rt_c.toFixed(1) + '¢/contract = $' + e.rt_usd.toFixed(2) + '</b>: the rebound you need just to break even' : '') + '</div>';
     }
-    if (r.manage) {
-      const m = r.manage;
-      det += '<div class=dl>' + (inp.manualInventory ? '<span class=amber>MANUAL inventory</span> ' : '') + 'held <b>' + f0(m.held) + '</b> @ ' + m.basis_c.toFixed(1) + '¢ all-in · trim ' + f0(m.qty) + ' · sell-now net <b>$' + m.sell_net_usd.toFixed(2) + '</b> · P&amp;L <b class="' + (m.pnl_usd < 0 ? 'neg' : 'pos') + '">' + (m.pnl_usd == null ? '—' : (m.pnl_usd < 0 ? '-$' : '+$') + Math.abs(m.pnl_usd).toFixed(2)) + '</b>' + (m.p_breakeven != null ? ' · hold only if under probability &gt; <b>' + (100 * m.p_breakeven).toFixed(1) + '%</b>' + (m.house_p != null ? ' (house ' + (100 * m.house_p).toFixed(0) + '%, exploratory)' : '') : ' · <span class=amber>' + f0(m.unpriced) + ' unpriced</span>') + '</div>';
-    } else if (inp.mode === 'manage') det += '<div class=dl><span class=amber>No held quantity entered' + (inp.manualInventory ? ' (account feed offline: manual entry only)' : '') + '</span></div>';
     // scoring sentence, suppressed on its own when the score source is stale
     let scoreLine;
     if (!r.sc) scoreLine = '<span class=amber>score unavailable</span>';

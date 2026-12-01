@@ -7,7 +7,10 @@ sys.path.insert(0, str(ROOT))
 
 FORBIDDEN = [r"orders", r"send_order", r"kalshi_common", r"(~|/|\")\.kalshi", r"/api/order", r"X-Ticket-Token", r"autobot", r"ticket", r"pinnacle", r"KALSHI_API_KEY", r"PRIVATE KEY",
              r"Path\.home\(\)", r"expanduser", r"MomentoArchive", r"/api/auto"]
+POS_FORBIDDEN = [r"(?i)managing", r"MANAGING POSITION", r"(?i)position card", r"manualInventory", r"mn_pos", r"mn_dmode", r"mn_m\b", r"\bheld\b", r"basisC", r"basis_c", r"entry_basis", r"(?i)entry basis",
+                 r"avg ¢", r"no_held", r"/api/orders", r"\.position\b", r"[\"']position[\"']", r"\bORD\b", r"\bacct\b", r"(?i)account", r"(?i)mytrades", r"(?i)portfolio", r"hqty", r"(?i)fills? (and|&) cancels"]
 BANNED_FILES = ["orders.py", "autobot.py", "exits.py", "lots.py", "autoreport.py", "pin.py", "scalp.py", "halfbot.py", "kalshi_common.py", "web/ticket.js", "auto_params.json"]
+FORBIDDEN = FORBIDDEN + POS_FORBIDDEN                                                    # no position / account / holdings feature in a public build
 
 
 def _texts(base: Path):
@@ -18,7 +21,7 @@ def _texts(base: Path):
 
 def test_package_has_no_order_code_or_secret():
     for p, t in _texts(ROOT):
-        if p.name in ("test_public.py",) or p.parts[-2:] == ("tools", "derive.py"): continue
+        if p.name in ("test_public.py",) or p.parts[-2:] in (("tools", "derive.py"), ("tools", "strip_positions.py")): continue
         for pat in FORBIDDEN:
             assert not re.search(pat, t, re.I if pat.islower() else 0), (p.relative_to(ROOT), pat)
     for f in BANNED_FILES:
