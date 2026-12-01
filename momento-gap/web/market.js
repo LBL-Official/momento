@@ -24,8 +24,8 @@
   H.cdf.push((c, ctx) => { const g = c.g, k = g.k; if (!k) return; const ps = k.lad.map(r => [r[0], (r[1] + r[2]) / 200, `K ${r[0]} NO bid ${r[1]} ask ${r[2]}`]);
     c.layers.push((sx, sy) => k.lad.map(r => `<line x1="${sx(r[0])}" x2="${sx(r[0])}" y1="${sy(r[1] / 100)}" y2="${sy(r[2] / 100)}" stroke="${css('--y')}" stroke-width="2.4" opacity=".7"/>`).join(''), U.dots(ps, css('--y'), 3.4), (sx, sy) => { const pts = []; for (let x = ctx.x[0]; x <= ctx.x[1]; x += .5) { const y = sy(ncdf((x - k.I) / k.sd)); if (isFinite(y)) pts.push(sx(x).toFixed(1) + ',' + y.toFixed(1)); } return `<polyline fill="none" stroke="${css('--bl')}" stroke-dasharray="3 3" points="${pts.join(' ')}"/>`; });
     c.legend.push([css('--y'), 'market NO bid–ask by strike (dot = mid)'], [css('--bl'), 'market normal']); });
-  H.traj.push(t => { const g = t.g, k = g.k; if (!k || !k.gp) return; const pts = [[20, k.I]]; (U.MARKS.slice(1)).forEach(m => { const v = k.gp[m]; if (v) pts.push([40 - m, v[1]]); }); t.layers.push(U.path(pts, css('--bl'), 2.2), U.dots(pts, css('--bl'), 3.5)); t.extraY = pts.map(p => p[1]); t.legend.push([css('--bl'), 'market-implied final (median)']); });
-  H.side.push((g, st) => { const k = g.k; if (!k) return `<div class="box" style="border-color:var(--r)"><h5><span style="color:var(--r)">Market layer (private)</span></h5><div class="note">No market ladder for this game (the order-book data only covers part of the sample).</div></div>`; const m = g.m, d = m.mu - k.I, mark = A_mark(); const gpm = k.gp && st && A.mark !== 0 ? k.gp[st.left] : null;
+  H.traj.push((t, st) => { const g = t.g, k = g.k; if (!k || !k.tl) return; const D = U.dims(); const pts = []; for (let e = D.HALF; e < D.TOT; e++) if (k.tl.I[e] != null) pts.push([e, k.tl.I[e]]); if (!pts.length) return; t.layers.push(U.path(pts, css('--bl'), 2.2)); t.extraY = pts.map(p => p[1]); t.legend.push([css('--bl'), 'market-implied final (order-book median)']); });
+  H.side.push((g, st) => { const k = g.k; if (!k) return `<div class="box" style="border-color:var(--r)"><h5><span style="color:var(--r)">Market layer (private)</span></h5><div class="note">No market ladder for this game (the order-book data only covers part of the sample).</div></div>`; const m = g.m, d = m.mu - k.I, mark = A_mark(); const Ie = k.tl && st ? k.tl.I[st.e] : null, gpm = (Ie != null && A.mark !== 0) ? [st.S, Ie, ((Ie - st.S) / st.left) / (st.S / st.e) - 1] : null;
     const near = k.lad.reduce((b, r) => Math.abs(r[0] - A.K) < Math.abs(b[0] - A.K) ? r : b, k.lad[0]);
     const fills = ['bid', 'mid', 'ask'].map(b => `<div class="row2"><span>NO @ ${b} (${fx(entry(near, b), 1)}¢) → settle P&L</span><span class="${cls(pnl(near, b))}">${sg(pnl(near, b), 1)}¢</span></div>`).join('');
     return `<div class="box" style="border-color:var(--r)"><h5><span style="color:var(--r)">Market layer (private)</span><span class="mut">${k.ev}</span></h5>
@@ -34,11 +34,49 @@
       <div class="row2"><span>MACHINE − market (points)</span><span><b class="${cls(d)}">${sg(d, 1)}</b></span></div>
       <div class="row2"><span>MACHINE − market (σ of MACHINE / of ladder)</span><span>${sg(d / m.sd, 2)}σ / ${sg(d / k.sd, 2)}σ</span></div>
       <div class="row2"><span>Final − market median</span><span class="${cls(g.F - k.I)}">${sg(g.F - k.I, 1)}</span></div>
-      ${gpm ? `<div class="row2"><span>Market gap at ${st.left} left (I ${fx(gpm[1])}) vs MACHINE</span><span>${pc(gpm[2], 0)} vs ${pc(st.gap, 0)}</span></div>` : ''}
+      ${gpm ? `<div class="row2"><span>At ${st.left} min left: market I ${fx(gpm[1])} · gap vs MACHINE</span><span>${pc(gpm[2], 0)} vs ${pc(st.gap, 0)}</span></div>` : ''}
       <div class="row2"><span>Median ladder spread</span><span>${fx(k.spr, 1)}¢</span></div>
       <div class="note" style="margin:6px 0 2px">Nearest ladder strike to K=${A.K}: <b>${near[0]}</b> · NO bid ${near[1]} / ask ${near[2]} · ${near[3] ? 'NO won' : 'NO lost'}</div>${fills}
       <div class="note">Assumed fills are not fills: each line assumes an order at that price filled at the half. Fee: 1.75% maker (bid, mid), 7% taker (ask), per 100 contracts.</div></div>`; });
   const A_mark = () => A.mark;
+  // ----- order book through the game (private): ladder heat-strip, implied total, spread, ladder at the scrubbed minute
+  H.extra.push((g, mark, D) => {
+    const k = g.k; if (!k || !k.tl) return '';
+    const tl = k.tl, N = D.TOT + 1, e = D.HALF + mark, W = 640, Hh = 20 + tl.K.length * 11 + 28, m = { l: 44, r: 12, t: 8, b: 26 };
+    const cw = (W - m.l - m.r) / N, ch = (Hh - m.t - m.b) / tl.K.length;
+    const col = p => `hsl(${Math.round(215 - 215 * p)} 70% ${document.documentElement.dataset.theme === 'light' ? 58 : 45}%)`;
+    let svg = `<svg viewBox="0 0 ${W} ${Hh}" role="img">`;
+    const order = tl.K.map((K, i) => i).sort((a, b) => tl.K[b] - tl.K[a]);                       // high strikes on top
+    order.forEach((i, row) => { for (let x = 0; x < N; x++) { const b = tl.nb[i][x], a = tl.na[i][x]; const y = m.t + row * ch;
+      svg += b == null || a == null ? `<rect x="${m.l + x * cw}" y="${y}" width="${cw + .3}" height="${ch}" fill="var(--line)" opacity=".25"/>` : `<rect x="${m.l + x * cw}" y="${y}" width="${cw + .3}" height="${ch}" fill="${col((a + b) / 200)}"><title>K ${tl.K[i]} · min ${x} · NO ${b}/${a}</title></rect>`; }
+      if (row % 2 === 0) svg += `<text x="${m.l - 4}" y="${m.t + row * ch + ch * .8}" text-anchor="end">${tl.K[i]}</text>`; });
+    [0, D.HALF, D.TOT].forEach(x => { svg += `<text x="${m.l + (x + .5) * cw}" y="${Hh - 12}" text-anchor="middle">${x === D.HALF ? 'half' : x}</text>`; });
+    svg += `<line x1="${m.l + (D.HALF + .5) * cw}" x2="${m.l + (D.HALF + .5) * cw}" y1="${m.t}" y2="${Hh - m.b}" stroke="${css('--y')}" stroke-width="1.4" stroke-dasharray="3 3"/><line x1="${m.l + (e + .5) * cw}" x2="${m.l + (e + .5) * cw}" y1="${m.t}" y2="${Hh - m.b}" stroke="${css('--t')}" stroke-width="2"/>`;
+    const rk = order.findIndex(i => Math.abs(tl.K[i] - D.K) === Math.min(...tl.K.map(x => Math.abs(x - D.K)))); if (rk >= 0) svg += `<rect x="${m.l}" y="${m.t + rk * ch}" width="${W - m.l - m.r}" height="${ch}" fill="none" stroke="${css('--t')}" stroke-width="1"/>`;
+    svg += '</svg>';
+    // implied total + band + MACHINE through the game
+    const Ipts = [], hi = [], lo = [], sc = g.sc || [];
+    for (let x = 0; x < N; x++) if (tl.I[x] != null) { Ipts.push([x, tl.I[x]]); if (tl.sd[x] != null) { hi.push([x, tl.I[x] + tl.sd[x]]); lo.push([x, tl.I[x] - tl.sd[x]]); } }
+    const pace = []; for (let x = 4; x < N; x++) if (sc[x] != null) pace.push([x, sc[x] / x * D.TOT]);
+    const mach = []; for (let i = 0; i < D.NSTEP; i++) { const s = U.stateAt(g, i); if (s) mach.push([s.e, s.E]); }
+    const all = Ipts.map(p => p[1]).concat(hi.map(p => p[1]), lo.map(p => p[1]), mach.map(p => p[1]), [g.F]).filter(isFinite);
+    const y0 = Math.floor(Math.min(...all) - 4), y1 = Math.ceil(Math.max(...all) + 4);
+    const band = (sx, sy) => hi.length ? `<polygon fill="${css('--bl')}" opacity=".13" points="${hi.map(p => sx(p[0]).toFixed(1) + ',' + sy(p[1]).toFixed(1)).concat(lo.slice().reverse().map(p => sx(p[0]).toFixed(1) + ',' + sy(p[1]).toFixed(1))).join(' ')}"/>` : '';
+    const ich = U.chart({ x: [0, D.TOT], y: [y0, y1], h: 230, xl: 'game minute', yl: 'final total', layers: [band, U.path(Ipts, css('--bl'), 2.2), U.path(mach, css('--g'), 2.2), (sx, sy, G) => `<line x1="${G.m.l}" x2="${G.W - G.m.r}" y1="${sy(g.F)}" y2="${sy(g.F)}" stroke="${css('--r')}" stroke-dasharray="4 3"/>`, U.vline(D.HALF, css('--y'), 'half', true), U.vline(e, css('--t'), '', false)] });
+    const spp = []; for (let x = 0; x < N; x++) if (tl.spr[x] != null) spp.push([x, tl.spr[x]]);
+    const sch = U.chart({ x: [0, D.TOT], y: [0, Math.max(6, Math.ceil(Math.max(...spp.map(p => p[1])) + 1))], h: 150, xl: 'game minute', yl: 'median NO spread ¢', layers: [U.path(spp, css('--y'), 2), U.vline(e, css('--t'), '', false)] });
+    // ladder at the scrubbed minute
+    const rows = tl.K.map((K, i) => [K, tl.nb[i][e], tl.na[i][e]]).filter(r => r[1] != null && r[2] != null).sort((a, b) => b[0] - a[0]);
+    const near = rows.length ? rows.reduce((b, r) => Math.abs(r[0] - D.K) < Math.abs(b[0] - D.K) ? r : b, rows[0]) : null;
+    const lad = U.table(['Strike K', 'NO bid', 'NO ask', 'Mid P(under)', 'Spread'], rows.map(r => { const t = `${r === near ? 'style="background:var(--p2)"' : ''}`; return [`<span ${t}>${r[0]}</span>`, r[1], r[2], pc((r[1] + r[2]) / 200, 0), r[2] - r[1]]; }));
+    const left = D.TOT - e, S = sc[e];
+    const gapNow = tl.I[e] != null && S != null && e > 0 ? ((tl.I[e] - S) / Math.max(left, .5)) / (S / e) - 1 : null;
+    return `<div class="box" style="border-color:var(--r)"><h5><span style="color:var(--r)">Order book through the game (private)</span><span class="mut">top-of-book NO bid / ask by strike, one column per game minute</span></h5><div class="chart">${svg}${U.legend([[css('--bl'), 'low P(under)'], [css('--r'), 'high P(under)'], [css('--d'), 'no two-sided quote']])}</div>
+      <div class="note">Source: the archive's Kalshi top-of-book ladder (about 1 Hz, receipt-stamped), sampled at the first two-sided quote within 60 s of each game minute. Depth beyond the best level is not in this source. The yellow line is the half; the white column is the scrub minute; the outlined row is the strike nearest K.</div></div>
+      <div class="box" style="border-color:var(--r)"><h5><span style="color:var(--r)">Market-implied total vs MACHINE through the game</span><span class="mut">minute ${e}${gapNow != null ? ' · market gap now ' + pc(gapNow, 0) : ''}</span></h5><div class="chart">${ich}${U.legend([[css('--bl'), 'market median (±1 sd band)'], [css('--g'), 'MACHINE E[final | score]'], [css('--r'), 'realised final']])}</div></div>
+      <div class="box" style="border-color:var(--r)"><h5><span style="color:var(--r)">Spread through the game</span></h5><div class="chart">${sch}</div></div>
+      <div class="box" style="border-color:var(--r)"><h5><span style="color:var(--r)">Ladder at game minute ${e}</span><span class="mut">${rows.length} strikes quoted · median I ${fx(tl.I[e])}</span></h5>${lad}<div class="note">Highlighted: strike nearest K. Assumed fills are not fills: a bid is not a fill and the ask costs the spread.</div></div>`; });
+
   // ----- cohort
   const gclust = (cs, f, fn) => cs.map(g => { const r = rows(g, f); return r.length ? { id: g.id, v: U.mean(r.map(x => fn(x, g))), n: r.length, w: r.length } : null; }).filter(Boolean);
   H.cohort.push(cs0 => {

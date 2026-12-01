@@ -3,8 +3,8 @@
 const GAP = (() => {
   const $ = id => document.getElementById(id);
   const A = { league: 'ncaab', meta: null, P: null, games: [], sel: null, tab: 'game', mark: 0, K: null, sort: ['d', -1], f: {}, ext: {} };
-  const H = { filters: [], pass: [], cols: [], dist: [], cdf: [], traj: [], side: [], cohort: [], findings: [], state: [] };
-  let MARKS = [null, 15, 10, 5, 2];                        // game-clock minutes left; null = the half (set per league in boot)
+  const H = { extra: [], filters: [], pass: [], cols: [], dist: [], cdf: [], traj: [], side: [], cohort: [], findings: [], state: [] };
+  let NSTEP = 20;                                          // scrub steps: 0 = the half, i = i minutes into the second half
   const fx = (x, n = 1) => x == null || !isFinite(x) ? '–' : (+x).toFixed(n);
   const pc = (x, n = 1) => x == null || !isFinite(x) ? '–' : (100 * x).toFixed(n) + '%';
   const sg = (x, n = 1) => x == null || !isFinite(x) ? '–' : (x > 0 ? '+' : '') + (+x).toFixed(n);
@@ -80,10 +80,10 @@ const GAP = (() => {
 
   // ---------- game view
   const byId = id => A.games.find(g => g.id === id);
-  function stateAt(g, mi) {                                // scoreboard state at the scrub mark
-    if (mi === 0) return { S: g.S, left: HALF, el: HALF, E: g.m.mu, gap: g.m.gap, n: null };
-    const c = g.m.cg[String(MARKS[mi])]; if (!c) return null;
-    return { S: c[0], left: MARKS[mi], el: TOT - MARKS[mi], E: c[1], gap: c[2], n: c[3] };
+  function stateAt(g, i) {                                 // scoreboard + MACHINE state i minutes into the second half (0 = the half)
+    if (i === 0) return { S: g.S, left: HALF, el: HALF, e: HALF, E: g.m.mu, gap: g.m.gap, n: null };
+    const left = TOT - HALF - i, c = g.m.cg[String(left)]; if (!c) return null;
+    return { S: c[0], left, el: TOT - left, e: TOT - left, E: c[1], gap: c[2], n: c[3] };
   }
   function gameView(g) {
     const st = stateAt(g, A.mark) || stateAt(g, 0), m = g.m;
@@ -103,18 +103,19 @@ const GAP = (() => {
     const cdf = chart({ x: ctx.x, y: [0, 1], layers: c2.layers, xl: 'total line K (total points)', yf: v => (100 * v).toFixed(0) + '%', h: 220 });
     // trajectory
     const tr = { g, series: [], legend: [[css('--g'), 'MACHINE E[final | score at that time]'], [css('--y'), `pace-only (score ÷ elapsed × ${TOT})`], [css('--r'), 'realised final']] };
-    const mp = [], pp = []; MARKS.forEach((_, i) => { const s = stateAt(g, i); if (s) { const x = TOT - s.left; mp.push([x, s.E]); pp.push([x, s.S / s.el * TOT]); } });
-    tr.layers = [path(mp, css('--g'), 2.4), dots(mp, css('--g'), 3.5), path(pp, css('--y'), 1.8, true), dots(pp, css('--y'), 2.5), (sx, sy, G) => `<line x1="${G.m.l}" x2="${G.W - G.m.r}" y1="${sy(g.F)}" y2="${sy(g.F)}" stroke="${css('--r')}" stroke-dasharray="4 3"/>`];
-    H.traj.forEach(h => h(tr));
+    const mp = [], pp = []; for (let i = 0; i < NSTEP; i++) { const s = stateAt(g, i); if (s) { mp.push([s.e, s.E]); pp.push([s.e, s.S / s.el * TOT]); } }
+    tr.layers = [path(mp, css('--g'), 2.4), path(pp, css('--y'), 1.8, true), vline(st.e, css('--t'), '', true), (sx, sy, G) => `<line x1="${G.m.l}" x2="${G.W - G.m.r}" y1="${sy(g.F)}" y2="${sy(g.F)}" stroke="${css('--r')}" stroke-dasharray="4 3"/>`];
+    H.traj.forEach(h => h(tr, st));
     const all = tr.layers.length; const ys = mp.concat(pp).map(p => p[1]).concat([g.F]).concat(tr.extraY || []);
-    const traj = chart({ x: [HALF - 1, TOT - 1], y: [Math.floor(Math.min(...ys) - 4), Math.ceil(Math.max(...ys) + 4)], layers: tr.layers, xt: [HALF, HALF + (TOT - HALF) * .3, HALF + (TOT - HALF) * .6, HALF + (TOT - HALF) * .85, TOT - 2].map(Math.round), xf: v => (TOT - v) + ' left', xl: 'game clock', h: 230, yl: 'final total' });
-    const scrub = `<div class="pad"><div class="note" style="margin:2px 0 4px">Scrub the state: ${MARKS.map((x, i) => `<b class="${i === A.mark ? '' : 'mut'}">${x == null ? 'half' : x + ' left'}</b>`).join(' · ')}</div><input type="range" id="scrub" min="0" max="4" value="${A.mark}"></div>`;
+    const traj = chart({ x: [HALF - 1, TOT - 1], y: [Math.floor(Math.min(...ys) - 4), Math.ceil(Math.max(...ys) + 4)], layers: tr.layers, xt: [HALF, HALF + (TOT - HALF) * .25, HALF + (TOT - HALF) * .5, HALF + (TOT - HALF) * .75, TOT - 1].map(Math.round), xf: v => (TOT - v) + ' left', xl: 'game clock', h: 230, yl: 'final total' });
+    const scrub = `<div class="pad"><div class="note" style="margin:2px 0 4px">Scrub the game clock: <b>${A.mark === 0 ? 'the half' : (HALF + A.mark) + ' min elapsed · ' + (TOT - HALF - A.mark) + ' left'}</b></div><input type="range" id="scrub" min="0" max="${NSTEP - 1}" value="${A.mark}"></div>`;
     const pk = `<div class="pad"><div class="note" style="margin:6px 0 2px">Total line K = <b id="kv">${A.K}</b> · MACHINE P(under K) <b>${pc(pUnder(g, A.K), 1)}</b>${H.cdf.length ? '' : ''} <span id="kext"></span></div><input type="range" id="kslide" min="${Math.round(ctx.x[0]) + .5}" max="${Math.round(ctx.x[1]) + .5}" step="1" value="${A.K}"></div>`;
     return `<div class="box"><h5><span>Final total: MACHINE from the halftime state</span><span class="mut">${g.id} · ${g.d}</span></h5><div class="chart">${dist}${legend(ctx.legend)}</div>${pk}</div>
       <div class="box"><h5><span>P(under K) by total line</span></h5><div class="chart">${cdf}${legend(c2.legend)}</div></div>
       <div class="box"><h5><span>Through the second half</span><span class="mut">state at ${A.mark === 0 ? 'the half' : st.left + ' min left'}: score ${st.S}${st.n ? ' · ' + st.n + ' MACHINE paths conditioned' : ''}</span></h5>${scrub}<div class="chart">${traj}${legend(tr.legend)}</div>
-      <div class="note">MACHINE's expectation at a mark is conditioned on the realised total score at that time using the simulated paths whose total score was within a few points (±3 to ±12) — a kernel regression on the model's own paths, not a re-run from a recorded foul state.</div></div>`;
+      <div class="note">MACHINE's expectation at a minute is conditioned on the realised total score at that time using the simulated paths whose total score was within a few points (±3 to ±12) — a kernel regression on the model's own paths, not a re-run from a recorded foul state.</div></div>${extraBoxes(g)}`;
   }
+  const extraBoxes = g => H.extra.map(f => f(g, A.mark, { HALF, TOT, NSTEP, K: A.K })).join('');
   function rulesBox(g) {
     const t = g.m.tr, kind = a => { const s = a[0] + a[1] + a[2]; return s ? `${fx(a[0], 1)} / ${fx(a[1], 1)} / ${fx(a[2], 1)}` : '–'; };
     return `<div class="box"><h5><span>Rules context (${A.meta.rules_text.name})</span></h5>
@@ -186,7 +187,7 @@ const GAP = (() => {
     try { A.P = await get(`data/${A.league}/pack_public.json`); if (lay === 'private') A.M = await get(`data/${A.league}/pack_private.json`); }
     catch (e) { $('view').innerHTML = `<div class="pad"><div class="callout r">Could not load the data pack (${e.message}). Serve this folder with serve.py (file:// cannot fetch).</div></div>`; return; }
     A.layer = lay; A.games = A.P.games; A.meta = A.P.meta; A.dates = dates(); A.f = defaults();
-    MARKS = [null, ...A.meta.marks]; LO = A.meta.pmf_lo; HALF = A.meta.half_min; TOT = A.meta.total_min; GAP.marks = A.meta.marks;
+    LO = A.meta.pmf_lo; HALF = A.meta.half_min; TOT = A.meta.total_min; NSTEP = TOT - HALF; GAP.marks = A.meta.marks;
     $('title').textContent = `${A.meta.league_label} halftime pace gap · STRYKE / MACHINE`;
     $('leagues').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.l === A.league); b.onclick = () => { try { localStorage.setItem('gap-league', b.dataset.l); } catch (e) { } const u = new URL(location.href); u.searchParams.set('league', b.dataset.l); location.href = u.toString(); }; });
     $('layertag').textContent = lay === 'private' ? 'PRIVATE · market layer on' : 'PUBLIC · model + ESPN only'; $('layertag').className = 'tag ' + (lay === 'private' ? 'red' : 'ok');
@@ -199,5 +200,5 @@ const GAP = (() => {
     try { const t = localStorage.getItem('gap-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) { }
     renderFilters(); redraw(); window.GAP_STATE = A;
   }
-  return { boot, A, hooks: H, ext: {}, util: { $, fx, pc, sg, cls, ci, mean, chart, path, dots, vline, css, legend, table, scatter, pUnder, byId, MARKS, stateAt, cohort, redraw, renderFilters } };
+  return { boot, A, hooks: H, ext: {}, util: { $, fx, pc, sg, cls, ci, mean, chart, path, dots, vline, css, legend, table, scatter, pUnder, byId, stateAt, dims: () => ({ HALF, TOT, NSTEP }), cohort, redraw, renderFilters } };
 })();

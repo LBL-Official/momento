@@ -13,7 +13,7 @@ python3 serve.py private            # http://127.0.0.1:3791  (company-only, red 
 python3 build.py public && python3 serve.py public --port 3792   # http://127.0.0.1:3792  (model + ESPN only)
 ```
 
-Leagues: `ncaab` and `nba`. NBA extras: `nba_states.py` (halftime states from the NBA play-by-play mirror, regular seasons 2025-26 and 2026-27) and `nba_fetch_market.py` (PRIVATE: Kalshi KXNBATOTAL 1-minute candle closes via public GETs; candle closes are not the book).
+Leagues: `ncaab` and `nba`. NBA extras: `nba_states.py` (halftime states from the NBA play-by-play mirror, regular seasons 2025-26 and 2026-27) and `nba_tape.py` (PRIVATE: the archive's tick-level KXNBATOTAL top-of-book from S3 `normalized/topbook`, `plan` / `pull` / `build`; owner-approved read of about 19 GB, about $1.70 egress, 2026-12-01) and `ncaab_tape.py` (PRIVATE: the NCAAB ladder timeline from the momento-replay game packs) .
 
 Tests: `uv run --python 3.12 --with pytest --with numpy --with pandas --with pyarrow --with pyyaml python -m pytest tests -q`
 
@@ -66,4 +66,4 @@ HTTP-Basic pattern of `replay/deploy/hetzner`); (4) the public pack redistribute
 - **Rules:** a provisional NBA `ConfigRules` (4 x 12 min, 24 s clock, penalty from the 5th team foul per quarter, fouls reset each quarter and each OT). Not a canonical rules engine; the last-two-minutes penalty rule and OT foul carry are not modelled.
 - **MACHINE:** the NCAAB v0 kernel with NBA rules and PIT-estimated rates. It is NOT the STRYKE-driven NBA MACHINE (that needs STRYKE live inference, which is not ready), so it does not use players, lineups or rotations.
 - **Split:** DEV = 2025-26 regular season (config chosen on every 3rd game), EVAL = 2026-27 regular season through 2026-11-11 (the local play-by-play stops there). Market comparison exists only for 2026-27 games whose ladder was fetched.
-- **Market layer:** one-minute candle closes (bid / ask) two minutes into the halftime break, not the order book; the NCAAB layer uses the notebook's frozen ladder files.
+- **Market layer (both leagues, order book):** the archive's top-of-book NO bid / ask by strike, sampled at the first two-sided quote within 60 s of every game minute (NCAAB from the replay packs, ~1 Hz; NBA from the S3 topbook ticks), kept as a per-game timeline: ladder heat-strip, implied total with band, spread, ladder at the scrubbed minute. Depth beyond the best level is not in these sources. The NCAAB half-time ladder used for the fill P&L is still the study's frozen panel.

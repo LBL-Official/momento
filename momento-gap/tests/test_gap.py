@@ -81,7 +81,7 @@ def test_public_pack_has_no_market_fields(league):
         pytest.skip("pack not built")
     pack = json.loads(f.read_text())
     assert pack["meta"]["layer"] == "public" and pack["meta"]["league"] == league and len(pack["games"]) > 700
-    allowed_game = {"id", "d", "sp", "S", "mg", "hs", "poss", "fga", "fta", "ftm", "tpa", "tpm", "fh", "fa", "ppa", "xpa", "lk", "F", "ot", "m", "pri"}
+    allowed_game = {"id", "d", "sp", "S", "mg", "hs", "poss", "fga", "fta", "ftm", "tpa", "tpm", "fh", "fa", "ppa", "xpa", "lk", "F", "ot", "m", "pri", "sc"}
     for g in pack["games"][:50]:
         assert set(g) <= allowed_game, set(g) - allowed_game
     text = json.dumps(pack).lower()
@@ -173,3 +173,28 @@ def test_nba_prior_is_point_in_time():
     pr = L.league_prior(G, d, "nba")
     G2 = G.copy(); G2.loc[G2.date >= d, ["tpm", "ftm"]] *= 3
     assert L.league_prior(G2, d, "nba")["p3"] == pr["p3"]
+
+
+# ------------------------------------------------------------------ order-book granularity and the public score / model path
+@pytest.mark.skipif(not all(p.exists() for p in PRIVATE_PACKS.values()), reason="private packs not built on this machine")
+@pytest.mark.parametrize("league,n", [("ncaab", 41), ("nba", 49)])
+def test_private_pack_has_orderbook_timeline(league, n):
+    m = json.loads(PRIVATE_PACKS[league].read_text())["market"]
+    tl = [v["tl"] for v in m.values() if v.get("tl")]
+    assert len(tl) > (700 if league == "ncaab" else 100)
+    t = tl[0]
+    assert len(t["I"]) == n and len(t["nb"][0]) == n and len(t["nb"]) == len(t["K"]) == len(t["na"]) >= 5
+    for v in list(m.values())[:100]:                                           # the half ladder is two-sided, NO ask above NO bid
+        for K, nb, na, *_ in v["lad"]:
+            assert 0 <= nb < na <= 100
+
+
+@pytest.mark.parametrize("league", LEAGUES)
+def test_public_pack_has_scores_and_full_model_path(league):
+    f = L.HERE / f"export/pack_public_{league}.json"
+    if not f.exists():
+        pytest.skip("pack not built")
+    pack = json.loads(f.read_text()); tm, hm = pack["meta"]["total_min"], pack["meta"]["half_min"]
+    g = pack["games"][len(pack["games"]) // 2]
+    assert len(g["sc"]) == tm + 1 and g["sc"][-1] == g["F"] - (0 if not g["ot"] else 0) or g["ot"]
+    assert len(g["m"]["cg"]) >= (tm - hm) - 3                                    # MACHINE E[final | score] at (almost) every minute of the 2nd half

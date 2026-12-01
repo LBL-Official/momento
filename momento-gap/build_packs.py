@@ -62,6 +62,7 @@ def market_ncaab(G):
     GP = pd.read_parquet(L.NB / "data/gap_paths_1h.parquet").set_index("espn_id")
     E = E.merge(EM[["espn_id", "ticker", "bid_L15", "bid_L10", "bid_L5", "bid_L2"]], on=["espn_id", "ticker"], how="left")
     ms = L.LEAGUES["ncaab"]["marks"]
+    TL = json.loads((L.ARCHIVE / "private/ncaab_tl.json").read_text())
     nz = lambda v: None if pd.isna(v) else float(v)
     out = {}
     for _, g in G.iterrows():
@@ -69,76 +70,17 @@ def market_ncaab(G):
         gp = GP.loc[g.espn_id] if g.espn_id in GP.index else None
         out[g.espn_id] = dict(ev=str(g.event).replace("KXNCAAMBTOTAL-", ""), I=r(g.I, 2), sd=r(g.mkt_sd, 2), pre=r(g.pre_total, 1), g=r(g.gap, 4), spr=r(g.spread_med, 1), band=g.band,
                               lad=[[float(e.strike), int(e.no_bid), int(e.no_ask), int(e.no_wins), r(e.pnl_settle_c, 2), r(e.fee_in_c, 2)] + [nz(getattr(e, f"bid_L{m}")) for m in ms] for e in ent.itertuples()],
-                              gp=None if gp is None else {m: [r(gp[f"S_L{m}"], 0), r(gp[f"I_L{m}"], 2), r(gp[f"gap_L{m}"], 4)] for m in ms})
+                              gp=None if gp is None else {m: [r(gp[f"S_L{m}"], 0), r(gp[f"I_L{m}"], 2), r(gp[f"gap_L{m}"], 4)] for m in ms},
+                              tl=TL.get(str(g.event).replace("KXNCAAMBTOTAL-", "")))
     return out
-
-
-def _quote_at(c, t):
-    """First candle at/after t with both sides quoted (within 5 minutes), else None."""
-    for ts, yb, ya in c:
-        if ts >= t and yb is not None and ya is not None and ts - t <= 300:
-            return yb, ya
-    return None
-
-
-def _median_sd(Ks, pover):
-    """Market-implied median (p_over = 0.5) and sd ((K at p=.16 - K at p=.84)/2) from the ladder mids, linear interpolation on a monotone-fixed curve."""
-    o = np.argsort(Ks); K = np.array(Ks)[o]; p = np.minimum.accumulate(np.array(pover)[o])
-    def at(q):
-        for i in range(len(K) - 1):
-            if p[i] >= q >= p[i + 1] and p[i] > p[i + 1]:
-                return K[i] + (p[i] - q) / (p[i] - p[i + 1]) * (K[i + 1] - K[i])
-        return float("nan")
-    I = at(0.5); k16, k84 = at(0.16), at(0.84)
-    return I, ((k16 - k84) / 2 if np.isfinite(k16) and np.isfinite(k84) else float("nan"))
 
 
 def market_nba(G):
-    """Private market records from Kalshi KXNBATOTAL 1-minute candle closes (public GETs, ~/MomentoArchive/gap/nba_candles). Candle closes are NOT the book."""
-    import gzip
-    ms = L.LEAGUES["nba"]["marks"]; tm = L.LEAGUES["nba"]["total_min"]
-    out = {}
-    for _, g in G[G.season == "2026-27"].iterrows():
-        f = L.ARCHIVE / "nba_candles" / f"{g.espn_id}.json.gz"
-        if not f.exists():
-            continue
-        d = json.load(gzip.open(f)); th = d["t_half"] + 120
-        q = {}
-        for t, m in d["markets"].items():
-            qq = _quote_at(m["c"], th)
-            if qq and m["strike"] is not None and m["result"] in ("yes", "no"):
-                q[t] = (float(m["strike"]), qq[0], qq[1], int(m["result"] == "no"), m["c"])
-        if len(q) < 4:
-            continue
-        Ks = [v[0] for v in q.values()]; po = [(v[1] + v[2]) / 2 for v in q.values()]
-        I, sd = _median_sd(Ks, po)
-        if not np.isfinite(I):
-            continue
-        lad, gp = [], {}
-        mq = {}
-        for m in ms:
-            tl = g[f"t_L{m}"]
-            if pd.isna(tl):
-                continue
-            ks, ps, bids = [], [], {}
-            for t, v in q.items():
-                qq = _quote_at(v[4], tl)
-                if qq:
-                    ks.append(v[0]); ps.append((qq[0] + qq[1]) / 2); bids[t] = round(100 * (1 - qq[1]), 1)
-            Im = _median_sd(ks, ps)[0] if len(ks) >= 4 else float("nan")
-            S = g[f"S_L{m}"]
-            if np.isfinite(Im) and pd.notna(S):
-                gp[m] = [r(S, 0), r(Im, 2), r((((Im - S) / m) / (S / (tm - m)) - 1), 4)]
-            mq[m] = bids
-        for t, v in sorted(q.items(), key=lambda kv: kv[1][0]):
-            nb, na = int(round(100 * (1 - v[2]))), int(round(100 * (1 - v[1])))
-            if nb < 1 or na > 99 or na <= nb - 1:
-                pass
-            fee = fee_c(nb / 100)
-            lad.append([v[0], nb, na, v[3], r(100 * v[3] - nb - fee, 2), r(fee, 2)] + [mq.get(m, {}).get(t) for m in ms])
-        spr = float(np.median([x[2] - x[1] for x in lad]))
-        out[g.espn_id] = dict(ev=d["event"].replace("KXNBATOTAL-", ""), I=r(I, 2), sd=r(sd, 2), pre=None, g=r(I / g.H1 - 2, 4), spr=r(spr, 1), band="", lad=lad, gp=gp or None)
-    return out
+    """Private NBA market records from the ORDER-BOOK timeline built by nba_tape.py (private/nba_tl.json); empty until that has been run."""
+    f = L.ARCHIVE / "private/nba_tl.json"
+    if not f.exists():
+        return {}
+    return json.loads(f.read_text())
 
 
 def main(league):
@@ -149,6 +91,7 @@ def main(league):
     cfg, runs = run["cfg"], {x["espn_id"]: x for x in run["runs"]}
     gj = json.loads((L.ARCHIVE / f"grid_{league}.json").read_text())
     ms = C["marks"]
+    SC = json.loads((L.ARCHIVE / ("ncaab_scores.json" if league == "ncaab" else "nba_scores.json")).read_text())
     mk = market_ncaab(G) if league == "ncaab" else market_nba(G)
     sdref = 10.0 if league == "ncaab" else 15.0
 
@@ -173,7 +116,7 @@ def main(league):
                           cf=[r(mr["common_fouls"]["home"], 2), r(mr["common_fouls"]["away"], 2)], gap=r(mu / g.H1 - 2, 4),
                           cg={str(k): [v["S"], r(v["E"], 2), r(v["gap"], 4), v["n"]] for k, v in mr["cond"].items()},
                           inp={k: r(v, 4) for k, v in mr["inp"].items() if k in ("p2", "p3", "ftp", "q3", "ft_share", "tov", "por")}),
-                   pri=mr["prior"])
+                   pri=mr["prior"], sc=SC.get(str(g.event).replace("KXNCAAMBTOTAL-", "") if league == "ncaab" else g.espn_id))
         pub.append(rec)
         k = priv.get(g.espn_id)
         I = k["I"] if k else float("nan"); msd = (k["sd"] if k and k["sd"] is not None else float("nan"))

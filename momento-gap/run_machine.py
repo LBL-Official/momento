@@ -101,11 +101,20 @@ def final(league):
     print(len(rs), "games")
 
 
+SC = None
+
+
 def marks_S(r):
-    ms = CFG["marks"]
-    if LEAGUE == "ncaab":
-        return {m: float(GP.loc[r.espn_id][f"S_L{m}"]) for m in ms} if r.espn_id in GP.index else {}
-    return {m: float(r[f"S_L{m}"]) for m in ms if pd.notna(r[f"S_L{m}"])}
+    """Realised total score at every whole game minute left (1 .. total-half-1), from the per-minute score files (ESPN / NBA play-by-play only)."""
+    global SC
+    tm, hm = CFG["total_min"], CFG["half_min"]
+    if SC is None:
+        SC = json.loads((L.ARCHIVE / ("ncaab_scores.json" if LEAGUE == "ncaab" else "nba_scores.json")).read_text())
+    key = str(r.event).replace("KXNCAAMBTOTAL-", "") if LEAGUE == "ncaab" else r.espn_id
+    arr = SC.get(key)
+    if arr is None:
+        return {}
+    return {m: float(arr[tm - m]) for m in range(1, tm - hm) if arr[tm - m] is not None}
 
 
 def full(args):

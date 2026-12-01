@@ -10,6 +10,7 @@ import numpy as np, pandas as pd
 
 RAW = os.path.expanduser("~/MomentoArchive/rotations/data/raw")
 OUT = os.path.expanduser("~/MomentoArchive/gap/nba_states.parquet")
+SCORES = os.path.expanduser("~/MomentoArchive/gap/nba_scores.json")      # {game id: total score after the last action at or before game minute 0..48} (public-safe)
 MARKS = [18, 12, 6, 2]
 
 
@@ -32,6 +33,8 @@ def game_row(season, gid):
     t_half = None
     marks = {}
     mt = {}
+    byminute = [0] * 49
+    tgrid = [None] * 49
     ot = max(a["period"] for a in acts) > 4
     prev = (0, 0)
     for a in acts:
@@ -60,6 +63,10 @@ def game_row(season, gid):
         # marks: minutes left in regulation -> (period, clock) boundary; the score of the last action at or before it
         if p <= 4 and c is not None:
             el = 720 * (p - 1) + (720 - c)
+            ta = datetime.fromisoformat(a['timeActual'].replace('Z', '+00:00')).timestamp() if a.get('timeActual') else None
+            for e_ in range(int(np.ceil(el / 60.0)), 49):
+                byminute[e_] = sh + sa
+                tgrid[e_] = ta
             for m in MARKS:
                 if el <= 2880 - 60 * m:
                     marks[m] = (sh, sa)
@@ -73,6 +80,8 @@ def game_row(season, gid):
         return None
     r = dict(id=gid, season=season, date=box["gameEt"][:10], home=home, away=away, H1=H[0] + H[1], h1_home=H[0], h1_away=H[1], margin=H[0] - H[1],
              q1h=q[1][0], q1a=q[1][1], q2h=q[2][0], q2a=q[2][1], final_total=hs + as_, ot=bool(ot), t_half=t_half, **st)
+    r['_sc'] = byminute
+    r['_tg'] = tgrid
     for m in MARKS:
         s = marks.get(m)
         r[f"S_L{m}"] = None if s is None else s[0] + s[1]
@@ -90,6 +99,10 @@ def main():
             except Exception as e:
                 print("skip", gid, e); continue
             if r: rows.append(r)
+    sc = {r_['id']: r_.pop('_sc') for r_ in rows}
+    tg = {r_['id']: r_.pop('_tg') for r_ in rows}
+    json.dump(tg, open(os.path.expanduser('~/MomentoArchive/gap/nba_tgrid.json'), 'w'), separators=(',', ':'))
+    json.dump(sc, open(SCORES, 'w'), separators=(',', ':'))
     D = pd.DataFrame(rows).sort_values(["date", "id"]).reset_index(drop=True)
     D["poss"] = D.fga - D.oreb + D.tov + 0.44 * D.fta
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
