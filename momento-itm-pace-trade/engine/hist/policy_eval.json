@@ -1,0 +1,625 @@
+{
+ "scope": {
+  "rows": 59093,
+  "states": 7404,
+  "games": 827,
+  "dates": [
+   "2026-11-03",
+   "2026-11-23"
+  ],
+  "panels": {
+   "TVTO": 27162,
+   "PRIMARY": 7954,
+   "HALF": 7306,
+   "C12": 7115,
+   "C8": 5811,
+   "C4": 3745
+  },
+  "with_pregame_total": 1.0,
+  "note": "models = P5 2024-26 history, never fitted on this panel; DEV+EVAL both used (EVAL already spent by earlier studies); 11-25+ forward holdout untouched; top-of-book prices only"
+ },
+ "accuracy_all_eligible_strikes": {
+  "all": {
+   "rows": 59093,
+   "games": 827,
+   "p_mkt": {
+    "logloss": 0.42874835787539245,
+    "brier": 0.13779819860220333
+   },
+   "p_house": {
+    "logloss": 0.43333500081394816,
+    "brier": 0.13978693520760904,
+    "dlogloss_vs_market": 0.004586642938555711,
+    "dlogloss_ci95": [
+     -0.0011493849842800481,
+     0.011953258564226498
+    ]
+   },
+   "p_hist": {
+    "logloss": 0.4415886060275872,
+    "brier": 0.14236736965579627,
+    "dlogloss_vs_market": 0.012840248152194759,
+    "dlogloss_ci95": [
+     0.006278403991475389,
+     0.020483202225810973
+    ]
+   }
+  },
+  "HALF": {
+   "rows": 7306,
+   "games": 807,
+   "p_mkt": {
+    "logloss": 0.4733433019534642,
+    "brier": 0.15536343416370108
+   },
+   "p_house": {
+    "logloss": 0.47580807687562937,
+    "brier": 0.1565614546676866,
+    "dlogloss_vs_market": 0.002464774922165125,
+    "dlogloss_ci95": [
+     -0.0035970076879300547,
+     0.009079778935920657
+    ]
+   },
+   "p_hist": {
+    "logloss": 0.4826971447711195,
+    "brier": 0.15841553101854333,
+    "dlogloss_vs_market": 0.009353842817655337,
+    "dlogloss_ci95": [
+     0.0006161659979671938,
+     0.019089511066708018
+    ]
+   }
+  },
+  "PRIMARY": {
+   "rows": 7954,
+   "games": 795,
+   "p_mkt": {
+    "logloss": 0.42438858723808337,
+    "brier": 0.13626361579079707
+   },
+   "p_house": {
+    "logloss": 0.43501273218553965,
+    "brier": 0.13893034485344127,
+    "dlogloss_vs_market": 0.010624144947456346,
+    "dlogloss_ci95": [
+     -0.002167648694146787,
+     0.022423217696056624
+    ]
+   },
+   "p_hist": {
+    "logloss": 0.43984160712572395,
+    "brier": 0.14068581456085388,
+    "dlogloss_vs_market": 0.015453019887640595,
+    "dlogloss_ci95": [
+     0.0031125023317966163,
+     0.028612244436069436
+    ]
+   }
+  },
+  "with pregame total": {
+   "rows": 59093,
+   "games": 827,
+   "p_mkt": {
+    "logloss": 0.42874835787539245,
+    "brier": 0.13779819860220333
+   },
+   "p_house": {
+    "logloss": 0.43333500081394816,
+    "brier": 0.13978693520760904,
+    "dlogloss_vs_market": 0.004586642938555711,
+    "dlogloss_ci95": [
+     0.0002337014402788241,
+     0.009823963942119967
+    ]
+   },
+   "p_hist": {
+    "logloss": 0.4415886060275872,
+    "brier": 0.14236736965579627,
+    "dlogloss_vs_market": 0.012840248152194759,
+    "dlogloss_ci95": [
+     0.007070000146458092,
+     0.01972454947324097
+    ]
+   }
+  }
+ },
+ "calibration_all_eligible_strikes": {
+  "p_mkt": [
+   {
+    "bin": "[0.0, 0.1)",
+    "n": 8887,
+    "pred": 0.05656745808484303,
+    "realized": 0.042759086305839994,
+    "games": 760
+   },
+   {
+    "bin": "[0.1, 0.25)",
+    "n": 7354,
+    "pred": 0.17047457166168073,
+    "realized": 0.16412836551536578,
+    "games": 782
+   },
+   {
+    "bin": "[0.25, 0.4)",
+    "n": 6247,
+    "pred": 0.3232247478789819,
+    "realized": 0.31022890987674084,
+    "games": 802
+   },
+   {
+    "bin": "[0.4, 0.6)",
+    "n": 9041,
+    "pred": 0.4994762747483686,
+    "realized": 0.49485676363234155,
+    "games": 824
+   },
+   {
+    "bin": "[0.6, 0.75)",
+    "n": 7281,
+    "pred": 0.6740207389094904,
+    "realized": 0.6786155747836835,
+    "games": 806
+   },
+   {
+    "bin": "[0.75, 0.9)",
+    "n": 10454,
+    "pred": 0.8320843696192846,
+    "realized": 0.8605318538358523,
+    "games": 794
+   },
+   {
+    "bin": "[0.9, 1.0)",
+    "n": 9829,
+    "pred": 0.9340238071014346,
+    "realized": 0.955641469121986,
+    "games": 739
+   }
+  ],
+  "p_house": [
+   {
+    "bin": "[0.0, 0.1)",
+    "n": 9015,
+    "pred": 0.03972632099979089,
+    "realized": 0.04459234608985025,
+    "games": 772
+   },
+   {
+    "bin": "[0.1, 0.25)",
+    "n": 6834,
+    "pred": 0.1702897441281196,
+    "realized": 0.16286215978928886,
+    "games": 785
+   },
+   {
+    "bin": "[0.25, 0.4)",
+    "n": 6120,
+    "pred": 0.32588117634129965,
+    "realized": 0.30800653594771243,
+    "games": 804
+   },
+   {
+    "bin": "[0.4, 0.6)",
+    "n": 8999,
+    "pred": 0.5003915853146778,
+    "realized": 0.4846094010445605,
+    "games": 824
+   },
+   {
+    "bin": "[0.6, 0.75)",
+    "n": 7107,
+    "pred": 0.6771535639930513,
+    "realized": 0.6658224285915295,
+    "games": 806
+   },
+   {
+    "bin": "[0.75, 0.9)",
+    "n": 11215,
+    "pred": 0.8363687279137789,
+    "realized": 0.8465448060633081,
+    "games": 791
+   },
+   {
+    "bin": "[0.9, 1.0)",
+    "n": 9803,
+    "pred": 0.9433256901125555,
+    "realized": 0.9529735795164745,
+    "games": 746
+   }
+  ],
+  "p_hist": [
+   {
+    "bin": "[0.0, 0.1)",
+    "n": 9738,
+    "pred": 0.03936893167602378,
+    "realized": 0.054528650646950096,
+    "games": 779
+   },
+   {
+    "bin": "[0.1, 0.25)",
+    "n": 6998,
+    "pred": 0.16980100244003668,
+    "realized": 0.18205201486138897,
+    "games": 791
+   },
+   {
+    "bin": "[0.25, 0.4)",
+    "n": 6177,
+    "pred": 0.32607442416785015,
+    "realized": 0.3328476606767039,
+    "games": 803
+   },
+   {
+    "bin": "[0.4, 0.6)",
+    "n": 8916,
+    "pred": 0.5006017433837552,
+    "realized": 0.5066173171825931,
+    "games": 823
+   },
+   {
+    "bin": "[0.6, 0.75)",
+    "n": 6930,
+    "pred": 0.6759068064555953,
+    "realized": 0.6836940836940837,
+    "games": 799
+   },
+   {
+    "bin": "[0.75, 0.9)",
+    "n": 10838,
+    "pred": 0.8352501117866721,
+    "realized": 0.8467429415021221,
+    "games": 787
+   },
+   {
+    "bin": "[0.9, 1.0)",
+    "n": 9496,
+    "pred": 0.9436722152636633,
+    "realized": 0.951558550968829,
+    "games": 751
+   }
+  ]
+ },
+ "selected_policy_economics": {
+  "house v0 >= +1.25c | all states": {
+   "states": 7404,
+   "picks": 3938,
+   "coverage": 0.5318746623446785,
+   "unique_games": 771,
+   "net_c_per_pick": 0.46348908075165113,
+   "net_c_per_state_incl_passes": 0.2465180983252299,
+   "ci95_per_state": [
+    -0.839679241244221,
+    1.3719825830229342
+   ],
+   "win_rate": 0.5523108176739462,
+   "avg_displayed_edge_c": 6.8906351226269145,
+   "median_quote_age_s": 2.927598357,
+   "worst_pick_c": -97.21,
+   "losing_share": 0.4476891823260538
+  },
+  "house v0 >= +1.25c | one decision per game (HALF)": {
+   "states": 807,
+   "picks": 290,
+   "coverage": 0.3593556381660471,
+   "unique_games": 290,
+   "net_c_per_pick": -1.503551724137931,
+   "net_c_per_state_incl_passes": -0.5403097893432466,
+   "ci95_per_state": [
+    -2.0052734925007654,
+    0.7688971454914935
+   ],
+   "win_rate": 0.5758620689655173,
+   "avg_displayed_edge_c": 4.4153005997280665,
+   "median_quote_age_s": 4.8924652925,
+   "worst_pick_c": -95.34,
+   "losing_share": 0.4241379310344828
+  },
+  "house v0 >= +1.25c | one decision per game (PRIMARY)": {
+   "states": 795,
+   "picks": 395,
+   "coverage": 0.4968553459119497,
+   "unique_games": 395,
+   "net_c_per_pick": -0.7209113924050619,
+   "net_c_per_state_incl_passes": -0.3581886792452823,
+   "ci95_per_state": [
+    -1.8288436234817809,
+    1.1910602832795938
+   ],
+   "win_rate": 0.5772151898734177,
+   "avg_displayed_edge_c": 5.517335278612663,
+   "median_quote_age_s": 1.408352464,
+   "worst_pick_c": -92.52,
+   "losing_share": 0.42278481012658226
+  },
+  "historical baseline >= +1.25c | all states": {
+   "states": 7404,
+   "picks": 3525,
+   "coverage": 0.4760940032414911,
+   "unique_games": 730,
+   "net_c_per_pick": 0.8407773049645396,
+   "net_c_per_state_incl_passes": 0.40028903295515966,
+   "ci95_per_state": [
+    -0.5449887851881744,
+    1.4635617783782786
+   ],
+   "win_rate": 0.5597163120567376,
+   "avg_displayed_edge_c": 8.394513188822037,
+   "median_quote_age_s": 3.097101931,
+   "worst_pick_c": -96.27,
+   "losing_share": 0.4402836879432624
+  },
+  "historical baseline >= +1.25c | one decision per game (HALF)": {
+   "states": 807,
+   "picks": 287,
+   "coverage": 0.355638166047088,
+   "unique_games": 287,
+   "net_c_per_pick": 2.2577351916376314,
+   "net_c_per_state_incl_passes": 0.802936802973978,
+   "ci95_per_state": [
+    -0.5517761071367072,
+    2.1359358626678757
+   ],
+   "win_rate": 0.5331010452961672,
+   "avg_displayed_edge_c": 6.636608189466978,
+   "median_quote_age_s": 4.298105586,
+   "worst_pick_c": -95.34,
+   "losing_share": 0.46689895470383275
+  },
+  "historical baseline >= +1.25c | one decision per game (PRIMARY)": {
+   "states": 795,
+   "picks": 314,
+   "coverage": 0.3949685534591195,
+   "unique_games": 314,
+   "net_c_per_pick": 0.5679936305732483,
+   "net_c_per_state_incl_passes": 0.2243396226415094,
+   "ci95_per_state": [
+    -1.3035925206712635,
+    1.3978619745364491
+   ],
+   "win_rate": 0.5636942675159236,
+   "avg_displayed_edge_c": 6.5001148149094545,
+   "median_quote_age_s": 1.6727748935000002,
+   "worst_pick_c": -96.27,
+   "losing_share": 0.43630573248407645
+  },
+  "both models >= +1.25c | all states": {
+   "states": 7404,
+   "picks": 2870,
+   "coverage": 0.3876283090221502,
+   "unique_games": 681,
+   "net_c_per_pick": 0.8747456445993033,
+   "net_c_per_state_incl_passes": 0.3390761750405187,
+   "ci95_per_state": [
+    -0.5963464268331085,
+    1.2593381945894473
+   ],
+   "win_rate": 0.5829268292682926,
+   "avg_displayed_edge_c": 6.265635993038761,
+   "median_quote_age_s": 3.1305452555,
+   "worst_pick_c": -96.27,
+   "losing_share": 0.4170731707317073
+  },
+  "both models >= +1.25c | one decision per game (HALF)": {
+   "states": 807,
+   "picks": 222,
+   "coverage": 0.275092936802974,
+   "unique_games": 222,
+   "net_c_per_pick": -3.8971621621621613,
+   "net_c_per_state_incl_passes": -1.0720817843866168,
+   "ci95_per_state": [
+    -2.206001497005988,
+    0.2858449098323856
+   ],
+   "win_rate": 0.5765765765765766,
+   "avg_displayed_edge_c": 4.411186865210983,
+   "median_quote_age_s": 4.946177630999999,
+   "worst_pick_c": -95.34,
+   "losing_share": 0.42342342342342343
+  },
+  "both models >= +1.25c | one decision per game (PRIMARY)": {
+   "states": 795,
+   "picks": 265,
+   "coverage": 0.3333333333333333,
+   "unique_games": 265,
+   "net_c_per_pick": 1.3443018867924537,
+   "net_c_per_state_incl_passes": 0.4481006289308179,
+   "ci95_per_state": [
+    -0.6288742230919765,
+    1.6967915699860772
+   ],
+   "win_rate": 0.6150943396226415,
+   "avg_displayed_edge_c": 5.129511943943187,
+   "median_quote_age_s": 1.621365773,
+   "worst_pick_c": -96.27,
+   "losing_share": 0.3849056603773585
+  },
+  "house v0 >= +5c | all states": {
+   "states": 7404,
+   "picks": 2082,
+   "coverage": 0.28119935170178284,
+   "unique_games": 609,
+   "net_c_per_pick": 0.1115273775216141,
+   "net_c_per_state_incl_passes": 0.03136142625607787,
+   "ci95_per_state": [
+    -0.8831769199509947,
+    0.7549146091374048
+   ],
+   "win_rate": 0.49135446685878964,
+   "avg_displayed_edge_c": 10.394237214813069,
+   "median_quote_age_s": 2.4391649185,
+   "worst_pick_c": -92.52,
+   "losing_share": 0.5086455331412104
+  },
+  "house v0 >= +5c | one decision per game (HALF)": {
+   "states": 807,
+   "picks": 90,
+   "coverage": 0.11152416356877323,
+   "unique_games": 90,
+   "net_c_per_pick": -2.632666666666667,
+   "net_c_per_state_incl_passes": -0.2936059479553904,
+   "ci95_per_state": [
+    -1.1127936390532542,
+    0.48343683370480883
+   ],
+   "win_rate": 0.5444444444444444,
+   "avg_displayed_edge_c": 7.558459027842448,
+   "median_quote_age_s": 4.1940937235,
+   "worst_pick_c": -86.85,
+   "losing_share": 0.45555555555555555
+  },
+  "house v0 >= +5c | one decision per game (PRIMARY)": {
+   "states": 795,
+   "picks": 171,
+   "coverage": 0.21509433962264152,
+   "unique_games": 171,
+   "net_c_per_pick": 0.2253801169590643,
+   "net_c_per_state_incl_passes": 0.048477987421383636,
+   "ci95_per_state": [
+    -1.2037988135856077,
+    1.0891806690719874
+   ],
+   "win_rate": 0.52046783625731,
+   "avg_displayed_edge_c": 8.785594327418313,
+   "median_quote_age_s": 1.052274086,
+   "worst_pick_c": -89.69,
+   "losing_share": 0.47953216374269003
+  },
+  "both models >= +5c | all states": {
+   "states": 7404,
+   "picks": 1379,
+   "coverage": 0.1862506753106429,
+   "unique_games": 472,
+   "net_c_per_pick": 0.8648585931834665,
+   "net_c_per_state_incl_passes": 0.16108049702863322,
+   "ci95_per_state": [
+    -0.4753283081406521,
+    0.7122006616932521
+   ],
+   "win_rate": 0.5155910079767948,
+   "avg_displayed_edge_c": 9.860202197654028,
+   "median_quote_age_s": 2.48231134,
+   "worst_pick_c": -91.58,
+   "losing_share": 0.4844089920232052
+  },
+  "both models >= +5c | one decision per game (HALF)": {
+   "states": 807,
+   "picks": 66,
+   "coverage": 0.08178438661710037,
+   "unique_games": 66,
+   "net_c_per_pick": -5.962424242424242,
+   "net_c_per_state_incl_passes": -0.487633209417596,
+   "ci95_per_state": [
+    -1.153368371257485,
+    0.2735385279383429
+   ],
+   "win_rate": 0.5303030303030303,
+   "avg_displayed_edge_c": 7.680858857806499,
+   "median_quote_age_s": 4.930146962,
+   "worst_pick_c": -86.85,
+   "losing_share": 0.4696969696969697
+  },
+  "both models >= +5c | one decision per game (PRIMARY)": {
+   "states": 795,
+   "picks": 107,
+   "coverage": 0.13459119496855346,
+   "unique_games": 107,
+   "net_c_per_pick": 3.9169158878504686,
+   "net_c_per_state_incl_passes": 0.5271823899371071,
+   "ci95_per_state": [
+    -0.35307962376237617,
+    1.307179103535353
+   ],
+   "win_rate": 0.5514018691588785,
+   "avg_displayed_edge_c": 8.618471401006556,
+   "median_quote_age_s": 1.068322055,
+   "worst_pick_c": -75.35,
+   "losing_share": 0.4485981308411215
+  }
+ },
+ "baselines": {
+  "pass always": {
+   "net_c_per_state": 0.0
+  },
+  "buy primary-strike under at the ask (prior study rule)": {
+   "picks": 7084,
+   "unique_games": 827,
+   "net_c_per_pick": -3.0056324110671953,
+   "ci95": [
+    -6.060643164225907,
+    -0.5254237166753496
+   ]
+  }
+ },
+ "top_ranked_calibration_house": {
+  "<0": {
+   "n": 2663,
+   "unique_games": 694,
+   "displayed_edge_c": -3.8886760613381868,
+   "realized_net_c": -2.3197033420953805,
+   "realized_ci95": [
+    -4.43726655784488,
+    -0.24131786009878226
+   ],
+   "p_house_mean": 0.49989420070843554,
+   "under_rate": 0.5155839279008637,
+   "median_quote_age_s": 4.052269413,
+   "hist_edge_c": -5.2829859634285565
+  },
+  "0 to +1.25": {
+   "n": 803,
+   "unique_games": 475,
+   "displayed_edge_c": 0.6182226990568175,
+   "realized_net_c": 1.1210087173100882,
+   "realized_ci95": [
+    -1.6704619048309448,
+    3.5649313484391874
+   ],
+   "p_house_mean": 0.6537517164052631,
+   "under_rate": 0.6587795765877957,
+   "median_quote_age_s": 4.405403696,
+   "hist_edge_c": -1.0512245292743307
+  },
+  "+1.25 to +5": {
+   "n": 1856,
+   "unique_games": 687,
+   "displayed_edge_c": 2.9604090687844717,
+   "realized_net_c": 0.8583081896551729,
+   "realized_ci95": [
+    -1.5394743652491132,
+    3.5234115737849185
+   ],
+   "p_house_mean": 0.6417106639637068,
+   "under_rate": 0.6206896551724138,
+   "median_quote_age_s": 3.745725284,
+   "hist_edge_c": 0.8412209288282448
+  },
+  "+5 to +10": {
+   "n": 1308,
+   "unique_games": 535,
+   "displayed_edge_c": 7.180315549586099,
+   "realized_net_c": -0.6801070336391432,
+   "realized_ci95": [
+    -4.528628985471919,
+    2.9372222086109825
+   ],
+   "p_house_mean": 0.590836641734393,
+   "under_rate": 0.5122324159021406,
+   "median_quote_age_s": 2.8089623770000003,
+   "hist_edge_c": 5.146828896626401
+  },
+  ">+10": {
+   "n": 774,
+   "unique_games": 356,
+   "displayed_edge_c": 15.825515687832294,
+   "realized_net_c": 1.4493281653746772,
+   "realized_ci95": [
+    -3.9838512472218968,
+    6.505016749619475
+   ],
+   "p_house_mean": 0.5998342266457648,
+   "under_rate": 0.4560723514211886,
+   "median_quote_age_s": 1.7431034595,
+   "hist_edge_c": 11.855983406591097
+  }
+ }
+}

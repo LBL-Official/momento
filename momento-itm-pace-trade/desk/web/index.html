@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Momento NBA</title>
+<link rel="icon" href="static/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b142a;--p:#111c3a;--p2:#182548;--line:#243461;--t:#f5f7fc;--m:#8d99ba;--d:#5d6a90;--g:#2fd27a;--r:#ff5c5c;--y:#ffb938;--bl:#6b9bff;--w:#fff}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--t);font:600 13px/1.35 Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input{font:inherit;color:inherit}
+b{font-weight:800}
+.mut{color:var(--m)}.neg{color:var(--r)}.pos{color:var(--g)}.amber{color:var(--y)}
+/* ---------- top bar */
+#top{display:flex;align-items:center;gap:18px;height:56px;padding:0 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;flex:none;text-decoration:none;color:var(--t)}
+.brand img{height:38px;display:block}
+.brand span{font-weight:900;font-size:17px;letter-spacing:.14em}.brand span i{font-style:normal;color:var(--m);font-weight:800}
+#chips{display:flex;gap:6px;overflow-x:auto;flex:1;scrollbar-width:none;align-items:stretch;height:42px}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:flex;flex-direction:column;justify-content:center;gap:1px;padding:0 12px;min-width:96px;border:1px solid var(--line);border-radius:8px;background:var(--p);cursor:pointer;text-align:left}
+.chip:hover{border-color:var(--d)}.chip.on{background:var(--w);color:#0a0f1f;border-color:var(--w)}
+.chip .a{font-weight:800;font-size:12px;letter-spacing:.02em}.chip .b{font-size:11px;color:var(--m);font-weight:700}.chip.on .b{color:#44507a}
+.chip .live{color:var(--r)}.chip.on .live{color:#d62c2c}
+.seg{display:inline-flex;background:var(--p);border:1px solid var(--line);border-radius:8px;padding:2px;gap:2px}
+.seg button{background:none;border:0;padding:5px 11px;border-radius:6px;cursor:pointer;color:var(--m);font-weight:700;font-size:12px}
+.seg button.on{background:var(--w);color:#0a0f1f}
+#health{flex:none;display:flex;gap:14px;align-items:center;font-size:11px;color:var(--m);font-weight:700}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--g);margin-right:6px;vertical-align:1px}.dot.bad{background:var(--r)}.dot.warn{background:var(--y)}
+.mode{padding:3px 8px;border-radius:5px;font-weight:800;letter-spacing:.06em;font-size:11px;border:1px solid var(--line)}
+.mode.DRY{color:var(--y);border-color:var(--y)}.mode.DEMO{color:var(--bl);border-color:var(--bl)}.mode.LIVE{background:var(--r);border-color:var(--r);color:#fff}.mode.OFF{color:var(--d)}
+#banner{display:none;background:var(--r);color:#fff;font-weight:800;padding:7px 16px;letter-spacing:.04em}
+/* ---------- game header + pace */
+#app{height:calc(100% - 56px);display:flex;flex-direction:column}
+#gh{display:flex;align-items:center;gap:22px;padding:12px 16px 10px;flex-wrap:wrap}
+.score{display:flex;align-items:baseline;gap:14px;font-weight:900}
+.score .tm{font-size:15px;letter-spacing:.06em;color:var(--m)}.score .n{font-size:40px;line-height:1;letter-spacing:-.02em}
+.score .sep{color:var(--d);font-size:26px}
+#gclock{font-weight:800;font-size:15px}#gclock small{display:block;color:var(--m);font-weight:600;font-size:11px}
+#gh .sp{flex:1}
+#sizebar{display:flex;align-items:center;gap:8px;color:var(--m);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+#sizebar input{width:74px;background:var(--p);border:1px solid var(--line);border-radius:6px;padding:5px 8px;text-align:right;font-weight:700}
+#pace{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.pc{background:var(--bg);padding:10px 16px}
+.pc .l{font-size:10.5px;color:var(--m);letter-spacing:.09em;text-transform:uppercase;font-weight:700}
+.pc .v{font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1.15}.pc .v small{font-size:13px;font-weight:700;color:var(--m);margin-left:4px;letter-spacing:0}
+.pc .s{color:var(--m);font-size:12px;font-weight:600}
+/* ---------- main grid */
+#main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(520px,1.25fr) minmax(380px,1fr)}
+#left{overflow:auto;border-right:1px solid var(--line)}
+#right{overflow:auto;padding:0 0 24px}
+table{width:100%;border-collapse:collapse}
+th{position:sticky;top:0;background:var(--bg);z-index:1;text-align:right;padding:9px 10px;font-size:10.5px;color:var(--m);letter-spacing:.08em;text-transform:uppercase;font-weight:700;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;padding-left:16px}
+td{padding:0 10px;height:38px;text-align:right;border-bottom:1px solid #18264d;font-weight:700}
+td.k{font-size:15px;font-weight:800}
+tr.row{cursor:pointer}tr.row:hover td{background:#122042}
+tr.row.sel td{background:var(--w);color:#0a0f1f;border-color:var(--w)}tr.row.sel td.mut,tr.row.sel td .mut{color:#44507a}
+tr.row.sel td.pos,tr.row.sel td.neg,tr.row.sel td.amber{color:#0a0f1f}
+tr.row.mkt td.k::after{content:"LINE";margin-left:8px;font-size:9.5px;letter-spacing:.1em;background:var(--bl);color:#fff;border-radius:3px;padding:1px 5px;font-weight:800;vertical-align:2px}
+tr.row.sel.mkt td.k::after{background:#0a0f1f}
+tr.row.dead td{color:var(--d)}
+.bar{display:inline-block;height:6px;border-radius:3px;background:var(--g);vertical-align:middle;margin-right:6px}
+td.u{font-weight:800}
+/* ---------- right panel */
+.sec{padding:14px 16px;border-bottom:1px solid var(--line)}
+.sec h4{font-size:10.5px;color:var(--m);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.dc{padding:14px 16px;border-bottom:1px solid var(--line);border-left:5px solid #9aa4c2;background:var(--p)}
+.dc.amber{border-left-color:var(--y)}.dc.red{border-left-color:var(--r);background:#2a1319}.dc.grey{border-left-color:var(--d)}
+.dt{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:11px;letter-spacing:.07em;font-weight:800;color:var(--m)}.dt .dtk{margin-left:auto;font-weight:600;color:var(--d);letter-spacing:0;font-size:10.5px}
+.dh{font-size:30px;font-weight:900;line-height:1.08;letter-spacing:-.02em;margin-top:6px}.dc.amber .dh{color:var(--y)}.dc.red .dh{color:var(--r)}.dc.grey .dh{color:var(--m)}
+.ds{font-size:13px;margin-top:3px;color:var(--t)}
+.dscore{font-size:16px;margin-top:10px;padding-top:9px;border-top:1px solid var(--line);line-height:1.3}.dscore .red{color:var(--r)}
+.dmore{margin-top:6px}.dl{font-size:12px;line-height:1.6;color:#c6cee6}.dl .amber,.dl.amber{color:var(--y)}.dl b{color:var(--t)}
+.dctl{display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);font-size:12px;color:var(--m);flex-wrap:wrap}
+.dctl input{width:64px;background:var(--p);border:1px solid var(--line);border-radius:6px;padding:4px 7px;text-align:right}
+.depth{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.depth .col h5{font-size:10.5px;color:var(--m);letter-spacing:.08em;text-transform:uppercase;font-weight:700;margin-bottom:4px}
+.lv{position:relative;display:flex;justify-content:space-between;padding:3px 6px;font-weight:700;font-size:12.5px;border-radius:3px;margin-bottom:2px;overflow:hidden}
+.lv i{position:absolute;inset:0 auto 0 0;opacity:.22;z-index:0}.lv span{position:relative;z-index:1}
+.lv.b i{background:var(--g)}.lv.a i{background:var(--r)}
+.midline{margin:8px 0 0;font-size:12px;color:var(--m)}
+.ticket{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
+.stepper{display:flex;align-items:center;gap:4px}.stepper button{width:32px;height:34px;background:var(--p2);border:1px solid var(--line);border-radius:6px;cursor:pointer;font-weight:800;font-size:16px}
+.stepper input{width:70px;height:34px;text-align:center;background:var(--p);border:1px solid var(--line);border-radius:6px;font-size:16px;font-weight:800}
+.btn{border:0;border-radius:8px;padding:10px 16px;font-weight:800;cursor:pointer;background:var(--w);color:#0a0f1f;font-size:13px}
+.btn:disabled{opacity:.35;cursor:not-allowed}.btn.sec2{background:var(--p2);color:var(--t);border:1px solid var(--line)}.btn.go{background:var(--g);color:#05210f}.btn.warn{background:var(--r);color:#fff}
+.note{font-size:12px;color:var(--m);margin-top:8px;line-height:1.5}
+.why{color:var(--y);font-size:12px;margin-top:6px}
+.orow{display:flex;gap:10px;align-items:center;font-size:12.5px;padding:5px 0;border-bottom:1px solid #18264d}.orow .sp{flex:1}.orow button{background:none;border:1px solid var(--line);color:var(--t);border-radius:5px;padding:2px 8px;cursor:pointer;font-weight:700}
+#foot{display:flex;gap:18px;padding:6px 16px;border-top:1px solid var(--line);font-size:11px;color:var(--d);font-weight:600}
+#foot kbd{background:var(--p2);border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--m);font:700 10.5px Inter}
+html.solo #chips,html.solo #gfilter{display:none}html.solo #top{height:48px}html.solo #top .brand img{height:32px}
+.edgebar{display:flex;gap:10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);font-size:11.5px;flex-wrap:wrap}.edgebar .seg button{padding:3px 9px;font-size:11px}
+.best{margin-left:8px;font-size:9.5px;letter-spacing:.1em;background:var(--g);color:#05210f;border-radius:3px;padding:1px 5px;font-weight:800;vertical-align:2px}
+html.fs #top{height:46px}html.fs #gh{padding:14px 20px 12px}html.fs .score .n{font-size:56px}html.fs .pc .v{font-size:38px}html.fs td{height:46px;font-size:15px}html.fs td.k{font-size:18px}html.fs #main{grid-template-columns:minmax(900px,1.6fr) minmax(380px,1fr)}html.fs th{font-size:11.5px;padding:11px 12px}
+#empty{padding:60px 16px;color:var(--m);font-size:15px}
+#frames{display:none;flex:1;min-height:0;flex-direction:column}#frames iframe{flex:1;width:100%;border:0;background:var(--bg);display:none}#frames .fnote{padding:8px 16px;font-size:12px;color:var(--y);border-bottom:1px solid var(--line)}
+@media(max-width:980px){#frames iframe{min-height:78vh}body{overflow:auto}#app{height:auto}#main{grid-template-columns:1fr}#left{border-right:0;max-height:55vh}#pace{grid-template-columns:1fr 1fr}.brand span{display:none}#health .hide{display:none}}
+</style></head>
+<body>
+<header id="top">
+  <a class="brand" href="https://strykemachine.com/nba"><img src="static/logo.png" alt="Momento"><span>MOMENTO <i id="lg">NBA</i></span></a>
+  <div class="seg" id="gfilter"><button data-f="live" class="on">Live</button><button data-f="all">All</button></div>
+  <nav id="chips"></nav>
+  <div id="health"></div>
+</header>
+<div id="banner"></div>
+<div id="app">
+  <div id="gh"></div>
+  <div id="pace"></div>
+  <div id="main"><div id="left"></div><div id="right"></div></div>
+  <div id="frames"></div>
+  <div id="foot"><span><kbd>↑</kbd><kbd>↓</kbd> strike</span><span><kbd>←</kbd><kbd>→</kbd> game</span><span><kbd>F</kbd> full game <kbd>H</kbd> 1st half <kbd>Z</kbd> full screen</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> size 100/400/800</span></div>
+</div>
+<script src="static/decision.js"></script>
+<script>
+const $=s=>document.querySelector(s), f0=x=>x==null?'—':Math.round(x).toLocaleString('en-US'), f1=(x,n=1)=>x==null?'—':x.toFixed(n), sgn=(x,n=1)=>x==null?'—':(x>=0?'+':'')+x.toFixed(n);
+const EDG={d:null,key:''},SOLO=new URLSearchParams(location.search).get('solo')==='1';
+const ST={games:[],ok:0,t:0}, UI={view:'trade',gid:null,scope:'full',filter:'live',qty:100,sel:{},mode:'entry',held:0,basis:null,autoSel:true}, LAD={d:null,ok:0,key:''}, BK={d:null,ok:0}, ORD={d:null,ok:0,status:null}, STG={s:null,t:0,price:null};
+let SCOPE={full:{len:48,per:4,half:false},h1:{len:24,per:2,half:true}},LG='NBA';
+const plabel=g=>{const reg=SCOPE.full.per;return g.period>reg?'OT'+(g.period-reg):(LG==='NBA'?'Q':'H')+g.period};
+(function(){const m=location.hash.match(/#\/g\/(\d+)(?:\/(full|h1))?/);if(m){UI.gid=m[1];if(m[2])UI.scope=m[2];UI.hashed=true}if(SOLO)document.documentElement.classList.add('solo')})();
+try{UI.filter=localStorage.getItem('mn_f')||UI.filter;if(!UI.hashed)UI.scope=localStorage.getItem('mn_s')||UI.scope;UI.qty=+localStorage.getItem('mn_q')||UI.qty;UI.mode=localStorage.getItem('mn_m')||UI.mode}catch(e){}
+UI.usd=750;try{const u=localStorage.getItem('mn_usd');if(u!==null)UI.usd=+u||null}catch(e){}
+const save=()=>{try{localStorage.setItem('mn_usd',UI.usd||0);localStorage.setItem('mn_f',UI.filter);localStorage.setItem('mn_s',UI.scope);localStorage.setItem('mn_q',UI.qty);localStorage.setItem('mn_m',UI.mode)}catch(e){}};
+const game=()=>ST.games.find(g=>g.id===UI.gid);
+const selKey=()=>UI.gid+'|'+UI.scope, selTicker=()=>UI.sel[selKey()];
+const tipET=iso=>iso?new Date(iso).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}):'';
+
+async function j(url,opt){const r=await fetch(url,opt);if(!r.ok)throw new Error(r.status);return r.json()}
+async function pollState(){try{const d=await j('api/state');ST.games=d.games;ST.d=d;ST.ok=Date.now();ST.engine=d.engine;if(d.scopes){SCOPE=d.scopes;if(LG!==d.league){LG=d.league;document.title='Momento '+LG;const l=$('#lg');if(l)l.textContent=LG}}
+  if(!UI.gid||!game()){const g=ST.games.find(g=>g.state==='in')||ST.games[0];UI.gid=g&&g.id}
+  if(UI.gid&&UI.filter==='live'&&!ST.games.some(g=>g.state==='in'))UI.filter='all';
+  drawTop();drawGH()}catch(e){}setTimeout(pollState,1000)}
+async function pollLadder(){const key=selKey(),qty=UI.qty;try{if(UI.gid){const d=await j(`api/ladder?gid=${UI.gid}&scope=${UI.scope}&qty=${qty}`);if(key===selKey()&&qty===UI.qty){LAD.d=d;LAD.ok=Date.now();LAD.key=key;
+  if(d.ok&&(!selTicker()||!d.rows.some(r=>r.ticker===selTicker()))){const m=marketRow(d);if(m)UI.sel[key]=m.ticker}drawAll()}}}catch(e){}setTimeout(pollLadder,1000)}
+async function pollEdges(){const key=selKey()+'|'+UI.qty;try{if(UI.gid){const d=await j(`api/edges?gid=${UI.gid}&scope=${UI.scope}&qty=${UI.qty}`);if(key===selKey()+'|'+UI.qty){EDG.d=d;EDG.key=selKey();drawLeft()}}}catch(e){}setTimeout(pollEdges,2000)}
+async function pollBook(){const t=selTicker();try{if(t){const d=await j('api/book/'+t);if(t===selTicker()){BK.d=d;BK.ok=Date.now();drawRight()}}}catch(e){}setTimeout(pollBook,1000)}
+function marketRow(d){let best=null;for(const r of d.rows)if(r.over!=null&&(!best||Math.abs(r.over-50)<Math.abs(best.over-50)))best=r;return best}
+
+/* ---------- top bar */
+function drawTop(){const chips=$('#chips');const gs=ST.games.filter(g=>UI.filter==='all'||g.state==='in');
+  chips.innerHTML=gs.map(g=>{const live=g.state==='in',fin=g.state==='post';const line2=live?`<span class="live">●</span> ${g.away.score}–${g.home.score} · ${plabel(g)} ${g.clock}`:fin?`Final ${g.away.score}–${g.home.score}`:tipET(g.start)+' ET';
+    return `<div class="chip ${g.id===UI.gid?'on':''}" data-id="${g.id}"><span class=a>${g.away.abbr} @ ${g.home.abbr}</span><span class=b>${line2}</span></div>`}).join('')||'<span class=mut style="align-self:center">no live games — switch to All</span>';
+  chips.querySelectorAll('.chip').forEach(c=>c.onclick=()=>pick(c.dataset.id));
+  document.querySelectorAll('#gfilter button').forEach(b=>b.classList.toggle('on',b.dataset.f===UI.filter));
+  const d=ST.d||{},ka=d.kalshi_age_s,ea=d.espn_age_s,g=game(),mode=(ORD.status&&ORD.status.mode)||d.mode||'OFF';
+  const cls=a=>a==null||a>8?'bad':a>4?'warn':'';
+  $('#health').innerHTML=`<span class=hide><i class="dot ${cls(ka)}"></i>Kalshi ${f1(ka)}s</span><span class=hide><i class="dot ${cls(ea)}"></i>ESPN ${f1(ea)}s</span><span class="mode ${mode}">${mode}</span>`;
+  const stale=Date.now()-ST.ok>5000||!ST.ok,bn=$('#banner');
+  if(stale){bn.style.display='block';bn.textContent=ST.ok?`NOT LIVE — no data for ${Math.round((Date.now()-ST.ok)/1000)}s. Do not trade from this screen.`:'CONNECTING…'}
+  else if(g&&g.state==='in'&&g.score_age_s!=null&&g.score_age_s>25&&!g.timeout){bn.style.display='block';bn.textContent=`SCORE FEED ${Math.round(g.score_age_s)}s OLD — prices may be ahead of this scoreboard.`}
+  else bn.style.display='none'}
+function setHash(){try{history.replaceState(null,'','#/g/'+UI.gid+'/'+UI.scope+(SOLO?'':''))}catch(e){}}
+function pick(id){UI.gid=id;setHash();BK.d=null;STG.s=null;drawAll();pollNow()}
+function pollNow(){fetch(`api/ladder?gid=${UI.gid}&scope=${UI.scope}&qty=${UI.qty}`).then(r=>r.json()).then(d=>{if(d&&d.rows&&UI.gid){LAD.d=d;LAD.ok=Date.now();LAD.key=selKey();const m=marketRow(d);if(!selTicker()||!d.rows.some(r=>r.ticker===selTicker()))UI.sel[selKey()]=m&&m.ticker;drawAll()}}).catch(()=>{})}
+
+/* ---------- game header + pace */
+function drawGH(){const g=game(),el=$('#gh');if(!g){el.innerHTML='';return}
+  const per=g.state==='in'?plabel(g)+' '+g.clock:g.state==='post'?'Final':'Tip '+tipET(g.start)+' ET';
+  const src=g.state==='in'?(g.src==='kalshi'?'Kalshi live feed':'ESPN')+(g.score_age_s!=null?` · ${f1(g.score_age_s)}s old`:''):'';
+  const lines=(t)=>t.lines&&t.lines.length?t.lines.join(' · '):'';
+  el.innerHTML=`<div class=score><span class=tm>${g.away.abbr}</span><span class=n>${g.away.score}</span><span class=sep>–</span><span class=n>${g.home.score}</span><span class=tm>${g.home.abbr}</span></div>
+   <div id=gclock>${per}<small>${src}${g.state==='in'&&LG==='NBA'&&lines(g.away)?` · ${lines(g.away)} / ${lines(g.home)}`:''}</small></div><div class=sp></div>
+   <div class=seg id=winctl><button id=fsb title="Full screen (Z)">⛶ Full screen</button><button id=popb title="Open this game in its own window">⧉ Pop out</button></div><div class=seg id=views><button data-v=trade class="${UI.view==='trade'?'on':''}">Trade</button>${ST.engine&&ST.engine.up?`<button data-v=quant class="${UI.view==='quant'?'on':''}">Quant</button>`:''}</div><div class=seg id=scope><button data-s=full class="${UI.scope==='full'?'on':''}">Full game</button><button data-s=h1 class="${UI.scope==='h1'?'on':''}" ${g.has.h1?'':'disabled'}>1st half</button></div>
+   <div id=sizebar>Size <div class=seg id=sizes><button data-usd=750 class="${UI.usd?'on':''}" title="Dynamic: about $750 of contracts at the selected strike's price, per game">$750</button>${[100,400,800].map(n=>`<button data-n=${n} class="${!UI.usd&&UI.qty===n?'on':''}">${n}</button>`).join('')}</div><input id=qty type=number min=1 step=1 value="${UI.qty}"></div>`;
+  el.querySelectorAll('#scope button').forEach(b=>b.onclick=()=>setScope(b.dataset.s));
+  $('#fsb').onclick=toggleFS;$('#popb').onclick=popOut;
+  el.querySelectorAll('#views button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+  el.querySelectorAll('#sizes button').forEach(b=>b.onclick=()=>b.dataset.usd?setUsd(+b.dataset.usd):setQty(+b.dataset.n));
+  $('#qty').onchange=e=>setQty(Math.max(1,Math.floor(+e.target.value||1)))}
+function setScope(s){if(UI.scope===s)return;UI.scope=s;setHash();LAD.d=null;BK.d=null;STG.s=null;save();drawGH();drawAll();pollNow()}
+function setUsd(u){UI.usd=u;save();dynQty(true);drawGH()}
+function setQty(n,keepUsd){if(!keepUsd){UI.usd=null}UI.qty=n;save();STG.s=null;STG.msg='';UI.rkey=null;drawGH();pollNow();drawRight()}
+function drawPace(){const el=$('#pace'),d=LAD.d,g=game();if(!d||!d.ok||!g||LAD.key!==selKey()){el.innerHTML=['Pace now','Market implies','Gap','Projection'].map(l=>`<div class=pc><div class=l>${l}</div><div class=v>—</div></div>`).join('');return}
+  const p=d.pace,u=p.live;
+  const c1=`<div class=pc><div class=l>Pace now</div><div class=v>${u?f1(p.obs_rate,2):'—'}<small>pts/min</small></div><div class=s>${u?(p.rec_rate!=null?'last 5 min '+f1(p.rec_rate,2)+'/min':'since tip-off'):g.state==='pre'?'game has not started':'window closed'}</div></div>`;
+  const c2=`<div class=pc><div class=l>Market implies</div><div class=v>${p.implied_rate!=null?f1(p.implied_rate,2):'—'}<small>pts/min</small></div><div class=s>${p.implied_total!=null?'50% line '+f1(p.implied_total,1)+(u?' · '+f1(p.left,1)+' min left':''):'no two-sided prices'}</div></div>`;
+  const gp=p.gap_pct,c3=`<div class=pc><div class=l>Gap (market vs pace)</div><div class=v>${gp!=null?sgn(gp)+'<small>%</small>':'—'}</div><div class=s>${gp==null?(p.live&&p.left<2?'not shown in the last 2 min':''):gp<0?'market expects a slowdown':'market expects a speed-up'}</div></div>`;
+  const c4=`<div class=pc><div class=l>Projection at pace</div><div class=v>${p.proj_total!=null?f1(p.proj_total,1):'—'}<small>vs ${p.implied_total!=null?f1(p.implied_total,1):'—'}</small></div><div class=s>${p.gap_pts!=null?sgn(-p.gap_pts)+' pts vs market line':''}</div></div>`;
+  el.innerHTML=c1+c2+c3+c4}
+
+/* ---------- ladder */
+function drawLeft(){const el=$('#left'),d=LAD.d,g=game();if(!g){el.innerHTML='<div id=empty>Loading games…</div>';return}
+  if(!d||LAD.key!==selKey()){el.innerHTML='<div id=empty>Loading ladder…</div>';return}
+  if(!d.ok){el.innerHTML=`<div id=empty>${d.reason}</div>`;return}
+  const mk=marketRow(d),t=selTicker(),sc=SCOPE[UI.scope];
+  const E=EDG.d&&EDG.key===selKey()?EDG.d:null,EN=E&&E.engine&&E.engine.rows?E.engine.rows:{},EM=E?E.market:{},hasH=Object.values(EN).some(x=>x.edge_c!=null),hasHist=Object.values(EN).some(x=>x.edge_hist_c!=null),hasPin=Object.values(EM).some(x=>x.p_pin!=null),PN=E&&E.pin;
+  const eu=UI.eu||'c',ecell=(e,cost)=>{if(e==null)return'<td class=mut>—</td>';const v=eu==='usd'?e*UI.qty/100:eu==='roc'&&cost?100*e/cost:e,txt=eu==='usd'?(v<0?'-$':'+$')+Math.abs(v).toFixed(0):eu==='roc'?sgn(v,0)+'%':sgn(v,1)+'¢';return`<td class="${e>=(E&&E.engine&&E.engine.target_c||1.25)?'pos':e<0?'neg':'mut'}">${txt}</td>`};
+  const hid=d.rows.filter(r=>r.crossed&&r.ticker!==t).length;const rows=d.rows.filter(r=>!(r.crossed&&r.ticker!==t)).map(r=>{const ex=r.exit;const exCls=!ex?'mut':ex.pct>=99.99?'pos':ex.pct<50?'neg':'amber';const lbl=r.crossed?'over won':'';
+    return `<tr class="row ${r.ticker===t?'sel':''} ${mk&&mk.ticker===r.ticker?'mkt':''} ${r.crossed?'dead':''}" data-t="${r.ticker}"><td class=k>${r.strike}${EN[r.ticker]&&EN[r.ticker].best?'<span class=best>BEST</span>':''}</td>
+    <td>${r.over==null?'—':f0(r.over)+'%'}</td><td class=u>${r.no_bid==null?'—':r.no_bid+'¢'}</td><td>${r.no_ask==null?'—':r.no_ask+'¢'}</td><td class=mut>${r.spread==null?'—':r.spread+'¢'}</td>
+    <td>${r.crossed?lbl:r.need_rate!=null?f1(r.need_rate,2):f0(r.need)}</td><td class="${r.vs_pace==null?'mut':''}">${r.vs_pace==null?'—':sgn(r.vs_pace,0)+'%'}</td>
+    <td class="${exCls}">${ex?(ex.pct>=99.99?'100':Math.floor(ex.pct))+'%':'—'}</td>${hasH?ecell((EN[r.ticker]||{}).edge_c,(EN[r.ticker]||{}).cost_c):''}${hasHist?ecell((EN[r.ticker]||{}).edge_hist_c,(EN[r.ticker]||{}).cost_c):''}${ecell((EM[r.ticker]||{}).edge_nbr_c,(EM[r.ticker]||{}).cost_c)}${hasPin?`<td>${(EM[r.ticker]||{}).p_pin==null?'—':f0(100*EM[r.ticker].p_pin)+'%'}</td>${ecell((EM[r.ticker]||{}).edge_pin_c,(EM[r.ticker]||{}).cost_c)}<td class="${(EM[r.ticker]||{}).pin_bid_c!=null&&r.no_bid!=null&&EM[r.ticker].pin_bid_c>r.no_bid?'pos':'mut'}">${(EM[r.ticker]||{}).pin_bid_c==null?'—':EM[r.ticker].pin_bid_c+'¢'}</td>`:''}</tr>`}).join('');
+  const sx=el.scrollTop;
+  const meta=`<div class=edgebar><span class=mut>Edge as</span><div class=seg id=eunit><button data-u=c class="${eu==='c'?'on':''}">¢ / contract</button><button data-u=usd class="${eu==='usd'?'on':''}">$ at size</button><button data-u=roc class="${eu==='roc'?'on':''}">return</button></div>
+    <span class=mut>${E&&E.engine&&E.engine.rows?('House v0 + historical comparable from the quant engine'+(E.engine.diagnosis?' · '+E.engine.diagnosis:'')):E&&E.engine&&E.engine.unavailable?E.engine.unavailable:LG==='NBA'?'Market edge only (NBA models not built yet)':UI.scope==='h1'?'1st half: market edge only':'Market edge only'}</span></div>`;
+  el.innerHTML=meta+`<table><thead><tr><th>${sc.half?'1H line':'Total line'}</th><th title="market probability the total goes over">Over</th><th title="best bid to sell NO (= UNDER) into">NO bid</th><th title="price to buy NO (= UNDER)">NO ask</th><th>Spread</th><th title="points per minute the over needs from here">Over needs /min</th><th title="needed rate vs the pace so far">vs pace</th><th title="share of your size sellable within 1¢ of the best NO bid">Exit ≤1¢</th>${hasH?'<th title="house v0 UNDER probability x 100 minus all-in taker cost at your size (fees included)">House edge</th>':''}${hasHist?'<th title="historical comparable: how games like this finished">Hist edge</th>':''}<th title="neighbor-implied UNDER probability (monotone fit through the other strikes) minus top-of-book all-in cost">Market edge</th></tr></thead><tbody>${rows}</tbody></table>${hid?`<div class=note style="padding:10px 16px">${hid} lower line${hid>1?'s':''} hidden: the over has already won there.</div>`:''}`;
+  el.scrollTop=sx;if(UI.autoSel){const r=el.querySelector('tr.sel')||el.querySelector('tr.mkt');if(r&&UI.firstScroll!==selKey()){r.scrollIntoView({block:'center'});UI.firstScroll=selKey()}}
+  el.querySelectorAll('tr.row').forEach(r=>r.onclick=()=>pickStrike(r.dataset.t));el.querySelectorAll('#eunit button').forEach(b=>b.onclick=()=>{UI.eu=b.dataset.u;drawLeft()})}
+function pickStrike(t){if(t===selTicker())return;UI.sel[selKey()]=t;STG.price=null;dynQty(true);BK.d=null;STG.s=null;drawLeft();drawRight();pollBookNow()}
+function pollBookNow(){const t=selTicker();if(!t)return;fetch('api/book/'+t).then(r=>r.json()).then(d=>{if(t===selTicker()){BK.d=d;BK.ok=Date.now();drawRight()}}).catch(()=>{})}
+function moveStrike(dir){const d=LAD.d;if(!d||!d.ok)return;const i=d.rows.findIndex(r=>r.ticker===selTicker());const n=d.rows[Math.max(0,Math.min(d.rows.length-1,i+dir))];if(n)pickStrike(n.ticker)}
+
+/* ---------- right panel: decision card, depth */
+function ctx(){const g=game(),d=LAD.d,t=selTicker();const row=d&&d.ok?d.rows.find(r=>r.ticker===t):null;return{g,d,t,row}}
+function drawRight(){const el=$('#right'),{g,d,t,row}=ctx();if(!g||!d||!d.ok||!row||LAD.key!==selKey()){el.innerHTML='';return}
+  const rk=[t,UI.mode,UI.scope,ORD.status&&ORD.status.mode,!!(ORD.d&&ORD.d.position&&ORD.d.position.ticker===t)].join('|');
+  if(UI.rkey===rk&&$('#card')){const B0=BK.d&&BK.d.ticker===t?BK.d:null;drawCardOnly();drawDepth(B0);refreshTicketLive();const ag=el.querySelector('.sec h4 .mut');if(ag)ag.textContent=B0?f1(B0.age_s)+'s old':'loading';drawRO();return}
+  UI.rkey=rk;
+  const B=BK.d&&BK.d.ticker===t?BK.d:null,acct=ORD.d&&ORD.d.connected&&ORD.d.position&&ORD.d.position.ticker===t?ORD.d.position:null;
+  const held=acct?acct.no_held:UI.held;
+  el.innerHTML=`<div class=dctl><div class=seg id=dmode><button data-m=entry class="${UI.mode==='entry'?'on':''}">Entering</button><button data-m=manage class="${UI.mode==='manage'?'on':''}">Managing</button></div>
+    ${UI.mode==='manage'?`<span>held</span><input id=held type=number min=0 value="${acct?acct.no_held:UI.held||''}" ${acct?'disabled':''}><span>avg ¢</span><input id=basis type=number step=0.1 value="${UI.basis==null?'':UI.basis}">`:''}</div>
+    <div id=card></div>
+    <div class=sec><h4><span>Order book · NO side</span><span class=mut>${B?f1(B.age_s)+'s old':'loading'}</span></h4><div id=depth></div></div>
+    <div class=sec><h4><span>Read-only</span></h4><div id=ticket></div></div>`;
+  el.querySelectorAll('#dmode button').forEach(b=>b.onclick=()=>{UI.mode=b.dataset.m;save();drawRight()});
+  const hi=$('#held');if(hi)hi.oninput=e=>{UI.held=+e.target.value||0;drawCardOnly()};const bi=$('#basis');if(bi)bi.oninput=e=>{UI.basis=e.target.value===''?null:+e.target.value;drawCardOnly()};
+  drawCardOnly();drawDepth(B);drawTicket(B);drawRO()}
+function drawCardOnly(){const c=$('#card');if(!c)return;const{g,d,t,row}=ctx();if(!g||!row)return;const B=BK.d&&BK.d.ticker===t?BK.d:null,sc=SCOPE[UI.scope],p=d.pace;
+  const acct=ORD.d&&ORD.d.connected&&ORD.d.position&&ORD.d.position.ticker===t?ORD.d.position:null,live=g.state==='in';
+  const m=live?(p.live?p.left:0):(g.state==='pre'?sc.len:0);
+  const inp={mode:UI.mode,ticker:t,strike:row.strike,teams:`${g.away.abbr}–${g.home.abbr}${UI.scope==='h1'?' · 1ST HALF':''}`,Q:UI.qty,held:acct?acct.no_held:UI.held,basisC:UI.basis,manualInventory:!acct,
+    book:B?{bids:B.no_bids,asks:B.no_asks,ageS:B.age_s}:null,bookState:B?null:'loading',
+    score:{S:p.S,m,period:g.period,state:g.state,ageS:g.score_age_s,timeout:g.timeout,cfg:{len:sc.len,per:sc.per,half:sc.half}},margin:g.home.score-g.away.score,nowLabel:new Date().toLocaleTimeString()};
+  c.innerHTML=DECISION.buildCard(inp)}
+function drawDepth(B){const el=$('#depth');if(!el)return;if(!B){el.innerHTML='<span class=mut>loading book…</span>';return}
+  const side=(lv,cls)=>{const mx=Math.max(1,...lv.slice(0,8).map(x=>x[1]));return lv.slice(0,8).map(([p,q])=>`<div class="lv ${cls}"><i style="width:${100*q/mx}%"></i><span>${Math.round(p*100)}¢</span><span>${f0(q)}</span></div>`).join('')||'<span class=mut>empty</span>'};
+  const bb=B.no_bids[0]&&B.no_bids[0][0],ba=B.no_asks[0]&&B.no_asks[0][0];
+  el.innerHTML=`<div class=depth><div class=col><h5>NO bids — you sell here</h5>${side(B.no_bids,'b')}</div><div class=col><h5>NO asks — you buy here</h5>${side(B.no_asks,'a')}</div></div>
+   <div class=midline>${bb!=null&&ba!=null?`mid <b>${f1(50*(bb+ba),1)}¢</b> · spread <b>${Math.round((ba-bb)*100)}¢</b>`:'one-sided book'}</div>`}
+
+/* ---------- read-only build: no ticket */
+function bestBid(){const B=BK.d&&BK.d.ticker===selTicker()?BK.d:null;return B&&B.no_bids[0]?Math.round(B.no_bids[0][0]*100):null}
+function bestAsk(){const B=BK.d&&BK.d.ticker===selTicker()?BK.d:null;return B&&B.no_asks[0]?Math.round(B.no_asks[0][0]*100):null}
+function drawTicket(){const el=$('#ticket');if(el)el.innerHTML='<div class=note>Read-only view: no ordering from this page.</div>'}
+function drawRO(){}
+function refreshTicketLive(){}
+
+function toggleFS(){try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}catch(e){}}
+function popOut(){if(!UI.gid)return;window.open(`?solo=1#/g/${UI.gid}/${UI.scope}`,'_blank','noopener,width=1500,height=950')}
+document.addEventListener('fullscreenchange',()=>document.documentElement.classList.toggle('fs',!!document.fullscreenElement));
+/* dynamic size: about UI.usd dollars of contracts at the selected strike's price (ticket price if set, else best NO bid / ask), recomputed per game and strike */
+function dynQty(force){if(!UI.usd||STG.s)return;const d=LAD.d,t=selTicker(),row=d&&d.ok&&LAD.key===selKey()?d.rows.find(r=>r.ticker===t):null;if(!row)return;
+  const p=STG.price||row.no_bid||row.no_ask;if(!p||p<1||p>99)return;let q=Math.floor(UI.usd*100/p);q=q>=200?Math.round(q/25)*25:Math.max(1,Math.round(q/5)*5);
+  const key=selKey()+'|'+t;if(!force&&UI.dkey===key&&Math.abs(q-UI.qty)/UI.qty<0.04)return;UI.dkey=key;if(q!==UI.qty){setQty(q,true)}else drawGH()}
+setInterval(()=>dynQty(false),1000);
+function setView(v){UI.view=v;drawGH();applyView()}
+function applyView(){const fr=$('#frames'),eng=ST.engine&&ST.engine.up,v=eng?UI.view:'trade',trade=v==='trade';
+  $('#pace').style.display=trade?'':'none';$('#main').style.display=trade?'':'none';fr.style.display=trade?'none':'flex';
+  if(trade)return;
+  if(!fr.dataset.init||(eng&&!fr.dataset.eng)){const first=!fr.dataset.init;fr.dataset.init=1;if(eng)fr.dataset.eng=1;
+    if(first)fr.innerHTML=`<div class=fnote id=fnote></div>`;
+    if(eng&&!$('#f-quant')){fr.insertAdjacentHTML('beforeend',`<iframe id=f-quant data-src="${ST.engine.native?'static/quant.html':'engine/?embed=analysis'}"></iframe>`)}}
+  for(const [id,name] of [['#f-quant','quant']]){const f=$(id);if(!f)continue;f.style.display=v===name?'block':'none';if(v===name&&!f.src){f.src=f.dataset.src+(UI.gid?'#/g/'+UI.gid:'')}}
+  $('#fnote').style.display=v==='quant'&&UI.scope==='h1'?'block':'none';$('#fnote').textContent='The house model, distributions and evidence cover the full game. 1st-half pricing uses the market-implied pace on the Trade tab.';
+  syncFrames()}
+function syncFrames(){if(UI.view==='trade'||!UI.gid)return;const maker=UI.view==='maker';if(!maker&&(!ST.engine||!ST.engine.up))return;const f=$('#f-quant');if(!f||!f.contentWindow||!f.src)return;
+  const t=(maker||UI.scope==='full')?selTicker():null;try{f.contentWindow.postMessage({gid:UI.gid,ticker:t,qty:UI.qty,scope:UI.scope},location.origin)}catch(e){}}
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.pickTicker)pickStrike(e.data.pickTicker)});
+setInterval(syncFrames,2000);
+function drawAll(){drawGH();drawPace();drawLeft();drawRight();applyView();syncFrames()}
+document.querySelectorAll('#gfilter button').forEach(b=>b.onclick=()=>{UI.filter=b.dataset.f;save();drawTop()});
+document.addEventListener('keydown',ev=>{const tag=(ev.target.tagName||'').toLowerCase();if(tag==='input'&&ev.key!=='Escape'&&ev.key!=='Enter')return;
+  const k=ev.key;if(k==='ArrowUp'){ev.preventDefault();moveStrike(-1)}else if(k==='ArrowDown'){ev.preventDefault();moveStrike(1)}
+  else if(k==='ArrowLeft'||k==='ArrowRight'){const gs=ST.games.filter(g=>UI.filter==='all'||g.state==='in');const i=gs.findIndex(g=>g.id===UI.gid);const n=gs[(i+(k==='ArrowRight'?1:-1)+gs.length)%gs.length];if(n)pick(n.id)}
+  else if(k==='z'||k==='Z')toggleFS();else if(k==='f'||k==='F')setScope('full');else if(k==='h'||k==='H')setScope('h1');
+  else if(k==='4')setUsd(750);else if(k==='1')setQty(100);else if(k==='2')setQty(400);else if(k==='3')setQty(800);
+  });
+pollState();pollLadder();pollEdges();pollBook();
+</script></body></html>

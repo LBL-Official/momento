@@ -1,0 +1,35 @@
+[Unit]
+Description=ITM Pace Trade desk (ncaab): READ-ONLY, Kalshi public REST + ESPN, no orders, no keys
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=itmpace
+Group=itmpace
+Slice=momento-apps.slice
+WorkingDirectory=/opt/momento-itm/app/desk
+Environment=ITM_LEAGUE=ncaab ITM_PORT=3772 ITM_RPS_MARKETS=0.7 ITM_RPS_LIVE=0.1 ITM_RPS_BOOKS=0.35 ITM_RPS_ESPN=1.5 PYTHONDONTWRITEBYTECODE=1
+Environment=ITM_ENGINE_URL=http://127.0.0.1:3772/engine
+ExecStart=/opt/momento-itm/venv/bin/uvicorn app_itm:app --host 127.0.0.1 --port 3772 --log-level warning --no-server-header
+Restart=on-failure
+RestartSec=5
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=40%
+MemoryHigh=300M
+MemoryMax=450M
+TasksMax=64
+LimitNOFILE=2048
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/opt/momento-itm
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
