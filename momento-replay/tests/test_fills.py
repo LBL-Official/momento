@@ -128,3 +128,13 @@ def test_quote_cross_fills_only_when_ask_through_bid_and_uses_displayed_size():
     for e in (c, o): e.place(T0, 0, "bid", 40, 100); e.advance(1010)
     assert sum(x["qty"] for x in o.fills) == 25 + 60 and sum(x["qty"] for x in c.fills) == 60      # cons needs ask < 40, opt ask <= 40
     assert all(x["how"] == "quote-cross" for x in o.fills)
+
+def test_queue_ahead_optimistic_only():
+    f = FakeFeed(prints={0: [(1002, 40, 60), (1003, 40, 60)]}, l1={0: (40.0, 44.0, None, None)})
+    o = Engine(f, "opt", lat=1.0, ambig=1.0, qa_default=100); o.start(T0); o.place(T0, 0, "bid", 40, 50); o.advance(1010)
+    assert sum(x["qty"] for x in o.fills) == 20
+    c = Engine(f, "cons", lat=1.0, ambig=1.0, qa_default=100); c.start(T0); c.place(T0, 0, "bid", 40, 50); c.advance(1010); assert not c.fills
+    g = FakeFeed(prints={0: [(1002, 41, 60)]}, l1={0: (40.0, 44.0, None, None)})
+    h = Engine(g, "opt", lat=1.0, ambig=1.0, qa_default=100); h.start(T0); h.place(T0, 0, "bid", 41, 50); h.advance(1010); assert sum(x["qty"] for x in h.fills) == 50
+    s = FakeFeed(prints={0: [(1002, 40, 150)]}, l1={0: (40.0, 44.0, 100.0, 80.0)}, sizes_known=True)
+    k = Engine(s, "opt", lat=1.0, ambig=1.0, qa_default=0); k.start(T0); k.place(T0, 0, "bid", 40, 80); k.advance(1010); assert sum(x["qty"] for x in k.fills) == 50

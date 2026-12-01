@@ -42,7 +42,9 @@ export function elapsedMin(period, clockS) {
 // ------------------------------------------------------------------ the game (a decoded pack)
 export class Game {
   constructor(p, stats) {
-    this.p = p; this.id = p.id; this.title = p.title; this.strikes = p.strikes; this.n = p.strikes.length; this.tip = p.tip;
+    this.p = p; this.id = p.id; this.title = p.title; this.strikes = p.strikes; this.n = p.strikes.length;
+    this.contracts = p.contracts || p.strikes.map((k) => ({ m: 'total', k, side: null }));
+    this.markets = { total: [], spread: [], ml: [] }; this.contracts.forEach((c, i) => this.markets[c.m].push(i)); this.machine = p.machine || null; this._pn = new Map(); this.tip = p.tip;
     this.t0 = p.t0; this.t1 = p.t1; this.sizesKnown = p.sizes_known; this.hasPrints = p.has_prints; this.noWins = p.no_wins; this.stats = stats;
     this.q = p.q.map((d) => ({ t: F(d.t), nb: F(d.nb), na: F(d.na), nbs: d.nbs ? F(d.nbs) : null, nas: d.nas ? F(d.nas) : null }));
     this.pr = p.pr.map((d) => (d ? { t: F(d.t), px: F(d.px), c: F(d.c) } : null));
@@ -101,13 +103,47 @@ export class Game {
   // ---- pace gap (definitions of research/ncaab_1h_pace_gap_notebook)
   impliedTotal(t) {
     const pts = [];
-    for (let s = 0; s < this.n; s++) {
+    for (const s of this.markets.total) {
       const [nb, na] = this.l1(s, t), age = this.l1Age(s, t);
       if (nb === null || na === null || age === null || age > FRESH_S || na <= nb || na - nb > 20) continue;
       pts.push([this.strikes[s], 1 - (nb + na) / 200]);
     }
     return [cross50(pts), pts.length];
   }
+  label(s) {
+    const c = this.contracts[s], team = c.side === 'home' ? (this.p.home || 'Home') : (this.p.away || 'Away');
+    return c.m === 'total' ? `Over ${c.k}` : c.m === 'spread' ? `${team} by >${c.k}` : `${team} win`;
+  }
+  short(s) { const c = this.contracts[s]; if (c.m === 'total') return String(c.k); const nm = (c.side === 'home' ? this.p.home : this.p.away) || c.side, ab = nm.replace(/[^A-Za-z ]/g, '').split(' ')[0].slice(0, 5).toUpperCase(); return c.m === 'spread' ? `${ab} ${c.k}` : `${ab} ML`; }
+  yesMid(s, t) { const [nb, na] = this.l1(s, t), age = this.l1Age(s, t); if (nb === null || na === null || age === null || age > FRESH_S || na <= nb || na - nb > 20) return null; return 1 - (nb + na) / 200; }
+  // spread ladders: P(home wins by more than x) curve from the home contracts (x = K) and the away contracts (x = -K, p = 1 - yes)
+  marginCurve(t) {
+    const pts = [];
+    for (const s of this.markets.spread) { const c = this.contracts[s], y = this.yesMid(s, t); if (y === null) continue; if (c.side === 'home') pts.push([c.k, y]); else pts.push([-c.k, 1 - y]); }
+    return pts.sort((a, b) => a[0] - b[0]);
+  }
+  impliedMargin(t) { const m = cross50(this.marginCurve(t)); return m; }
+  curveAt(pts, x) { if (pts.length < 2 || x < pts[0][0] || x > pts[pts.length - 1][0]) return null; for (let i = 0; i + 1 < pts.length; i++) if (pts[i][0] <= x && x <= pts[i + 1][0]) { const [x0, p0] = pts[i], [x1, p1] = pts[i + 1]; return x1 === x0 ? p0 : p0 + (p1 - p0) * (x - x0) / (x1 - x0); } return null; }
+  pinNum(i) { let r = this._pn.get(i); if (!r) { const p = this.pin; const cv = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [Number(k), v])); r = { tot: cv(p.tot[i]), sp: cv(p.sp[i]) }; this._pn.set(i, r); } return r; }
+  // Pinnacle fair P(YES) of contract s from pin row i: total over K; spread: home covers -K / away = 1 - home covers +K; moneyline from the ML fair
+  pinFairYes(s, i) {
+    if (!this.pin) return [null, null]; const c = this.contracts[s], row = this.pinNum(i);
+    if (c.m === 'total') return fairOver(row.tot, c.k);
+    if (c.m === 'spread') { if (c.side === 'home') return fairOver(row.sp, -c.k); const [p, how] = fairOver(row.sp, c.k); return [p === null ? null : 1 - p, how]; }
+    const ml = this.pin.ml[i]; if (ml === null || ml === undefined) return [null, null]; return [c.side === 'home' ? ml : 1 - ml, 'exact'];
+  }
+  spreadCalcs(t) {
+    const I = this.impliedTotal(t)[0], curve = this.marginCurve(t), M = cross50(curve), out = { I, M, nSpread: curve.length };
+    if (I !== null && M !== null) { out.homeTT = (I + M) / 2; out.awayTT = (I - M) / 2; }
+    const p0 = this.curveAt(curve, 0); out.pHomeFromSpread = p0 === null ? null : p0;      // P(home margin > 0) read off the spread ladder
+    const ml = this.mlAt(t).home; if (ml && ml.yb !== null && ml.ya !== null) out.mlHomeMid = (ml.yb + ml.ya) / 2 / 100;
+    let viol = 0; for (let i = 0; i + 1 < curve.length; i++) if (curve[i + 1][1] > curve[i][1] + 0.02) viol++; out.violations = viol;   // ladder not monotone (> 2c)
+    const r = this.pin ? this.pinRow(t) : null;
+    if (r) { const row = this.pinNum(r.i), pm = cross50(Object.entries(row.sp).map(([h, v]) => [-Number(h), v])), pt = cross50(Object.entries(row.tot).map(([k, v]) => [Number(k), v])); out.pinM = pm; out.pinT = pt;
+      if (out.pinM !== null && out.pinT !== null) { out.pinHomeTT = (out.pinT + out.pinM) / 2; out.pinAwayTT = (out.pinT - out.pinM) / 2; } }
+    return out;
+  }
+  machineAt(t) { const m = this.machine; if (!m) return null; const i = bisectRight(m.t, t) - 1; return i < 0 ? null : { age: t - m.t[i], total: m.total?.[i] ?? null, totalSd: m.total_sd?.[i] ?? null, margin: m.margin?.[i] ?? null, pHome: m.p_home?.[i] ?? null, version: m.version || '' }; }
   shots(t) {
     let fga = 0, fgm = 0, tpa = 0, tpm = 0, fta = 0, ftm = 0;
     for (let i = 0, n = bisectRight(this.playT, t); i < n; i++) {
@@ -145,7 +181,7 @@ export class Game {
     if (line === null) out.note = Object.keys(tot).length ? 'Pinnacle totals board has no 50% crossing at this moment' : 'Pinnacle has no totals posted at this moment';
     if (line !== null && kalI !== null && kalI !== undefined) out.gapPts = kalI - line;
     if (r.ml !== null && kalMlHome !== null && kalMlHome !== undefined) out.mlGapPp = kalMlHome - 100 * r.ml;
-    const sp = Object.entries(r.sp).map(([h, v]) => [-Number(h), v]); const ms = sp.length ? cross50(sp) : null; out.homeMargin = ms === null ? null : -ms;
+    const sp = Object.entries(r.sp).map(([h, v]) => [-Number(h), v]); const ms = sp.length ? cross50(sp) : null; out.homeMargin = ms;
     if (!this.p.pin.meta.n_live) { out.note = 'PREGAME line only: the pinnodds live in-play board was not recorded for this game (recordings carry live rows from ~2026-11-24, partly earlier).'; out.pregameOnly = true; }
     else if (out.stale) out.note = `Pinnacle row is ${Math.round(r.age)} s old (stale)`;
     out.tot = tot; return out;
@@ -153,16 +189,16 @@ export class Game {
   // ---- series for the charts (computed once; the UI only draws points <= the replay time)
   series(step = 10) {
     if (this._series) return this._series;
-    const T = [], I = [], pace = [], gap = [], pin = [], S = [], E = [];
+    const T = [], I = [], pace = [], gap = [], pin = [], S = [], E = [], PM = [], MG = [], MT = [], MM = [];
     for (let t = this.t0; t <= this.final + 1e-9; t += step) {
       const [i] = this.impliedTotal(t), st = this.stateAt(t), r = this.pinRow(t);
       T.push(t); I.push(i); const sc = st && st.elapsed > 0 ? st.home + st.away : null; S.push(sc); E.push(st ? st.elapsed : null);
       pace.push(st && st.elapsed >= 3 ? (st.home + st.away) / st.elapsed * 40 : null);
-      let line = null; if (r) { line = cross50(Object.entries(r.tot).map(([k, v]) => [Number(k), v])); }
-      pin.push(line);
+      let line = null, pmm = null; if (r) { line = cross50(Object.entries(r.tot).map(([k, v]) => [Number(k), v])); const sp = Object.entries(r.sp).map(([h, v]) => [-Number(h), v]); const z = sp.length ? cross50(sp) : null; pmm = z; }
+      pin.push(line); PM.push(pmm); MG.push(this.markets.spread.length ? this.impliedMargin(t) : null); const mc = this.machineAt(t); MT.push(mc ? mc.total : null); MM.push(mc ? mc.margin : null);
       const pa = this.paceAt(t); gap.push(pa.gap ?? null);
     }
-    return (this._series = { t: T, I, pace, pin, gap, S, E });
+    return (this._series = { t: T, I, pace, pin, gap, S, E, pinM: PM, M: MG, machT: MT, machM: MM });
   }
 }
 
@@ -180,13 +216,13 @@ export class Clock {
 
 // ------------------------------------------------------------------ fill engine (one fill-assumption bound)
 export class Order {
-  constructor(oid, s, side, px, qty, placed, arrive) { Object.assign(this, { oid, s, side, px, qty, placed, arrive, filled: 0, status: 'pending', endFill: Infinity, scan: arrive, cancelEff: null, reason: '' }); }
+  constructor(oid, s, side, px, qty, placed, arrive) { Object.assign(this, { oid, s, side, px, qty, placed, arrive, filled: 0, status: 'pending', endFill: Infinity, scan: arrive, cancelEff: null, reason: '', qu: 0, qa: 0 }); }
   view() { return { oid: this.oid, s: this.s, side: this.side, px: this.px, qty: this.qty, filled: Math.round(this.filled * 100) / 100, status: this.status === 'resting' && this.endFill < Infinity ? 'cancelling' : this.status, placed: this.placed, reason: this.reason }; }
 }
 const r2 = (x) => Math.round(x * 100) / 100;
 export class Engine {
-  constructor(feed, bound, lat = 1.0, ambig = 1.0) {
-    this.feed = feed; this.bound = bound; this.cons = bound === 'cons'; this.lat = +lat; this.ambig = this.cons ? +ambig : 0;
+  constructor(feed, bound, lat = 1.0, ambig = 1.0, qaDefault = 0) {
+    this.feed = feed; this.bound = bound; this.cons = bound === 'cons'; this.lat = +lat; this.ambig = this.cons ? +ambig : 0; this.qaDefault = +qaDefault;
     this.t = null; this.orders = new Map(); this.seq = 0; this.pend = []; this.used = new Map();
     this.cash = 0; this.fees = 0; this.realized = 0; this.pos = new Map(); this.fills = []; this.log = []; this.eq = [];
     this.peak = 0; this.maxdd = 0; this.underwater = 0; this.started = false; this.takerShort = 0; this.settled = null; this.nextSample = null;
@@ -210,13 +246,13 @@ export class Engine {
     if (side === 'offer' && nb !== null && px <= nb) return `post-only: offer ${px}c is at/below the NO bid ${nb}c (would take)`;
     return null;
   }
-  place(t, s, side, px, qty) {
+  place(t, s, side, px, qty, qa = null) {
     this.start(t); px = Math.trunc(px); qty = r2(+qty);
     if (side !== 'bid' && side !== 'offer') return this._rej(t, 'bad side');
     if (!(px >= 1 && px <= 99)) return this._rej(t, 'price must be 1..99 cents');
     if (!(qty > 0)) return this._rej(t, 'size must be > 0');
     const [nb, na] = this.feed.l1(s, t), bad = Engine.cross(side, px, nb, na); if (bad) return this._rej(t, bad);
-    const o = new Order(++this.seq, s, side, px, qty, t, t + this.lat); this.orders.set(o.oid, o); this._push(o.arrive, 'arrive', o);
+    const o = new Order(++this.seq, s, side, px, qty, t, t + this.lat); o.qu = qa === null || qa === undefined ? this.qaDefault : +qa; this.orders.set(o.oid, o); this._push(o.arrive, 'arrive', o);
     this.log.push({ t, ev: 'order', ...o.view() }); return { ok: true, oid: o.oid };
   }
   cancel(t, oid) {
@@ -236,11 +272,18 @@ export class Engine {
       if (o.cancelEff !== null && o.cancelEff <= eff) { o.status = 'cancelled'; return; }
       const [nb, na] = this.feed.l1(o.s, eff), bad = Engine.cross(o.side, o.px, nb, na);
       if (bad) { o.status = 'rejected'; o.reason = bad + ' at arrival'; this.log.push({ t: eff, ev: 'rejected', oid: o.oid, reason: o.reason }); return; }
-      o.status = 'resting'; o.scan = eff;
+      o.status = 'resting'; o.scan = eff; o.qa = this._queueAhead(o, eff, nb, na);
     } else if (kind === 'cancel') {
       const o = d; if (o.status === 'resting') o.endFill = eff + this.ambig; else if (o.status === 'pending') o.status = 'cancelled';
     } else if (kind === 'taker') this._execTaker(d, eff);
     else if (kind === 'taker_done') this._book(...d);
+  }
+  _queueAhead(o, eff, nb, na) {   // contracts assumed ahead of us at our price (optimistic bound, prints AT our price): displayed size when joining the best level and the source has sizes, else the user's assumption; 0 when improving the touch
+    const l = this.feed.l1(o.s, eff), best = o.side === 'bid' ? nb : na, sz = o.side === 'bid' ? l[2] : l[3];
+    if (best === null) return 0;
+    if (o.side === 'bid' ? o.px > best : o.px < best) return 0;
+    if (o.px === Math.round(best) && this.feed.sizesKnown && sz !== null) return sz;
+    return o.qu;
   }
   _fills(x) {
     for (const o of [...this.orders.values()]) {
@@ -256,7 +299,8 @@ export class Engine {
       for (const [idx, pt, ppx, cnt] of this.feed.printsBetween(o.s, lo, hi)) {
         const ok = o.side === 'bid' ? (this.cons ? ppx < o.px - EPS : ppx <= o.px + EPS) : (this.cons ? ppx > o.px + EPS : ppx >= o.px - EPS);
         if (!ok) continue;
-        const key = `${o.s}:${idx}`, avail = cnt - (this.used.get(key) || 0); if (avail <= EPS) continue;
+        const key = `${o.s}:${idx}`; let avail = cnt - (this.used.get(key) || 0); if (avail <= EPS) continue;
+        if (!this.cons && o.qa > EPS && Math.abs(ppx - o.px) <= EPS) { const c = r2(Math.min(o.qa, avail)); o.qa = r2(o.qa - c); this.used.set(key, (this.used.get(key) || 0) + c); avail = r2(avail - c); if (avail <= EPS) continue; }
         const q = r2(Math.min(want, avail)); if (q <= EPS) continue;
         this.used.set(key, (this.used.get(key) || 0) + q); this._book(pt, o, o.side, o.px, q, true, 'print'); want -= q; if (want <= EPS) return;
       }
@@ -330,7 +374,7 @@ export class Engine {
 // ------------------------------------------------------------------ session: clock + actions + both engines (rewind = discard later actions and re-simulate)
 export class Session {
   constructor(game, { lat = 1.0 } = {}) {
-    this.g = game; this.lat = lat; this.clock = new Clock(game.t0, game.t1, game.marks, Math.max(game.t0, -120)); this.tStart = this.clock.t;
+    this.g = game; this.lat = lat; this.qa = 0; this.clock = new Clock(game.t0, game.t1, game.marks, Math.max(game.t0, -120)); this.tStart = this.clock.t;
     this.actions = []; this.notice = ''; this.resetEngines();
   }
   resetEngines() { this.eng = { cons: new Engine(this.g, 'cons', this.lat, 1.0), opt: new Engine(this.g, 'opt', this.lat) }; for (const e of Object.values(this.eng)) e.start(this.tStart); }
@@ -352,7 +396,7 @@ export class Session {
     let res = null;
     for (const e of Object.values(this.eng)) {
       e.advance(a.t);
-      const r = a.kind === 'place' ? e.place(a.t, a.s, a.side, a.px, a.qty) : a.kind === 'cancel' ? e.cancel(a.t, a.oid) : e.take(a.t, a.s, a.side, a.qty, a.limit);
+      const r = a.kind === 'place' ? e.place(a.t, a.s, a.side, a.px, a.qty, a.qa ?? 0) : a.kind === 'cancel' ? e.cancel(a.t, a.oid) : e.take(a.t, a.s, a.side, a.qty, a.limit);
       res = res || r;
     }
     this.actions.push(a); return res;
@@ -360,7 +404,7 @@ export class Session {
   act(a) {
     this.sync(); const t = this.clock.t;
     if (t >= this.g.final) return { ok: false, reason: 'the game is over' };
-    return this._apply({ ...a, t }) || { ok: false };
+    return this._apply({ ...a, t, ...(a.kind === 'place' ? { qa: this.qa } : {}) }) || { ok: false };
   }
   cancelAll() { const open = [...this.eng.cons.orders.values()].filter((o) => (o.status === 'pending' || o.status === 'resting') && o.cancelEff === null); for (const o of open) this.act({ kind: 'cancel', oid: o.oid }); return open.length; }
   get over() { return this.clock.t >= this.g.final; }

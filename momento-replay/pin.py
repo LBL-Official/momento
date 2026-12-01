@@ -123,7 +123,7 @@ def view(tl: Timeline | None, t: float, kal_I: float | None, kal_ml_home: float 
     if line is not None and kal_I is not None: out["gap_pts"] = round(kal_I - line, 2)
     if ml is not None and kal_ml_home is not None: out["ml_gap_pp"] = round(kal_ml_home - 100 * ml, 2)
     ms = cross50([(-h, p) for h, p in sp.items()]) if sp else None
-    out["home_margin_line"] = None if ms is None else round(-ms, 2)
+    out["home_margin_line"] = None if ms is None else round(ms, 2)    # x = -h is the home margin: the 50% crossing IS the home margin median
     if not tl.meta.get("n_live"): out["note"] = "PREGAME line only: the pinnodds live in-play board was not recorded for this game (recordings carry live rows from ~2026-11-24)."; out["pregame_only"] = True
     elif out["stale"]: out["note"] = f"Pinnacle row is {age:.0f} s old (stale)"
     return out

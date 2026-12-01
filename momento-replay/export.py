@@ -46,7 +46,7 @@ def pack(g: feed.Game, tl, S: Stats) -> dict:
     hr = S.half_row(key)
     return {"v": 1, "id": g.id, "source": g.source, "title": g.title, "date": g.date, "event_suffix": g.event_suffix, "home": g.home, "away": g.away, "tip": tip, "t0": round(g.t0 - tip, 1), "t1": round(g.t1 - tip, 1),
             "final_total": g.final_total, "holdout": bool(g.holdout), "sizes_known": bool(g.sizes_known), "has_prints": bool(g.has_prints), "note": g.note, "n_block": int(getattr(g, "n_block", 0)),
-            "strikes": g.strikes, "no_wins": [None if v is None else bool(v) for v in g.no_wins], "q": q, "pr": pr, "st": st, "plays": plays, "ml": ml, "pin": pn, "half_row": hr,
+            "contracts": getattr(g, "contracts", None) or [{"m": "total", "k": k, "side": None, "tk": t} for k, t in zip(g.strikes, g.tickers)], "strikes": g.strikes, "no_wins": [None if v is None else bool(v) for v in g.no_wins], "q": q, "pr": pr, "st": st, "plays": plays, "ml": ml, "pin": pn, "half_row": hr, "machine": None,
             "real_fills": [{**f, "t": round(f["t"] - tip, 1)} for f in S.real_fills(g.event_suffix)]}
 
 def main(only=None):

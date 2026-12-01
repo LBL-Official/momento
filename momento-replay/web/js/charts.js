@@ -49,7 +49,7 @@ export function pinFairSeries(game, s) {
   let m = pinFairCache.get(game); if (!m) { m = new Map(); pinFairCache.set(game, m); }
   if (m.has(s)) return m.get(s);
   const p = game.pin, ts = [], vs = [];
-  if (p) for (let i = 0; i < p.tt.length; i += 1) { const tot = Object.fromEntries(Object.entries(p.tot[i]).map(([k, v]) => [Number(k), v])); const [po] = fairOver(tot, game.strikes[s]); ts.push(p.tt[i]); vs.push(po === null ? null : 100 * (1 - po)); }
+  if (p) for (let i = 0; i < p.tt.length; i += 1) { const [po] = game.pinFairYes(s, i); ts.push(p.tt[i]); vs.push(po === null ? null : 100 * (1 - po)); }
   const r = { ts, vs }; m.set(s, r); return r;
 }
 export function drawStrike(ch, game, sess, s, now, opts) {
@@ -83,11 +83,15 @@ export function drawStrike(ch, game, sess, s, now, opts) {
   ch.future(now);
 }
 // ---- total chart: Kalshi implied total vs Pinnacle total line vs pace-projected total
-export function drawTotals(ch, game, now) {
+export function drawTotals(ch, game, now, mode = 'total') {
   const c = ch.begin(), S = game.series(), n = bisectRight(S.t, now); let lo = 1e9, hi = -1e9;
-  for (let i = 0; i < n; i++) { if (S.t[i] < ch.view[0]) continue; for (const a of [S.I[i], S.pin[i], S.pace[i]]) if (a !== null && a > 60 && a < 260) { lo = Math.min(lo, a); hi = Math.max(hi, a); } }
-  if (hi <= lo) { lo = 120; hi = 170; } ch.yr = [Math.floor(lo - 3), Math.ceil(hi + 3)]; ch.axes(now, 4, '', game.marks.filter((m) => m.kind === 'half' || m.kind === 'tip'));
-  ch.line(S.t, S.pace, css('--y'), { step: false, until: now, dash: [4, 3] }); ch.line(S.t, S.pin, css('--bl'), { step: true, until: now }); ch.line(S.t, S.I, css('--t'), { step: false, width: 2, until: now }); ch.future(now);
+  const sets = mode === 'total' ? [[S.I, css('--t'), 2, false], [S.pin, css('--bl'), 1.6, true], [S.pace, css('--y'), 1.6, false, [4, 3]], [S.machT, css('--g'), 1.8, false, [2, 2]]] : [[S.M, css('--t'), 2, false], [S.pinM, css('--bl'), 1.6, true], [S.machM, css('--g'), 1.8, false, [2, 2]]];
+  const [a0, a1] = mode === 'total' ? [60, 260] : [-60, 60];
+  for (let i = 0; i < n; i++) { if (S.t[i] < ch.view[0]) continue; for (const [arr] of sets) { const a = arr[i]; if (a !== null && a !== undefined && a > a0 && a < a1) { lo = Math.min(lo, a); hi = Math.max(hi, a); } } }
+  if (hi <= lo) { lo = mode === 'total' ? 120 : -10; hi = mode === 'total' ? 170 : 10; } ch.yr = [Math.floor(lo - 2), Math.ceil(hi + 2)]; ch.axes(now, 4, '', game.marks.filter((m) => m.kind === 'half' || m.kind === 'tip'));
+  for (const [arr, col, w, step, dash] of sets) ch.line(S.t, arr, col, { step, until: now, width: w, dash });
+  if (mode === 'margin') { const z = ch.y(0); if (z > ch.pad.t && z < ch.geom.h - ch.pad.b) { c.strokeStyle = css('--d'); c.setLineDash([3, 3]); c.beginPath(); c.moveTo(ch.pad.l, z); c.lineTo(ch.geom.w - ch.pad.r, z); c.stroke(); c.setLineDash([]); } }
+  ch.future(now);
 }
 export function drawEquity(ch, sess, now) {
   const c = ch.begin(); let lo = 0, hi = 0.01;

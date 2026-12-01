@@ -11,11 +11,17 @@ momento-replay/bin/momento-replay test      # 19 node tests (incl. parity with t
 momento-replay/bin/momento-replay stop
 ```
 
+## v3 additions
+* **All three Kalshi markets per game**: totals, spread ladders (both teams) and moneyline, each a tab with its own click-to-trade ladder, chart, Pinnacle fair and fills (spread/ML prints from the same tape). Spread calcs panel: implied home margin (50% crossing of the combined ladder), implied team totals (T+M)/2 and (T-M)/2 vs Pinnacle's, P(home) read off the spread ladder vs the moneyline, ladder monotonicity check. Chart 2 toggles Total / Margin. Spread contract = team wins by more than N-0.5 (settlement checked against final margins).
+* **Queue position** (optimistic bound): prints AT your price first work through the queue ahead of you: displayed size when you join the best level and the source has sizes, otherwise your assumption (0 / 200 / 1k / 3k selector); improving the touch means nobody ahead. The conservative bound still needs a print strictly through your price. Same logic in `fills.py` and `engine.js`, parity-tested.
+* **StrykeMachine predictions slot**: a pack's optional `machine` series draws on the charts and fills a forecast card (see `STRYKEMACHINE_PAGE_PROMPT.md` for the schema and the adapter task). No MACHINE data is wired yet.
+* Fixed: Pinnacle home-margin sign (was negated).
+
 ## Using it
 Opens on a featured game at halftime. **Play** (1x-30x) or click/drag on any chart or the timeline to jump (rewinding discards actions after that moment and re-simulates). In the **price ladder** click left of a price to post a NO bid, right of it to post an offer; at/through the touch it takes instead; click your own size to cancel. Drag an order line on the strike chart to re-price it. Hotkeys: Space, arrows (+Shift), up/down strike, 1-5 speed, B / O / X. Charts: Kalshi NO bid/ask with prints, Pinnacle fair NO at the strike, your orders and fills; Kalshi-implied total vs Pinnacle total vs observed pace; your P&L under both bounds. Right column: score, pace gap (PPA / xPA / luck), Pinnacle block, ticket, orders, P&L, score card, simulated fills, our stats (gap-band base rates, ITM NO 40-75c, study verdicts, your real fills from `mytrades`).
 
 ## Honest limits
-* **L1 only**: no depth in the archive (h2pace has no sizes; the recorder has displayed size at the best level). Takers never walk the book.
+* **L1 only**: no depth in the archive (full-depth books exist only in the NBA tape; wiring that in is the next step for realistic books) (h2pace has no sizes; the recorder has displayed size at the best level). Takers never walk the book.
 * **Fills are assumptions**: resting orders fill from prints (conservative: strictly through; optimistic: at-or-through; each print used once; queue unknown). Recorder games (11-26+) have no prints: quote-cross fills, few, low fidelity. 1 s latency each way, post-only, cancel race, `calc.fee` rounding. A simulated fill is not a real fill.
 * **Pinnacle** live rows exist for part of the games (132 h2 + 32 recorder games with >50 live rows); others are pregame-only or unmatched (labelled). No 1st-half totals ladder exists in the archive.
 * The pack holds the whole tape; the app enforces no-look-ahead in code (tested). Forward-holdout games (2026-11-25+) are flagged rehearsal-only; nothing aggregates across games.

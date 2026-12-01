@@ -9,6 +9,7 @@ const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) 
 
 const A = { idx: null, stats: null, g: null, s: null, sel: 3, qty: +(store.get('rp-qty') || 100), vmode: 'full', slowAt: 0, lastFills: 0, drag: null, lastDom: '', hist: [] };
 let SCROLLDOM = true;
+A.market = 'total'; A.c2 = 'total'; A.qaUi = 0;
 
 // ---------------------------------------------------------------- data
 async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return r.json(); }
@@ -50,7 +51,7 @@ async function openGame(id) {
   const row = A.idx.games.find((g) => g.id === id); if (!row) return toast('unknown game', 'bad');
   $('title').textContent = 'Loading ' + row.label + ' …';
   try { const p = await getPack(row.file); A.g = new Game(p, A.stats); } catch (e) { $('title').textContent = 'Could not load: ' + e.message; return; }
-  A.s = new Session(A.g); A.lastFills = 0; A.sel = defaultStrike(); A.vmode = 'full'; document.querySelectorAll('#vmode button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'full'));
+  A.s = new Session(A.g); A.s.qa = A.qaUi; A.market = 'total'; syncTabs(); A.lastFills = 0; A.sel = defaultStrike(); A.vmode = 'full'; document.querySelectorAll('#vmode button').forEach((b) => b.classList.toggle('on', b.dataset.v === 'full'));
   store.set('rp-game', id); history.replaceState(null, '', '#game=' + encodeURIComponent(id)); SCROLLDOM = true;
   const g = A.g; $('title').textContent = g.title + '  ·  ' + g.p.date;
   $('tags').innerHTML = (g.hasPrints ? '<span class="tag ok">PRINT FILLS</span>' : '<span class="tag warn">QUOTE-CROSS FILLS · LOW FIDELITY</span>') + '<span class="tag warn">L1 ONLY</span>' + (g.pin ? (g.p.pin.meta.n_live > 50 ? '<span class="tag ok">PINNACLE LIVE</span>' : '<span class="tag warn">PINNACLE PREGAME ONLY</span>') : '<span class="tag red">NO PINNACLE</span>') + (g.p.holdout ? '<span class="tag">FORWARD DATE · rehearsal only</span>' : '');
@@ -59,7 +60,7 @@ async function openGame(id) {
 renderTimelineMarks(); setView(); A.slowAt = 0;
   if (!store.get('rp-help')) { $('help').style.display = 'flex'; }
 }
-function defaultStrike() { const t = A.g.half ?? 0; let best = 0, bd = 1e9; for (let s = 0; s < A.g.n; s++) { const [nb, na] = A.g.l1(s, t); if (nb === null || na === null) continue; const d = Math.abs((nb + na) / 2 - 50); if (d < bd) { bd = d; best = s; } } return best; }
+function defaultStrike() { const t = A.g.half ?? 0; let best = A.g.markets[A.market][0] ?? 0, bd = 1e9; for (const s of A.g.markets[A.market]) { const [nb, na] = A.g.l1(s, t); if (nb === null || na === null) continue; const d = Math.abs((nb + na) / 2 - 50); if (d < bd) { bd = d; best = s; } } return best; }
 function renderTimelineMarks() { const g = A.g, span = g.final + 30 - g.t0; document.querySelectorAll('#timeline i').forEach((e) => e.remove()); for (const m of g.marks.filter((m) => m.kind !== 'score')) { const i = document.createElement('i'); i.className = m.kind; i.title = m.label; i.style.left = ((m.t - g.t0) / span * 100) + '%'; $('timeline').appendChild(i); } }
 
 // ---------------------------------------------------------------- charts + interaction
@@ -91,6 +92,15 @@ function reprice(d) {
   tl.addEventListener('pointerdown', (ev) => { if (!A.g) return; down = true; tl.setPointerCapture(ev.pointerId); A.s.clock.pause(); seekTo(at(ev)); }); tl.addEventListener('pointermove', (ev) => { if (down) seekTo(at(ev)); }); tl.addEventListener('pointerup', () => (down = false)); }
 document.querySelectorAll('#vmode button').forEach((b) => (b.onclick = () => { A.vmode = b.dataset.v; document.querySelectorAll('#vmode button').forEach((x) => x.classList.toggle('on', x === b)); }));
 
+function syncTabs() {
+  document.querySelectorAll('#mtabs button').forEach((b) => { const has = A.g.markets[b.dataset.m].length > 0; b.style.display = has ? '' : 'none'; b.classList.toggle('on', b.dataset.m === A.market); });
+  $('spreadbox').style.display = A.g.markets.spread.length ? '' : 'none'; $('machbox').style.display = A.g.machine ? '' : 'none';
+  $('c2leg').innerHTML = A.c2 === 'total' ? '<span><i style="background:var(--t)"></i>Kalshi implied (50%)</span><span><i style="background:var(--bl)"></i>Pinnacle</span><span><i style="background:var(--y)"></i>observed pace ×40</span>' + (A.g.machine ? '<span><i style="background:var(--g)"></i>StrykeMachine</span>' : '') : '<span><i style="background:var(--t)"></i>Kalshi implied home margin</span><span><i style="background:var(--bl)"></i>Pinnacle</span>' + (A.g.machine ? '<span><i style="background:var(--g)"></i>StrykeMachine</span>' : '');
+  document.querySelectorAll('#c2mode button').forEach((b) => b.classList.toggle('on', b.dataset.v === A.c2));
+}
+document.querySelectorAll('#mtabs button').forEach((b) => (b.onclick = () => { A.market = b.dataset.m; A.sel = defaultStrike(); A.lastDom = ''; syncTabs(); A.slowAt = 0; }));
+document.querySelectorAll('#c2mode button').forEach((b) => (b.onclick = () => { A.c2 = b.dataset.v; syncTabs(); }));
+document.querySelectorAll('#qa button').forEach((b) => (b.onclick = () => { A.qaUi = +b.dataset.v; if (A.s) A.s.qa = A.qaUi; document.querySelectorAll('#qa button').forEach((x) => x.classList.toggle('on', x === b)); }));
 // ---------------------------------------------------------------- transport
 $('speed').innerHTML = [1, 2, 5, 10, 30].map((s) => `<button data-s="${s}" class="${s === 1 ? 'on' : ''}">${s}x</button>`).join('');
 document.querySelectorAll('#speed button').forEach((b) => (b.onclick = () => { A.s.clock.setSpeed(+b.dataset.s); A.slowAt = 0; }));
@@ -129,10 +139,13 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------- slow render (DOM)
 function visibleStrikes() {
   const t = A.s.t, all = $('all').checked, out = [];
-  for (let s = 0; s < A.g.n; s++) { const [nb, na] = A.g.l1(s, t), age = A.g.l1Age(s, t); if (age === null) continue; const mid = nb !== null && na !== null ? (nb + na) / 2 : null; if (all || (mid !== null && mid > 3 && mid < 97 && age < 300) || s === A.sel) out.push(s); }
+  for (const s of A.g.markets[A.market]) { const [nb, na] = A.g.l1(s, t), age = A.g.l1Age(s, t); if (age === null) continue; const mid = nb !== null && na !== null ? (nb + na) / 2 : null; if (all || (mid !== null && mid > 3 && mid < 97 && age < 300) || s === A.sel) out.push(s); }
   return out;
 }
+let PINROW = null;
+function fairNo(s) { if (!PINROW) return null; const [po] = A.g.pinFairYes(s, PINROW.i); return po === null ? null : 100 * (1 - po); }
 function renderSlow() {
+  PINROW = A.g.pinRow(A.s.t);
   const g = A.g, S = A.s, t = S.t, st = g.stateAt(t), pc = g.paceAt(t), I = pc.implied, ml = g.mlAt(t);
   const hm = ml.home, kalMl = hm && hm.yb !== null && hm.ya !== null ? (hm.yb + hm.ya) / 2 : null, pv = g.pinView(t, I, kalMl);
   S.settleIfOver(); const sc = S.scorecard();
@@ -160,34 +173,40 @@ function renderSlow() {
   for (const s of vis) { const [nb, na] = g.l1(s, t); if (nb === null || na === null) continue; const d = Math.abs((nb + na) / 2 - 50); if (d < nd) { nd = d; nearest = s; } }
   const tot = pv.tot || {};
   $('strikes').innerHTML = '<tr><th>Strike</th><th>NO bid</th><th>NO ask</th><th>Pin</th><th>Gap</th><th>Pos</th></tr>' + vis.map((s) => {
-    const [nb, na, nbs, nas] = g.l1(s, t), age = g.l1Age(s, t), mid = nb !== null && na !== null ? (nb + na) / 2 : null; let fair = null; if (pv.covered && pv.tot) { const [po] = (function () { const ks = Object.keys(tot).map(Number).sort((a, b) => a - b), K = g.strikes[s]; if (tot[K] !== undefined) return [tot[K]]; const lo = ks.filter((k) => k < K), hi = ks.filter((k) => k > K); if (!lo.length || !hi.length) return [null]; const a = lo[lo.length - 1], b = hi[0]; return b - a > 3 ? [null] : [tot[a] + (tot[b] - tot[a]) * (K - a) / (b - a)]; })(); fair = po === null ? null : 100 * (1 - po); }
+    const [nb, na, nbs, nas] = g.l1(s, t), age = g.l1Age(s, t), mid = nb !== null && na !== null ? (nb + na) / 2 : null; const fair = fairNo(s);
     const pos = S.eng.opt.pos.get(s)?.[0] || 0, posC = S.eng.cons.pos.get(s)?.[0] || 0, oo = S.openOrders(s).length;
-    return `<tr class="srow ${A.sel === s ? 'sel' : ''} ${nearest === s ? 'mkt' : ''} ${age > 60 ? 'stale' : ''}" data-s="${s}"><td>${g.strikes[s]}</td><td>${f1(nb, 0)}${nbs !== null ? ` <span class="mut">${nbs | 0}</span>` : ''}</td><td>${f1(na, 0)}${nas !== null ? ` <span class="mut">${nas | 0}</span>` : ''}</td><td class="mut">${fair === null ? '–' : f1(fair, 0)}</td><td class="${fair === null || mid === null ? '' : mid - fair > 0 ? 'pos' : 'neg'}">${fair === null || mid === null ? '–' : (mid - fair > 0 ? '+' : '') + f1(mid - fair, 1)}</td><td>${pos || posC || oo ? `${Math.round(posC)}/${Math.round(pos)}${oo ? ' ●' + oo : ''}` : '<span class="mut">·</span>'}</td></tr>`;
+    return `<tr class="srow ${A.sel === s ? 'sel' : ''} ${nearest === s ? 'mkt' : ''} ${age > 60 ? 'stale' : ''}" data-s="${s}"><td>${g.short(s)}</td><td>${f1(nb, 0)}${nbs !== null ? ` <span class="mut">${nbs | 0}</span>` : ''}</td><td>${f1(na, 0)}${nas !== null ? ` <span class="mut">${nas | 0}</span>` : ''}</td><td class="mut">${fair === null ? '–' : f1(fair, 0)}</td><td class="${fair === null || mid === null ? '' : mid - fair > 0 ? 'pos' : 'neg'}">${fair === null || mid === null ? '–' : (mid - fair > 0 ? '+' : '') + f1(mid - fair, 1)}</td><td>${pos || posC || oo ? `${Math.round(posC)}/${Math.round(pos)}${oo ? ' ●' + oo : ''}` : '<span class="mut">·</span>'}</td></tr>`;
   }).join('');
   document.querySelectorAll('#strikes tr.srow').forEach((tr) => (tr.onclick = () => { A.sel = +tr.dataset.s; SCROLLDOM = true; A.slowAt = 0; }));
-  renderDom(t, pv, tot);
+  renderDom(t, pv, tot); $('ch1t').textContent = g.label(A.sel) + ' · NO side';
+  if (g.markets.spread.length) { const sc2 = g.spreadCalcs(t), d = (x, n = 1) => (x === null || x === undefined ? '–' : f1(x, n)), gp = (a, b) => (a === null || a === undefined || b === null || b === undefined ? '–' : (a - b > 0 ? '+' : '') + f1(a - b, 2));
+    $('spnote').textContent = sc2.violations ? `${sc2.violations} ladder step(s) not monotone` : '';
+    $('spreadcalc').innerHTML = `<div class="kv"><div><div class="l">Implied home margin (50%)</div><div class="v">${d(sc2.M)}</div><div class="note">${sc2.nSpread} fresh spread strikes</div></div><div><div class="l">Pinnacle home margin</div><div class="v">${d(sc2.pinM)}</div><div class="note">gap ${gp(sc2.M, sc2.pinM)} pts</div></div>
+      <div><div class="l">Implied ${esc(g.p.home || 'home')} total</div><div class="v">${d(sc2.homeTT)}</div><div class="note">(T + M)/2 · Pinnacle ${d(sc2.pinHomeTT)}</div></div><div><div class="l">Implied ${esc(g.p.away || 'away')} total</div><div class="v">${d(sc2.awayTT)}</div><div class="note">(T − M)/2 · Pinnacle ${d(sc2.pinAwayTT)}</div></div>
+      <div><div class="l">P(home) from spread ladder</div><div class="v">${sc2.pHomeFromSpread === null ? '–' : f1(sc2.pHomeFromSpread * 100, 1) + '%'}</div></div><div><div class="l">Moneyline mid − spread-implied</div><div class="v">${sc2.mlHomeMid === undefined || sc2.pHomeFromSpread === null ? '–' : f1((sc2.mlHomeMid - sc2.pHomeFromSpread) * 100, 1)}<small>pp</small></div></div></div><div class="note" style="margin-top:6px">Implied margin / team totals from Kalshi mids (L1). Cross-market gaps are NOT executable: books are top-of-book only and fills are simulated.</div>`; }
+  if (g.machine) { const mc = g.machineAt(t); $('mach').innerHTML = mc ? `<div class="kv"><div><div class="l">Forecast total</div><div class="v">${f1(mc.total, 1)}<small>±${f1(mc.totalSd, 1)}</small></div><div class="note">vs Kalshi ${f1(I, 1)} · Pinnacle ${f1(pv.totalLine, 1)}</div></div><div><div class="l">Forecast margin</div><div class="v">${f1(mc.margin, 1)}</div></div><div><div class="l">P(home win)</div><div class="v">${mc.pHome === null ? '–' : f1(mc.pHome * 100, 1) + '%'}</div><div class="note">Kalshi ${f1(kalMl, 1)}¢</div></div><div><div class="l">Model / age</div><div class="v" style="font-size:13px">${esc(mc.version)}</div><div class="note">${f1(mc.age, 0)} s</div></div></div>` : '<div class="note">no forecast yet at this time</div>'; }
   // ml
   $('ml').innerHTML = Object.keys(ml).length ? ['away', 'home'].map((k) => (ml[k] ? `<div class="row2"><span>${k.toUpperCase()} YES bid / ask</span><b>${f1(ml[k].yb, 0)} / ${f1(ml[k].ya, 0)}¢</b></div>` : '')).join('') + `<div class="note">Kalshi home mid ${f1(kalMl, 1)}¢ vs Pinnacle ${pv.mlHome === null || pv.mlHome === undefined ? '–' : f1(pv.mlHome, 1) + '%'}.</div>` : '<div class="note">No moneyline in this source.</div>';
   // events
   const n = bisectRight(g.playT, t), evs = []; for (let i = n - 1; i >= 0 && evs.length < 30; i--) { const p = g.plays[i]; if (p.sc || p.to || /End Period|End Game|Technical/i.test(p.type)) evs.push(p); }
   $('events').innerHTML = evs.map((e) => `<div class="ev"><span class="c">${e.per}H ${esc(e.clock)}</span><span>${e.sc ? `<b>${e.a ?? ''}–${e.h ?? ''}</b> ` : ''}${esc(e.text || e.type)}</span></div>`).join('') || '<div class="note">' + (g.plays.length ? 'no events yet' : 'no play-by-play in this source') + '</div>';
   // ticket + orders
-  $('tkn').textContent = `${g.strikes[A.sel]} · ${A.qty} contracts`;
-  $('orders').innerHTML = S.orders().length ? '<table><tr><th>#</th><th>Strike</th><th>Side</th><th>Px</th><th>Qty</th><th>Cons</th><th>Opt</th><th></th></tr>' + S.orders().slice(-12).map((o) => { const open = ['pending', 'resting', 'cancelling'].some((x) => o.cons.status === x || o.opt.status === x); return `<tr><td>${o.oid}</td><td>${g.strikes[o.s]}</td><td>${o.side}</td><td>${o.px}</td><td>${o.qty}</td><td>${o.cons.status} ${o.cons.filled || ''}</td><td>${o.opt.status} ${o.opt.filled || ''}</td><td>${open ? `<button class="btn sm" data-c="${o.oid}">✕</button>` : ''}</td></tr>`; }).join('') + '</table>' : '<div class="note">no orders yet</div>';
+  $('tkn').textContent = `${g.short(A.sel)} · ${A.qty} contracts`;
+  $('orders').innerHTML = S.orders().length ? '<table><tr><th>#</th><th>Strike</th><th>Side</th><th>Px</th><th>Qty</th><th>Cons</th><th>Opt</th><th></th></tr>' + S.orders().slice(-12).map((o) => { const open = ['pending', 'resting', 'cancelling'].some((x) => o.cons.status === x || o.opt.status === x); return `<tr><td>${o.oid}</td><td>${g.short(o.s)}</td><td>${o.side}</td><td>${o.px}</td><td>${o.qty}</td><td>${o.cons.status} ${o.cons.filled || ''}</td><td>${o.opt.status} ${o.opt.filled || ''}</td><td>${open ? `<button class="btn sm" data-c="${o.oid}">✕</button>` : ''}</td></tr>`; }).join('') + '</table>' : '<div class="note">no orders yet</div>';
   document.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => { S.act({ kind: 'cancel', oid: +b.dataset.c }); A.slowAt = 0; }));
   // pnl
-  const box = (k, nm) => { const x = S.eng[k].summary(t), inv = Object.entries(x.inventory).map(([s, v]) => `${g.strikes[s]}: ${v.q > 0 ? '+' : ''}${v.q} @ ${v.avgC}¢`).join(' · ') || 'flat';
+  const box = (k, nm) => { const x = S.eng[k].summary(t), inv = Object.entries(x.inventory).map(([s, v]) => `${g.short(s)}: ${v.q > 0 ? '+' : ''}${v.q} @ ${v.avgC}¢`).join(' · ') || 'flat';
     return `<div class="box"><h5>${nm}</h5><div class="row2"><span>Inventory (NO)</span><b style="text-align:right">${inv}</b></div><div class="row2"><span>Realized (gross)</span><b class="${cls(x.realized)}">${money(x.realized)}</b></div><div class="row2"><span>Unrealized (mark-to-bid)</span><b class="${cls(x.unrealized)}">${money(x.unrealized)}</b></div><div class="row2"><span>Fees</span><b>${money(-x.fees)}</b></div><div class="row2"><span><b>Total</b></span><b class="${cls(x.total)}">${money(x.total)}</b></div><div class="row2"><span>Max drawdown</span><b>${money(-x.maxDd)}</b></div><div class="row2"><span>Underwater</span><b>${f1(x.underwaterS / 60, 1)} min</b></div><div class="row2"><span>Fills</span><b>${x.nFills}</b></div>${x.takerShort > 0 ? `<div class="note">taker size not supported: ${x.takerShort}</div>` : ''}</div>`; };
   $('pnl').innerHTML = box('cons', 'CONSERVATIVE') + box('opt', 'OPTIMISTIC'); $('pnlnote').textContent = 'Equity sampled every 2 s of replay time. The bounds bracket the assumption, not the truth: queue position and hidden depth are unknown.';
   const fl = [...S.eng.opt.fills.map((f) => ({ ...f, b: 'opt' })), ...S.eng.cons.fills.map((f) => ({ ...f, b: 'cons' }))].sort((a, b) => b.t - a.t).slice(0, 40);
-  $('fills').innerHTML = fl.length ? '<table><tr><th>t</th><th>Bound</th><th>Strike</th><th>Kind</th><th>Px</th><th>Qty</th><th>Fee</th></tr>' + fl.map((f) => `<tr><td>${fmtT(f.t)}</td><td>${f.b}</td><td>${g.strikes[f.s]}</td><td>${f.kind}</td><td>${f.px}¢</td><td>${f.qty}</td><td>${money(f.fee)}</td></tr>`).join('') + `</table><div class="note">ASSUMED fills (${g.hasPrints ? 'print-based' : 'quote-cross'}), not real fills.</div>` : '<div class="note">no simulated fills yet</div>';
-  if (sc) { $('scbox').style.display = ''; const r = (k) => sc[k]; $('sc').innerHTML = `<div class="scorecard"><div class="two"><div><div class="note">CONSERVATIVE total</div><div style="font-size:24px;font-weight:900" class="${cls(r('cons').total)}">${money(r('cons').total)}</div></div><div><div class="note">OPTIMISTIC total</div><div style="font-size:24px;font-weight:900" class="${cls(r('opt').total)}">${money(r('opt').total)}</div></div></div><div class="row2"><span>Hold-the-entries baseline (cons / opt)</span><b>${money(r('cons').hold)} / ${money(r('opt').hold)}</b></div><div class="row2"><span>Fees (cons / opt)</span><b>${money(-r('cons').fees)} / ${money(-r('opt').fees)}</b></div><div class="row2"><span>Max drawdown (cons / opt)</span><b>${money(-r('cons').maxDd)} / ${money(-r('opt').maxDd)}</b></div><div class="note" style="margin-top:6px">Settlement: ${[...new Set([...Object.keys(r('cons').byStrike), ...Object.keys(r('opt').byStrike)])].map((k) => `${g.strikes[k]}: NO ${g.noWins[k] ? 'won' : 'lost'}`).join(' · ') || 'no inventory at settlement'} (final total ${g.p.final_total}). Baseline = every NO you bought held to settlement, your sells ignored. The range between bounds is the best/worst passive outcome of the SAME actions under the stated assumptions.</div></div>`; } else $('scbox').style.display = 'none';
+  $('fills').innerHTML = fl.length ? '<table><tr><th>t</th><th>Bound</th><th>Strike</th><th>Kind</th><th>Px</th><th>Qty</th><th>Fee</th></tr>' + fl.map((f) => `<tr><td>${fmtT(f.t)}</td><td>${f.b}</td><td>${g.short(f.s)}</td><td>${f.kind}</td><td>${f.px}¢</td><td>${f.qty}</td><td>${money(f.fee)}</td></tr>`).join('') + `</table><div class="note">ASSUMED fills (${g.hasPrints ? 'print-based' : 'quote-cross'}), not real fills.</div>` : '<div class="note">no simulated fills yet</div>';
+  if (sc) { $('scbox').style.display = ''; const r = (k) => sc[k]; $('sc').innerHTML = `<div class="scorecard"><div class="two"><div><div class="note">CONSERVATIVE total</div><div style="font-size:24px;font-weight:900" class="${cls(r('cons').total)}">${money(r('cons').total)}</div></div><div><div class="note">OPTIMISTIC total</div><div style="font-size:24px;font-weight:900" class="${cls(r('opt').total)}">${money(r('opt').total)}</div></div></div><div class="row2"><span>Hold-the-entries baseline (cons / opt)</span><b>${money(r('cons').hold)} / ${money(r('opt').hold)}</b></div><div class="row2"><span>Fees (cons / opt)</span><b>${money(-r('cons').fees)} / ${money(-r('opt').fees)}</b></div><div class="row2"><span>Max drawdown (cons / opt)</span><b>${money(-r('cons').maxDd)} / ${money(-r('opt').maxDd)}</b></div><div class="note" style="margin-top:6px">Settlement: ${[...new Set([...Object.keys(r('cons').byStrike), ...Object.keys(r('opt').byStrike)])].map((k) => `${g.short(k)}: NO ${g.noWins[k] ? 'won' : 'lost'}`).join(' · ') || 'no inventory at settlement'} (final total ${g.p.final_total}). Baseline = every NO you bought held to settlement, your sells ignored. The range between bounds is the best/worst passive outcome of the SAME actions under the stated assumptions.</div></div>`; } else $('scbox').style.display = 'none';
   renderStats(pc, t);
 }
 function renderDom(t, pv, tot) {
-  const g = A.g, S = A.s, s = A.sel, [nb, na, nbs, nas] = g.l1(s, t); $('domh').textContent = `${g.strikes[s]} over · NO ladder`;
+  const g = A.g, S = A.s, s = A.sel, [nb, na, nbs, nas] = g.l1(s, t); $('domh').textContent = `${g.label(s)} · NO ladder`;
   const mid = nb !== null && na !== null ? Math.round((nb + na) / 2) : nb ?? na ?? 50, hi = Math.min(99, mid + 14), lo = Math.max(1, mid - 14);
-  let fair = null; if (pv.covered && pv.tot) { const [po] = (function () { const ks = Object.keys(tot).map(Number).sort((a, b) => a - b), K = g.strikes[s]; if (tot[K] !== undefined) return [tot[K]]; const l = ks.filter((k) => k < K), h = ks.filter((k) => k > K); if (!l.length || !h.length) return [null]; const a = l[l.length - 1], b = h[0]; return b - a > 3 ? [null] : [tot[a] + (tot[b] - tot[a]) * (K - a) / (b - a)]; })(); fair = po === null ? null : Math.round(100 * (1 - po)); }
+  const fv = fairNo(s), fair = fv === null ? null : Math.round(fv);
   let lp = null; { const p = g.pr[s]; if (p) { const i = bisectRight(p.t, t) - 1; if (i >= 0) lp = Math.round(p.px[i]); } }
   const open = S.openOrders(s), my = (side, px) => open.filter((o) => o.side === side && o.px === px).reduce((a, o) => a + o.qty, 0);
   const pos = S.eng.opt.pos.get(s)?.[0] || 0;
@@ -222,12 +241,12 @@ function frame(now) {
   if (A.g && A.s) {
     const S = A.s; if (S.clock.playing) { S.tick(dt); if (S.over) { S.clock.pause(); A.slowAt = 0; } }
     const nf = S.eng.cons.fills.length + S.eng.opt.fills.length;
-    if (nf > A.lastFills) { const f = [...S.eng.opt.fills, ...S.eng.cons.fills].sort((a, b) => b.t - a.t)[0]; toast(`FILL (simulated): ${f.kind} ${f.qty} @ ${f.px}¢ · ${A.g.strikes[f.s]}`, 'warn'); if ($('apause').checked && S.clock.playing) { S.clock.pause(); A.slowAt = 0; } }
+    if (nf > A.lastFills) { const f = [...S.eng.opt.fills, ...S.eng.cons.fills].sort((a, b) => b.t - a.t)[0]; toast(`FILL (simulated): ${f.kind} ${f.qty} @ ${f.px}¢ · ${A.g.short(f.s)}`, 'warn'); if ($('apause').checked && S.clock.playing) { S.clock.pause(); A.slowAt = 0; } }
     A.lastFills = nf;
     if (now - A.slowAt > 150) { A.slowAt = now; renderSlow(); }
     if (now - drawAt > 33) {
       drawAt = now; if (A.vmode !== 'full' || !C1.geom) setView(); else setView();
-      drawStrike(C1, A.g, S, A.sel, S.t, {}); drawTotals(C2, A.g, S.t); drawEquity(C3, S, S.t);
+      drawStrike(C1, A.g, S, A.sel, S.t, {}); drawTotals(C2, A.g, S.t, A.c2); drawEquity(C3, S, S.t);
       const span = A.g.final + 30 - A.g.t0, f = (S.t - A.g.t0) / span; $('tfill').style.width = f * 100 + '%'; $('tknob').style.left = `calc(${f * 100}% - 2px)`;
       if (A.drag && !A.drag.scrub) { /* ghost line while dragging */ const c = C1.c, y = C1.y(A.drag.px); c.strokeStyle = A.drag.side === 'bid' ? '#2fd27a' : '#ff5c5c'; c.lineWidth = 2; c.beginPath(); c.moveTo(C1.pad.l, y); c.lineTo(C1.geom.w - C1.pad.r, y); c.stroke(); c.fillStyle = c.strokeStyle; c.font = '800 11px Inter'; c.fillText(`→ ${A.drag.px}¢`, C1.geom.w - 60, y - 4); }
     }

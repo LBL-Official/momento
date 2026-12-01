@@ -33,20 +33,20 @@ def fee_usd(qty: float, px_c: float, maker: bool) -> float:
     return calc.fee(qty, px_c / 100.0, maker)
 
 class Order:
-    __slots__ = ("oid", "s", "side", "px", "qty", "filled", "placed", "arrive", "status", "end_fill", "scan", "cancel_eff", "reason")
+    __slots__ = ("oid", "s", "side", "px", "qty", "filled", "placed", "arrive", "status", "end_fill", "scan", "cancel_eff", "reason", "qu", "qa")
     def __init__(self, oid, s, side, px, qty, placed, arrive):
         self.oid, self.s, self.side, self.px, self.qty, self.placed, self.arrive = oid, s, side, px, qty, placed, arrive
-        self.filled = 0.0; self.status = "pending"; self.end_fill = math.inf; self.scan = arrive; self.cancel_eff = None; self.reason = ""
+        self.filled = 0.0; self.status = "pending"; self.end_fill = math.inf; self.scan = arrive; self.cancel_eff = None; self.reason = ""; self.qu = 0.0; self.qa = 0.0
     def view(self):
         st = "cancelling" if self.status == "resting" and self.end_fill < math.inf else self.status
         return {"oid": self.oid, "s": self.s, "side": self.side, "px": self.px, "qty": self.qty, "filled": round(self.filled, 2), "status": st,
                 "placed": self.placed, "arrive": self.arrive, "reason": self.reason}
 
 class Engine:
-    def __init__(self, feed, bound: str, lat: float = 1.0, ambig: float = 1.0):
+    def __init__(self, feed, bound: str, lat: float = 1.0, ambig: float = 1.0, qa_default: float = 0.0):
         assert bound in ("cons", "opt")
         self.feed, self.bound, self.cons = feed, bound, bound == "cons"
-        self.lat = float(lat); self.ambig = float(ambig) if self.cons else 0.0
+        self.lat = float(lat); self.ambig = float(ambig) if self.cons else 0.0; self.qa_default = float(qa_default)
         self.t = None                      # engine time (quantized)
         self.orders: dict[int, Order] = {}; self.seq = 0; self.pend = []
         self.used: dict = {}
@@ -80,7 +80,7 @@ class Engine:
         self.seq += 1; heapq.heappush(self.pend, (eff, self.seq, kind, d))
 
     # ------------------------------------------------------------------ user actions (t = replay clock at the moment of the action)
-    def place(self, t: float, s: int, side: str, px: int, qty: float) -> dict:
+    def place(self, t: float, s: int, side: str, px: int, qty: float, qa=None) -> dict:
         self.start(t)
         px = int(px); qty = round(float(qty), 2)
         if side not in ("bid", "offer"): return self._rej(t, "bad side")
@@ -89,7 +89,7 @@ class Engine:
         nb, na, _, _ = self.feed.l1(s, t)
         bad = self._cross(side, px, nb, na)
         if bad: return self._rej(t, bad)
-        self.seq += 1; o = Order(self.seq, s, side, px, qty, t, t + self.lat); self.orders[o.oid] = o
+        self.seq += 1; o = Order(self.seq, s, side, px, qty, t, t + self.lat); o.qu = self.qa_default if qa is None else float(qa); self.orders[o.oid] = o
         self._push(o.arrive, "arrive", o); self.log.append({"t": t, "ev": "order", **o.view()})
         return {"ok": True, "oid": o.oid}
 
@@ -123,13 +123,24 @@ class Engine:
             if o.cancel_eff is not None and o.cancel_eff <= eff: o.status = "cancelled"; return
             nb, na, _, _ = self.feed.l1(o.s, eff); bad = self._cross(o.side, o.px, nb, na)
             if bad: o.status = "rejected"; o.reason = bad + " at arrival"; self.log.append({"t": eff, "ev": "rejected", "oid": o.oid, "reason": o.reason}); return
-            o.status = "resting"; o.scan = eff
+            o.status = "resting"; o.scan = eff; o.qa = self._queue_ahead(o, eff, nb, na)
         elif kind == "cancel":
             o = d
             if o.status == "resting": o.end_fill = eff + self.ambig
             elif o.status == "pending": o.status = "cancelled"
         elif kind == "taker": self._exec_taker(d, eff)
         elif kind == "taker_done": self._book(*d)
+
+    def _queue_ahead(self, o, eff, nb, na):
+        """Contracts assumed to be ahead of us at our price when the order arrives (used by the OPTIMISTIC bound only, for prints AT our price).
+        Displayed size when we join the best level and the source has sizes; otherwise the user's assumption; 0 when we improve the touch."""
+        nbs, nas = self.feed.l1(o.s, eff)[2:]
+        best, sz = (nb, nbs) if o.side == "bid" else (na, nas)
+        if best is None: return 0.0
+        better = o.px > best if o.side == "bid" else o.px < best
+        if better: return 0.0
+        if o.px == round(best) and self.feed.sizes_known and sz is not None: return float(sz)
+        return o.qu
 
     def _fills(self, x: float):
         for o in list(self.orders.values()):
@@ -149,6 +160,9 @@ class Engine:
                 if not ok: continue
                 avail = cnt - self.used.get((o.s, idx), 0.0)
                 if avail <= EPS: continue
+                if not self.cons and o.qa > EPS and abs(ppx - o.px) <= EPS:       # a print AT our price first works through the queue ahead of us
+                    c = round(min(o.qa, avail), 2); o.qa = round(o.qa - c, 2); self.used[(o.s, idx)] = self.used.get((o.s, idx), 0.0) + c; avail = round(avail - c, 2)
+                    if avail <= EPS: continue
                 q = round(min(want, avail), 2)
                 if q <= EPS: continue
                 self.used[(o.s, idx)] = self.used.get((o.s, idx), 0.0) + q

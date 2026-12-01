@@ -94,6 +94,7 @@ canvas{display:block;width:100%}
 <div id="timeline"><div class="bar"></div><div class="fill" id="tfill"></div><div class="knob" id="tknob"></div></div>
 <div id="main">
   <div class="col" id="c1">
+    <div class="sec" style="padding-bottom:4px"><span class="seg" id="mtabs"><button data-m="total" class="on">Totals</button><button data-m="spread">Spreads</button><button data-m="ml">Moneyline</button></span></div>
     <div class="sec"><h4><span id="domh">Price ladder · click to trade</span><span class="note" id="domn"></span></h4>
       <div id="dom"></div>
       <div class="note" style="margin-top:6px" id="domnote"></div></div>
@@ -105,7 +106,7 @@ canvas{display:block;width:100%}
     <div class="ctitle"><span id="ch1t">Strike chart</span><span class="legend"><span><i style="background:var(--g)"></i>NO bid</span><span><i style="background:var(--r)"></i>NO ask</span><span><i style="background:var(--bl)"></i>Pinnacle fair</span><span><i style="background:var(--y)"></i>prints</span><span>▲▼ my fills (solid = optimistic)</span></span>
       <span class="seg" id="vmode"><button data-v="full" class="on">Full game</button><button data-v="15">15 min</button><button data-v="5">5 min</button></span></div>
     <canvas id="ch1" style="height:300px;cursor:crosshair"></canvas>
-    <div class="ctitle"><span>Total: Kalshi implied vs Pinnacle vs pace</span><span class="legend"><span><i style="background:var(--t)"></i>Kalshi implied (50%)</span><span><i style="background:var(--bl)"></i>Pinnacle</span><span><i style="background:var(--y)"></i>observed pace ×40</span></span></div>
+    <div class="ctitle"><span class="seg" id="c2mode"><button data-v="total" class="on">Total</button><button data-v="margin">Margin</button></span><span class="legend" id="c2leg"></span></div>
     <canvas id="ch2" style="height:150px;cursor:crosshair"></canvas>
     <div class="ctitle"><span>Your P&amp;L (simulated)</span><span class="legend"><span><i style="background:var(--bl)"></i>conservative</span><span><i style="background:var(--g)"></i>optimistic</span></span></div>
     <canvas id="ch3" style="height:110px;cursor:crosshair"></canvas>
@@ -116,8 +117,11 @@ canvas{display:block;width:100%}
     <div class="sec"><div class="score" id="score"></div><div class="note" id="gstate" style="margin-top:4px"></div></div>
     <div class="sec"><h4><span>Pace gap</span><span class="note" id="pacenote"></span></h4><div class="kv" id="pace"></div></div>
     <div class="sec"><h4><span>Pinnacle (de-vigged, power method)</span></h4><div id="pin"></div></div>
+    <div class="sec" id="spreadbox"><h4><span>Spreads &amp; team totals</span><span class="note" id="spnote"></span></h4><div id="spreadcalc"></div></div>
+    <div class="sec" id="machbox" style="display:none"><h4><span>StrykeMachine forecast</span></h4><div id="mach"></div></div>
     <div class="sec"><h4><span>Ticket</span><span class="note" id="tkn"></span></h4>
       <div class="chips" id="qchips"></div>
+      <div class="chips" style="margin-top:7px"><span class="note">Queue ahead of us (assumed, optimistic bound):</span><span class="seg" id="qa"><button data-v="0" class="on">0</button><button data-v="200">200</button><button data-v="1000">1k</button><button data-v="3000">3k</button></span></div>
       <div class="chips" style="margin-top:7px"><button class="btn sm go" id="a-bid">Bid @ best</button><button class="btn sm stop" id="a-off">Offer @ best</button><button class="btn sm" id="a-both">Quote both</button><button class="btn sm" id="a-tb">Take buy</button><button class="btn sm" id="a-ts">Take sell</button><button class="btn sm" id="a-flat">Flatten</button><button class="btn sm" id="a-x">Cancel all</button></div>
       <div class="note" style="margin-top:6px">Click a price in the ladder: left = bid (at/above the ask it takes), right = offer. Drag an order line on the chart to re-price it. Latency <b id="lat">1.0</b> s each way.</div>
       <div id="hotkeys" class="note" style="margin-top:6px"><span>Space</span> play <span>←→</span> ±5s <span>⇧←→</span> ±30s <span>↑↓</span> strike <span>1-5</span> speed <span>B</span> bid <span>O</span> offer <span>X</span> cancel all</div></div>

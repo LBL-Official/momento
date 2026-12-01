@@ -125,7 +125,7 @@ const FX = JSON.parse(fs.readFileSync(path.join(HERE, 'fixtures', 'parity.json')
 for (const [name, fx] of Object.entries(FX)) test(`parity with fills.py on ${name}`, () => {
   const g = new Game(pack(fx.pack), STATS);
   for (const b of ['cons', 'opt']) {
-    const e = new Engine(g, b, 1.0, 1.0); e.start(fx.scen.start);
+    const e = new Engine(g, b, 1.0, 1.0, fx.scen.qa || 0); e.start(fx.scen.start);
     for (const a of fx.scen.actions) { e.advance(a.t); if (a.kind === 'place') e.place(a.t, a.s, a.side, a.px, a.qty); else if (a.kind === 'cancel') e.cancel(a.t, a.oid); else e.take(a.t, a.s, a.side, a.qty, a.limit); }
     e.advance(fx.scen.end); const x = fx.expect[b], s = e.summary(fx.scen.end);
     assert.equal(e.fills.length, x.fills.length, `${b} fill count`);
@@ -133,4 +133,46 @@ for (const [name, fx] of Object.entries(FX)) test(`parity with fills.py on ${nam
     near(s.cash, x.cash, 1e-6); near(s.fees, x.fees, 1e-9); near(s.realized, x.realized, 1e-6); near(s.total, x.total, 1e-6); near(s.maxDd, x.maxdd, 1e-6); near(s.underwaterS, x.underwater, 1e-9); assert.equal(e.eq.length, x.neq);
     for (const [k, v] of Object.entries(x.statuses)) assert.equal(e.orders.get(+k).view().status, v);
   }
+});
+
+// ---- queue position (optimistic bound) and multi-market mapping
+test('queue ahead: prints at our price first work through the queue; through-prints fill fully; cons ignores the queue', () => {
+  const f = new Fake({ prints: { 0: [[1002, 40, 60], [1003, 40, 60]] }, l1: { 0: [40, 44, null, null] } });
+  const o = new Engine(f, 'opt', 1, 1, 100); o.start(T0); o.place(T0, 0, 'bid', 40, 50); o.advance(1010);
+  assert.equal(qty(o), 20);                                           // 100 ahead: first print eats 60, second eats 40 and leaves 20 for us
+  const g = new Fake({ prints: { 0: [[1002, 39, 60]] }, l1: { 0: [40, 44, null, null] } }), p = new Engine(g, 'opt', 1, 1, 100); p.start(T0); p.place(T0, 0, 'bid', 40, 50); p.advance(1010); assert.equal(qty(p), 50);
+  const c = new Engine(f, 'cons', 1, 1, 100); c.start(T0); c.place(T0, 0, 'bid', 40, 50); c.advance(1010); assert.equal(qty(c), 0);
+  const h = new Engine(new Fake({ prints: { 0: [[1002, 41, 60]] }, l1: { 0: [40, 44, null, null] } }), 'opt', 1, 1, 100); h.start(T0); h.place(T0, 0, 'bid', 41, 50); h.advance(1010); assert.equal(qty(h), 50);   // improving the touch: nobody ahead
+});
+test('queue ahead uses the displayed size when the source has sizes', () => {
+  const f = new Fake({ sizesKnown: true, prints: { 0: [[1002, 40, 150]] }, l1: { 0: [40, 44, 100, 80] } });
+  const e = new Engine(f, 'opt', 1, 1, 0); e.start(T0); e.place(T0, 0, 'bid', 40, 80); e.advance(1010); assert.equal(qty(e), 50);   // 100 displayed ahead, 150 printed
+});
+const mkq = (nb, na) => ({ t: [-50], nb: [nb], na: [na] });
+function packMulti() {
+  return { id: 'x', title: 'Aa at Hh', home: 'Hh', away: 'Aa', tip: 0, t0: -100, t1: 5000, sizes_known: false, has_prints: true, strikes: [141.5, 5.5, 5.5, 0, 0],
+    contracts: [{ m: 'total', k: 141.5 }, { m: 'spread', k: 5.5, side: 'home' }, { m: 'spread', k: 5.5, side: 'away' }, { m: 'ml', k: 0, side: 'home' }, { m: 'ml', k: 0, side: 'away' }], no_wins: [false, false, false, false, false],
+    q: [mkq(48, 50), mkq(38, 40), mkq(78, 80), mkq(28, 30), mkq(68, 70)], pr: [null, null, null, null, null], st: { t: [0], per: [1], clk: [600], h: [10], a: [8] }, plays: [], ml: {},
+    pin: { meta: { n_live: 5 }, t: [0], ml: [0.7], tot: [{ '141.5': 0.5 }], sp: [{ '-5.5': 0.6, '5.5': 0.2 }], live: [1], susp: [0] } };
+}
+test('Pinnacle fair for spread / moneyline contracts maps the home-covers ladder correctly', () => {
+  const g = new Game(packMulti(), STATS);
+  assert.deepEqual(g.pinFairYes(0, 0), [0.5, 'exact']);
+  near(g.pinFairYes(1, 0)[0], 0.6, 1e-12);          // home wins by > 5.5  = home covers -5.5
+  near(g.pinFairYes(2, 0)[0], 0.8, 1e-12);          // away wins by > 5.5  = 1 - home covers +5.5
+  near(g.pinFairYes(3, 0)[0], 0.7, 1e-12); near(g.pinFairYes(4, 0)[0], 0.3, 1e-12);
+  assert.equal(g.short(1), 'HH 5.5'); assert.equal(g.label(2), 'Aa by >5.5');
+});
+test('spread ladder: implied margin, team totals and monotonicity check', () => {
+  const p = packMulti(); p.contracts = [{ m: 'total', k: 140.5 }, { m: 'total', k: 141.5 }, { m: 'spread', k: 4.5, side: 'home' }, { m: 'spread', k: 8.5, side: 'home' }, { m: 'spread', k: 4.5, side: 'away' }, { m: 'spread', k: 8.5, side: 'away' }];
+  p.strikes = [140.5, 141.5, 4.5, 8.5, 4.5, 8.5]; p.no_wins = p.strikes.map(() => false);
+  // YES mids: totals 0.54 / 0.46 -> 50% at 141.0 ; home by>4.5 = 0.55, by>8.5 = 0.35; away by>4.5 = 0.20 (-> home>-4.5 = 0.80), by>8.5 = 0.06
+  p.q = [mkq(45, 47), mkq(53, 55), mkq(44, 46), mkq(64, 66), mkq(79, 81), mkq(93, 95)]; p.pr = p.q.map(() => null); p.pin = null;
+  const g = new Game(p, STATS), sc = g.spreadCalcs(0);
+  near(sc.I, 141.0, 1e-9); assert.ok(sc.M > 4.5 && sc.M < 8.5); near(sc.M, 4.5 + (0.55 - 0.5) / (0.55 - 0.35) * 4, 1e-9);
+  near(sc.homeTT, (sc.I + sc.M) / 2, 1e-12); near(sc.awayTT, (sc.I - sc.M) / 2, 1e-12); assert.equal(sc.violations, 0);
+});
+test('Pinnacle home margin has the right sign (favourite = positive home margin)', () => {
+  const p = packMulti(); p.pin = { meta: { n_live: 5 }, t: [0], ml: [0.6], tot: [{ '141.5': 0.5 }], sp: [{ '-5.5': 0.4, '5.5': 0.8 }], live: [1], susp: [0] };
+  const g = new Game(p, STATS); near(g.pinView(10, null, null).homeMargin, -5.5 + 0.3 / 0.4 * 11, 1e-9); assert.ok(g.pinView(10, null, null).homeMargin > 0);
 });

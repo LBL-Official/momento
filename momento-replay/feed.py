@@ -97,8 +97,18 @@ def build_h2(event_suffix: str) -> Game:
     r = row.iloc[0]; d = r.sched_date; ev = r.event; key = r.game_key; espn = str(r.espn_id)
     nxt = (pd.Timestamp(d) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
     pf = [("ticker", ">=", ev + "-"), ("ticker", "<", ev + ".")]; gf = [("ticker", ">=", key + "-"), ("ticker", "<", key + ".")]
-    q = pq.read_table(H2 / f"panel/quotes/{d}.parquet", columns=["ticker", "wall_ns", "yes_bid_e4", "yes_ask_e4"], filters=[pf, gf]).to_pandas().sort_values(["ticker", "wall_ns"], kind="stable")
+    sk = "KXNCAAMBSPREAD-" + event_suffix; sf = [("ticker", ">=", sk + "-"), ("ticker", "<", sk + ".")]
+    q = pq.read_table(H2 / f"panel/quotes/{d}.parquet", columns=["ticker", "wall_ns", "yes_bid_e4", "yes_ask_e4"], filters=[pf, gf, sf]).to_pandas().sort_values(["ticker", "wall_ns"], kind="stable")
     tickers = sorted([t for t in q.ticker.unique() if t.startswith(ev + "-")], key=lambda t: int(t.rsplit("-", 1)[1]))
+    n_tot = len(tickers)
+    import re as _re
+    def _sp(t):
+        suf = t.rsplit("-", 1)[1]; m = _re.match(r"^(.*?)(\d+)$", suf)
+        code, n = (m.group(1), int(m.group(2))) if m else (suf, 0)
+        return ("home" if code == r.home_code else "away" if code == r.away_code else code), n
+    sp_t = sorted([t for t in q.ticker.unique() if t.startswith(sk + "-")], key=lambda t: (_sp(t)[0] != "home", _sp(t)[1]))
+    ml_t = [t for t in (key + "-" + r.home_code, key + "-" + r.away_code) if t in set(q.ticker.unique())]
+    tickers = tickers + sp_t + ml_t
     qd = {}
     for t, x in q.groupby("ticker", sort=False):
         yb, ya = x.yes_bid_e4.values / 100.0, x.yes_ask_e4.values / 100.0          # cents
@@ -107,7 +117,7 @@ def build_h2(event_suffix: str) -> Game:
     tr_parts = []
     for dd in (d, nxt):
         for f in sorted(glob.glob(str(H2 / f"ext/trades/date={dd}/*.parquet"))):
-            tr_parts.append(pq.read_table(f, columns=["ticker", "wall_ns", "no_price_e4", "count_h", "taker_side", "is_block_trade"], filters=[pf, gf]).to_pandas())
+            tr_parts.append(pq.read_table(f, columns=["ticker", "wall_ns", "no_price_e4", "count_h", "taker_side", "is_block_trade"], filters=[pf, gf, sf]).to_pandas())
     tr = pd.concat(tr_parts, ignore_index=True) if tr_parts else pd.DataFrame(columns=["ticker", "wall_ns", "no_price_e4", "count_h", "taker_side", "is_block_trade"])
     n_block = int(tr.is_block_trade.sum()); tr = tr[~tr.is_block_trade].sort_values(["ticker", "wall_ns"], kind="stable")
     trd = {t: x for t, x in tr.groupby("ticker", sort=False)}
@@ -149,10 +159,21 @@ def build_h2(event_suffix: str) -> Game:
         x = trd.get(t)
         pr.append(None if x is None else {"ts": x.wall_ns.values / 1e9, "px": x.no_price_e4.values / 100.0, "cnt": x.count_h.values / 100.0, "side": x.taker_side.fillna("").values})
     final_total = None if r.final_total != r.final_total else float(r.final_total)
-    strikes = [_strike_of(t) for t in tickers]
-    no_wins = [None if final_total is None else final_total < k + 0.5 for k in strikes]    # YES iff final >= suffix = strike + 0.5
+    fm = None if r.final_margin != r.final_margin else float(r.final_margin)          # home - away
+    contracts, strikes, no_wins = [], [], []
+    for i, t in enumerate(tickers):
+        if i < n_tot:
+            k = _strike_of(t); contracts.append({"m": "total", "k": k, "side": None, "tk": t}); strikes.append(k)
+            no_wins.append(None if final_total is None else final_total < k + 0.5)        # YES iff final >= suffix = strike + 0.5
+        elif i < n_tot + len(sp_t):
+            side, n = _sp(t); k = n - 0.5; contracts.append({"m": "spread", "k": k, "side": side, "tk": t}); strikes.append(k)
+            yes = None if fm is None else ((fm >= n) if side == "home" else (-fm >= n)) if side in ("home", "away") else None   # team wins by more than n - 0.5
+            no_wins.append(None if yes is None else (not yes))
+        else:
+            side = "home" if t.endswith("-" + str(r.home_code)) else "away"; contracts.append({"m": "ml", "k": 0.0, "side": side, "tk": t}); strikes.append(0.0)
+            yes = None if fm is None else ((fm > 0) if side == "home" else (fm < 0)); no_wins.append(None if yes is None else (not yes))
     gm = Game(id="h2:" + event_suffix, source="h2", event=ev, event_suffix=event_suffix, date=d, title=title, home=home_n, away=away_n, home_code=r.home_code, away_code=r.away_code,
-              espn_id=espn, tip=tip, t0=tip - PRE_S, t1=float(min(end, tip + 6 * 3600)), final_total=final_total, ot=bool(r.ot) if r.ot is not None else False, tickers=tickers, strikes=strikes,
+              espn_id=espn, tip=tip, contracts=contracts, n_tot=n_tot, t0=tip - PRE_S, t1=float(min(end, tip + 6 * 3600)), final_total=final_total, ot=bool(r.ot) if r.ot is not None else False, tickers=tickers, strikes=strikes,
               no_wins=no_wins, q=[qd[t] for t in tickers], pr=pr, st=st, plays=plays, ml=ml, n_block=n_block, sizes_known=False, has_prints=True,
               holdout=d >= HOLDOUT_FROM, note="L1 only, ~1 Hz, no displayed sizes; prints from the trade tape; block trades excluded")
     gm.marks = marks_for(gm); return gm

@@ -29,7 +29,7 @@ class RelFeed:
 def run(pack_file, scen):
     p = json.loads(gzip.open(HERE / "tests/js/fixtures" / pack_file).read()); f = RelFeed(p); out = {}
     for b in ("cons", "opt"):
-        e = Engine(f, b, lat=1.0, ambig=1.0); e.start(scen["start"])
+        e = Engine(f, b, lat=1.0, ambig=1.0, qa_default=scen.get("qa", 0)); e.start(scen["start"])
         for a in scen["actions"]:
             e.advance(a["t"])
             if a["kind"] == "place": e.place(a["t"], a["s"], a["side"], a["px"], a["qty"])
@@ -46,7 +46,7 @@ def mid(p, s, t):
 
 h2 = json.loads(gzip.open(HERE / "tests/js/fixtures/h2_26NOV16CLMBNW.json.gz").read()); half = next(h2["st"]["t"][i] for i, x in enumerate(h2["st"]["per"]) if x >= 2)
 ld = json.loads(gzip.open(HERE / "tests/js/fixtures/ld_2026-11-26_26NOV26GTWNTEX.json.gz").read()); half2 = next(ld["st"]["t"][i] for i, x in enumerate(ld["st"]["per"]) if x >= 2)
-sc1 = {"start": -120, "end": half + 2400, "actions": [
+sc1 = {"qa": 300, "start": -120, "end": half + 2400, "actions": [
     {"kind": "place", "t": half + 1.3, "s": 3, "side": "bid", "px": 44, "qty": 200}, {"kind": "place", "t": half + 1.3, "s": 4, "side": "bid", "px": 59, "qty": 100},
     {"kind": "place", "t": half + 1.3, "s": 3, "side": "offer", "px": 60, "qty": 150}, {"kind": "take", "t": half + 300.4, "s": 5, "side": "buy", "qty": 50, "limit": 80},
     {"kind": "cancel", "t": half + 900.2, "oid": 5}, {"kind": "place", "t": half + 905.7, "s": 3, "side": "bid", "px": 40, "qty": 70}]}
