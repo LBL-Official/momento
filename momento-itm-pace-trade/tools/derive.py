@@ -161,3 +161,7 @@ dh = sub(dh, ";UI.mode=localStorage.getItem('mn_m')||UI.mode}catch(e){}", "}catc
 dh = sub(dh, ";localStorage.setItem('mn_m',UI.mode)}catch(e){}}", "}catch(e){}}")
 (DST / "desk/web/index.html").write_text(dh)
 print("positions stripped")
+sys.path.insert(0, str(Path(__file__).parent)); import gui
+(DST / "desk/desk_server.py").write_text(gui.server((DST / "desk/desk_server.py").read_text()))
+(DST / "desk/web/index.html").write_text(gui.html((DST / "desk/web/index.html").read_text()))
+print("gui applied")

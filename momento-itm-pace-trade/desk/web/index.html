@@ -33,6 +33,20 @@ b{font-weight:800}
 #banner{display:none;background:var(--r);color:#fff;font-weight:800;padding:7px 16px;letter-spacing:.04em}
 /* ---------- game header + pace */
 #app{height:calc(100% - 56px);display:flex;flex-direction:column}
+#wrap{display:flex;height:calc(100% - 56px)}#wrap #app{height:100%;flex:1;min-width:0}
+#side{width:300px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+#sctl{padding:10px 10px 6px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
+#sctl input,#sctl select{background:var(--p);border:1px solid var(--line);border-radius:6px;color:var(--t);padding:5px 7px;font:inherit;font-weight:700;width:100%}
+#sfl{display:flex;flex-wrap:wrap;gap:4px}#sfl button{background:var(--p);border:1px solid var(--line);color:var(--m);border-radius:6px;padding:3px 8px;font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}#sfl button.on{background:var(--t);color:var(--bg)}
+.srow2{display:flex;gap:6px}.srow2>*{flex:1}.srow2 label{font-size:10px;color:var(--m);letter-spacing:.07em;text-transform:uppercase;font-weight:800;display:flex;flex-direction:column;gap:3px}
+#slist{overflow:auto;flex:1;min-height:0}
+.sg{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 8px}.sg:hover{background:var(--p)}.sg.on{background:var(--p);box-shadow:inset 3px 0 var(--t)}
+.sg .t{font-weight:800}.sg .gp{font-weight:900;text-align:right}.sg .s{color:var(--m);font-size:11.5px}.sg .i{color:var(--m);font-size:11.5px;text-align:right}
+.sg .b{grid-column:1/3;display:flex;gap:4px;flex-wrap:wrap}.sg .b i{font-style:normal;font-size:9.5px;font-weight:900;letter-spacing:.06em;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--y)}
+.sg.fin{opacity:.5}#scount{font-size:11px;color:var(--m);padding:4px 10px}
+@media(max-width:980px){#wrap{flex-direction:column;height:auto}#side{width:auto;max-height:42vh;border-right:0;border-bottom:1px solid var(--line)}}
+html.solo #side,html.fs #side{display:none}
+
 #gh{display:flex;align-items:center;gap:22px;padding:12px 16px 10px;flex-wrap:wrap}
 .score{display:flex;align-items:baseline;gap:14px;font-weight:900}
 .score .tm{font-size:15px;letter-spacing:.06em;color:var(--m)}.score .n{font-size:40px;line-height:1;letter-spacing:-.02em}
@@ -102,19 +116,18 @@ html.fs #top{height:46px}html.fs #gh{padding:14px 20px 12px}html.fs .score .n{fo
 <body>
 <header id="top">
   <a class="brand" href="https://strykemachine.com/nba"><img src="static/logo.png" alt="Momento"><span>MOMENTO <i id="lg">NBA</i></span></a>
-  <div class="seg" id="gfilter"><button data-f="live" class="on">Live</button><button data-f="all">All</button></div>
-  <nav id="chips"></nav>
+  <span style="flex:1"></span>
   <div id="health"></div>
 </header>
 <div id="banner"></div>
+<div id="wrap"><aside id="side"></aside>
 <div id="app">
   <div id="gh"></div>
   <div id="pace"></div>
   <div id="main"><div id="left"></div><div id="right"></div></div>
   <div id="frames"></div>
   <div id="foot"><span><kbd>↑</kbd><kbd>↓</kbd> strike</span><span><kbd>←</kbd><kbd>→</kbd> game</span><span><kbd>F</kbd> full game <kbd>H</kbd> 1st half <kbd>Z</kbd> full screen</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> size 100/400/800</span></div>
-</div>
-<script src="static/decision.js"></script>
+</div></div>
 <script>
 const $=s=>document.querySelector(s), f0=x=>x==null?'—':Math.round(x).toLocaleString('en-US'), f1=(x,n=1)=>x==null?'—':x.toFixed(n), sgn=(x,n=1)=>x==null?'—':(x>=0?'+':'')+x.toFixed(n);
 const EDG={d:null,key:''},SOLO=new URLSearchParams(location.search).get('solo')==='1';
@@ -132,7 +145,6 @@ const tipET=iso=>iso?new Date(iso).toLocaleTimeString('en-US',{hour:'numeric',mi
 async function j(url,opt){const r=await fetch(url,opt);if(!r.ok)throw new Error(r.status);return r.json()}
 async function pollState(){try{const d=await j('api/state');ST.games=d.games;ST.d=d;ST.ok=Date.now();ST.engine=d.engine;if(d.scopes){SCOPE=d.scopes;if(LG!==d.league){LG=d.league;document.title='Momento '+LG;const l=$('#lg');if(l)l.textContent=LG}}
   if(!UI.gid||!game()){const g=ST.games.find(g=>g.state==='in')||ST.games[0];UI.gid=g&&g.id}
-  if(UI.gid&&UI.filter==='live'&&!ST.games.some(g=>g.state==='in'))UI.filter='all';
   drawTop();drawGH()}catch(e){}setTimeout(pollState,1000)}
 async function pollLadder(){const key=selKey(),qty=UI.qty;try{if(UI.gid){const d=await j(`api/ladder?gid=${UI.gid}&scope=${UI.scope}&qty=${qty}`);if(key===selKey()&&qty===UI.qty){LAD.d=d;LAD.ok=Date.now();LAD.key=key;
   if(d.ok&&(!selTicker()||!d.rows.some(r=>r.ticker===selTicker()))){const m=marketRow(d);if(m)UI.sel[key]=m.ticker}drawAll()}}}catch(e){}setTimeout(pollLadder,1000)}
@@ -141,11 +153,7 @@ async function pollBook(){const t=selTicker();try{if(t){const d=await j('api/boo
 function marketRow(d){let best=null;for(const r of d.rows)if(r.over!=null&&(!best||Math.abs(r.over-50)<Math.abs(best.over-50)))best=r;return best}
 
 /* ---------- top bar */
-function drawTop(){const chips=$('#chips');const gs=ST.games.filter(g=>UI.filter==='all'||g.state==='in');
-  chips.innerHTML=gs.map(g=>{const live=g.state==='in',fin=g.state==='post';const line2=live?`<span class="live">●</span> ${g.away.score}–${g.home.score} · ${plabel(g)} ${g.clock}`:fin?`Final ${g.away.score}–${g.home.score}`:tipET(g.start)+' ET';
-    return `<div class="chip ${g.id===UI.gid?'on':''}" data-id="${g.id}"><span class=a>${g.away.abbr} @ ${g.home.abbr}</span><span class=b>${line2}</span></div>`}).join('')||'<span class=mut style="align-self:center">no live games — switch to All</span>';
-  chips.querySelectorAll('.chip').forEach(c=>c.onclick=()=>pick(c.dataset.id));
-  document.querySelectorAll('#gfilter button').forEach(b=>b.classList.toggle('on',b.dataset.f===UI.filter));
+function drawTop(){drawSide();
   const d=ST.d||{},ka=d.kalshi_age_s,ea=d.espn_age_s,g=game(),mode=d.mode||'OFF';
   const cls=a=>a==null||a>8?'bad':a>4?'warn':'';
   $('#health').innerHTML=`<span class=hide><i class="dot ${cls(ka)}"></i>Kalshi ${f1(ka)}s</span><span class=hide><i class="dot ${cls(ea)}"></i>ESPN ${f1(ea)}s</span><span class="mode ${mode}">${mode}</span>`;
@@ -204,25 +212,50 @@ function pickStrike(t){if(t===selTicker())return;UI.sel[selKey()]=t;STG.price=nu
 function pollBookNow(){const t=selTicker();if(!t)return;fetch('api/book/'+t).then(r=>r.json()).then(d=>{if(t===selTicker()){BK.d=d;BK.ok=Date.now();drawRight()}}).catch(()=>{})}
 function moveStrike(dir){const d=LAD.d;if(!d||!d.ok)return;const i=d.rows.findIndex(r=>r.ticker===selTicker());const n=d.rows[Math.max(0,Math.min(d.rows.length-1,i+dir))];if(n)pickStrike(n.ticker)}
 
-/* ---------- right panel: decision card, depth */
+
+/* ---------- game sidebar + filters */
+const FS={q:'',m:'all',gap:0,sort:'gap'};try{Object.assign(FS,JSON.parse(localStorage.getItem('itm_side')||'{}'))}catch(e){}
+const saveFS=()=>{try{localStorage.setItem('itm_side',JSON.stringify(FS))}catch(e){}};
+function gflags(g){const L=SCOPE.full.len,H=L/2,el=g.elapsed,live=g.state==='in',d=(g.detail||'').toLowerCase();
+  const ht=live&&/half/.test(d),stop=live&&!ht&&(g.timeout||/timeout|delay|stoppage|review|end of/.test(d));
+  return{live,ht,stop,h1e:live&&!ht&&el!=null&&el>=H-5&&el<H,h2s:live&&!ht&&el!=null&&el>=H&&el<=H+5}}
+const gapOf=g=>g.pace&&g.pace.gap_perL!=null?g.pace.gap_perL:null;
+function visGames(){const q=FS.q.trim().toLowerCase();
+  let gs=ST.games.filter(g=>{const f=gflags(g);
+    if(FS.m==='live'&&!f.live)return false;if(FS.m==='ht'&&!f.ht)return false;if(FS.m==='h1e'&&!f.h1e)return false;if(FS.m==='h2s'&&!f.h2s)return false;if(FS.m==='stop'&&!f.stop)return false;
+    if(FS.m==='pre'&&g.state!=='pre')return false;
+    if(FS.gap>0){const v=gapOf(g);if(v==null||Math.abs(v)<FS.gap)return false}
+    if(q&&!(`${g.away.abbr} ${g.home.abbr} ${g.away.name||''} ${g.home.name||''}`.toLowerCase().includes(q)))return false;return true});
+  const rank={in:0,pre:1,post:2};
+  gs.sort((a,b)=>{if(FS.sort==='gap'){const x=gapOf(a),y=gapOf(b);if((x==null)!==(y==null))return x==null?1:-1;if(x!=null&&y!=null&&x!==y)return Math.abs(y)-Math.abs(x)}
+    if(FS.sort==='clock'){const x=a.elapsed||0,y=b.elapsed||0;if(a.state==='in'&&b.state==='in')return y-x}
+    return (rank[a.state]-rank[b.state])||String(a.start).localeCompare(String(b.start))});
+  return gs}
+function drawSide(){const el=$('#slist');if(!el)return;const gs=visGames();
+  document.querySelectorAll('#sfl button').forEach(b=>b.classList.toggle('on',b.dataset.m===FS.m));
+  $('#scount').textContent=gs.length+' of '+ST.games.length+' games';
+  el.innerHTML=gs.map(g=>{const f=gflags(g),v=gapOf(g),fin=g.state==='post',pre=g.state==='pre';
+    const s=f.live?`<span class="live">●</span> ${g.away.score}–${g.home.score} · ${plabel(g)} ${g.clock}`:fin?`Final ${g.away.score}–${g.home.score}`:`Tip ${tipET(g.start)} ET`;
+    const imp=g.pace&&g.pace.implied!=null?'impl '+f1(g.pace.implied,1):'';
+    const badges=[f.ht?'HALFTIME':'',f.stop?'STOPPAGE':'',f.h1e?'LAST 5 · 1H':'',f.h2s?'FIRST 5 · 2H':''].filter(Boolean).map(x=>`<i>${x}</i>`).join('');
+    return `<div class="sg ${g.id===UI.gid?'on':''} ${fin?'fin':''}" data-id="${g.id}"><span class=t>${g.away.abbr} @ ${g.home.abbr}</span><span class="gp ${v==null?'':v>0?'pos':'neg'}" title="market-implied scoring rate minus observed, points per ${SCOPE.full.len} min">${v==null?'—':sgn(v,1)}</span><span class=s>${s}</span><span class=i>${imp}</span>${badges?`<span class=b>${badges}</span>`:''}</div>`}).join('')||'<div class=mut style="padding:14px">no games match these filters</div>';
+  el.querySelectorAll('.sg').forEach(c=>c.onclick=()=>pick(c.dataset.id))}
+function initSide(){const s=$('#side');
+  s.innerHTML=`<div id=sctl><input id=sq placeholder="Search team" value="${FS.q}"><div id=sfl><button data-m=all>All</button><button data-m=live>Live</button><button data-m=ht>Halftime</button><button data-m=h1e>Last 5 · 1H</button><button data-m=h2s>First 5 · 2H</button><button data-m=stop>Stoppage</button><button data-m=pre>Upcoming</button></div>
+   <div class=srow2><label>Pace spread ≥<input id=sgap type=number min=0 step=0.5 value="${FS.gap||''}" placeholder="any"></label><label>Sort<select id=ssort><option value=gap>Pace spread</option><option value=clock>Game clock</option><option value=tip>Tip time</option></select></label></div></div><div id=scount></div><div id=slist></div>`;
+  $('#ssort').value=FS.sort;
+  $('#sq').oninput=e=>{FS.q=e.target.value;saveFS();drawSide()};$('#sgap').oninput=e=>{FS.gap=+e.target.value||0;saveFS();drawSide()};$('#ssort').onchange=e=>{FS.sort=e.target.value;saveFS();drawSide()};
+  document.querySelectorAll('#sfl button').forEach(b=>b.onclick=()=>{FS.m=b.dataset.m;saveFS();drawSide()})}
+/* ---------- right panel: order book (no decision box) */
 function ctx(){const g=game(),d=LAD.d,t=selTicker();const row=d&&d.ok?d.rows.find(r=>r.ticker===t):null;return{g,d,t,row}}
 function drawRight(){const el=$('#right'),{g,d,t,row}=ctx();if(!g||!d||!d.ok||!row||LAD.key!==selKey()){el.innerHTML='';return}
   const rk=[t,UI.scope].join('|');
-  if(UI.rkey===rk&&$('#card')){const B0=BK.d&&BK.d.ticker===t?BK.d:null;drawCardOnly();drawDepth(B0);refreshTicketLive();const ag=el.querySelector('.sec h4 .mut');if(ag)ag.textContent=B0?f1(B0.age_s)+'s old':'loading';drawRO();return}
+  if(UI.rkey===rk&&$('#depth')){const B0=BK.d&&BK.d.ticker===t?BK.d:null;drawDepth(B0);const ag=el.querySelector('.sec h4 .mut');if(ag)ag.textContent=B0?f1(B0.age_s)+'s old':'loading';return}
   UI.rkey=rk;
   const B=BK.d&&BK.d.ticker===t?BK.d:null;
-  el.innerHTML=`<div class=dctl><span class=mut>Generic read-only calculator: exit depth and scoring at the size you type. Nothing here stores or shows anyone's holdings.</span></div>
-    <div id=card></div>
-    <div class=sec><h4><span>Order book · NO side</span><span class=mut>${B?f1(B.age_s)+'s old':'loading'}</span></h4><div id=depth></div></div>
-    <div class=sec><h4><span>Read-only</span></h4><div id=ticket></div></div>`;
-  drawCardOnly();drawDepth(B);drawTicket(B);drawRO()}
-function drawCardOnly(){const c=$('#card');if(!c)return;const{g,d,t,row}=ctx();if(!g||!row)return;const B=BK.d&&BK.d.ticker===t?BK.d:null,sc=SCOPE[UI.scope],p=d.pace;
-  const live=g.state==='in';
-  const m=live?(p.live?p.left:0):(g.state==='pre'?sc.len:0);
-  const inp={mode:'entry',ticker:t,strike:row.strike,teams:`${g.away.abbr}–${g.home.abbr}${UI.scope==='h1'?' · 1ST HALF':''}`,Q:UI.qty,
-    book:B?{bids:B.no_bids,asks:B.no_asks,ageS:B.age_s}:null,bookState:B?null:'loading',
-    score:{S:p.S,m,period:g.period,state:g.state,ageS:g.score_age_s,timeout:g.timeout,cfg:{len:sc.len,per:sc.per,half:sc.half}},margin:g.home.score-g.away.score,nowLabel:new Date().toLocaleTimeString()};
-  c.innerHTML=DECISION.buildCard(inp)}
+  el.innerHTML=`<div class=sec><h4><span>Order book · NO side</span><span class=mut>${B?f1(B.age_s)+'s old':'loading'}</span></h4><div id=depth></div></div><div id=fboard></div>`;
+  drawDepth(B);drawFB()}
+function drawCardOnly(){}
 function drawDepth(B){const el=$('#depth');if(!el)return;if(!B){el.innerHTML='<span class=mut>loading book…</span>';return}
   const side=(lv,cls)=>{const mx=Math.max(1,...lv.slice(0,8).map(x=>x[1]));return lv.slice(0,8).map(([p,q])=>`<div class="lv ${cls}"><i style="width:${100*q/mx}%"></i><span>${Math.round(p*100)}¢</span><span>${f0(q)}</span></div>`).join('')||'<span class=mut>empty</span>'};
   const bb=B.no_bids[0]&&B.no_bids[0][0],ba=B.no_asks[0]&&B.no_asks[0][0];
@@ -232,9 +265,7 @@ function drawDepth(B){const el=$('#depth');if(!el)return;if(!B){el.innerHTML='<s
 /* ---------- read-only build: no ticket */
 function bestBid(){const B=BK.d&&BK.d.ticker===selTicker()?BK.d:null;return B&&B.no_bids[0]?Math.round(B.no_bids[0][0]*100):null}
 function bestAsk(){const B=BK.d&&BK.d.ticker===selTicker()?BK.d:null;return B&&B.no_asks[0]?Math.round(B.no_asks[0][0]*100):null}
-function drawTicket(){const el=$('#ticket');if(el)el.innerHTML='<div class=note>Read-only view: no ordering from this page.</div>'}
-function drawRO(){}
-function refreshTicketLive(){}
+function drawFB(){}
 
 function toggleFS(){try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen()}catch(e){}}
 function popOut(){if(!UI.gid)return;window.open(`?solo=1#/g/${UI.gid}/${UI.scope}`,'_blank','noopener,width=1500,height=950')}
@@ -259,10 +290,10 @@ function syncFrames(){if(UI.view==='trade'||!UI.gid)return;const maker=UI.view==
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data&&e.data.pickTicker)pickStrike(e.data.pickTicker)});
 setInterval(syncFrames,2000);
 function drawAll(){drawGH();drawPace();drawLeft();drawRight();applyView();syncFrames()}
-document.querySelectorAll('#gfilter button').forEach(b=>b.onclick=()=>{UI.filter=b.dataset.f;save();drawTop()});
+initSide();
 document.addEventListener('keydown',ev=>{const tag=(ev.target.tagName||'').toLowerCase();if(tag==='input'&&ev.key!=='Escape'&&ev.key!=='Enter')return;
   const k=ev.key;if(k==='ArrowUp'){ev.preventDefault();moveStrike(-1)}else if(k==='ArrowDown'){ev.preventDefault();moveStrike(1)}
-  else if(k==='ArrowLeft'||k==='ArrowRight'){const gs=ST.games.filter(g=>UI.filter==='all'||g.state==='in');const i=gs.findIndex(g=>g.id===UI.gid);const n=gs[(i+(k==='ArrowRight'?1:-1)+gs.length)%gs.length];if(n)pick(n.id)}
+  else if(k==='ArrowLeft'||k==='ArrowRight'){const gs=visGames();const i=gs.findIndex(g=>g.id===UI.gid);const n=gs[(i+(k==='ArrowRight'?1:-1)+gs.length)%gs.length];if(n)pick(n.id)}
   else if(k==='z'||k==='Z')toggleFS();else if(k==='f'||k==='F')setScope('full');else if(k==='h'||k==='H')setScope('h1');
   else if(k==='4')setUsd(750);else if(k==='1')setQty(100);else if(k==='2')setQty(400);else if(k==='3')setQty(800);
   });

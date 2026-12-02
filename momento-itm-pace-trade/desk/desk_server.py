@@ -241,12 +241,25 @@ def find_contract(t):
 def game_for(e): return S["games"].get(S["ev2g"].get(e["event"]))
 
 # ------------------------------------------------------------------------------------------------ API
-def game_out(g):
+def _game_out_base(g):
     now = time.time(); kx = g.get("kx") or {}; sa = None
     if g.get("src") == "kalshi" and kx.get("updated_ts"): sa = now - kx["updated_ts"]
     elif g["state"] == "in": sa = now - g["espn_rx"] if g.get("espn_rx") else None
     return {**{k: g[k] for k in ("id", "key", "away", "home", "state", "period", "clock", "elapsed", "start", "detail", "src")}, "score_age_s": sa, "timeout": bool(kx.get("timeout")),
             "has": {s: bool(find_event(g, s)) for s in SERIES}, "n_full": len((find_event(g, "full") or {}).get("rungs", [])), "n_h1": len((find_event(g, "h1") or {}).get("rungs", []))}
+
+def _pace_summary(g):
+    """Per-game market pace spread for the sidebar: market-implied scoring rate minus the observed rate, in points per game length."""
+    e = find_event(g, "full")
+    if not e: return None
+    rungs = [r for r in e["rungs"] if r["strike"] is not None]
+    try: pb = pace_block(g, "full", rungs)
+    except Exception: return None
+    L = SCOPE["full"]["len"]; ir, orr = pb.get("implied_rate"), pb.get("obs_rate")
+    return {"implied": pb.get("implied_total"), "gap_pts": pb.get("gap_pts"), "gap_perL": (ir - orr) * L if ir is not None and orr else None, "obs_rate": orr, "left": pb.get("left")}
+
+def game_out(g):
+    o = _game_out_base(g); o["pace"] = _pace_summary(g); return o
 
 ENGINE = {"url": os.environ.get("ITM_ENGINE_URL", "http://127.0.0.1:3772/engine"), "up": False, "ts": 0.0}
 async def engine_up():
