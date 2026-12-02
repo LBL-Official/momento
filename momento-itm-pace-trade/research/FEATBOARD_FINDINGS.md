@@ -7,3 +7,9 @@ Baseline: ITM NO +3.4c per rung, 95% CI -3.1..+9.8 (not distinguishable from 0).
 Slices (12 buckets, terciles): only two have a CI above 0: low turnover-rate third (+15.8c, CI 7.8..23.0, 54 games) and low-pace third (+13.6c, CI 3.9..22.0, 53 games). With 12 slices, one or two such hits are expected by chance, and the two overlap (slow, clean games). Per-game correlation of each feature with final-minus-implied total: all |r| <= 0.14. Verdict: no feature board effect that survives multiplicity; NOT added to the dashboard. Candidate for a pre-registered forward test only.
 
 Not tested (no data in hand): possession-time distributions, good/bad shot quality, transition points, xPPA. They need play-by-play (STRYKE possessions), a larger sample, and NCAAB has no per-shot features here. Run `featboard_bt.py` (needs pandas, pyarrow).
+
+## NCAAB (same day, `featboard_bt_ncaab.py`)
+
+821 games, 2,176 ITM NO rungs (mid 60-80c), halftime snapshot, features from the first-half box: PPA, xPPA, luck (points above expected from shot quality), 3PA rate, 3P%, FT rate, pace, first-half points vs the market half.
+
+Baseline ITM NO: +3.5c per rung, CI +0.5..+6.5 (weakly positive). Hot first halves (high PPA, xPPA, luck, 3P%) pay more on NO: luck high third +7.6c (CI 2.8..12.0, 303 games) vs low third +2.0c (CI -4.2..+7.8). Direction is the expected reversion, but the CIs of high and low overlap, the features are near-duplicates (one test, not four), 16 slices were run, and the per-game correlation of each feature with final-minus-implied total is |r| <= 0.05. Verdict: consistent with mild reversion, not confirmed; not added to the dashboard. Pre-registered forward test only.
