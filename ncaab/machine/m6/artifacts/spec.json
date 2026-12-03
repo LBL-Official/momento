@@ -1,0 +1,70 @@
+{
+ "features": [
+  "dFG",
+  "dFGA",
+  "dFG%",
+  "d3P",
+  "d3PA",
+  "d3P%",
+  "d2P",
+  "d2PA",
+  "d2P%",
+  "dFT",
+  "dFTA",
+  "dFT%",
+  "dORB",
+  "dDRB",
+  "dTRB",
+  "dAST",
+  "dSTL",
+  "dBLK",
+  "dTOV",
+  "dPF",
+  "rest_h",
+  "rest_a",
+  "nmin",
+  "lost_rec_h",
+  "lost_rec_a"
+ ],
+ "hyperparameters": {
+  "ADA": {
+   "learning_rate": 0.5,
+   "n_estimators": 100
+  },
+  "DT": {
+   "max_depth": 5,
+   "min_samples_leaf": 15
+  },
+  "KNN": {
+   "n_neighbors": 25
+  },
+  "LR": {
+   "C": 1.0
+  },
+  "META_MLP": {
+   "alpha": 0.01,
+   "hidden_layer_sizes": [
+    50,
+    50
+   ],
+   "max_iter": 500
+  },
+  "OOF": {
+   "block": 80,
+   "min_train": 120
+  },
+  "XGB": {
+   "colsample_bytree": 0.8,
+   "learning_rate": 0.05,
+   "max_depth": 3,
+   "n_estimators": 200,
+   "subsample": 0.8
+  }
+ },
+ "search": "none (fixed provisional)",
+ "window": [
+  "roll",
+  10,
+  3
+ ]
+}

@@ -1,0 +1,10 @@
+# Server (momento-hz-1) pins — match /opt/momento/featurestore-venv (featurestore/deploy/requirements.txt)
+# so Parquet bytes stay deterministic across venvs.
+numpy==2.5.4
+pyarrow==22.0.0
+duckdb==1.5.6
+pyyaml==6.0.3
+pytest==8.4.2
+# API (:3011) only — not needed by the nightly units; the Mac dev venv may use newer.
+fastapi==0.162.0
+uvicorn==0.54.0

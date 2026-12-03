@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly STRYKE-NCAAB build at 14:40 UTC (inside the 14:30-17:00 UTC free window; after the NBA feature-store builds end)
+
+[Timer]
+OnCalendar=*-*-* 14:40:00 UTC
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=STRYKE-NCAAB evening sweeps at 01:10 / 03:40 / 05:50 UTC (as slate games finish; raw revisions accumulate from day one)
+
+[Timer]
+OnCalendar=*-*-* 01:10:00 UTC
+OnCalendar=*-*-* 03:40:00 UTC
+OnCalendar=*-*-* 05:50:00 UTC
+Persistent=false
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,24 @@
+[Unit]
+Description=STRYKE-NCAAB live-forward evening sweep: current-season scoreboard + finished-game summaries only (polite single-pass; college slates run ~23:00-05:00 UTC); research only, never trades
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryHigh=600M
+MemoryMax=900M
+MemorySwapMax=256M
+OOMScoreAdjust=600
+TimeoutStartSec=45m
+Environment=HOME=/var/lib/momento/ncaab
+Environment=PYTHONPATH=/opt/momento/ncaab-src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=NCAAB_STRYKE_DATA=/var/lib/momento/ncaab/stryke
+ExecStart=/opt/momento/ncaab-venv/bin/python -m ncaab.stryke.cli ingest-season 2026-27

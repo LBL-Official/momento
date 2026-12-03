@@ -1,0 +1,42 @@
+{
+ "dev_last": "2026-11-17",
+ "intercept": true,
+ "policy": "three_game_mean",
+ "selection": {
+  "best": "three_game_mean|1",
+  "table": {
+   "season_to_date|0": {
+    "ll": NaN,
+    "n": 0
+   },
+   "season_to_date|1": {
+    "ll": NaN,
+    "n": 0
+   },
+   "three_game_mean|0": {
+    "ll": 0.6520448482700515,
+    "n": 110
+   },
+   "three_game_mean|1": {
+    "ll": 0.5517005284706956,
+    "n": 110
+   },
+   "three_game_median|0": {
+    "ll": 0.6641861880946007,
+    "n": 110
+   },
+   "three_game_median|1": {
+    "ll": 0.5723874913582482,
+    "n": 110
+   },
+   "three_game_weighted|0": {
+    "ll": 0.646454181640345,
+    "n": 110
+   },
+   "three_game_weighted|1": {
+    "ll": 0.5525599914294819,
+    "n": 110
+   }
+  }
+ }
+}

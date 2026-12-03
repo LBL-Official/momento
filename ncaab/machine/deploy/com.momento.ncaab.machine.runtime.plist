@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- MACHINE-NCAAB V1 runtime (supervisor + shadow collector). FILE ONLY: NOT INSTALLED, NOT LOADED (owner approval required).
+     Research only; submits nothing. Code must be a COPY outside ~/Desktop (launchd cannot read ~/Desktop: exit 126):
+     rsync -a --delete ncaab/machine/backend/ ~/MomentoArchive/apps/ncaab-machine/current/backend/
+     Python is started directly (never /bin/bash on a script under ~/Desktop). Replace __PYTHON__ with a venv python that has
+     numpy, duckdb (read-only STRYKE-NCAAB reads) and pyyaml; uvicorn/fastapi only if the API is also run.
+     Install (after approval):  cp this file ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.momento.ncaab.machine.runtime.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.momento.ncaab.machine.runtime</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>-m</string><string>ncaab_machine.supervisor</string>
+    <string>run</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/user/MomentoArchive/apps/ncaab-machine/current/backend</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PYTHONPATH</key><string>/Users/user/MomentoArchive/apps/ncaab-machine/current/backend:/Users/user/MomentoArchive/apps/ncaab-machine/current</string>
+    <key>NCAAB_MACHINE_DATA</key><string>/Users/user/MomentoArchive/ncaab/machine</string>
+    <key>NCAAB_STRYKE_DATA</key><string>/Users/user/MomentoArchive/ncaab/stryke</string>
+    <key>PYTHONUNBUFFERED</key><string>1</string>
+    <key>OMP_NUM_THREADS</key><string>1</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>Nice</key><integer>15</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/user/MomentoArchive/ncaab/machine/runtime.log</string>
+  <key>StandardErrorPath</key><string>/Users/user/MomentoArchive/ncaab/machine/runtime.err.log</string>
+</dict>
+</plist>

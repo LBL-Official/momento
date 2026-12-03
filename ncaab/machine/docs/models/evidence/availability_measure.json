@@ -1,0 +1,73 @@
+{
+ "db": "/Users/user/MomentoArchive/ncaab/machine/v1/db/ncaab_stryke.duckdb",
+ "availability_signals": [
+  {
+   "season": "2024-25",
+   "source": "espn_summary_box",
+   "status": "dnp",
+   "n": 80223
+  },
+  {
+   "season": "2025-26",
+   "source": "espn_summary_box",
+   "status": "dnp",
+   "n": 69334
+  },
+  {
+   "season": "2026-27",
+   "source": "espn_summary_box",
+   "status": "dnp",
+   "n": 14510
+  }
+ ],
+ "dnp_rows_2026_27": [
+  14510,
+  0,
+  1634
+ ],
+ "player_game_2026_27": [
+  51537,
+  14510,
+  14586
+ ],
+ "injury_listing_signals_all_seasons": 0,
+ "pplays_eval": {
+  "n": 17922,
+  "play_rate": 0.7631960718669791,
+  "regular_play_rate": 0.9569620253164557,
+  "n_regular": 8690,
+  "logloss": {
+   "M1": 0.34373254589970514,
+   "M0": 0.372117578973556,
+   "base": 0.5553423098245825
+  },
+  "M1_vs_base": {
+   "mean_diff": -0.21160976392487738,
+   "ci95": [
+    -0.2207764467728502,
+    -0.20246005274915055
+   ],
+   "p_boot": 0.0005,
+   "n": 17922
+  },
+  "M1_vs_M0": {
+   "mean_diff": -0.028385033073850804,
+   "ci95": [
+    -0.03267198983768347,
+    -0.024240300842048198
+   ],
+   "p_boot": 0.0005,
+   "n": 17922
+  }
+ },
+ "eval_games_flagged": {
+  "n_games": 676,
+  "games_with_a_regular_p_lt_0.5": 0,
+  "share": 0.0
+ },
+ "eval_regular_absences": {
+  "regular_candidate_rows": 8690,
+  "did_not_play": 374,
+  "share": 0.043037974683544304
+ }
+}

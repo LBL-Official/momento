@@ -1,0 +1,27 @@
+[Unit]
+Description=MACHINE-NCAAB V1 runtime: supervisor (T-12 h pregame runs, lineup reruns to T-5 min) + shadow collector (pre-tip forecasts, market, outcomes); research only, submits nothing, touches no capture/STRYKE/MACHINE-NBA/bot service. FILE ONLY - not installed (owner approval)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=100%
+MemoryHigh=1000M
+MemoryMax=1280M
+MemorySwapMax=256M
+OOMScoreAdjust=600
+Restart=always
+RestartSec=30
+Environment=HOME=/var/lib/momento/ncaab
+Environment=PYTHONPATH=/opt/momento/ncaab-src/ncaab/machine/backend:/opt/momento/ncaab-src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=OMP_NUM_THREADS=1
+Environment=NCAAB_MACHINE_DATA=/var/lib/momento/ncaab/machine
+Environment=NCAAB_STRYKE_DATA=/var/lib/momento/ncaab/stryke
+ExecStart=/opt/momento/ncaab-venv/bin/python -m ncaab_machine.supervisor run

@@ -1,0 +1,147 @@
+# NCAAB SM V1, model half: `ncaab-machine-mcs1/1.0.0`
+
+Status 2026-12-02. Research only; submits nothing; touches no NBA system (`machine/`, `stryke/`, `momento-nba-001`, `momento-live`) and
+no cloud resource (one read-only copy of the STRYKE-NCAAB store from momento-hz-1 to the Mac). Everything below is **2026-27 data only**
+(standing rule). Sample is small: one month, mostly non-conference, 10 conference games. Read the limits first.
+
+## Verdict in five lines
+
+1. The model is a real, sha256-locked release with hierarchical team + conference effects, a fitted home term, college duration quantiles
+   and a measured pace residual. 46 ncaab/machine tests pass (11 new).
+2. On 677 chronological, never-tuned-on games (2026-11-18 to 11-30) it **beats a no-team-information baseline clearly** on total, margin and win.
+3. It is **worse than the pre-tip DraftKings line on total (CRPS +0.44, CI [+0.15, +0.73])** and slightly worse on margin
+   (+0.29 [-0.08, +0.67]); win probability is statistically indistinguishable from the market (Brier +0.005 [-0.010, +0.019]).
+4. **Totals run 4.6 points low** (scoring efficiency rose across November; the locked drift prior did not track it). Pace is unbiased (68.33 vs 68.32).
+5. No edge is claimed. Not a trading input.
+
+## What was fit
+
+Data: STRYKE-NCAAB store copied from hz-1 (`/var/lib/momento/ncaab/stryke/db`, snapshot of 2026-12-01 14:42), 1,715 games, 1,632 completed
+and usable for 2026-11-01..11-30 (one defective feed dropped: possessions < 45 per team). Team rows and possession timings are rebuilt
+from the plays by `ncaab_machine/possessions.py` (checked against ESPN box scores: FGA/3PA/FTA/TOV/FGM/points agree to 0.01-0.03 per
+team-game; offensive rebounds are counted differently on purpose).
+
+**Estimator `ncaab-estimation-1.0.0`** (`estimation.py`, `fit`): per rate (make2, make3, tov, ft_trip, oreb, ftp) a ridge-penalised binomial
+GLM, `logit p = level(block) + home*h + off[team] + def[opp] + conf_off[conf] + conf_def[conf]`, Gaussian priors, Laplace posterior sds
+(used by epistemic sampling). Conference = ESPN D1 conference, or `NONE` for non-D1 opponents (an unseen team falls back to `NONE`).
+League level is a 3-day random walk and a forecast uses the **latest block** (carry-forward, never an extrapolated trend). Pace: regulation-equivalent
+log possessions per team = level + pace[team] + pace[opp], same drift treatment. The old closed-form fit stays as `fit_closed_form`.
+
+**Hyperparameters were chosen on the DEV block only** (games <= 2026-11-17, 955 games), rolling-origin held-out binomial log-loss,
+`tools/v1/tune_dev.py`, output `~/MomentoArchive/ncaab/machine/v1/dev_tuning.json`:
+
+| rate | team prior sd | conference prior sd | drift sd/3 days | held-out log-loss without / with conference level |
+|---|---|---|---|---|
+| make2 | 0.15 | 0.2 | 0.005 | 0.68957 / 0.68647 |
+| make3 | 0.03 (grid floor) | 0.1 | 0.005 | 0.63273 / 0.63271 (no detectable 3-point team skill) |
+| tov | 0.15 | 0.1 | 0.06 | 0.47195 / 0.47140 |
+| ft_trip | 0.15 | 0.1 | 0.005 | 0.39228 / 0.39207 |
+| oreb | 0.15 | 0.2 | 0.03 | 0.63730 / 0.63469 |
+| ftp | 0.08 | 0.1 | 0.03 | 0.60303 / 0.60285 |
+
+Pace prior sd 0.05, pace drift 0.03; held-out sd of log(actual/expected) game possessions = **0.0724** (n=556), now `pace.SD_LOG_RESIDUAL`
+(the game-level pace shock is on; the NBA number is not borrowed). `F_MOD = F_REG = 1.0` by construction (parsed possessions are the kernel's terminal events;
+pace level is regulation-equivalent).
+
+**Home-court term: fitted from 2026-27 data** (non-neutral games, jointly with team effects; applied only off a neutral court). Fit through 11-30
+(logit shift on the home offence, away gets the negative): make2 +0.041 (sd 0.010), make3 +0.053, tov -0.051, ft_trip +0.066, oreb +0.037,
+ftp +0.024 (z 1.9); simulated, two mid-major teams give a home margin edge of about **4.7 points** versus a neutral court. That is on the high side
+of the usual 3.5-4 and is estimated almost entirely from non-conference games (hosts are stronger than visitors; the conference level absorbs most
+but not all of that). Expect it to move once conference play is in.
+
+**College duration quantiles** (q10/25/50/75/90 s, clipped at the 30 s shot clock; DEV games): fga 6/11/17/24/30, ft_trip 2/6/13/20/26,
+turnover 4/8/14/21/28 (9% / 4% / 7% of raw durations exceed 30 s; they come from the previous terminal event, not the true start, and are clipped).
+The clock calibration still pins `dur_scale` per game so simulated possessions match the pace target, so the shape matters more than the scale.
+
+League constants measured per refit: `and1` 0.057 of made FGs, `p_three_shot` 0.032, `p_common_foul` 0.104 (an **upper bound**: ESPN does not
+separate offensive fouls from non-shooting defensive fouls). Still PROVISIONAL / absent: state classes (one base class), FT-miss rebounds (v0 kernel),
+players.
+
+## The release
+
+`ncaab/machine/releases/ncaab-machine-mcs1/{1.0.0.json, REGISTRY.json}`, code `ncaab_machine/releases.py` (mirror of
+`machine/backend/machine/releases.py`): spec sha256 `b20cb35fc67e6395752db9d0185973c603b16553ef9f13e99bd4f4f9cf49ef57`; `load()` refuses a modified
+spec; `check_constants_consistent` ties `pace.py` / `estimation.VERSION` to the spec; `run_game` runs the pinned configuration and records
+`provenance.release`, `effective_config.release`, `release_spec_sha256` beside the existing `config_fingerprint` / `run_identity`. Pinned: estimator
+and every hyperparameter, duration quantiles, pace constants, pilot 1,000 paths with the game+cutoff seed, block size 250, epistemic sampling on,
+training season, PIT rule, kernel, rules. **Not pinned: the coefficients**; they are refit as of each cutoff under the PIT rule. A frozen state is registered append-only:
+`coefficients/1.0.0-train-through-2026-11-30.json` (3,264 team rows, 623 teams, sha256 `e55da448...`, in `REGISTRY.json`).
+
+Disclosure: the first spec I locked (sha `0ff48568...`, no conference level) was discarded **before any evaluation score existed**, because the
+full-data fit showed an implausible home term (+0.21 logit on make2, z=27: the home term was absorbing host-strong / visitor-weak confounding). I added conference effects,
+re-tuned on DEV only, and re-locked. The evaluation was run once, on the final spec.
+
+## Walk-forward evaluation (EVAL = 2026-11-18..11-30, 677 games, never used for any choice)
+
+Each ET date: refit on rows dated before it (PIT, `check_eligible` enforced by the runner), 5,000 epistemic-sampled paths per game, neutral flag respected.
+Benchmarks: **FLAT** (league mean total / home margin, normal with the training sd; no team information) and **MARKET** (pre-tip DraftKings line as
+captured in the scoreboard snapshots, 282 of the 677 games have one; normal centred on the line with bias and sd fitted on 423 DEV games: total sd 15.95, margin sd 11.38;
+win = de-vigged moneyline). **The line is not a closing line**: snapshots come 2-4 times a day, so a line can be hours old (that favours the model).
+Paired bootstrap over games, 2,000 resamples. Lower is better. Script `tools/v1/evaluate.py`, scoring `tools/v1/analyze.py`, results `~/MomentoArchive/ncaab/machine/v1/eval/`.
+
+| metric (n) | model | flat | market | model - flat [95% CI] | model - market [95% CI] |
+|---|---|---|---|---|---|
+| total CRPS (677 / 282 lined) | 10.18 | 10.93 | 9.69* | **-0.75 [-1.22, -0.28]** | **+0.44 [+0.15, +0.73]** |
+| margin CRPS | 7.71 | 10.90 | 7.03* | **-3.18 [-3.62, -2.75]** | +0.29 [-0.08, +0.67] |
+| win Brier | 0.160 | 0.234 | 0.164* | **-0.073 [-0.091, -0.055]** | +0.005 [-0.010, +0.019] |
+| win log loss | 0.466 | 0.677 | 0.478* | **-0.212 [-0.256, -0.170]** | +0.020 [-0.013, +0.051] |
+
+\* market on the 282 lined games; the model on those games: total 10.13, margin 7.32, Brier 0.169, log loss 0.498.
+
+Cuts: games where both teams had >=5 prior games (438): total -0.98 [-1.61,-0.35] vs flat, margin -2.74 vs flat; vs market on 152 lined: total +0.51 [+0.10,+0.90], win Brier -0.005 [-0.025,+0.015].
+Non-neutral (465): margin -4.20 vs flat. Neutral (212, mostly early-season events): margin -0.95 vs flat, and on 68 lined games the model is ahead of the market on margin
+(-0.39 [-1.24,+0.38]) and win (-0.014 [-0.057,+0.025]), within noise. First half of EVAL dates and second half agree in sign everywhere.
+
+Calibration (diagnostic only; nothing was refit on it):
+
+- **Total mean: model - actual = -4.6** (all cuts -4.3 to -4.9). Mean regulation-equivalent pace is unbiased (predicted 68.33, actual 68.32), so the bias is scoring efficiency:
+  actual points per possession 1.089 in EVAL versus about 1.06 in the training rows; the locked drift prior for make2 was 0.005 (DEV showed no gain from tracking it). Total interval coverage
+  50/80/90% = 54/83/90% and `sd(z)` = 1.00, so the width is right and only the centre is low.
+- Margin: unbiased (-0.34), intervals slightly too wide (50/80/90% -> 57/85/93%, `sd(z)` 0.94; the narrow-spread neutral games are 65/89/96%).
+- Win probability: under-confident. Logistic recalibration slope 1.21 (intercept -0.18); the 0.9-1.0 bin has 171 games and all home teams won; 0.35-0.5 bin: model 0.44, observed 0.41.
+- Epistemic sampling is not mean-preserving at the output (one 12-game check: totals -2.5 with it on); the DEV in-sample deficit was mostly the carry-forward pace level, not a kernel fault (a league-only run reproduces the data: 151.1 vs 151.2 total).
+
+## Limits and what is not done
+
+- Sample: 30 days, 10 conference games. Team effects are shrunk hard (median 7 games per team; 623 teams including non-D1 one-offs). The result says nothing about conference play, March, or late-season.
+- The evaluation market line is a morning/pre-tip snapshot, not the close, and covers 42% of EVAL games (snapshot gaps on 11-23..11-28). No Kalshi college prices are used; Kalshi comparison is not done.
+- No tuning on EVAL, but I read EVAL diagnostics. Anything built from them (efficiency drift, win recalibration slope 1.2, totals +4.6) must be a new version and be scored on later games.
+- Scoring efficiency drift is the clearest fix to try in 1.1.0 (allow the make2 / make3 / ftp level to move; or a recency weight). I did not do it: it would be tuning on EVAL.
+- Kernel v0 simplifications stand: terminal FT trips (no FT-miss rebound), one base state class, no players or rotations (no player stats; declared absent). Offensive rebounds after missed first FTs are not modelled.
+- Possession parser noise: ESPN event order, team deadball rebounds, one-and-ones logged as "1 of 1" are not separated from and-ones/technicals; durations include the gap from the previous terminal event.
+- `p_common_foul` upper bound; `SD_LOG_RESIDUAL` is a rolling-origin DEV figure (0.0724 vs fit-in-sample 0.049), so the pace shock is wide on purpose.
+- Home term (about +4.7 margin) is probably high for conference play; re-estimate once conference games exist.
+- Not done: Kalshi price benchmark; conference-play evaluation; the supervisor/publisher wiring (other sessions); installing the snapshot into the API's `coefficients/` folder (I did not touch the data dir).
+
+## Reproduce
+
+```
+cd ncaab/machine/backend
+python tools/v1/prep_data.py        # needs the hz-1 db copy at ~/MomentoArchive/ncaab/machine/v1/db/
+python tools/v1/tune_dev.py         # DEV only -> dev_tuning.json
+python tools/v1/build_release.py    # writes + locks 1.0.0 (refuses a different spec for an existing version)
+python tools/v1/build_lines.py ; python tools/v1/evaluate.py 5000 ; python tools/v1/analyze.py
+python tools/v1/ship_snapshot.py    # AFTER evaluation: fit on all rows, register the snapshot
+python -m pytest tests -q           # 46 passed
+```
+
+Changed files (all under `ncaab/machine/`): `estimation.py` (V1 fit, home, conference, drift; closed form kept), `pace.py` (constants), `runner.py` (`neutral`,
+`return_samples`; default behaviour unchanged), new `possessions.py`, `releases.py`, `releases/`, `tools/v1/`, `tests/test_v1_model.py`.
+
+---
+
+# Addendum 2026-12-02: `ncaab-machine-mcs1/1.1.0`, the home/away model
+
+Owner requirement (relayed by the public-publisher session): no neutral-court forecast for an ordinary game; team-specific home strength; rest, back-to-back and travel for both teams.
+1.0.0 stays locked as released; 1.1.0 (spec sha256 `52ce1a77252b...`, `supersedes` 1.0.0) is the release to run. Frozen coefficients: `coefficients/1.1.0-train-through-2026-11-30.json` (registered).
+
+**What 1.1.0 adds** (estimator `ncaab-estimation-1.1.0`; with the 1.0.0 hyper it reproduces 1.0.0 exactly):
+- **Team-specific home strength**: per team and per rate, a deviation from the league home term (`home_team`), Gaussian prior sd `tau_hteam`, applied to the HOST (+ home offence, - visitor offence) and sampled in the epistemic draws. An unseen host gets deviation 0 with the prior sd. Fitted spread on make2: -0.13 to +0.12 logit.
+- **Schedule covariates** (`ncaab_machine/context.py`, point-in-time from the schedule only): rest days (capped at 7), back-to-back, games in the last 7 days, away travel (km), time-zone shift, for own and opponent offence (10 features per rate, `cov`). Travel is **coarse**: the store has no coordinates, so a team's base is the state of its non-neutral home games so far and the venue is its state; same-state trips are 0 km; unknown base -> 0 with `travel_known=false`. Neutral games set travel to 0.
+- **Output contract**: `game.neutral_court_assumed=false` for a non-neutral game; `game.context = {neutral, venue_state, home/away_rest_days, home/away_back_to_back, home/away_games_last_7d, home/away_prior_games, away_travel_km, away_tz_shift, travel_known, home_team_effect}`; `effective_config.home_court = {league_h, host_team_deviation, schedule_covariates}` (the fitted terms). `run_identity` includes the context.
+- **Enforcement**: `releases.run_game` for a spec with `requires_context` raises without a context (neutral or not) and when `context.neutral` disagrees with `neutral`. Neutral-site games pass `neutral=True` and a context built with `neutral=True`.
+- How a caller builds it: `h = context.History(rows_before_the_game)` (rows: team, date, venue_state, home, neutral; one per team-game; feed it each result as it lands), `ctx = context.game_context(h, home, away, date_et, venue_state, neutral)`, then `releases.run_game(spec, cs, rules, home, away, neutral=..., context=ctx, ...)`. Fit rows need `ctx` too: `context.add_context(rows)`.
+
+**Evidence (DEV-only tuning, then the same 677 EVAL games)**: priors chosen on games <= 11-17, rolling origin (`tune_dev_ctx.py`). The data barely support either addition yet: held-out log-loss gains are about 1e-4 per trial (make2 0.68647 -> 0.68642 with team-specific home; tov and ftp gain slightly from covariates, the other rates keep the prior-floor of 0.005). Chosen: `tau_hteam` 0.1/0.05/0.005/0.05/0.02/0.005 and `tau_cov` 0.005/0.005/0.03/0.005/0.005/0.08 (make2, make3, tov, ft_trip, oreb, ftp). Walk-forward on EVAL, 1.0.0 -> 1.1.0: total CRPS 10.184 -> 10.139, margin 7.713 -> 7.749, win Brier 0.1604 -> 0.1605, win log loss 0.4655 -> 0.4662; vs the line (282 games) total +0.40 [+0.11,+0.69], margin +0.32 [-0.04,+0.70], Brier +0.006 [-0.009,+0.020]; total bias -4.56 (was -4.60). **No accuracy change: the structure is in place and the data cannot yet identify host-specific advantages or fatigue effects after 4 weeks of mostly non-conference play.** Fitted covariate coefficients are all small (make2 |coef| <= 0.003; the largest are in ftp, up to 0.07 logit, with no sign discipline), so treat them as shrunk toward zero, not as findings. Same limits as above (no tuning on EVAL, but EVAL was read once for 1.0.0 before 1.1.0 was built; both are scored on it).
+
+Not done: venue coordinates (real travel km and zone from geocoded arenas), rest effects on pace, a conference-play check, fatigue from travel across multi-game road trips (only the last game's venue base is used).

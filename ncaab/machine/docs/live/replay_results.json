@@ -1,0 +1,1005 @@
+{
+ "cells": {
+  "M1xL1": {
+   "evidence": {
+    "decisions": 400,
+    "games": 40,
+    "runtime_p95_s": 0.8634657502945624
+   },
+   "reason": "400/400 served, all on time; mechanics only",
+   "status": "VALIDATED_MECHANICS"
+  },
+  "M1xL2": {
+   "evidence": {
+    "decisions": 400,
+    "games": 40,
+    "runtime_p95_s": 0.1893762860432615
+   },
+   "reason": "400/400 served, all on time; mechanics only",
+   "status": "VALIDATED_MECHANICS"
+  },
+  "M1xL3": {
+   "evidence": {
+    "decisions": 400,
+    "games": 40,
+    "runtime_p95_s": 0.00015385442529804999
+   },
+   "reason": "400/400 served, all on time; mechanics only",
+   "status": "VALIDATED_MECHANICS"
+  },
+  "M1xL4": {
+   "evidence": {
+    "decisions": 400,
+    "games": 40,
+    "runtime_p95_s": 0.04937022915546549
+   },
+   "reason": "400/400 served, all on time; mechanics only",
+   "status": "VALIDATED_MECHANICS"
+  },
+  "M1xL5": {
+   "evidence": {
+    "decisions": 400,
+    "games": 40,
+    "runtime_p95_s": 0.00023167355975601815
+   },
+   "reason": "400/400 served, all on time; mechanics only",
+   "status": "VALIDATED_MECHANICS"
+  },
+  "M1xL6": {
+   "evidence": {
+    "decisions": 400,
+    "games": 34,
+    "runtime_p95_s": 0.00015837856772122898
+   },
+   "reason": "342/400 decisions DEGRADED by declaration; flags ['AVAILABILITY_UNREPORTED', 'LINEUP_BETA_UNFITTED', 'FOUL_TROUBLE_ON_COURT', 'DQ_UNVALUED']",
+   "status": "DEGRADED"
+  },
+  "M1xL7": {
+   "evidence": {
+    "decisions": 400,
+    "games": 40,
+    "runtime_p95_s": 0.08618238480121362
+   },
+   "reason": "400/400 served, all on time; mechanics only",
+   "status": "VALIDATED_MECHANICS"
+  },
+  "M1xL8": {
+   "evidence": {
+    "decisions": 400,
+    "games": 40,
+    "runtime_p95_s": 0.0009411868537426912
+   },
+   "reason": "400/400 served, all on time; mechanics only",
+   "status": "VALIDATED_MECHANICS",
+   "variants": {
+    "L8_ANALYTIC_FUND_PRIOR": {
+     "reason": "400/400 served, all on time; mechanics only",
+     "status": "VALIDATED_MECHANICS"
+    },
+    "L8_LEARNED_STATE_ONLY": {
+     "reason": "400/400 served, all on time; mechanics only",
+     "status": "VALIDATED_MECHANICS"
+    }
+   }
+  }
+ },
+ "contract_errors": 0,
+ "l5_coverage": {
+  "decisions": 400,
+  "market_informed": 124,
+  "with_quotes": 127
+ },
+ "l5_vs_support": {
+  "ci95": [
+   -0.06808544327092365,
+   0.07859212206972321
+  ],
+  "dlogloss_L5_minus_L3": 0.009489953488310726,
+  "n": 124,
+  "n_games": 13
+ },
+ "methods": {
+  "L1": {
+   "flags": {
+    "AVAILABILITY_UNREPORTED": 400,
+    "DQ_UNVALUED": 6,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 3.7650057499995455,
+    "p50": 0.37447679199976847,
+    "p95": 0.8634657502945624
+   },
+   "scores_all": {
+    "brier": 0.0943984479,
+    "brier_pregame": 0.15933168000000003,
+    "dlogloss_ci95": [
+     -0.2578404146873203,
+     -0.09041309803465067
+    ],
+    "dlogloss_vs_pregame": -0.16689128415243393,
+    "logloss": 0.2900519664815067,
+    "logloss_pregame": 0.4569432506339406,
+    "n": 400,
+    "n_games": 40
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.10970652027972026,
+     "brier_pregame": 0.16133377097902096,
+     "dlogloss_ci95": [
+      -0.21579397660645305,
+      -0.061278607693242795
+     ],
+     "dlogloss_vs_pregame": -0.12742482718331055,
+     "logloss": 0.33433180535249396,
+     "logloss_pregame": 0.4617566325358044,
+     "n": 143,
+     "n_games": 39
+    },
+    "2H_tv_early": {
+     "brier": 0.06755248042105264,
+     "brier_pregame": 0.1577035052631579,
+     "dlogloss_ci95": [
+      -0.35567697977275686,
+      -0.11048292460656772
+     ],
+     "dlogloss_vs_pregame": -0.2283934556545985,
+     "logloss": 0.22461784785209926,
+     "logloss_pregame": 0.4530113035066977,
+     "n": 95,
+     "n_games": 38
+    },
+    "2H_tv_late": {
+     "brier": 0.0552057756097561,
+     "brier_pregame": 0.16222999695121954,
+     "dlogloss_ci95": [
+      -0.450984274854786,
+      -0.13831541545707676
+     ],
+     "dlogloss_vs_pregame": -0.28425908216199103,
+     "logloss": 0.18171122186545885,
+     "logloss_pregame": 0.4659703040274499,
+     "n": 82,
+     "n_games": 38
+    },
+    "halftime": {
+     "brier": 0.12428351,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.22312006411878627,
+      0.0433989627164699
+     ],
+     "dlogloss_vs_pregame": -0.08696947383768552,
+     "logloss": 0.3567863141319271,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    },
+    "tip": {
+     "brier": 0.15389117800000002,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.006983025723154222,
+      0.004491435646721492
+     ],
+     "dlogloss_vs_pregame": -0.0012340348945652079,
+     "logloss": 0.44252175307504726,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    }
+   },
+   "status": {
+    "OK": 400
+   },
+   "unavailable_reasons": {}
+  },
+  "L2": {
+   "flags": {
+    "AVAILABILITY_UNREPORTED": 400,
+    "DQ_UNVALUED": 6,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 0.4109060830087401,
+    "p50": 0.09116270850063302,
+    "p95": 0.1893762860432615
+   },
+   "scores_all": {
+    "brier": 0.095947902,
+    "brier_pregame": 0.15933168000000003,
+    "dlogloss_ci95": [
+     -0.25078276249482945,
+     -0.08099625834544902
+    ],
+    "dlogloss_vs_pregame": -0.15869960490442314,
+    "logloss": 0.29824364572951745,
+    "logloss_pregame": 0.4569432506339406,
+    "n": 400,
+    "n_games": 40
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.11335174965034966,
+     "brier_pregame": 0.16133377097902096,
+     "dlogloss_ci95": [
+      -0.19750530767939514,
+      -0.04995966954376483
+     ],
+     "dlogloss_vs_pregame": -0.11162516667319711,
+     "logloss": 0.3501314658626074,
+     "logloss_pregame": 0.4617566325358044,
+     "n": 143,
+     "n_games": 39
+    },
+    "2H_tv_early": {
+     "brier": 0.0700995082105263,
+     "brier_pregame": 0.1577035052631579,
+     "dlogloss_ci95": [
+      -0.34341379416430257,
+      -0.10078375338514163
+     ],
+     "dlogloss_vs_pregame": -0.2193229601323917,
+     "logloss": 0.23368834337430613,
+     "logloss_pregame": 0.4530113035066977,
+     "n": 95,
+     "n_games": 38
+    },
+    "2H_tv_late": {
+     "brier": 0.05459490731707317,
+     "brier_pregame": 0.16222999695121954,
+     "dlogloss_ci95": [
+      -0.45353066459395475,
+      -0.1403701927974795
+     ],
+     "dlogloss_vs_pregame": -0.2843188749064755,
+     "logloss": 0.18165142912097446,
+     "logloss_pregame": 0.4659703040274499,
+     "n": 82,
+     "n_games": 38
+    },
+    "halftime": {
+     "brier": 0.11983595600000001,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.2263953553464779,
+      0.01590227001987254
+     ],
+     "dlogloss_vs_pregame": -0.09573386283634969,
+     "logloss": 0.3480219251332629,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    },
+    "tip": {
+     "brier": 0.15600466699999999,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.013258416539158857,
+      0.029517107577578913
+     ],
+     "dlogloss_vs_pregame": 0.011543508521502975,
+     "logloss": 0.4552992964911155,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    }
+   },
+   "status": {
+    "OK": 400
+   },
+   "unavailable_reasons": {}
+  },
+  "L3": {
+   "flags": {
+    "AVAILABILITY_UNREPORTED": 400,
+    "DQ_UNVALUED": 6,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 0.00037570801214314997,
+    "p50": 8.14795057522133e-05,
+    "p95": 0.00015385442529804999
+   },
+   "scores_all": {
+    "brier": 0.09639614748298628,
+    "brier_pregame": 0.15933168000000003,
+    "dlogloss_ci95": [
+     -0.24950488284059621,
+     -0.07889054934812587
+    ],
+    "dlogloss_vs_pregame": -0.15714208616660869,
+    "logloss": 0.2998011644673319,
+    "logloss_pregame": 0.4569432506339406,
+    "n": 400,
+    "n_games": 40
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.1132063899505418,
+     "brier_pregame": 0.16133377097902096,
+     "dlogloss_ci95": [
+      -0.19873498789332186,
+      -0.05005946589197485
+     ],
+     "dlogloss_vs_pregame": -0.11127269660113644,
+     "logloss": 0.35048393593466814,
+     "logloss_pregame": 0.4617566325358044,
+     "n": 143,
+     "n_games": 39
+    },
+    "2H_tv_early": {
+     "brier": 0.07040067200320493,
+     "brier_pregame": 0.1577035052631579,
+     "dlogloss_ci95": [
+      -0.3415974653553374,
+      -0.09987079043036337
+     ],
+     "dlogloss_vs_pregame": -0.21789786985491072,
+     "logloss": 0.23511343365178702,
+     "logloss_pregame": 0.4530113035066977,
+     "n": 95,
+     "n_games": 38
+    },
+    "2H_tv_late": {
+     "brier": 0.05540594538099961,
+     "brier_pregame": 0.16222999695121954,
+     "dlogloss_ci95": [
+      -0.45237837379028323,
+      -0.13540205441415368
+     ],
+     "dlogloss_vs_pregame": -0.2822273593754008,
+     "logloss": 0.18374294465204913,
+     "logloss_pregame": 0.4659703040274499,
+     "n": 82,
+     "n_games": 38
+    },
+    "halftime": {
+     "brier": 0.12112337196084885,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.22140925654459256,
+      0.02137922880171442
+     ],
+     "dlogloss_vs_pregame": -0.09187636985407857,
+     "logloss": 0.35187941811553397,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    },
+    "tip": {
+     "brier": 0.157341474757166,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.010791134946693865,
+      0.03183061789154327
+     ],
+     "dlogloss_vs_pregame": 0.014328926162039101,
+     "logloss": 0.45808471413165164,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    }
+   },
+   "status": {
+    "OK": 400
+   },
+   "unavailable_reasons": {}
+  },
+  "L4": {
+   "flags": {
+    "AVAILABILITY_UNREPORTED": 400,
+    "DQ_UNVALUED": 6,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 0.2721799589926377,
+    "p50": 0.030305312495329417,
+    "p95": 0.04937022915546549
+   },
+   "scores_all": {
+    "brier": 0.09560853262207449,
+    "brier_pregame": 0.15933168000000003,
+    "dlogloss_ci95": [
+     -0.25093327794031106,
+     -0.08120330526586013
+    ],
+    "dlogloss_vs_pregame": -0.15931039371439326,
+    "logloss": 0.29763285691954733,
+    "logloss_pregame": 0.4569432506339406,
+    "n": 400,
+    "n_games": 40
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.11256249105029098,
+     "brier_pregame": 0.16133377097902096,
+     "dlogloss_ci95": [
+      -0.1982552591881323,
+      -0.05281628313647469
+     ],
+     "dlogloss_vs_pregame": -0.1130281515234398,
+     "logloss": 0.3487284810123647,
+     "logloss_pregame": 0.4617566325358044,
+     "n": 143,
+     "n_games": 39
+    },
+    "2H_tv_early": {
+     "brier": 0.0694840450208489,
+     "brier_pregame": 0.1577035052631579,
+     "dlogloss_ci95": [
+      -0.34241201445430747,
+      -0.10265258075761564
+     ],
+     "dlogloss_vs_pregame": -0.2200764556557654,
+     "logloss": 0.23293484785093246,
+     "logloss_pregame": 0.4530113035066977,
+     "n": 95,
+     "n_games": 38
+    },
+    "2H_tv_late": {
+     "brier": 0.05399012964199276,
+     "brier_pregame": 0.16222999695121954,
+     "dlogloss_ci95": [
+      -0.4555037595396126,
+      -0.14178159881676428
+     ],
+     "dlogloss_vs_pregame": -0.28579976470851465,
+     "logloss": 0.18017053931893526,
+     "logloss_pregame": 0.4659703040274499,
+     "n": 82,
+     "n_games": 38
+    },
+    "halftime": {
+     "brier": 0.12049953150611067,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.22312398131821662,
+      0.017846271181977815
+     ],
+     "dlogloss_vs_pregame": -0.09411551546913531,
+     "logloss": 0.34964027250047724,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    },
+    "tip": {
+     "brier": 0.15747051651924257,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.008808944541797759,
+      0.0294616881134514
+     ],
+     "dlogloss_vs_pregame": 0.01365831985639789,
+     "logloss": 0.45741410782601044,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    }
+   },
+   "status": {
+    "OK": 400
+   },
+   "unavailable_reasons": {}
+  },
+  "L5": {
+   "flags": {
+    "ALL_QUOTES_GATED": 3,
+    "AVAILABILITY_UNREPORTED": 400,
+    "BASKETBALL_ONLY_PASSTHROUGH": 276,
+    "CONSTANTS_PROVISIONAL": 124,
+    "DQ_UNVALUED": 6,
+    "MARKET_INFORMED": 124,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 0.0027030000055674464,
+    "p50": 0.00010264600859954953,
+    "p95": 0.00023167355975601815
+   },
+   "scores_all": {
+    "brier": 0.09883577416813089,
+    "brier_pregame": 0.15933168000000003,
+    "dlogloss_ci95": [
+     -0.2568635736855649,
+     -0.07521954030933854
+    ],
+    "dlogloss_vs_pregame": -0.15420020058523237,
+    "logloss": 0.3027430500487083,
+    "logloss_pregame": 0.4569432506339406,
+    "n": 400,
+    "n_games": 40
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.12214426967822754,
+     "brier_pregame": 0.16133377097902096,
+     "dlogloss_ci95": [
+      -0.186810417365156,
+      -0.01961619828929981
+     ],
+     "dlogloss_vs_pregame": -0.09327322688090406,
+     "logloss": 0.3684834056549005,
+     "logloss_pregame": 0.4617566325358044,
+     "n": 143,
+     "n_games": 39
+    },
+    "2H_tv_early": {
+     "brier": 0.06878722529880314,
+     "brier_pregame": 0.1577035052631579,
+     "dlogloss_ci95": [
+      -0.3378155748856977,
+      -0.11260726683075849
+     ],
+     "dlogloss_vs_pregame": -0.2235837800895702,
+     "logloss": 0.2294275234171276,
+     "logloss_pregame": 0.4530113035066977,
+     "n": 95,
+     "n_games": 38
+    },
+    "2H_tv_late": {
+     "brier": 0.053391259737229795,
+     "brier_pregame": 0.16222999695121954,
+     "dlogloss_ci95": [
+      -0.45109217755446146,
+      -0.15129828984873306
+     ],
+     "dlogloss_vs_pregame": -0.2895736247758203,
+     "logloss": 0.17639667925162958,
+     "logloss_pregame": 0.4659703040274499,
+     "n": 82,
+     "n_games": 38
+    },
+    "halftime": {
+     "brier": 0.12345905690956496,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.22284988539339717,
+      0.030735519375499728
+     ],
+     "dlogloss_vs_pregame": -0.08787771689218342,
+     "logloss": 0.3558780710774291,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    },
+    "tip": {
+     "brier": 0.1554111781261019,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.04571124059411648,
+      0.05288458501554774
+     ],
+     "dlogloss_vs_pregame": 0.003964905642252768,
+     "logloss": 0.4477206936118653,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    }
+   },
+   "status": {
+    "OK": 400
+   },
+   "unavailable_reasons": {}
+  },
+  "L6": {
+   "flags": {
+    "AVAILABILITY_UNREPORTED": 342,
+    "DQ_UNVALUED": 5,
+    "FOUL_TROUBLE_ON_COURT": 23,
+    "LINEUP_BETA_UNFITTED": 342,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 0.0006690419977530837,
+    "p50": 5.356250039767474e-05,
+    "p95": 0.00015837856772122898
+   },
+   "scores_all": {
+    "brier": 0.11419857497190418,
+    "brier_pregame": 0.18634729166666666,
+    "dlogloss_ci95": [
+     -0.2778496283828902,
+     -0.08373974492399376
+    ],
+    "dlogloss_vs_pregame": -0.18339646818395067,
+    "logloss": 0.35013817154257865,
+    "logloss_pregame": 0.5335346397265293,
+    "n": 342,
+    "n_games": 34
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.13157535540864188,
+     "brier_pregame": 0.18756174186991864,
+     "dlogloss_ci95": [
+      -0.21279573762981446,
+      -0.05592079047391784
+     ],
+     "dlogloss_vs_pregame": -0.13265514751479518,
+     "logloss": 0.40331948327360845,
+     "logloss_pregame": 0.5359746307884037,
+     "n": 123,
+     "n_games": 34
+    },
+    "2H_tv_early": {
+     "brier": 0.08288799936221602,
+     "brier_pregame": 0.187265771875,
+     "dlogloss_ci95": [
+      -0.4001537047167769,
+      -0.1256801493816875
+     ],
+     "dlogloss_vs_pregame": -0.2657702462459033,
+     "logloss": 0.2711208377241491,
+     "logloss_pregame": 0.5368910839700524,
+     "n": 80,
+     "n_games": 33
+    },
+    "2H_tv_late": {
+     "brier": 0.0677127389698124,
+     "brier_pregame": 0.18735905985915496,
+     "dlogloss_ci95": [
+      -0.5157211476857494,
+      -0.13025542684242492
+     ],
+     "dlogloss_vs_pregame": -0.31719566755130607,
+     "logloss": 0.2201195561457465,
+     "logloss_pregame": 0.5373152236970524,
+     "n": 71,
+     "n_games": 33
+    },
+    "halftime": {
+     "brier": 0.1476462156424333,
+     "brier_pregame": 0.18201359558823532,
+     "dlogloss_ci95": [
+      -0.23959535451317462,
+      0.060325950490578185
+     ],
+     "dlogloss_vs_pregame": -0.0976662519991972,
+     "logloss": 0.42355874210969197,
+     "logloss_pregame": 0.5212249941088891,
+     "n": 34,
+     "n_games": 34
+    },
+    "tip": {
+     "brier": 0.1886331816897524,
+     "brier_pregame": 0.18201359558823532,
+     "dlogloss_ci95": [
+      -0.0034437803484714184,
+      0.041779655129864895
+     ],
+     "dlogloss_vs_pregame": 0.02053399085871662,
+     "logloss": 0.5417589849676057,
+     "logloss_pregame": 0.5212249941088891,
+     "n": 34,
+     "n_games": 34
+    }
+   },
+   "status": {
+    "DEGRADED": 342,
+    "UNAVAILABLE": 58
+   },
+   "unavailable_reasons": {
+    "LINEUP_UNKNOWN": 1,
+    "NO_PLAYER_TABLE": 57
+   }
+  },
+  "L7": {
+   "flags": {
+    "AVAILABILITY_UNREPORTED": 400,
+    "DQ_UNVALUED": 6,
+    "PRIOR_ONLY": 79
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 0.4864868329896126,
+    "p50": 0.03989335399819538,
+    "p95": 0.08618238480121362
+   },
+   "scores_all": {
+    "brier": 0.10106840968132019,
+    "brier_pregame": 0.15933168000000003,
+    "dlogloss_ci95": [
+     -0.23756554796660292,
+     -0.06295727646659008
+    ],
+    "dlogloss_vs_pregame": -0.14200527915677308,
+    "logloss": 0.3149379714771675,
+    "logloss_pregame": 0.4569432506339406,
+    "n": 400,
+    "n_games": 40
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.11464141632293488,
+     "brier_pregame": 0.16133377097902096,
+     "dlogloss_ci95": [
+      -0.1886134850286175,
+      -0.038890050668441166
+     ],
+     "dlogloss_vs_pregame": -0.10372969758912888,
+     "logloss": 0.3580269349466757,
+     "logloss_pregame": 0.4617566325358044,
+     "n": 143,
+     "n_games": 39
+    },
+    "2H_tv_early": {
+     "brier": 0.07564502013357062,
+     "brier_pregame": 0.1577035052631579,
+     "dlogloss_ci95": [
+      -0.3349068067199564,
+      -0.07105404830862735
+     ],
+     "dlogloss_vs_pregame": -0.19989293058858032,
+     "logloss": 0.2531183729181175,
+     "logloss_pregame": 0.4530113035066977,
+     "n": 95,
+     "n_games": 38
+    },
+    "2H_tv_late": {
+     "brier": 0.06236515975579983,
+     "brier_pregame": 0.16222999695121954,
+     "dlogloss_ci95": [
+      -0.43778917036564735,
+      -0.11752060708734618
+     ],
+     "dlogloss_vs_pregame": -0.26280916286550415,
+     "logloss": 0.20316114116194578,
+     "logloss_pregame": 0.4659703040274499,
+     "n": 82,
+     "n_games": 38
+    },
+    "halftime": {
+     "brier": 0.13319600820541383,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.18754378605266148,
+      0.0723456971243244
+     ],
+     "dlogloss_vs_pregame": -0.05599076337473585,
+     "logloss": 0.3877650245948767,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    },
+    "tip": {
+     "brier": 0.16013952493667602,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      1.000774562221594e-05,
+      0.03770673482304475
+     ],
+     "dlogloss_vs_pregame": 0.02027613471030266,
+     "logloss": 0.4640319226799153,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    }
+   },
+   "status": {
+    "DEGRADED": 79,
+    "OK": 321
+   },
+   "unavailable_reasons": {}
+  },
+  "L8_ANALYTIC_FUND_PRIOR": {
+   "flags": {
+    "NO_AVAILABILITY": 400,
+    "NO_LATENT_UPDATE": 400
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 0.0001797500008251518,
+    "p50": 1.2083997717127204e-05,
+    "p95": 3.177498147124422e-05
+   },
+   "scores_all": {
+    "brier": 0.09814630317414297,
+    "brier_pregame": 0.15933168000000003,
+    "dlogloss_ci95": [
+     -0.23625273399751792,
+     -0.0876761502838785
+    ],
+    "dlogloss_vs_pregame": -0.15665754987941377,
+    "logloss": 0.3002857007545268,
+    "logloss_pregame": 0.4569432506339406,
+    "n": 400,
+    "n_games": 40
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.11822825661167213,
+     "brier_pregame": 0.16133377097902096,
+     "dlogloss_ci95": [
+      -0.17420455508877672,
+      -0.05383352332654072
+     ],
+     "dlogloss_vs_pregame": -0.10571939848326317,
+     "logloss": 0.35603723405254145,
+     "logloss_pregame": 0.4617566325358044,
+     "n": 143,
+     "n_games": 39
+    },
+    "2H_tv_early": {
+     "brier": 0.07236597956957769,
+     "brier_pregame": 0.1577035052631579,
+     "dlogloss_ci95": [
+      -0.32237653616371914,
+      -0.10882118517506452
+     ],
+     "dlogloss_vs_pregame": -0.21406045118768963,
+     "logloss": 0.2389508523190082,
+     "logloss_pregame": 0.4530113035066977,
+     "n": 95,
+     "n_games": 38
+    },
+    "2H_tv_late": {
+     "brier": 0.053605913780324636,
+     "brier_pregame": 0.16222999695121954,
+     "dlogloss_ci95": [
+      -0.4494582116968463,
+      -0.14821545351262858
+     ],
+     "dlogloss_vs_pregame": -0.28803673659632156,
+     "logloss": 0.17793356743112834,
+     "logloss_pregame": 0.4659703040274499,
+     "n": 82,
+     "n_games": 38
+    },
+    "halftime": {
+     "brier": 0.12151025066257384,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.20727083363413495,
+      0.015293514566351904
+     ],
+     "dlogloss_vs_pregame": -0.09230279488090859,
+     "logloss": 0.351452993088704,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    },
+    "tip": {
+     "brier": 0.15552543896471543,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.0014184049530040577,
+      0.0058568513174187846
+     ],
+     "dlogloss_vs_pregame": 0.00254302725765886,
+     "logloss": 0.44629881522727144,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    }
+   },
+   "status": {
+    "OK": 400
+   },
+   "unavailable_reasons": {}
+  },
+  "L8_LEARNED_STATE_ONLY": {
+   "flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 400
+   },
+   "n_decisions": 400,
+   "on_time_rate": 1.0,
+   "pregame_vs_actual_note": "pregame p is the M1 probability; negative dlogloss = the live forecast beat it on this sample",
+   "runtime_s": {
+    "max": 0.00575579097494483,
+    "p50": 0.0003026664926437661,
+    "p95": 0.0009411868537426912
+   },
+   "scores_all": {
+    "brier": 0.11576153736416828,
+    "brier_pregame": 0.15933168000000003,
+    "dlogloss_ci95": [
+     -0.19498565318001407,
+     -0.021496079329029784
+    ],
+    "dlogloss_vs_pregame": -0.09970523722966085,
+    "logloss": 0.35723801340427974,
+    "logloss_pregame": 0.4569432506339406,
+    "n": 400,
+    "n_games": 40
+   },
+   "scores_by_bucket": {
+    "1H_tv": {
+     "brier": 0.14553534733151174,
+     "brier_pregame": 0.16133377097902096,
+     "dlogloss_ci95": [
+      -0.12522323251214132,
+      0.07340678768878184
+     ],
+     "dlogloss_vs_pregame": -0.023725667855020956,
+     "logloss": 0.4380309646807837,
+     "logloss_pregame": 0.4617566325358044,
+     "n": 143,
+     "n_games": 39
+    },
+    "2H_tv_early": {
+     "brier": 0.07383288791532651,
+     "brier_pregame": 0.1577035052631579,
+     "dlogloss_ci95": [
+      -0.3096138670858748,
+      -0.11133888751048289
+     ],
+     "dlogloss_vs_pregame": -0.2063623378386479,
+     "logloss": 0.24664896566804997,
+     "logloss_pregame": 0.4530113035066977,
+     "n": 95,
+     "n_games": 38
+    },
+    "2H_tv_late": {
+     "brier": 0.055553304526900535,
+     "brier_pregame": 0.16222999695121954,
+     "dlogloss_ci95": [
+      -0.4080578694383342,
+      -0.14976804564996304
+     ],
+     "dlogloss_vs_pregame": -0.2672171087199415,
+     "logloss": 0.19875319530750835,
+     "logloss_pregame": 0.4659703040274499,
+     "n": 82,
+     "n_games": 38
+    },
+    "halftime": {
+     "brier": 0.128519958262081,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      -0.1867361402287995,
+      0.06186477938878655
+     ],
+     "dlogloss_vs_pregame": -0.061602140916794924,
+     "logloss": 0.3821536470528176,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    },
+    "tip": {
+     "brier": 0.21956916559040057,
+     "brier_pregame": 0.154715625,
+     "dlogloss_ci95": [
+      0.09833585002978706,
+      0.26350506799996026
+     ],
+     "dlogloss_vs_pregame": 0.18727465644455527,
+     "logloss": 0.6310304444141679,
+     "logloss_pregame": 0.44375578796961257,
+     "n": 40,
+     "n_games": 40
+    }
+   },
+   "status": {
+    "OK": 400
+   },
+   "unavailable_reasons": {}
+  }
+ },
+ "n_games": 40,
+ "n_rows": 3600,
+ "schema": "ncaab-live-replay-summary/1"
+}

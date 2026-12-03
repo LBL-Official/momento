@@ -1,0 +1,17 @@
+#!/bin/bash
+# STRYKE-NCAAB launcher (Mac dev). API :3011; data ~/MomentoArchive/ncaab/stryke.
+# Pattern provenance: forked from stryke/bin/stryke (NBA); independent venv, no shared code.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO="$(cd "$ROOT/.." && pwd)"
+VENV="$ROOT/.venv"
+if [ ! -x "$VENV/bin/python" ]; then
+  uv venv "$VENV" --python 3.12
+  uv pip install --python "$VENV/bin/python" -r "$ROOT/deploy/requirements.txt"
+fi
+export PYTHONPATH="$REPO"
+case "${1:-api}" in
+  api)   exec "$VENV/bin/python" -m uvicorn ncaab.stryke.api.app:app --host 127.0.0.1 --port 3011 ;;
+  test)  exec "$VENV/bin/python" -m pytest "$ROOT/tests" -q ;;
+  *)     exec "$VENV/bin/python" -m ncaab.stryke.cli "$@" ;;
+esac

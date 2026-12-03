@@ -1,0 +1,209 @@
+# NCAA Men's Basketball rules configuration, season 2026-27.
+# Every value cites the official source it was taken from. This file is the season's single source of truth
+# for the ncaab rules engine (ncaab/rules/engine.py). NO NBA quarter/bonus/clock logic belongs here or there.
+#
+# Primary source ("Rules Book"):
+#   NCAA 2026-27 Men's Basketball Rules Book (PRMBB_RulesBook.pdf,
+#   https://ncaaorg.s3.amazonaws.com/championships/sports/basketball/rules/men/PRMBB_RulesBook.pdf),
+#   retrieved 2026-11-02. Rule references below are to that edition.
+# Administration changes source ("NCAA 2026-05-08"):
+#   NCAA.org, "Men's basketball rules committees discuss state of the game", May 8, 2026
+#   (https://www.ncaa.org/news/2026/5/8/media-center-mens-basketball-rules-committees-discuss-state-of-the-game.aspx):
+#   - "Officials will call 10-second backcourt violations when the shot clock reaches 19 seconds, rather than 20."
+#   - "When two media timeouts would otherwise occur consecutively, the game clock must run before the second
+#      timeout is granted."
+#   2026-27 is not a rules-change year; the only Rules Book "Major Rules Changes for 2026-27" are commercial
+#   advertising/logo rules (Rule 1-17.6, 1-22.7.a.2), which do not affect play.
+
+season: "2026-27"
+ruleset: ncaa_mens
+division: d1
+sources:
+  rules_book: "NCAA 2026-27 Men's Basketball Rules Book (PRMBB_RulesBook.pdf, retrieved 2026-11-02)"
+  admin_changes: "NCAA.org 2026-05-08 media-center article (backcourt count at 19; clock must run before a second consecutive media timeout)"
+
+periods:
+  # Rule 5-6.1: "Playing time for varsity games shall consist of two halves of 20 minutes each with a halftime
+  # intermission of 15 minutes. Extra periods shall be five minutes each in length with a one-minute
+  # intermission before each."
+  regulation_periods: 2
+  period_minutes: 20
+  halftime_minutes: 15
+  extra_period_minutes: 5        # Rule 5-9.3
+  extra_intermission_minutes: 1  # Rule 5-6.1 / 5-9.2
+  extra_period_is_extension_of_second_half: true  # Rule 5-9.4 ("Each extra period is an extension of the second half")
+  game_start: jump_ball                    # Rule 6-1/6-2 (opening center jump)
+  second_half_start: alternating_possession  # Rule 6-3.6 (second half starts with the AP-arrow throw-in at the division line)
+  extra_period_start: jump_ball            # Rule 6-3.5 (jump ball at the start of an extra period)
+  clock_stops_after_made_fg_last_seconds: 59.9  # Rule 5-11.9 (officials recognize each successful FG in the last
+                                                # 59.9 s of the second half or any extra period; clock stops)
+  sources: ["Rule 5-6.1", "Rule 5-9.2-4", "Rule 6-3.5-6", "Rule 5-11.9"]
+
+possession_arrow:
+  # Rule 6-3: alternating-possession procedure replaces jump balls after the opening tap.
+  established_by: opening_jump_ball_loser  # Rule 6-3.4 (team NOT obtaining initial control gets the first AP throw-in)
+  reversed_when: throw_in_ends             # Rule 6-3.2 (arrow reverses when the AP throw-in legally ends)
+  lost_on_throw_in_violation: true         # Rule 6-3.7
+  kept_on_foul_during_ap_throw_in: true    # Rule 6-3.8
+  situations: [held_ball, simultaneous_out_of_bounds, double_free_throw_violation,
+               technical_no_team_control, lodged_ball, dead_ball_no_control, inadvertent_whistle_no_control]
+  # Rule 6-4.1.a-g
+  sources: ["Rule 6-3", "Rule 6-4.1"]
+
+shot_clock:
+  seconds: 30                     # Rule 2-11.1 ("Use a 30-second shot clock")
+  used_in_extra_periods: true     # Rule 2-11.2
+  off_when_game_clock_below_shot_clock: true  # Rule 2-11.2 / 2-11.8
+  reactivate_at_20_for_d_cases: true          # Rule 2-11.8 (reactivated and reset to 20 for 2-11.6.d cases)
+  tenths_displayed_under_seconds: 5.0         # Rule 1-x / 2-11 (tenths may be displayed under 5.0 s)
+  start_when: [throw_in_touched, initial_control_after_jump_or_miss, change_of_team_control]  # Rule 2-11.5
+  # Reset classes, Rule 2-11.6 (a: no reset; b: 30; c: 20 or time remaining, whichever is greater; d: 20):
+  reset_classes:
+    no_reset:          # Rule 2-11.6.a
+      - defense_out_of_bounds
+      - injury_or_contact_lens
+      - media_or_charged_timeout_concluded
+      - held_ball_arrow_favors_offense
+      - double_foul_team_control_retained
+      - inadvertent_whistle_team_control
+      - technical_on_team_in_control
+      - ap_arrow_favors_shooting_team_after_airball
+      - simultaneous_out_of_bounds_arrow_favors_offense
+    reset_30:          # Rule 2-11.6.b
+      - change_of_team_control_live
+      - score_by_opponent
+      - control_reestablished_in_backcourt_after_loss
+      - held_ball_arrow_favors_defense_backcourt_throw_in
+      - rim_contact_then_nonshooting_team_control
+      - defensive_foul_ball_in_backcourt
+      - violation_defense_throw_in_backcourt
+      - jump_ball_out_of_bounds_backcourt_throw_in
+    reset_20_or_remaining:  # Rule 2-11.6.c (whichever is GREATER)
+      - defensive_foul_frontcourt_throw_in
+      - defensive_kick_or_fist
+      - inadvertent_whistle_no_control_frontcourt
+      - off_ball_foul_try_misses_rim_frontcourt
+    reset_20:          # Rule 2-11.6.d
+      - offensive_rebound_frontcourt        # d.1 (offensive team first to gain control in frontcourt after rim contact)
+      - loose_ball_foul_defense_after_miss_frontcourt  # d.2
+      - offense_retains_oob_after_rim_contact_frontcourt  # d.3
+      - arrow_favors_offense_after_rim_contact_frontcourt  # d.4
+      - defensive_kick_after_rim_contact_frontcourt  # d.5
+      - violation_or_pc_foul_defense_throw_in_frontcourt  # d.6
+      - double_foul_one_flagrant_offense_frontcourt_throw_in  # d.7
+      - jump_ball_out_of_bounds_frontcourt_throw_in  # d.8
+      - batted_to_backcourt_oob_by_shooting_team  # d.9
+  sources: ["Rule 2-11.1-2", "Rule 2-11.5", "Rule 2-11.6", "Rule 2-11.8", "Rule 9-11"]
+
+backcourt:
+  seconds: 10                     # Rule 9-10 (10-second backcourt)
+  administered_by_shot_clock: true  # Rule 2-9.9 ("Use the shot clock to administer the 10-second backcourt count.
+                                    # Use a visible 10-second count when there is no shot clock visible.")
+  violation_shot_clock_reading: 19  # NCAA 2026-05-08: "Officials will call 10-second backcourt violations when the
+                                    # shot clock reaches 19 seconds, rather than 20." NEW for 2026-27 (was 20).
+  count_resets_on_clock_stoppage_except:  # Rule 9-10
+    - defense_causes_out_of_bounds
+    - offense_retains_after_held_ball
+    - technical_on_offense
+  count_always_resets_on_offense_charged_timeout: true  # Rule 9-10
+  sources: ["Rule 9-10", "Rule 2-9.9", "NCAA 2026-05-08"]
+
+bonus:
+  # Rule 8-2.1: one-and-one from the SEVENTH team foul in a half (first FT must be made for the bonus FT).
+  # Rule 8-2.2: two free throws from the TENTH team foul in a half, regardless of the first.
+  # The historical one-and-one STILL EXISTS in the NCAA men's game in 2026-27 (verified in the 2026-27
+  # Rules Book; the women's game removed it, the men's game has not).
+  one_and_one_from_team_foul: 7
+  double_bonus_from_team_foul: 10
+  count_scope: half               # "in a half"; team-foul counts reset at halftime (Rule 8-2.1/8-2.2)
+  extra_periods_extend: second_half  # Rule 5-9.4 (extra period extends the second half; counts carry into OT)
+  team_foul_components: [personal_foul, class_a_technical]  # Rule 8-2.3 (incl. player-control fouls in the count)
+  no_bonus_fts_for: [player_control, team_control]  # Rule 8-2.1/8-2.2 exceptions (FoulKind names)
+  sources: ["Rule 8-2.1", "Rule 8-2.2", "Rule 8-2.3", "Rule 5-9.4"]
+
+fouls:
+  disqualification_at: 5          # Rule 4-12.1 (fifth foul: personal fouls + Class A technicals)
+  dq_counts: [personal_foul, class_a_technical]
+  flagrant1_disqualification_at: 3  # Rule 4-12.1 (three Flagrant 1 fouls)
+  dq_replacement_seconds: 20      # Rule 4-12.5
+  ejection_on: [flagrant_2, max_technicals, fighting, leaving_bench_during_fight]  # Rule 4-14.2
+  penalty_carryover_between_periods: false  # Rule 5-7.4 (only disqualification/ejection carries over)
+  sources: ["Rule 4-12", "Rule 4-14", "Rule 5-7.4"]
+
+timeouts:
+  # Rule 5-14.8 (non-electronic-media games) and Rule 5-14.10 (electronic-media format with >= 3 media TOs/half).
+  non_media:
+    full_75s: 4
+    short_30s: 2
+    extra_period_additional_75s: 1   # Rule 5-14.8.d
+  media:
+    short_30s: 3
+    short_30s_second_half_carryover_max: 2  # Rule 5-14.10.a.1
+    long_60s: 1
+    extra_period_additional_30s: 1   # Rule 5-14.10.f
+  live_ball_requests: player_only    # Rule 5-11.3 (coach may request while live only in last 2:00 of 2nd half / OT)
+  coach_live_request_last_seconds: 120
+  sources: ["Rule 5-14.8", "Rule 5-14.10", "Rule 5-11.3"]
+
+media_timeouts:
+  # Rule 5-14.10.c: at the first dead ball at or after the 15-, 10- and 5-minute marks, or at or after the
+  # 16-, 12-, 8- and 4-minute marks of each half, per the electronic-media agreement.
+  mark_formats:
+    three_per_half: [15, 10, 5]
+    four_per_half: [16, 12, 8, 4]
+  first_team_timeout_of_second_half_becomes_media: true  # Rule 5-14.10.d / 5-14.9.e.1
+  foul_at_mark_timeout_before_free_throws: true          # Rule 5-14.11
+  consecutive_requires_clock_run: true
+  # NCAA 2026-05-08: "When two media timeouts would otherwise occur consecutively, the game clock must run
+  # before the second timeout is granted." NEW administration for 2026-27.
+  sources: ["Rule 5-14.10", "Rule 5-14.11", "NCAA 2026-05-08"]
+
+challenges:
+  # Rule 11-4 (coach's challenge, introduced 2025-26, as written in the 2026-27 Rules Book).
+  per_game: 1
+  additional_on_success: 1          # Rule 11-4.1.d (overturn earns a second AND FINAL challenge)
+  requires_timeout: true            # Rule 11-4.1.e (team must have a 30-second or full timeout to challenge)
+  timeout_not_charged_on_success: true  # Rule 5-14.1.e
+  reviewable:
+    out_of_bounds: whole_game                  # Rule 11-4.1.a
+    basket_interference_goaltending: until_last_2min_regulation  # Rule 11-4.1.b
+    restricted_area_secondary_defender: until_last_2min_regulation  # Rule 11-4.1.c
+  appeals:
+    # Rule 11-5: correctable error / timing / scoring / AP mistake / flagrant review; timeout charged when not
+    # reversed; with no timeouts left, an administrative technical for excessive timeouts (Rule 11-5.2, 10-2.7).
+    timeout_charged_when_not_reversed: true
+    no_timeout_appeal_technical: true
+  sources: ["Rule 11-4", "Rule 11-5", "Rule 5-14.1.d-e"]
+
+technicals:
+  classes: [class_a, class_b, administrative]  # Rule 10 (Class A counts to team fouls and player DQ count;
+                                               # Class B/administrative technical infractions, Rule 10-4)
+  flagrant: [flagrant_1, flagrant_2]
+  class_a_counts_toward_team_fouls: true  # Rule 8-2.3
+  class_a_counts_toward_player_dq: true   # Rule 4-12.1
+  sources: ["Rule 10", "Rule 8-2.3", "Rule 4-12.1"]
+
+substitutions:
+  # Rule 3-6: substitutes report to the scorer and enter when beckoned at a dead ball with the clock stopped;
+  # not after the warning horn during a timeout (exceptions in 3-6.3.e); restricted after a made FG in the last
+  # 59.9 s of the 2nd half / OT (3-6.1.h) except for the listed dead-ball reasons.
+  window: dead_ball_clock_stopped
+  not_after_timeout_warning_horn: true    # Rule 3-6.1.g
+  made_fg_last_seconds_restriction: 59.9  # Rule 3-6.1.h
+  reentry_requires_clock_start: true      # Rule 3-6.1.j
+  between_periods_report_before_intermission_end: true  # Rule 3-6.1.e
+  sources: ["Rule 3-6.1"]
+
+free_throw:
+  release_seconds: 10   # Rule 8-4 / 9-1 (free-thrower releases within 10 seconds)
+  sources: ["Rule 8-4", "Rule 9-1"]
+
+three_seconds:
+  seconds: 3            # Rule 9-9 (offensive three seconds in the lane, frontcourt team control)
+  sources: ["Rule 9-9"]
+
+closely_guarded:
+  # NCAA men: five-second closely-guarded count applies while HOLDING the ball (not while dribbling).
+  seconds: 5
+  while: holding        # Rule 9-14 (held ball five-second count; dribbling count was removed in 2015-16)
+  sources: ["Rule 9-14"]

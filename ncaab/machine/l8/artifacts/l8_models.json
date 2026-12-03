@@ -1,0 +1,44 @@
+{
+ "blocked": {
+  "L8_LEARNED_FUND_PRIOR": "needs a DEV pregame prior history (no point-in-time M margin for DEV games)",
+  "L8_LEARNED_MARKET_PRIOR": "no NCAAB pregame market-prior history"
+ },
+ "fit_games_through": "2026-11-10",
+ "overlay": {
+  "a": 1.054044648684732,
+  "b": -0.3827438813665804,
+  "dev_logloss_cal": 0.33971901458090176,
+  "dev_logloss_raw": 0.3456491316201216,
+  "n_games": 368,
+  "n_states": 6992,
+  "note": "fit on DEV games after the model's fit window; in-sample for the overlay itself -- the EVAL replay is the out-of-sample check",
+  "source": "L8_LEARNED_STATE_ONLY",
+  "version": "l8-overlay-platt-1.0.0"
+ },
+ "overlay_games": [
+  "2026-11-10",
+  "2026-11-17"
+ ],
+ "schema": "ncaab-l8-models/1",
+ "season": "2026-27",
+ "variants": {
+  "L8_LEARNED_STATE_ONLY": {
+   "coef": [
+    1.0748672207145706,
+    -1.0612626340423321,
+    0.28764867403681704,
+    -0.33481504088882263
+   ],
+   "features": [
+    "margin/sqrt(min+1)",
+    "margin/(min+1)",
+    "possession/(min+1)",
+    "bonus_diff/(min+1)"
+   ],
+   "intercept": 1.1174913663800055,
+   "l2": 1.0,
+   "n_games": 588,
+   "n_states": 11172
+  }
+ }
+}

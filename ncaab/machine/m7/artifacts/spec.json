@@ -1,0 +1,10 @@
+{
+ "dev_last": "2026-11-17",
+ "params": {
+  "max_depth": 3,
+  "min_samples_leaf": 5
+ },
+ "selection_best": "roll10_diff|3|5",
+ "selection_rows_scored": 110,
+ "variant": "roll10_diff"
+}

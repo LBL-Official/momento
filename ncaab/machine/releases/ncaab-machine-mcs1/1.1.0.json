@@ -1,0 +1,127 @@
+{
+ "defaults": {
+  "n_sims": 10000
+ },
+ "description": "Team-level possession Monte Carlo (ncaab-machine-kernel-0.1.0) on hierarchical college team + conference effects fitted on 2026-27 data only, with a fitted 2026-27 home-court term, college possession-duration quantiles measured from 2026-27 play-by-play, a regulation-equivalent log-pace model with carry-forward level drift, and a measured game-pace residual. Every hyperparameter and constant was chosen on the DEV block (games dated <= 2026-11-17) BEFORE the chronological evaluation block was scored; see ncaab/machine/docs/V1_MODEL_REPORT.md.",
+ "evidence": {
+  "dev_last": "2026-11-17",
+  "dev_tuning": "~/MomentoArchive/ncaab/machine/v1/dev_tuning.json",
+  "n_dev_games": 955,
+  "report": "ncaab/machine/docs/V1_MODEL_REPORT.md"
+ },
+ "family": "ncaab-machine-mcs1",
+ "id": "ncaab-machine-mcs1/1.1.0",
+ "kernel": {
+  "behaviour": "ncaab-machine-kernel-0.1.0"
+ },
+ "released": "2026-12-02",
+ "settings": {
+  "block_size": 250,
+  "context_model": "home/away only: team-specific home strength (hierarchical deviation from the league home term, per rate) and schedule covariates (rest, back-to-back, games in last 7 d, away travel, time-zone shift) for both teams, point-in-time from the schedule; neutral-site games pass neutral=True and still carry context; no neutral-court forecast for an ordinary game",
+  "duration_q": {
+   "fga": [
+    6.0,
+    11.0,
+    17.0,
+    24.0,
+    30.0
+   ],
+   "ft_trip": [
+    2.0,
+    6.0,
+    13.0,
+    20.0,
+    26.0
+   ],
+   "turnover": [
+    4.0,
+    8.0,
+    14.0,
+    21.0,
+    28.0
+   ]
+  },
+  "epistemic": true,
+  "estimator": {
+   "method": "hierarchical-logit-ridge (binomial GLM, Gaussian priors, joint home term, Laplace posterior sds)",
+   "version": "ncaab-estimation-1.1.0"
+  },
+  "home_court": "fitted from 2026-27 non-neutral games jointly with team effects (logit shift +h home offence / -h away offence per rate); none on a neutral court",
+  "hyper": {
+   "block_days": 3,
+   "tau_conf": {
+    "ft_trip": 0.1,
+    "ftp": 0.1,
+    "make2": 0.2,
+    "make3": 0.1,
+    "oreb": 0.2,
+    "tov": 0.1
+   },
+   "tau_cov": {
+    "ft_trip": 0.005,
+    "ftp": 0.08,
+    "make2": 0.005,
+    "make3": 0.005,
+    "oreb": 0.005,
+    "tov": 0.03
+   },
+   "tau_def": {
+    "ft_trip": 0.15,
+    "ftp": 0.08,
+    "make2": 0.15,
+    "make3": 0.03,
+    "oreb": 0.15,
+    "tov": 0.15
+   },
+   "tau_drift": {
+    "ft_trip": 0.005,
+    "ftp": 0.03,
+    "make2": 0.005,
+    "make3": 0.005,
+    "oreb": 0.03,
+    "pace": 0.03,
+    "tov": 0.06
+   },
+   "tau_home": 0.5,
+   "tau_hteam": {
+    "ft_trip": 0.05,
+    "ftp": 0.005,
+    "make2": 0.1,
+    "make3": 0.05,
+    "oreb": 0.02,
+    "tov": 0.005
+   },
+   "tau_off": {
+    "ft_trip": 0.15,
+    "ftp": 0.08,
+    "make2": 0.15,
+    "make3": 0.03,
+    "oreb": 0.15,
+    "tov": 0.15
+   },
+   "tau_pace": 0.05
+  },
+  "kernel": "ncaab-machine-kernel-0.1.0",
+  "league_constants": "measured per refit from the training rows: league rates (latest-block level), q3, and1, p_three_shot, p_common_foul (upper bound: includes offensive fouls), pace level",
+  "max_actions": 6,
+  "pace": {
+   "F_MOD": 1.0,
+   "F_REG": 1.0,
+   "K_LEAGUE": 60.0,
+   "K_TEAM": 5.0,
+   "SD_LOG_RESIDUAL": 0.0724,
+   "note": "pace level is regulation-equivalent; SD_LOG_RESIDUAL = rolling-origin held-out DEV sd of log(actual/expected) game possessions",
+   "version": "ncaab-pace-1.0.0"
+  },
+  "pace_pilot_paths": 1000,
+  "pace_pilot_seed": "game+cutoff (kernel 0.4.0 MCS-010 pattern)",
+  "pit_rule": "train_through < min(game ET date, cutoff ET date) (estimation.check_eligible)",
+  "requires_context": true,
+  "rules": "ncaab/rules canonical adapter (bit-identical to ProvisionalRules2026_27 under the kernel)",
+  "train_season": "2026-27"
+ },
+ "status": "research-candidate",
+ "supersedes": "ncaab-machine-mcs1/1.0.0",
+ "title": "MACHINE-NCAAB MCS 1, release 1.1.0 (NCAAB SM V1 home/away model)",
+ "version": "1.1.0"
+}

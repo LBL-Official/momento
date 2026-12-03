@@ -1,0 +1,35 @@
+{
+ "coefficient_snapshots": {
+  "1.0.0-train-through-2026-11-30.json": {
+   "fingerprint": "bd46d918334694bb",
+   "n_team_rows": 3264,
+   "release": "1.0.0",
+   "sha256": "e55da448ec819a6407ba81beac3346c3c60ba2a9defdb3a47a83d41fbc264d83",
+   "train_through": "2026-11-30"
+  },
+  "1.1.0-train-through-2026-11-30.json": {
+   "fingerprint": "faa167cc44edc613",
+   "n_team_rows": 3264,
+   "release": "1.1.0",
+   "sha256": "115e9a8f18dc61bd59b7cec867f94ef38dc18120b0d6f5a72f1d01481b090c5c",
+   "train_through": "2026-11-30"
+  }
+ },
+ "family": "ncaab-machine-mcs1",
+ "name": "MACHINE-NCAAB MCS 1",
+ "releases": {
+  "1.0.0": {
+   "kernel_behaviour": "ncaab-machine-kernel-0.1.0",
+   "released": "2026-12-02",
+   "spec_sha256": "b20cb35fc67e6395752db9d0185973c603b16553ef9f13e99bd4f4f9cf49ef57",
+   "status": "research-candidate"
+  },
+  "1.1.0": {
+   "kernel_behaviour": "ncaab-machine-kernel-0.1.0",
+   "released": "2026-12-02",
+   "spec_sha256": "52ce1a77252b5ffcfc6a45dbf54bdbb69bce7e2ba28c7705524ce41ccabfb03c",
+   "status": "research-candidate"
+  }
+ },
+ "rule": "A released spec is immutable: its file bytes are locked by spec_sha256 and releases.load() refuses a mismatch. A change is a new version."
+}

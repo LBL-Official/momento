@@ -1,0 +1,5 @@
+#!/bin/bash
+# MACHINE-NCAAB API launcher (127.0.0.1:3111). Research/shadow only.
+set -euo pipefail
+cd "$(dirname "$0")/../backend"
+exec python3 -m uvicorn ncaab_machine.api:app --host 127.0.0.1 --port 3111 "$@"

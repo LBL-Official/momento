@@ -1,0 +1,49 @@
+{
+ "dur_k": 2.061083075318324,
+ "dur_mean_s": 18.08792789879966,
+ "fit_games_through": "2026-11-17",
+ "mix": [
+  0.4844544354141449,
+  0.32107210790247276,
+  0.19447345668338234
+ ],
+ "mix_order": [
+  "two",
+  "three",
+  "ft"
+ ],
+ "n_games": 956,
+ "n_possessions_pbp": 132927,
+ "notes": "tau_eff = sd of (game ppp - team PIT mean ppp) net of possession noise, relative to ppp_mean; it includes the team-strength uncertainty of a naive prior, so it overstates an M's residual: a PROVISIONAL upper bound; sd is reported alongside.",
+ "pace_per_40": 71.21350078492935,
+ "poss_check": {
+  "mean_ratio_pbp_over_box": 0.9823919756325563,
+  "n_games": 926,
+  "sd": 0.039311951732647676
+ },
+ "ppp_mean": 1.0814958586291723,
+ "ppp_var": 1.379540314333959,
+ "pts_dist": [
+  0.506533661332912,
+  0.04609296832095812,
+  0.31082473839024427,
+  0.1333062507993109,
+  0.003242381156574661
+ ],
+ "q_drift": 3e-05,
+ "q_grid": {
+  "0.0": -199178.30279747813,
+  "0.0001": -199187.32244069083,
+  "0.0003": -199262.5452827599,
+  "0.001": -199617.80113542537,
+  "1e-05": -199177.55790788168,
+  "3e-05": -199177.3772985987
+ },
+ "reg_poss_per_team": 70.36595150880864,
+ "schema": "ncaab-live-constants/1",
+ "season": "2026-27",
+ "sec_per_poss": 33.70147477018716,
+ "tau_eff": 0.12025901081001832,
+ "tau_eff_raw_sd_ppp": 0.1920274045161574,
+ "tau_pace": 0.08575860143588011
+}

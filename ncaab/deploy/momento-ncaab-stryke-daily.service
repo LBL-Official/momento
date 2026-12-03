@@ -1,0 +1,24 @@
+[Unit]
+Description=STRYKE-NCAAB nightly build: ESPN scoreboard/summaries for the current season (revisions kept), reference + rosters, DuckDB load, identities, availability signals, PIT Parquet export; research only, never trades, touches no capture/STRYKE/MACHINE service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=100%
+MemoryHigh=1000M
+MemoryMax=1280M
+MemorySwapMax=256M
+OOMScoreAdjust=600
+TimeoutStartSec=2h
+Environment=HOME=/var/lib/momento/ncaab
+Environment=PYTHONPATH=/opt/momento/ncaab-src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=NCAAB_STRYKE_DATA=/var/lib/momento/ncaab/stryke
+ExecStart=/opt/momento/ncaab-venv/bin/python -m ncaab.stryke.cli daily

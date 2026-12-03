@@ -1,0 +1,16 @@
+{
+ "_doc": "STATUS -> P(plays) from union(rotowire_bsky, covers), 2026-27 only, DEV+EVAL pooled, n>=20; see README + calibration_2026-12-03.json. Refit with calibrate.py as listings accumulate.",
+ "fit_through": "2026-11-30",
+ "table": {
+  "out": 0.024,
+  "probable": 0.93,
+  "questionable": 0.365
+ },
+ "n": {
+  "out": 127,
+  "probable": 43,
+  "questionable": 52,
+  "doubtful": 3,
+  "unknown": 5
+ }
+}
