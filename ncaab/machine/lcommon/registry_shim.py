@@ -11,5 +11,5 @@ def LiveForecastOut(live_id, model_id, gid, received_ns, f, snapshot_sha, trigge
     return LiveForecast(live_id=live_id, model_id=model_id, gid=gid, received_ns=received_ns, computed_ns=time.time_ns(), p_home=float(f.p_home),
                         margin=q(f.margin_mean, f.margin_sd), total=q(f.total_mean, f.total_sd),
                         uncertainty={"mc_se": f.mc_se, "p_ot": f.p_ot}, provenance={"label": f.label, "status": f.status, "flags": f.flags, "snapshot_sha256": snapshot_sha,
-                                                                                    "trigger": trigger, "runtime_s": f.runtime_s, "deadline": f.deadline, "method_version": f.version},
+                                                                                    "trigger": trigger, "runtime_s": f.runtime_s, "deadline": f.deadline, "method_version": f.version, "training_data": f.extra.get("training_data")},
                         extras=f.extra)

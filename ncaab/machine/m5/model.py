@@ -23,7 +23,7 @@ import numpy as np
 
 from ncaab_machine.mm import stats as S
 
-VERSION = "ncaab-m5-eb-avail-1.0.0"
+VERSION = "ncaab-m5-eb-avail-1.1.0"     # 1.1.0: outcome sigma grows with |margin| (DEV-fitted); 1.0.0 used one constant sigma_g and saturated at p~1 on mismatches
 Q = (0.05, 0.25, 0.5, 0.75, 0.95)
 GAMMA_PRIOR_SD = 0.5
 LAMBDA_GRID_R = (0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0)
@@ -48,6 +48,8 @@ class Spec:
     gamma_rec_se: float = 0.0
     sigma_g: float = 11.0
     sigma_t: float = 15.0
+    sigma_a: float | None = None      # 1.1.0: total predictive margin variance = sigma_a + sigma_k * margin^2 (DEV least squares); None = constant sigma_g (1.0.0)
+    sigma_k: float | None = None
     n_draws: int = 400
     selection: dict = field(default_factory=dict)
 
@@ -150,7 +152,10 @@ def forecast_game(fit: Fit, spec: Spec, layer, g: dict, seed: int, n_draws: int 
         Lh = La = np.zeros(S_); ELh = ELa = 0.0; basis = "none_used"
     base_draw = mm_ + math.sqrt(max(mv, 0.0)) * rng.standard_normal(S_)
     margin = base_draw + _avail_shift(spec, Lh, La)
-    sg = spec.sigma_g
+    if spec.sigma_k is not None:
+        sg = math.sqrt(max(spec.sigma_a + spec.sigma_k * mm_ ** 2 - mv, 25.0))     # outcome sigma at this matchup size, net of the explicit parameter variance
+    else:
+        sg = spec.sigma_g
     pw = S.ndtr(margin / sg)
     outcome = margin + sg * rng.standard_normal(S_)
     tot_mean = tm + 0.0
@@ -166,7 +171,7 @@ def forecast_game(fit: Fit, spec: Spec, layer, g: dict, seed: int, n_draws: int 
         "total": {"mean": float(tot_mean), "sd": float(tot_sd), **qt},
         "uncertainty": {
             "parameter_sd_margin": float(math.sqrt(max(mv, 0.0))), "parameter_sd_total": tot_sd_cond,
-            "availability_sd_margin": float(_avail_shift(spec, Lh, La).std()), "outcome_sigma_margin": sg, "outcome_sigma_total": spec.sigma_t,
+            "availability_sd_margin": float(_avail_shift(spec, Lh, La).std()), "outcome_sigma_margin": float(sg), "outcome_sigma_total": spec.sigma_t,
             "p_home_draw_q05_q50_q95": [float(np.quantile(pw, q)) for q in (0.05, 0.5, 0.95)],
             "note": "p_home = mean over draws of Phi(margin_draw / sigma_g); overtime absorbed in sigma_g; sources kept separate",
         },
@@ -249,6 +254,12 @@ def tune(hist, layer, dev_dates: list[str], log=print) -> Spec:
     spec.sigma_g = float(math.sqrt(max(resid.var() - evar, 25.0)))
     rt = np.array([r["act_total"] - r["total_base"] for r in use]); tvar = float(np.mean([r["total_var"] for r in use]))
     spec.sigma_t = float(math.sqrt(max(rt.var() - tvar, 25.0)))
+    # 1.1.0 heteroscedastic margin variance: res^2 ~ a + k * m^2 over all DEV games (m = base margin forecast); k floored at 0
+    mb = np.array([r["margin_base"] for r in use]); X2 = np.c_[np.ones(len(mb)), mb ** 2]
+    b = np.linalg.lstsq(X2, resid ** 2, rcond=None)[0]
+    spec.sigma_a, spec.sigma_k = float(max(b[0], 25.0)), float(max(b[1], 0.0))
+    sel["sigma_fit"] = {"a": spec.sigma_a, "k": spec.sigma_k, "dev_resid_sd_by_abs_margin": {
+        f"{lo}-{hi}": float(resid[(abs(mb) >= lo) & (abs(mb) < hi)].std()) for lo, hi in ((0, 5), (5, 10), (10, 20), (20, 30), (30, 99)) if ((abs(mb) >= lo) & (abs(mb) < hi)).sum() > 5}}
     sel.update({"n_dev_games_scored": len(use), "gamma_flat": out["flat"], "gamma_recency": out["rec"], "margin_resid_sd_dev": float(resid.std()), "mean_param_var": evar,
                 "total_resid_sd_dev": float(rt.std()), "total_bias_dev": float(rt.mean()), "margin_bias_dev": float(resid.mean()),
                 "gamma_prior_sd": GAMMA_PRIOR_SD})

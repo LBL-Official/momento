@@ -38,6 +38,37 @@ def class_of(period, clock_rem, abs_margin):
     return np.zeros(np.broadcast(np.asarray(period), np.asarray(clock_rem), np.asarray(abs_margin)).shape, dtype=np.int64)
 
 
+# V1.2 state classes (fitted from 2026-27 PBP, release ncaab-machine-mcs1/1.2.0): defence team-fouls bucket at possession start
+# (0-6 pre-bonus, 7-9 one-and-one, 10+ double bonus: NCAA men's rules) x late flag (last 4:00 of a half or any OT). 6 classes.
+STATE_CLASSES = 6
+LATE_S = 240.0
+
+
+STATE_CLASSES_V2 = 15
+ENDGAME_S = 60.0
+CLOSE_LEAD = 8
+
+
+def state_class_v2(def_fouls, clock_rem, period, margin_off):
+    """15 classes = defence-fouls bucket (3) x phase, where phase 0 = more than 4:00 left, phase 1 = last 4:00 except the endgame, phase 2 = ENDGAME
+    (last 60 s of the 2nd half or any OT) split by the OFFENCE's margin: 2a leading by 1-8, 2b trailing by 1-8 or tied, 2c more than 8 apart.
+    index = bucket*5 + {0: phase0, 1: phase1, 2: endgame lead, 3: endgame trail/tied, 4: endgame far}."""
+    df = np.asarray(def_fouls); clk = np.asarray(clock_rem); per = np.asarray(period); mg = np.asarray(margin_off)
+    bucket = (df >= 7).astype(np.int64) + (df >= 10)
+    endgame = (clk < ENDGAME_S) & (per >= 2)
+    late = (clk < LATE_S) | (per > 2)
+    sub = np.where(endgame, np.where(np.abs(mg) > CLOSE_LEAD, 4, np.where(mg > 0, 2, 3)), np.where(late, 1, 0))
+    return bucket * 5 + sub
+
+
+def state_class(def_fouls, clock_rem, period):
+    """class = 2*bucket + late. `def_fouls` = the DEFENCE's team fouls in the current half (carried into OT) at possession start."""
+    df = np.asarray(def_fouls)
+    bucket = (df >= 7).astype(np.int64) + (df >= 10)
+    late = ((np.asarray(clock_rem) < LATE_S) | (np.asarray(period) > 2)).astype(np.int64)
+    return 2 * bucket + late
+
+
 # ------------------------------------------------------------------ terminal-outcome solve (forked verbatim, row 3)
 def action_dist(t: np.ndarray, cont: np.ndarray) -> np.ndarray:
     """Per-action (fga, ft_trip, turnover) distribution whose terminal distribution with continuation `cont` equals t."""
@@ -76,6 +107,7 @@ class TeamSideParams:
     and1: float
     p_three_shot: float
     p_common_foul: float
+    ftp_adj: np.ndarray | None = None      # (C,) logit offsets of the free-throw % per state class (V1.3); None = none
 
 
 class ParamTable:
@@ -87,15 +119,19 @@ class ParamTable:
     def __init__(self, sides: list[TeamSideParams], duration_q: dict, max_possession_s: float, provenance: dict):
         assert len(sides) == 2
         self.provenance = provenance
+        self.n_classes = int(np.asarray(sides[0].t).shape[0])
+        C = self.n_classes
         self.ftp = np.array([s.ftp for s in sides])
+        lg = lambda p: np.log(p / (1 - p))       # noqa: E731
+        self.ftp_c = np.stack([1.0 / (1.0 + np.exp(-(lg(s.ftp) + (np.zeros(C) if s.ftp_adj is None else np.asarray(s.ftp_adj, float))))) for s in sides])   # (2, C)
         self.por = np.array([s.por for s in sides])
         self.and1 = np.array([s.and1 for s in sides])
         self.p_three_shot = np.array([s.p_three_shot for s in sides])
         self.p_common_foul = np.array([s.p_common_foul for s in sides])
-        self.zcdf = np.zeros((2, N_CLASSES, 2))
-        self.pm = np.zeros((2, N_CLASSES, 2))
-        self.acdf = np.zeros((2, N_CLASSES, 3))
-        self.t = np.zeros((2, N_CLASSES, 3))
+        self.zcdf = np.zeros((2, C, 2))
+        self.pm = np.zeros((2, C, 2))
+        self.acdf = np.zeros((2, C, 3))
+        self.t = np.zeros((2, C, 3))
         for s_i, s in enumerate(sides):
             t = np.asarray(s.t, float)
             t = t / t.sum(axis=-1, keepdims=True)
@@ -111,20 +147,36 @@ class ParamTable:
             self.acdf[s_i], self.zcdf[s_i], self.pm[s_i] = ac, zc, pm
         self.dur_p = np.array([0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0])
         self.dur_knots = {}
+        hi = float(max_possession_s)
         for o in OUTCOMES:
             q = duration_q.get(o)
-            if not q or len(q) != 5:
+            if not q:
                 raise ValueError(f"no duration quantiles for {o}")
-            hi = float(max_possession_s)
-            self.dur_knots[o] = np.minimum(np.array([0.0] + [float(v) for v in q] + [hi]), hi)
+            q = np.asarray(q, float)
+            if q.ndim == 1:                                        # one set of quantiles shared by every class (v0 / 1.0.0 / 1.1.0)
+                q = np.tile(q, (C, 1))
+            if q.shape != (C, 5):
+                raise ValueError(f"duration quantiles for {o} must be (5,) or ({C}, 5), got {q.shape}")
+            self.dur_knots[o] = np.minimum(np.c_[np.zeros(C), q, np.full(C, hi)], hi)       # (C, 7)
 
-    def duration(self, outcome_idx: np.ndarray, u: np.ndarray) -> np.ndarray:
-        """Piecewise-linear inverse CDF through the duration quantiles, bounded by the rules engine's shot clock."""
+    def classes(self, period, clock_rem, def_fouls, margin_off=None):
+        """State class of each live path: base (zeros) for single-class tables; 6 = foul-bucket x late (1.2.x); 15 = bucket x phase/endgame-by-lead (1.3)."""
+        if self.n_classes == 1:
+            return np.zeros(np.broadcast(np.asarray(period), np.asarray(clock_rem), np.asarray(def_fouls)).shape, dtype=np.int64)
+        if self.n_classes == STATE_CLASSES_V2:
+            return state_class_v2(def_fouls, clock_rem, period, margin_off)
+        return state_class(def_fouls, clock_rem, period)
+
+    def duration(self, outcome_idx: np.ndarray, u: np.ndarray, cls: np.ndarray | None = None) -> np.ndarray:
+        """Piecewise-linear inverse CDF through the duration quantiles (per class when the table has classes), bounded by the shot clock."""
         out = np.empty(len(u))
+        cls = np.zeros(len(u), np.int64) if cls is None else cls
         for oi, o in enumerate(OUTCOMES):
             m = outcome_idx == oi
             if m.any():
-                out[m] = np.interp(u[m], self.dur_p, self.dur_knots[o])
+                for c in np.unique(cls[m]):
+                    mc = m & (cls == c)
+                    out[mc] = np.interp(u[mc], self.dur_p, self.dur_knots[o][c])
         return np.maximum(out, 1e-3)
 
     def terminal_probs(self, side: int, ci: int) -> np.ndarray:
@@ -138,7 +190,7 @@ class ParamTable:
     def describe(self) -> dict:
         return {"n_classes": N_CLASSES, "provenance": self.provenance,
                 "terminal": {s: self.terminal_probs(i, BASE_CLASS).tolist() for i, s in enumerate(("home_off", "away_off"))},
-                "duration_knots": {o: v.tolist() for o, v in self.dur_knots.items()}, "duration_knot_p": self.dur_p.tolist()}
+                "duration_knots": {o: v.tolist() for o, v in self.dur_knots.items()}, "n_classes": self.n_classes, "duration_knot_p": self.dur_p.tolist()}
 
 
 def provisional_table(max_possession_s: float, jitter: dict | None = None) -> ParamTable:

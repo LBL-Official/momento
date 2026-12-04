@@ -105,7 +105,8 @@ def fit_for_release(spec: dict, rows: list[dict], train_through: str | None = No
     """The release's estimator on 2026-27 rows (PIT: rows after train_through refused)."""
     from . import estimation as EST
     s = spec["settings"]
-    return EST.fit(rows, season=s["train_season"], train_through=train_through, hyper=s["hyper"], duration_q=s["duration_q"])
+    return EST.fit(rows, season=s["train_season"], train_through=train_through, hyper=s["hyper"], duration_q=s["duration_q"],
+                   state=s.get("state_classes"))
 
 
 def run_game(spec: dict, cs, rules, home: str, away: str, *, neutral: bool, cutoff: str, game_date_et: str, gid: str | None = None,

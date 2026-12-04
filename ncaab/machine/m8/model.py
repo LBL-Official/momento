@@ -42,8 +42,9 @@ def _gstat(r: dict) -> dict | None:
             "TOV": r["tov"], "FTA": r["fta"]}
 
 
-def team_estimate(store: D.Store, team: str, date: str, policy: str, gid: str):
+def team_estimate(store: D.Store, team: str, date: str, policy: str, gid: str, min_games: int | None = None):
     L, how, need = POLICIES[policy]
+    need = need if min_games is None else min_games
     prior = [g for g in store.h.team_prior(team, date) if g["gid"] != gid]
     w = prior[-L:] if L else prior
     info = {"policy": policy, "n_games": len(w), "required": need}
@@ -57,9 +58,9 @@ def team_estimate(store: D.Store, team: str, date: str, policy: str, gid: str):
     return {k: _agg([x[k] for x in gs], how) for k in ("FG", "3P", "FT", "ORB", "AST", "TOV", "FTA")}, info
 
 
-def features(store: D.Store, g: dict, policy: str):
-    h, hi = team_estimate(store, g["home"], g["date"], policy, g["gid"])
-    a, ai = team_estimate(store, g["away"], g["date"], policy, g["gid"])
+def features(store: D.Store, g: dict, policy: str, min_games: int | None = None):
+    h, hi = team_estimate(store, g["home"], g["date"], policy, g["gid"], min_games)
+    a, ai = team_estimate(store, g["away"], g["date"], policy, g["gid"], min_games)
     info = {"home": hi, "away": ai, "availability_basis": "ET_date_strictly_before"}
     if h is None or a is None:
         info["cold_start"] = True

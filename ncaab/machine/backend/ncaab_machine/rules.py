@@ -142,7 +142,12 @@ class CanonicalRulesAdapter:
     stretch a possession past the shot clock), not a rule."""
 
     def __init__(self, season: str = "2026-27", max_possession_extra_s: float = 5.0):
-        from ncaab.rules import BonusState, PeriodKind, PeriodStart, load   # requires repo root on sys.path + pyyaml
+        import sys as _sys
+        from pathlib import Path as _P
+        _root = str(_P(__file__).resolve().parents[4])           # repo root (ncaab/machine/backend/ncaab_machine/rules.py -> parents[4])
+        if _root not in _sys.path:
+            _sys.path.insert(0, _root)
+        from ncaab.rules import BonusState, PeriodKind, PeriodStart, load   # needs pyyaml
         self._B, self._K, self._P = BonusState, PeriodKind, PeriodStart
         self.eng = load(season)
         self.league = "ncaab"
@@ -191,8 +196,14 @@ class CanonicalRulesAdapter:
 
 
 def active_rules(season: str = "2026-27"):
-    """The canonical ncaab/rules adapter when importable, else the PROVISIONAL config (recorded in `status`)."""
+    """The canonical ncaab/rules adapter, always. The repo root is put on sys.path by the adapter itself, so no caller has to. If the canonical
+    engine cannot be loaded (e.g. pyyaml missing) this FAILS LOUDLY instead of silently simulating under the PROVISIONAL config; set
+    NCAAB_ALLOW_PROVISIONAL_RULES=1 to opt in to the provisional fallback (recorded in `status`)."""
+    import os
     try:
         return CanonicalRulesAdapter(season)
-    except Exception:  # noqa: BLE001 — ncaab/rules or pyyaml not available in this environment
-        return provisional_2026_27()
+    except Exception as e:  # noqa: BLE001
+        if os.environ.get("NCAAB_ALLOW_PROVISIONAL_RULES") == "1":
+            return provisional_2026_27()
+        raise RuntimeError(f"canonical ncaab/rules adapter unavailable ({type(e).__name__}: {e}); install pyyaml / check the repo layout, "
+                           "or set NCAAB_ALLOW_PROVISIONAL_RULES=1 to accept the provisional config") from e

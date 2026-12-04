@@ -72,25 +72,49 @@ def load_events(db: Path, season: str, home_of: dict) -> dict:
     return out
 
 
+def _C():
+    from ncaab_machine import m234_common as C
+    return C
+
+
 def period_len(p: int) -> float:
-    return 1200.0 if p <= 2 else 300.0
+    st = _C().structure()
+    return st["reg_len"] if p <= st["n_reg"] else st["ot_len"]
+
+
+def pclass_of(p: int) -> int:
+    """0 = first regulation period, 1 = later regulation periods, 2 = overtime (structure from the rules interface)."""
+    st = _C().structure()
+    return 2 if p > st["n_reg"] else (0 if p == 1 else 1)
+
+
+def bonus_flags(nf) -> tuple:
+    """(one_and_one, double) flags for a team-foul count, from the rules interface (NCAAB: 1-and-1 at 7-9, double from 10, per half)."""
+    b = _C().structure()["bonus"]
+    k = b[min(int(nf), len(b) - 1)]
+    return float(k == "one_and_one"), float(k == "two")
 
 
 def transitions(ev: dict):
     """Yield per-transition arrays for one game: prev_kind, prev_team, kind, flip, dur, period_class, late, diff_prev (score diff from prev-team view)."""
     kind, team, per, clk, hs, as_ = ev["kind"], ev["team"], ev["period"], ev["clock"], ev["hs"], ev["as_"]
     n = len(kind)
-    pk, pt, dur, dif, pcl, pclk = [], [], [], [], [], []
+    pk, pt, dur, dif, pcl, pclk, nfp, nfo = [], [], [], [], [], [], [], []
+    st = _C().structure(); counts = [0, 0]
     prev_k = prev_t = None; prev_clk = None; prev_p = None; prev_h = prev_a = 0
     for i in range(n):
         if per[i] != prev_p:     # period start: virtual START whose team is the OPPOSITE of the first actor (so flip=1 for the opening event)
+            if st["reset"].get(int(per[i]), False):
+                counts = [0, 0]
             prev_k, prev_t, prev_clk, prev_p = K["START"], 1 - int(team[i]), period_len(int(per[i])), int(per[i])
             prev_h, prev_a = (int(hs[i - 1]), int(as_[i - 1])) if i > 0 else (0, 0)
         d = max(prev_clk - clk[i], 0.0)
         diff = (prev_h - prev_a) if prev_t == 0 else (prev_a - prev_h)
-        pk.append(prev_k); pt.append(prev_t); dur.append(d); dif.append(diff); pcl.append(0 if per[i] == 1 else (1 if per[i] == 2 else 2)); pclk.append(prev_clk)
+        pk.append(prev_k); pt.append(prev_t); dur.append(d); dif.append(diff); pcl.append(pclass_of(int(per[i]))); pclk.append(prev_clk); nfp.append(counts[prev_t]); nfo.append(counts[1 - prev_t])
+        if kind[i] == K["FOUL"]:
+            counts[int(team[i])] += 1
         prev_k, prev_t, prev_clk = int(kind[i]), int(team[i]), clk[i]
         prev_h, prev_a = int(hs[i]), int(as_[i])
     pk, pt = np.array(pk), np.array(pt)
     return {"prev_kind": pk, "prev_team": pt, "kind": kind.astype(int), "flip": (team != pt).astype(int), "dur": np.array(dur), "diff": np.array(dif, float),
-            "pclass": np.array(pcl), "late": (np.array(pclk) < 120.0).astype(float)}
+            "pclass": np.array(pcl), "nf_prev": np.array(nfp), "nf_other": np.array(nfo), "late": (np.array(pclk) < 120.0).astype(float)}

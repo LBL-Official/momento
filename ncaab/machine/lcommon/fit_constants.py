@@ -87,6 +87,9 @@ def fit(db: pathlib.Path, prep: pathlib.Path, mem="1GB") -> dict:
            "poss_check": {"n_games": len(ratios), "mean_ratio_pbp_over_box": float(np.mean(ratios)), "sd": float(np.std(ratios))},
            "notes": "tau_eff = sd of (game ppp - team PIT mean ppp) net of possession noise, relative to ppp_mean; it includes the team-strength "
                     "uncertainty of a naive prior, so it overstates an M's residual: a PROVISIONAL upper bound; sd is reported alongside."}
+    mg = (g.home_score - g.away_score).to_numpy(float)
+    out["league_total_mean"], out["league_total_sd"] = float((g.home_score + g.away_score).mean()), float((g.home_score + g.away_score).std())
+    out["league_margin_sd"], out["league_home_win"] = float(mg.std()), float((mg > 0).mean())
     out["tau_eff_raw_sd_ppp"] = float(dev.std())
     out["q_drift"], out["q_grid"] = fit_drift(seqs, ppp_mean, ppp_var, out["tau_eff"])
     return out

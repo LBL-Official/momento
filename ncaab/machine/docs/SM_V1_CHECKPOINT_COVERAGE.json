@@ -1,0 +1,707 @@
+{
+ "contract": "ncaab-checkpoint-coverage/1.0",
+ "generated": "2026-12-03",
+ "basis": "event_time (corrected archive; receipt time is reconstructed only)",
+ "seasons": {
+  "2026-27": {
+   "games_with_plays": 1633,
+   "seconds": 5,
+   "ALL": {
+    "coverage": {
+     "n": 1633,
+     "pregame": 1633,
+     "halftime": 1633,
+     "media_2h_observed": 1626,
+     "media_inferred_only": 4,
+     "neutral": 269,
+     "overtime": 68,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 67,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": 100.0,
+     "media_2h_pct": 99.57
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 1633,
+      "match": 1625,
+      "pct": 99.51
+     },
+     "last_play_score_vs_games": {
+      "n": 1633,
+      "match": 1625,
+      "pct": 99.51
+     },
+     "box_points_vs_games": {
+      "n": 1633,
+      "match": 1633,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 1633,
+      "match": 1631,
+      "pct": 99.88
+     },
+     "halftime_consistent": {
+      "n": 1633,
+      "match": 1632,
+      "pct": 99.94
+     },
+     "possessions": {
+      "n": 1630,
+      "mean_replay_minus_box": -3.794279141104294,
+      "mae": 5.571947852760736,
+      "within_3": 32.27
+     },
+     "fouls": {
+      "n": 1630,
+      "exact": 79.57,
+      "mae": 0.32085889570552145
+     },
+     "minutes_box_200_rule": {
+      "n": 1631,
+      "both_teams_within_1_min": 1525,
+      "pct": 93.5
+     }
+    }
+   },
+   "D1_VS_D1": {
+    "coverage": {
+     "n": 1294,
+     "pregame": 1294,
+     "halftime": 1294,
+     "media_2h_observed": 1291,
+     "media_inferred_only": 3,
+     "neutral": 267,
+     "overtime": 68,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 52,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": 100.0,
+     "media_2h_pct": 99.77
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 1294,
+      "match": 1288,
+      "pct": 99.54
+     },
+     "last_play_score_vs_games": {
+      "n": 1294,
+      "match": 1288,
+      "pct": 99.54
+     },
+     "box_points_vs_games": {
+      "n": 1294,
+      "match": 1294,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 1294,
+      "match": 1293,
+      "pct": 99.92
+     },
+     "halftime_consistent": {
+      "n": 1294,
+      "match": 1294,
+      "pct": 100.0
+     },
+     "possessions": {
+      "n": 1291,
+      "mean_replay_minus_box": -3.4551510457010064,
+      "mae": 5.266382649109217,
+      "within_3": 34.86
+     },
+     "fouls": {
+      "n": 1291,
+      "exact": 78.47,
+      "mae": 0.3330751355538342
+     },
+     "minutes_box_200_rule": {
+      "n": 1292,
+      "both_teams_within_1_min": 1225,
+      "pct": 94.81
+     }
+    }
+   },
+   "D1_VS_NONDI": {
+    "coverage": {
+     "n": 338,
+     "pregame": 338,
+     "halftime": 338,
+     "media_2h_observed": 334,
+     "media_inferred_only": 1,
+     "neutral": 2,
+     "overtime": 0,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 15,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": 100.0,
+     "media_2h_pct": 98.82
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 338,
+      "match": 336,
+      "pct": 99.41
+     },
+     "last_play_score_vs_games": {
+      "n": 338,
+      "match": 336,
+      "pct": 99.41
+     },
+     "box_points_vs_games": {
+      "n": 338,
+      "match": 338,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 338,
+      "match": 337,
+      "pct": 99.7
+     },
+     "halftime_consistent": {
+      "n": 338,
+      "match": 337,
+      "pct": 99.7
+     },
+     "possessions": {
+      "n": 338,
+      "mean_replay_minus_box": -5.095192307692307,
+      "mae": 6.74992603550296,
+      "within_3": 22.19
+     },
+     "fouls": {
+      "n": 338,
+      "exact": 83.73,
+      "mae": 0.27514792899408286
+     },
+     "minutes_box_200_rule": {
+      "n": 338,
+      "both_teams_within_1_min": 299,
+      "pct": 88.46
+     }
+    }
+   },
+   "NONDI_VS_NONDI": {
+    "coverage": {
+     "n": 1,
+     "pregame": 1,
+     "halftime": 1,
+     "media_2h_observed": 1,
+     "media_inferred_only": 0,
+     "neutral": 0,
+     "overtime": 0,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 0,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": 100.0,
+     "media_2h_pct": 100.0
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 1,
+      "match": 1,
+      "pct": 100.0
+     },
+     "last_play_score_vs_games": {
+      "n": 1,
+      "match": 1,
+      "pct": 100.0
+     },
+     "box_points_vs_games": {
+      "n": 1,
+      "match": 1,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 1,
+      "match": 1,
+      "pct": 100.0
+     },
+     "halftime_consistent": {
+      "n": 1,
+      "match": 1,
+      "pct": 100.0
+     },
+     "possessions": {
+      "n": 1,
+      "mean_replay_minus_box": -1.8999999999999773,
+      "mae": 1.8999999999999773,
+      "within_3": 100.0
+     },
+     "fouls": {
+      "n": 1,
+      "exact": 100.0,
+      "mae": 0.0
+     },
+     "minutes_box_200_rule": {
+      "n": 1,
+      "both_teams_within_1_min": 1,
+      "pct": 100.0
+     }
+    }
+   }
+  },
+  "2025-26": {
+   "games_with_plays": 6275,
+   "seconds": 19,
+   "ALL": {
+    "coverage": {
+     "n": 6275,
+     "pregame": 6275,
+     "halftime": 6274,
+     "media_2h_observed": 6249,
+     "media_inferred_only": 25,
+     "neutral": 703,
+     "overtime": 326,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 334,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": 99.98,
+     "media_2h_pct": 99.59
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 6275,
+      "match": 6269,
+      "pct": 99.9
+     },
+     "last_play_score_vs_games": {
+      "n": 6275,
+      "match": 6269,
+      "pct": 99.9
+     },
+     "box_points_vs_games": {
+      "n": 6275,
+      "match": 6275,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 6275,
+      "match": 6260,
+      "pct": 99.76
+     },
+     "halftime_consistent": {
+      "n": 6275,
+      "match": 6275,
+      "pct": 100.0
+     },
+     "possessions": {
+      "n": 6274,
+      "mean_replay_minus_box": -2.9738683455530768,
+      "mae": 5.081590691743704,
+      "within_3": 36.79
+     },
+     "fouls": {
+      "n": 6274,
+      "exact": 77.49,
+      "mae": 0.3917755817660185
+     },
+     "minutes_box_200_rule": {
+      "n": 6275,
+      "both_teams_within_1_min": 6265,
+      "pct": 99.84
+     }
+    }
+   },
+   "D1_VS_D1": {
+    "coverage": {
+     "n": 5740,
+     "pregame": 5740,
+     "halftime": 5739,
+     "media_2h_observed": 5714,
+     "media_inferred_only": 25,
+     "neutral": 696,
+     "overtime": 324,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 307,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": 99.98,
+     "media_2h_pct": 99.55
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 5740,
+      "match": 5735,
+      "pct": 99.91
+     },
+     "last_play_score_vs_games": {
+      "n": 5740,
+      "match": 5735,
+      "pct": 99.91
+     },
+     "box_points_vs_games": {
+      "n": 5740,
+      "match": 5740,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 5740,
+      "match": 5727,
+      "pct": 99.77
+     },
+     "halftime_consistent": {
+      "n": 5740,
+      "match": 5740,
+      "pct": 100.0
+     },
+     "possessions": {
+      "n": 5740,
+      "mean_replay_minus_box": -2.692870209059234,
+      "mae": 4.909507839721255,
+      "within_3": 37.7
+     },
+     "fouls": {
+      "n": 5740,
+      "exact": 77.63,
+      "mae": 0.3641114982578397
+     },
+     "minutes_box_200_rule": {
+      "n": 5740,
+      "both_teams_within_1_min": 5733,
+      "pct": 99.88
+     }
+    }
+   },
+   "D1_VS_NONDI": {
+    "coverage": {
+     "n": 535,
+     "pregame": 535,
+     "halftime": 535,
+     "media_2h_observed": 535,
+     "media_inferred_only": 0,
+     "neutral": 7,
+     "overtime": 2,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 27,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": 100.0,
+     "media_2h_pct": 100.0
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 535,
+      "match": 534,
+      "pct": 99.81
+     },
+     "last_play_score_vs_games": {
+      "n": 535,
+      "match": 534,
+      "pct": 99.81
+     },
+     "box_points_vs_games": {
+      "n": 535,
+      "match": 535,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 535,
+      "match": 533,
+      "pct": 99.63
+     },
+     "halftime_consistent": {
+      "n": 535,
+      "match": 535,
+      "pct": 100.0
+     },
+     "possessions": {
+      "n": 534,
+      "mean_replay_minus_box": -5.994335205992508,
+      "mae": 6.931320224719101,
+      "within_3": 26.97
+     },
+     "fouls": {
+      "n": 534,
+      "exact": 76.03,
+      "mae": 0.6891385767790262
+     },
+     "minutes_box_200_rule": {
+      "n": 535,
+      "both_teams_within_1_min": 532,
+      "pct": 99.44
+     }
+    }
+   },
+   "NONDI_VS_NONDI": {
+    "coverage": {
+     "n": 0,
+     "pregame": 0,
+     "halftime": 0,
+     "media_2h_observed": 0,
+     "media_inferred_only": 0,
+     "neutral": 0,
+     "overtime": 0,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 0,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": null,
+     "media_2h_pct": null
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     },
+     "last_play_score_vs_games": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     },
+     "box_points_vs_games": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     },
+     "halftime_consistent": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     }
+    }
+   }
+  },
+  "2024-25": {
+   "games_with_plays": 6135,
+   "seconds": 16,
+   "ALL": {
+    "coverage": {
+     "n": 6135,
+     "pregame": 6135,
+     "halftime": 6122,
+     "media_2h_observed": 6114,
+     "media_inferred_only": 13,
+     "neutral": 721,
+     "overtime": 320,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 202,
+     "games_with_null_wallclock": 2798,
+     "halftime_pct": 99.79,
+     "media_2h_pct": 99.66
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 6135,
+      "match": 6064,
+      "pct": 98.84
+     },
+     "last_play_score_vs_games": {
+      "n": 6135,
+      "match": 6064,
+      "pct": 98.84
+     },
+     "box_points_vs_games": {
+      "n": 6135,
+      "match": 6135,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 6135,
+      "match": 5290,
+      "pct": 86.23
+     },
+     "halftime_consistent": {
+      "n": 6122,
+      "match": 6122,
+      "pct": 100.0
+     },
+     "possessions": {
+      "n": 6132,
+      "mean_replay_minus_box": -3.2400236464448793,
+      "mae": 5.156608773646445,
+      "within_3": 35.49
+     },
+     "fouls": {
+      "n": 6132,
+      "exact": 80.12,
+      "mae": 0.337573385518591
+     },
+     "minutes_box_200_rule": {
+      "n": 6133,
+      "both_teams_within_1_min": 6117,
+      "pct": 99.74
+     }
+    }
+   },
+   "D1_VS_D1": {
+    "coverage": {
+     "n": 5652,
+     "pregame": 5652,
+     "halftime": 5640,
+     "media_2h_observed": 5633,
+     "media_inferred_only": 13,
+     "neutral": 714,
+     "overtime": 320,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 192,
+     "games_with_null_wallclock": 2526,
+     "halftime_pct": 99.79,
+     "media_2h_pct": 99.66
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 5652,
+      "match": 5593,
+      "pct": 98.96
+     },
+     "last_play_score_vs_games": {
+      "n": 5652,
+      "match": 5593,
+      "pct": 98.96
+     },
+     "box_points_vs_games": {
+      "n": 5652,
+      "match": 5652,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 5652,
+      "match": 4880,
+      "pct": 86.34
+     },
+     "halftime_consistent": {
+      "n": 5640,
+      "match": 5640,
+      "pct": 100.0
+     },
+     "possessions": {
+      "n": 5649,
+      "mean_replay_minus_box": -3.0177376526818906,
+      "mae": 5.004770755885998,
+      "within_3": 36.36
+     },
+     "fouls": {
+      "n": 5649,
+      "exact": 79.34,
+      "mae": 0.34306956983536907
+     },
+     "minutes_box_200_rule": {
+      "n": 5651,
+      "both_teams_within_1_min": 5649,
+      "pct": 99.96
+     }
+    }
+   },
+   "D1_VS_NONDI": {
+    "coverage": {
+     "n": 483,
+     "pregame": 483,
+     "halftime": 482,
+     "media_2h_observed": 481,
+     "media_inferred_only": 0,
+     "neutral": 7,
+     "overtime": 0,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 10,
+     "games_with_null_wallclock": 272,
+     "halftime_pct": 99.79,
+     "media_2h_pct": 99.59
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 483,
+      "match": 471,
+      "pct": 97.52
+     },
+     "last_play_score_vs_games": {
+      "n": 483,
+      "match": 471,
+      "pct": 97.52
+     },
+     "box_points_vs_games": {
+      "n": 483,
+      "match": 483,
+      "pct": 100.0
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 483,
+      "match": 410,
+      "pct": 84.89
+     },
+     "halftime_consistent": {
+      "n": 482,
+      "match": 482,
+      "pct": 100.0
+     },
+     "possessions": {
+      "n": 483,
+      "mean_replay_minus_box": -5.839803312629399,
+      "mae": 6.932453416149069,
+      "within_3": 25.26
+     },
+     "fouls": {
+      "n": 483,
+      "exact": 89.23,
+      "mae": 0.2732919254658385
+     },
+     "minutes_box_200_rule": {
+      "n": 482,
+      "both_teams_within_1_min": 468,
+      "pct": 97.1
+     }
+    }
+   },
+   "NONDI_VS_NONDI": {
+    "coverage": {
+     "n": 0,
+     "pregame": 0,
+     "halftime": 0,
+     "media_2h_observed": 0,
+     "media_inferred_only": 0,
+     "neutral": 0,
+     "overtime": 0,
+     "dups_games": 0,
+     "clock_viol_games": 0,
+     "score_viol_games": 0,
+     "games_with_null_wallclock": 0,
+     "halftime_pct": null,
+     "media_2h_pct": null
+    },
+    "reconciliation": {
+     "final_replay_vs_games": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     },
+     "last_play_score_vs_games": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     },
+     "box_points_vs_games": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     },
+     "scoring_play_sum_vs_games": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     },
+     "halftime_consistent": {
+      "n": 0,
+      "match": 0,
+      "pct": null
+     }
+    }
+   }
+  }
+ }
+}

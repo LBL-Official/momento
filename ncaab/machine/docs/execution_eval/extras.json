@@ -1,0 +1,56 @@
+{
+ "not_ok_contracts": 389,
+ "not_ok_no_ask": 190,
+ "not_ok_no_bid": 185,
+ "not_ok_no_row": 0,
+ "not_ok_both_sides_games_extreme": 191,
+ "coverage_by_period": {
+  "2026-11-01..11-12": {
+   "games": 472,
+   "two_sided_book": 323,
+   "rows_in_window": 471,
+   "trades_in_window": 445
+  },
+  "2026-11-29..12-04": {
+   "games": 185,
+   "two_sided_book": 143,
+   "rows_in_window": 184,
+   "trades_in_window": 185
+  }
+ },
+ "eligible_depth_T0": {
+  "n": 83,
+  "bid_qty_med": 4816.85,
+  "ask_qty_med": 7632.77,
+  "ask_qty_ge_lot100": 0.927710843373494,
+  "bid_qty_ge_lot100": 0.8433734939759037,
+  "d3_bid_med": 10323.69,
+  "d3_ask_med": 18860.4,
+  "spread_c_med": 1.0
+ },
+ "marketable_entries": {
+  "n": 26,
+  "disp_ask_qty_ge_100": 0.9615384615384616,
+  "entry_price_mean": 61.730769230769226
+ },
+ "period_early_C": {
+  "n": 52,
+  "entry": 33,
+  "round_trip": 18,
+  "per_game_net_c_flat_mean": -3.414615384615385
+ },
+ "period_late_C": {
+  "n": 31,
+  "entry": 26,
+  "round_trip": 13,
+  "per_game_net_c_flat_mean": -4.128387096774194
+ },
+ "round_trip_net_unrounded_mean_c": 5.188572580645162,
+ "round_trip_net_cent_ceil_mean_c": 5.18,
+ "exit_taker_share_rt": 0.0,
+ "entry_taker_share_rt": 0.5161290322580645,
+ "entry_only_bidT_missing": 1,
+ "entry_only_flat_exit_price_mean": 50.074074074074076,
+ "entry_only_won_rate": 0.6428571428571429,
+ "entry_only_n": 28
+}

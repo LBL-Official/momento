@@ -1,0 +1,27 @@
+[Unit]
+# Unit file only. Install (owner approval): cp to /etc/systemd/system/, systemctl daemon-reload, systemctl enable --now momento-ncaab-live-poller. ONE writer of NCAAB_LIVE_OBS.
+Description=MACHINE-NCAAB live ESPN PBP poller (real receipt stamps for L1-L8); research only, read-only public GETs, submits nothing. FILE ONLY - not installed (owner approval, one step at a time)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=10
+CPUQuota=30%
+MemoryHigh=150M
+MemoryMax=250M
+Restart=always
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/momento/ncaab
+RestartSec=20
+Environment=HOME=/var/lib/momento/ncaab
+Environment=PYTHONPATH=/opt/momento/ncaab-src/ncaab/machine:/opt/momento/ncaab-src/ncaab/machine/backend:/opt/momento/ncaab-src
+Environment=PYTHONUNBUFFERED=1
+Environment=NCAAB_LIVE_OBS=/var/lib/momento/ncaab/machine/live_obs
+Environment=NCAAB_STRYKE_DATA=/var/lib/momento/ncaab/stryke
+ExecStart=/opt/momento/ncaab-venv/bin/python -m live_poller.run

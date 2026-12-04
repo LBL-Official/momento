@@ -1,0 +1,779 @@
+{
+ "protocol": "docs/models/validation/protocol.json",
+ "splits": {
+  "TRAIN": [
+   "2026-11-01",
+   "2026-11-10"
+  ],
+  "DEV": [
+   "2026-11-11",
+   "2026-11-17"
+  ],
+  "EXPOSED_TEST": [
+   "2026-11-18",
+   "2026-11-30"
+  ],
+  "SEALED_TEST": [
+   "2026-12-02",
+   "2099-01-01"
+  ]
+ },
+ "split_counts": {
+  "TRAIN": {
+   "games": 587,
+   "team_rows": 1174
+  },
+  "DEV": {
+   "games": 369,
+   "team_rows": 738
+  },
+  "EXPOSED_TEST": {
+   "games": 679,
+   "team_rows": 1358
+  },
+  "SEALED_TEST": {
+   "games": 0,
+   "team_rows": 0
+  },
+  "GAP(2026-12-01)": {
+   "games": 0,
+   "team_rows": 0
+  }
+ },
+ "blend": {
+  "a_sm": -0.06545667335054309,
+  "b_kalshi": 1.0693278385307827,
+  "c": -0.07778397863863419,
+  "n_fit": 470,
+  "fit_dates": "2026-11-0x..2026-11-17"
+ },
+ "n_matched": 114,
+ "matched_filter": "EXPOSED_TEST games with M5, M1, Elo and a Kalshi at-forecast mid",
+ "winner": {
+  "ELO (opponent-adjusted baseline)": {
+   "n": 114,
+   "log_loss": 0.5654332737440992,
+   "brier": 0.1877460074006362,
+   "accuracy": 0.7368421052631579,
+   "ece10": 0.08532902424121254,
+   "mean_p": 0.7404048212323806,
+   "obs_rate": 0.7280701754385965,
+   "slope": 0.6292309535830165,
+   "intercept": 0.2864520788366166
+  },
+  "M1 (independent SM)": {
+   "n": 114,
+   "log_loss": 0.4842254384856981,
+   "brier": 0.16104528385964917,
+   "accuracy": 0.7719298245614035,
+   "ece10": 0.06894210526315786,
+   "mean_p": 0.6846929824561403,
+   "obs_rate": 0.7280701754385965,
+   "slope": 1.543687019427831,
+   "intercept": -0.0381589992830362
+  },
+  "M5 1.1.0 (independent SM, ratings)": {
+   "n": 114,
+   "log_loss": 0.4791037940941127,
+   "brier": 0.15876585410168462,
+   "accuracy": 0.7631578947368421,
+   "ece10": 0.09033690493936002,
+   "mean_p": 0.680855652631702,
+   "obs_rate": 0.7280701754385965,
+   "slope": 1.1510911089560836,
+   "intercept": 0.20926706944708406
+  },
+  "KALSHI mid at forecast time": {
+   "n": 114,
+   "log_loss": 0.45576059103354216,
+   "brier": 0.15103929446378395,
+   "accuracy": 0.8070175438596491,
+   "ece10": 0.10366117583231815,
+   "mean_p": 0.7093364090583025,
+   "obs_rate": 0.7280701754385965,
+   "slope": 1.096827658884685,
+   "intercept": 0.06838207490829577
+  },
+  "KALSHI mid at close": {
+   "n": 114,
+   "log_loss": 0.44742470480523105,
+   "brier": 0.14780317257534722,
+   "accuracy": 0.8070175438596491,
+   "ece10": 0.10209170183842156,
+   "mean_p": 0.7098232352693242,
+   "obs_rate": 0.7280701754385965,
+   "slope": 1.2152482463879206,
+   "intercept": 0.001381700963396322
+  },
+  "SM-KALSHI blend (M5 x Kalshi, weights fit on DEV)": {
+   "n": 114,
+   "log_loss": 0.458015956049561,
+   "brier": 0.15222082796608366,
+   "accuracy": 0.7719298245614035,
+   "ece10": 0.1073615202892934,
+   "mean_p": 0.6982816191772383,
+   "obs_rate": 0.7280701754385965,
+   "slope": 1.0698492874482517,
+   "intercept": 0.15709360930235264
+  }
+ },
+ "paired_vs_kalshi_at_forecast": {
+  "ELO (opponent-adjusted baseline)": {
+   "logloss": {
+    "mean_diff": 0.10967268271055708,
+    "ci95": [
+     0.04277613023959123,
+     0.1724676191226848
+    ],
+    "p_boot": 0.0005,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": 0.03670671293685232,
+    "ci95": [
+     0.010513657870219318,
+     0.061184180231446325
+    ],
+    "p_boot": 0.005,
+    "n": 114
+   },
+   "n": 114
+  },
+  "M1 (independent SM)": {
+   "logloss": {
+    "mean_diff": 0.028464847452156022,
+    "ci95": [
+     -0.016446379652767493,
+     0.0706502258645562
+    ],
+    "p_boot": 0.226,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": 0.010005989395865188,
+    "ci95": [
+     -0.0065495845037013296,
+     0.026141084089620396
+    ],
+    "p_boot": 0.251,
+    "n": 114
+   },
+   "n": 114
+  },
+  "M5 1.1.0 (independent SM, ratings)": {
+   "logloss": {
+    "mean_diff": 0.023343203060570545,
+    "ci95": [
+     -0.01649121935338391,
+     0.0634950073250726
+    ],
+    "p_boot": 0.237,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": 0.007726559637900683,
+    "ci95": [
+     -0.007574828818180723,
+     0.024716751959900293
+    ],
+    "p_boot": 0.335,
+    "n": 114
+   },
+   "n": 114
+  },
+  "KALSHI mid at close": {
+   "logloss": {
+    "mean_diff": -0.008335886228311126,
+    "ci95": [
+     -0.020003202130798824,
+     0.0020205476443053046
+    ],
+    "p_boot": 0.113,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": -0.0032361218884367202,
+    "ci95": [
+     -0.008159183275843637,
+     0.001176200212270087
+    ],
+    "p_boot": 0.159,
+    "n": 114
+   },
+   "n": 114
+  },
+  "SM-KALSHI blend (M5 x Kalshi, weights fit on DEV)": {
+   "logloss": {
+    "mean_diff": 0.0022553650160188742,
+    "ci95": [
+     -0.0028691468472264925,
+     0.007622713742723864
+    ],
+    "p_boot": 0.345,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": 0.0011815335022997506,
+    "ci95": [
+     -0.001180389642406871,
+     0.003693958533594938
+    ],
+    "p_boot": 0.273,
+    "n": 114
+   },
+   "n": 114
+  }
+ },
+ "paired_vs_elo": {
+  "M1 (independent SM)": {
+   "logloss": {
+    "mean_diff": -0.08120783525840104,
+    "ci95": [
+     -0.15120115277641508,
+     -0.013054557325207265
+    ],
+    "p_boot": 0.019,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": -0.026700723540987133,
+    "ci95": [
+     -0.051718658672449284,
+     -0.0018011783898826148
+    ],
+    "p_boot": 0.04,
+    "n": 114
+   },
+   "n": 114
+  },
+  "M5 1.1.0 (independent SM, ratings)": {
+   "logloss": {
+    "mean_diff": -0.08632947964998655,
+    "ci95": [
+     -0.16249650476916366,
+     -0.012833310234496216
+    ],
+    "p_boot": 0.016,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": -0.028980153298951643,
+    "ci95": [
+     -0.05755013397193385,
+     -0.00019784165998946367
+    ],
+    "p_boot": 0.048,
+    "n": 114
+   },
+   "n": 114
+  },
+  "KALSHI mid at forecast time": {
+   "logloss": {
+    "mean_diff": -0.10967268271055708,
+    "ci95": [
+     -0.17246761912268485,
+     -0.04277613023959124
+    ],
+    "p_boot": 0.0005,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": -0.03670671293685232,
+    "ci95": [
+     -0.06118418023144633,
+     -0.01051365787021937
+    ],
+    "p_boot": 0.005,
+    "n": 114
+   },
+   "n": 114
+  },
+  "KALSHI mid at close": {
+   "logloss": {
+    "mean_diff": -0.11800856893886821,
+    "ci95": [
+     -0.18097767412237625,
+     -0.05213011844109485
+    ],
+    "p_boot": 0.0005,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": -0.03994283482528905,
+    "ci95": [
+     -0.06405757505014423,
+     -0.014204163160728625
+    ],
+    "p_boot": 0.001,
+    "n": 114
+   },
+   "n": 114
+  },
+  "SM-KALSHI blend (M5 x Kalshi, weights fit on DEV)": {
+   "logloss": {
+    "mean_diff": -0.10741731769453822,
+    "ci95": [
+     -0.17302521646307223,
+     -0.03691626874321334
+    ],
+    "p_boot": 0.001,
+    "n": 114
+   },
+   "brier": {
+    "mean_diff": -0.03552517943455257,
+    "ci95": [
+     -0.0617772014257221,
+     -0.008004034545142152
+    ],
+    "p_boot": 0.011,
+    "n": 114
+   },
+   "n": 114
+  }
+ },
+ "sportsbook_dev_fit": {
+  "margin_bias": -0.35071090047393366,
+  "margin_sd": 11.355896519013578,
+  "total_bias": -0.17298578199052134,
+  "total_sd": 16.056097750429952,
+  "n_dev": 422
+ },
+ "margin_total": {
+  "margin:M5": {
+   "n": 114,
+   "margin_MAE": 9.218356357890135,
+   "margin_bias": -1.0291859448453216,
+   "margin_CRPS": 6.6057444979203055,
+   "margin_cov50": 0.6052631578947368,
+   "margin_cov90": 0.956140350877193,
+   "margin_width90": 44.411371187640924
+  },
+  "margin:M1": {
+   "n": 114,
+   "margin_MAE": 9.32528245614035,
+   "margin_bias": -0.9794929824561407
+  },
+  "margin:ELO": {
+   "n": 114,
+   "margin_MAE": 14.525186290391382,
+   "margin_bias": -7.756612682104885,
+   "margin_CRPS": 9.948653724846718,
+   "margin_cov50": 0.5175438596491229,
+   "margin_cov90": 0.9473684210526315,
+   "margin_width90": 68.80942840679292
+  },
+  "margin:SPORTSBOOK line": {
+   "n": 51,
+   "margin_MAE": 8.516541213641855,
+   "margin_bias": -0.051249883839791115,
+   "margin_CRPS": 5.890785894993245,
+   "margin_cov50": 0.47058823529411764,
+   "margin_cov90": 0.9607843137254902,
+   "margin_width90": 37.36089954755468
+  },
+  "total:M5": {
+   "n": 114,
+   "total_MAE": 15.77314420584465,
+   "total_bias": -1.7663900953266276,
+   "total_CRPS": 11.265318119237303,
+   "total_cov50": 0.49122807017543857,
+   "total_cov90": 0.868421052631579,
+   "total_width90": 57.038641578104176
+  },
+  "total:M1": {
+   "n": 114,
+   "total_MAE": 15.678991228070176,
+   "total_bias": 4.572222807017544,
+   "total_CRPS_M1report_ensemble": 11.183556610175438
+  },
+  "total:FLAT": {
+   "n": 114,
+   "total_MAE": 17.598938913914655,
+   "total_bias": -2.6467510214075585,
+   "total_CRPS": 12.541093612595581,
+   "total_cov50": 0.45614035087719296,
+   "total_cov90": 0.868421052631579,
+   "total_width90": 64.03357312999968
+  },
+  "total:SPORTSBOOK line": {
+   "n": 51,
+   "total_MAE": 15.243193011801877,
+   "total_bias": 4.006319115323852,
+   "total_CRPS": 10.840668336733648,
+   "total_cov50": 0.43137254901960786,
+   "total_cov90": 0.8431372549019608,
+   "total_width90": 52.82456159891454
+  },
+  "score_MAE_home_away": {
+   "M5": {
+    "n": 114,
+    "home_MAE": 8.759170550822889,
+    "away_MAE": 9.417084957365349
+   },
+   "M1": {
+    "n": 114,
+    "home_MAE": 9.181663157894734,
+    "away_MAE": 9.098170175438597
+   },
+   "SPORTSBOOK line": {
+    "n": 51,
+    "home_MAE": 8.684392714431743,
+    "away_MAE": 8.2300669082799
+   }
+  }
+ },
+ "paired_errors": {
+  "margin_AE_M5_minus_ELO": {
+   "mean_diff": -5.306829932501246,
+   "ci95": [
+    -6.903371944760163,
+    -3.7590455847855915
+   ],
+   "p_boot": 0.0005,
+   "n": 114
+  },
+  "margin_AE_M5_minus_M1": {
+   "mean_diff": -0.10692609825021546,
+   "ci95": [
+    -0.6683243361284752,
+    0.4908675862833928
+   ],
+   "p_boot": 0.765,
+   "n": 114
+  },
+  "total_AE_M5_minus_M1": {
+   "mean_diff": 0.09415297777447537,
+   "ci95": [
+    -1.4142198175704768,
+    1.3798187504393824
+   ],
+   "p_boot": 0.928,
+   "n": 114
+  },
+  "total_AE_M5_minus_FLAT": {
+   "mean_diff": -1.825794708070002,
+   "ci95": [
+    -3.126724426673115,
+    -0.4421318339308269
+   ],
+   "p_boot": 0.01,
+   "n": 114
+  },
+  "margin_AE_M5_minus_SPORTSBOOK": {
+   "mean_diff": 0.48251179077482953,
+   "ci95": [
+    -0.6107574614246443,
+    1.5787747403254697
+   ],
+   "p_boot": 0.382,
+   "n": 51
+  },
+  "total_AE_M5_minus_SPORTSBOOK": {
+   "mean_diff": -0.540024204044374,
+   "ci95": [
+    -2.1366448517212167,
+    1.015441082927022
+   ],
+   "p_boot": 0.473,
+   "n": 51
+  }
+ },
+ "breakdowns": {
+  "season_part": {
+   "early (<= 2026-11-29)": {
+    "n": 104,
+    "M5_logloss": 0.5048680522298232,
+    "Kalshi_logloss": 0.483476791522048,
+    "Elo_logloss": 0.5941745432989891,
+    "M5_minus_Kalshi": 0.02139126070777529,
+    "M5_minus_Kalshi_ci95": [
+     -0.022300732057067063,
+     0.0654546572865923
+    ],
+    "M5_minus_Elo": -0.08930649106916579
+   },
+   "later": {
+    "n": 10,
+    "M5_logloss": 0.21115550948272302,
+    "Kalshi_logloss": 0.1675121059530818,
+    "Elo_logloss": 0.2665240703732453,
+    "M5_minus_Kalshi": null,
+    "M5_minus_Kalshi_ci95": null,
+    "M5_minus_Elo": null
+   }
+  },
+  "conference_game": {
+   "cross-conference/non-conf": {
+    "n": 114,
+    "M5_logloss": 0.4791037940941127,
+    "Kalshi_logloss": 0.45576059103354216,
+    "Elo_logloss": 0.5654332737440992,
+    "M5_minus_Kalshi": 0.023343203060570545,
+    "M5_minus_Kalshi_ci95": [
+     -0.01649121935338391,
+     0.0634950073250726
+    ],
+    "M5_minus_Elo": -0.08632947964998655
+   }
+  },
+  "opponent_class": {
+   "D-I vs D-I": {
+    "n": 113,
+    "M5_logloss": 0.48323148583946857,
+    "Kalshi_logloss": 0.4597495118230111,
+    "Elo_logloss": 0.569472391476671,
+    "M5_minus_Kalshi": 0.023481974016457473,
+    "M5_minus_Kalshi_ci95": [
+     -0.01665699537201704,
+     0.06283025979067104
+    ],
+    "M5_minus_Elo": -0.08624090563720238
+   },
+   "non-D-I opponent (conf NONE)": {
+    "n": 1,
+    "M5_logloss": 0.012674626868891965,
+    "Kalshi_logloss": 0.005012541823544286,
+    "Elo_logloss": 0.10901296996348939,
+    "M5_minus_Kalshi": null,
+    "M5_minus_Kalshi_ci95": null,
+    "M5_minus_Elo": null
+   }
+  },
+  "venue": {
+   "home/away": {
+    "n": 94,
+    "M5_logloss": 0.4483510703690657,
+    "Kalshi_logloss": 0.417284776008991,
+    "Elo_logloss": 0.5382885303761619,
+    "M5_minus_Kalshi": 0.031066294360074652,
+    "M5_minus_Kalshi_ci95": [
+     -0.014286748401192444,
+     0.07465295619917675
+    ],
+    "M5_minus_Elo": -0.08993746000709613
+   },
+   "neutral": {
+    "n": 20,
+    "M5_logloss": 0.6236415956018335,
+    "Kalshi_logloss": 0.6365969216489321,
+    "Elo_logloss": 0.693013567573405,
+    "M5_minus_Kalshi": -0.0129553260470988,
+    "M5_minus_Kalshi_ci95": [
+     -0.08615865359908847,
+     0.06664910583496947
+    ],
+    "M5_minus_Elo": -0.06937197197157163
+   }
+  },
+  "mismatch_size_|M5 margin|": {
+   "10-20": {
+    "n": 30,
+    "M5_logloss": 0.2883282263197971,
+    "Kalshi_logloss": 0.29475357389223583,
+    "Elo_logloss": 0.374446961847782,
+    "M5_minus_Kalshi": -0.006425347572438641,
+    "M5_minus_Kalshi_ci95": [
+     -0.07741301644996973,
+     0.05019851665249612
+    ],
+    "M5_minus_Elo": -0.08611873552798494
+   },
+   "<10": {
+    "n": 70,
+    "M5_logloss": 0.6483390547300889,
+    "Kalshi_logloss": 0.6118442095047897,
+    "Elo_logloss": 0.737140832081067,
+    "M5_minus_Kalshi": 0.03649484522529926,
+    "M5_minus_Kalshi_ci95": [
+     -0.022420160409112617,
+     0.09543186864620924
+    ],
+    "M5_minus_Elo": -0.08880177735097802
+   },
+   ">=20": {
+    "n": 14,
+    "M5_logloss": 0.04173227900205032,
+    "Kalshi_logloss": 0.020357535408675156,
+    "Elo_logloss": 0.1161518646942257,
+    "M5_minus_Kalshi": null,
+    "M5_minus_Kalshi_ci95": null,
+    "M5_minus_Elo": null
+   }
+  },
+  "roster_continuity": {
+   "high": {
+    "n": 105,
+    "M5_logloss": 0.4801707487677968,
+    "Kalshi_logloss": 0.45913778889468754,
+    "Elo_logloss": 0.5603695803097066,
+    "M5_minus_Kalshi": 0.021032959873109297,
+    "M5_minus_Kalshi_ci95": [
+     -0.023437452250281855,
+     0.06334528928745212
+    ],
+    "M5_minus_Elo": -0.08019883154190975
+   },
+   "low (<0.6)": {
+    "n": 8,
+    "M5_logloss": 0.523403659905161,
+    "Kalshi_logloss": 0.46777837525725896,
+    "Elo_logloss": 0.6889467880430792,
+    "M5_minus_Kalshi": null,
+    "M5_minus_Kalshi_ci95": null,
+    "M5_minus_Elo": null
+   },
+   "n/a (<3 games)": {
+    "n": 1,
+    "M5_logloss": 0.012674626868891965,
+    "Kalshi_logloss": 0.005012541823544286,
+    "Elo_logloss": 0.10901296996348939,
+    "M5_minus_Kalshi": null,
+    "M5_minus_Kalshi_ci95": null,
+    "M5_minus_Elo": null
+   }
+  },
+  "input_coverage": {
+   "cold (<5 prior games)": {
+    "n": 3,
+    "M5_logloss": 0.323166604944462,
+    "Kalshi_logloss": 0.3099390455883019,
+    "Elo_logloss": 0.4420855034192966,
+    "M5_minus_Kalshi": null,
+    "M5_minus_Kalshi_ci95": null,
+    "M5_minus_Elo": null
+   },
+   "warm": {
+    "n": 111,
+    "M5_logloss": 0.4833183127197789,
+    "Kalshi_logloss": 0.4597017138834134,
+    "Elo_logloss": 0.5687669972663912,
+    "M5_minus_Kalshi": 0.023616598836365403,
+    "M5_minus_Kalshi_ci95": [
+     -0.019332599816436695,
+     0.06497667147453715
+    ],
+    "M5_minus_Elo": -0.08544868454661227
+   }
+  },
+  "market_freshness_min": {
+   "60-360": {
+    "n": 1,
+    "M5_logloss": 0.02549670225998391,
+    "Kalshi_logloss": 0.005012541823544286,
+    "Elo_logloss": 0.10671634703379387,
+    "M5_minus_Kalshi": null,
+    "M5_minus_Kalshi_ci95": null,
+    "M5_minus_Elo": null
+   },
+   "<=60": {
+    "n": 113,
+    "M5_logloss": 0.4831180161457421,
+    "Kalshi_logloss": 0.4597495118230111,
+    "Elo_logloss": 0.569492715573394,
+    "M5_minus_Kalshi": 0.023368504322730983,
+    "M5_minus_Kalshi_ci95": [
+     -0.01654471893713787,
+     0.06274052811243612
+    ],
+    "M5_minus_Elo": -0.08637469942765183
+   }
+  },
+  "result_closeness (post-hoc, outcome-conditioned)": {
+   "blowout (>=20)": {
+    "n": 27,
+    "M5_logloss": 0.24465263007471763,
+    "Kalshi_logloss": 0.16232623316869185,
+    "Elo_logloss": 0.39260697266234484,
+    "M5_minus_Kalshi": 0.08232639690602576,
+    "M5_minus_Kalshi_ci95": [
+     0.03679113599680232,
+     0.13421507034692617
+    ],
+    "M5_minus_Elo": -0.14795434258762724
+   },
+   "close (<=5)": {
+    "n": 32,
+    "M5_logloss": 0.5256389419053773,
+    "Kalshi_logloss": 0.5455076608303959,
+    "Elo_logloss": 0.5551658070901597,
+    "M5_minus_Kalshi": -0.019868718925018528,
+    "M5_minus_Kalshi_ci95": [
+     -0.09460170183610185,
+     0.053715260472531556
+    ],
+    "M5_minus_Elo": -0.029526865184782224
+   },
+   "middle": {
+    "n": 55,
+    "M5_logloss": 0.5671230067952617,
+    "Kalshi_logloss": 0.5475937079217539,
+    "Elo_logloss": 0.656249074873798,
+    "M5_minus_Kalshi": 0.01952929887350797,
+    "M5_minus_Kalshi_ci95": [
+     -0.043715778591982106,
+     0.08322146013957799
+    ],
+    "M5_minus_Elo": -0.08912606807853637
+   }
+  }
+ },
+ "market_coverage": {
+  "exposed_test_identity_games": 676,
+  "with_kalshi_at_forecast": 114,
+  "with_kalshi_close": 114,
+  "with_sportsbook_line": 281,
+  "kalshi_mapping_confidence": {
+   "ALIAS": 77,
+   "NAME_CROSSWALK": 37
+  },
+  "kalshi_at_forecast_age_min": {
+   "50": 0.0,
+   "90": 30.0,
+   "100": 180.0
+  }
+ },
+ "ablation_pregame": {
+  "1 team strength + pace (M5, availability off)": {
+   "n": 114,
+   "log_loss": 0.4798024840471252,
+   "brier": 0.1590626158000948
+  },
+  "2 + roster/minutes proxy (availability, flat)": {
+   "n": 114,
+   "log_loss": 0.47897537631401826,
+   "brier": 0.15871210194367646,
+   "vs_previous_step": {
+    "mean_diff": -0.0008271077331069498,
+    "ci95": [
+     -0.004653211491951491,
+     0.0027087887491587816
+    ],
+    "p_boot": 0.647,
+    "n": 114
+   },
+   "verdict": "improvement/no change"
+  },
+  "2b + roster/minutes proxy (availability, recency) = registered M5": {
+   "n": 114,
+   "log_loss": 0.4791037940941127,
+   "brier": 0.15876585410168462,
+   "vs_previous_step": {
+    "mean_diff": 0.00012841778009443314,
+    "ci95": [
+     -0.00024848166959952404,
+     0.0004813041471304198
+    ],
+    "p_boot": 0.513,
+    "n": 114
+   },
+   "verdict": "regression"
+  }
+ },
+ "not_run": {
+  "checkpoints_halftime_and_first_2H_media_timeout": "needs the supervisor checkpoint snapshots (SM_V1 section 2); not available to this session yet",
+  "strike_ladder_brier_logloss": "needs the live session's per-checkpoint ladder probabilities and listed strike quotes",
+  "breakdowns_slow_cold_half_bonus_state": "need halftime/2H checkpoints",
+  "ablation_steps_matchup_live_pace_foul_ft_endgame": "matchup features (m234), live pace/efficiency, foul/FT and endgame belong to checkpoint models; must be run on the same games once their predictions are saved",
+  "roster_minutes_starter_experiment": "owned by the model session (section 3C)"
+ }
+}

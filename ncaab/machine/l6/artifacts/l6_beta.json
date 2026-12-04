@@ -1,0 +1,14 @@
+{
+ "schema": "ncaab-l6-beta/1",
+ "beta": 0.22934130530438612,
+ "ci95": [
+  0.10040080359884473,
+  0.3558607952209944
+ ],
+ "n_segments": 5202,
+ "n_games": 579,
+ "horizon_s": 232.71626297577853,
+ "fit_games_through": "2026-11-17",
+ "replacement_g40": 6.0,
+ "note": "beta maps (sum of on-court game-score/40 above replacement minus expected rotation) to margin points per 40 minutes; if ci95 includes 0 the lineup effect is not distinguishable from none on this sample"
+}

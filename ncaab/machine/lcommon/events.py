@@ -50,6 +50,7 @@ class Builder:
         self.pp = [0, 0]
         self.seq = []
         self.dq = set()
+        self.lastseen = {}
         self.jbw = []                    # sides that won each 'Jump Ball won by' row: the first is the tip, later ones are held-ball arrow uses
         self.on_close = None              # optional callback(side_index, points, period, clock_s)
 
@@ -58,6 +59,16 @@ class Builder:
         self.oncourt[str(team_id)] = {str(a) for a in athlete_ids}
         for a in athlete_ids:
             self.team_of[str(a)] = str(team_id)
+
+    def _enter(self, tid, aid):
+        """Put a player on the court; a sixth evicts the least recently active one (a missed substitution row heals itself)."""
+        oc = self.oncourt[tid]
+        self.lastseen[aid] = self.s.elapsed_s
+        if aid in oc or aid in self.dq:
+            return
+        oc.add(aid)
+        if len(oc) > 5:
+            oc.discard(min((x for x in oc if x != aid), key=lambda x: self.lastseen.get(x, -1.0)))
 
     def _close(self):
         if self.cur in (POS_HOME, POS_AWAY):
@@ -93,8 +104,12 @@ class Builder:
         if typ == "Substitution":
             txt = e.get("text") or ""
             if a1 is not None and side is not None:
-                (self.oncourt[str(tid)].add if "subbing in" in txt else self.oncourt[str(tid)].discard)(str(a1))
+                if "subbing in" in txt:
+                    self._enter(str(tid), str(a1))
+                else:
+                    self.oncourt[str(tid)].discard(str(a1))
             s.stoppage = "LIVE"
+
         elif typ in ("PersonalFoul", "Technical Foul"):
             if typ == "PersonalFoul" and a1 is not None:
                 k = str(a1)
@@ -136,6 +151,10 @@ class Builder:
                     self.cur_pts += int(e.get("score_value") or 0)
                     if typ in SHOT_TYPES:
                         self.closing = True
+        if typ != "Substitution" and a1 is not None and side is not None and typ not in ("Technical Foul", "End Period", "End Game") and "TimeOut" not in typ:
+            # an actor never announced as entering must already be on the court (how the starters are inferred from the feed alone); done AFTER the
+            # foul bookkeeping so a fifth foul disqualifies him first
+            self._enter(str(tid), str(a1))
         s.possession = self.cur
         s.team_fouls = (self.tf[0], self.tf[1])
         s.event_seq = int(e["seq"])

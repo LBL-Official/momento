@@ -48,8 +48,8 @@ if STAGE in ("all", "m5"):
     log("M5 spec", spec.lam_r, spec.lam_h, spec.lam_c, spec.lam_t, spec.level_window_days, "gamma", spec.gamma_flat, spec.gamma_rec, "sigma", spec.sigma_g, spec.sigma_t)
     import dataclasses
     json.dump(dataclasses.asdict(spec), open(C.OUT / "m5_spec.json", "w"), indent=1)
-    for variant in ("recency", "flat", "none"):
-        sp = dataclasses.replace(spec, variant=variant)
+    for variant in ("recency", "flat", "none", "recency_v100"):
+        sp = dataclasses.replace(spec, variant=variant.split("_")[0], **({"sigma_k": None, "sigma_a": None} if variant.endswith("v100") else {}))
         out = {}
         for d in ev:
             day = [G[g] for g in ids if G[g]["date"] == d]

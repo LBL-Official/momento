@@ -30,6 +30,35 @@ def start_state(st, StartState):
                       arrow=sd.get(st.arrow), team_fouls={"home": st.team_fouls[0], "away": st.team_fouls[1]})
 
 
+def tilts(snap, learn: bool = True):
+    """Bayesian efficiency / pace tilts of L1 for a snapshot: (theta_h, theta_a, pace tilt, flags, extra)."""
+    k = snap.contract
+    flags, extra = [], {}
+    th_h = th_a = pace_t = 0.0
+    if k.margin_mu is not None and k.total_mu is not None:
+        p = core.prepare(snap, learn=learn)
+        th_h, th_a, pace_t = p.lat.eff_h[0], p.lat.eff_a[0], p.lat.pace[0]
+        if p.shift and p.n > 0.5:
+            th_h += p.shift / (2 * p.n * p.rates.ppp_h)
+            th_a -= p.shift / (2 * p.n * p.rates.ppp_a)
+        flags += p.flags
+        extra.update({"latent": p.lat.to_dict(), "availability_shift_pts": p.shift})
+    else:
+        flags.append("NO_LATENT_UPDATE_NO_MOMENTS")
+    return th_h, th_a, pace_t, flags, extra
+
+
+def run_paths(snap, S: int, th_h: float = 0.0, th_a: float = 0.0, pace_t: float = 0.0):
+    """One joint set of S kernel paths from the snapshot (SimResult: finals, per-period points, possessions, per-side accumulators). Same seed -> same paths."""
+    _backend()
+    from ncaab_machine.engine import StartState, simulate
+    eng, st = snap.contract.engine, snap.state
+    bs = eng.block_size
+    nb = (S + bs - 1) // bs
+    return simulate(tilted_table(eng.table, th_h, th_a), eng.rules, start_state(st, StartState), SU.seed_of(snap, "L1"), list(range(nb)), S, bs,
+                    dur_scale=eng.dur_scale / (1.0 + pace_t), pace_sigma=eng.pace_sigma)
+
+
 @register_method
 class L1Method(LiveMethod):
     id, version, name = "L1", "0.1.0", "MACHINE live baseline continuation (M1 kernel from state + Bayesian efficiency / pace updating)"
@@ -43,23 +72,9 @@ class L1Method(LiveMethod):
         from ncaab_machine.engine import StartState, simulate
         eng, k, st = snap.contract.engine, snap.contract, snap.state
         c = core.constants()
-        flags, extra = [], {}
-        th_h = th_a = pace_t = 0.0
-        if k.margin_mu is not None and k.total_mu is not None:
-            p = core.prepare(snap, learn=self.learn)
-            th_h, th_a, pace_t = p.lat.eff_h[0], p.lat.eff_a[0], p.lat.pace[0]
-            if p.shift and p.n > 0.5:
-                th_h += p.shift / (2 * p.n * p.rates.ppp_h)
-                th_a -= p.shift / (2 * p.n * p.rates.ppp_a)
-            flags += p.flags
-            extra.update({"latent": p.lat.to_dict(), "availability_shift_pts": p.shift})
-        else:
-            flags.append("NO_LATENT_UPDATE_NO_MOMENTS")
+        th_h, th_a, pace_t, flags, extra = tilts(snap, self.learn)
         S = budget.plan_sims()
-        bs = eng.block_size
-        nb = (S + bs - 1) // bs
-        res = simulate(tilted_table(eng.table, th_h, th_a), eng.rules, start_state(st, StartState), SU.seed_of(snap, "L1"), list(range(nb)), S, bs,
-                       dur_scale=eng.dur_scale / (1.0 + pace_t), pace_sigma=eng.pace_sigma)
+        res = run_paths(snap, S, th_h, th_a, pace_t)
         H, A = res.home_final.astype(float), res.away_final.astype(float)
         out = SU.from_samples(H, A, res.n_ot)
         if S < budget.n_sims_max:

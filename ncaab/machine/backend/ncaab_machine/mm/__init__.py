@@ -1,4 +1,4 @@
-"""Shared library for the NCAAB V1 pregame models M5-M8 (transposed from the NBA V1 program, machine-stryke-v1-impl).
+"""Shared library for the NCAAB V1 pregame models M5-M8 (transposed from the NBA V1 program).
 
 Standing rules enforced here, not by convention:
   * FITTING / CALIBRATION data = 2026-27 only (`hist.require_fit_season`); older seasons exist only behind `infra=True`

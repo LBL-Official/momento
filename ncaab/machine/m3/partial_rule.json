@@ -1,0 +1,109 @@
+{
+ "rule": "sides with fewer than the model's minimum history are shrunk toward (1..n-1 games, w=n/(n+3)) or replaced by (0 games) the PIT cold-group prior; predictive spread of margin and total widened by the measured factors",
+ "k": 3.0,
+ "margin_inflation": 1.56000085908953,
+ "total_inflation": 1.0,
+ "measured_on": {
+  "window": [
+   "2026-11-10",
+   "2026-12-01"
+  ],
+  "n_games": 30,
+  "modes": {
+   "observed+prior": 14,
+   "observed+padded": 16
+  },
+  "unscorable": 0,
+  "generated": "2026-12-04T01:16:30.037658+00:00",
+  "protocol": "walk-forward, fit before each date, 2026-27 only"
+ },
+ "scores_after_inflation": {
+  "win": {
+   "brier": 0.06503109052128889,
+   "logloss": 0.2676679442397946,
+   "brier_flat": 0.15641701338874622,
+   "brier_ridge": 0.15641701338874622,
+   "mean_p": 0.7816304714570094,
+   "base_rate": 0.9666666666666667,
+   "brier_vs_flat": {
+    "n": 30,
+    "mean": -0.09138592286745732,
+    "lo": -0.10860185171047909,
+    "hi": -0.07159944444016741
+   },
+   "brier_vs_ridge": {
+    "n": 30,
+    "mean": -0.09138592286745732,
+    "lo": -0.10860185171047909,
+    "hi": -0.07159944444016741
+   }
+  },
+  "margin": {
+   "mae": 19.474067712657547,
+   "mae_flat": 29.157553593597523,
+   "mae_ridge": 29.157553593597523,
+   "bias": -14.114704445184548,
+   "mae_vs_flat": {
+    "n": 30,
+    "mean": -9.683485880939966,
+    "lo": -13.337041120062706,
+    "hi": -5.809471646064388
+   },
+   "mae_vs_ridge": {
+    "n": 30,
+    "mean": -9.683485880939966,
+    "lo": -13.337041120062706,
+    "hi": -5.809471646064388
+   },
+   "cov90": 0.9333333333333333,
+   "cov50": 0.36666666666666664
+  },
+  "total": {
+   "mae": 13.916473506938546,
+   "mae_flat": 15.579489038368429,
+   "mae_ridge": 15.579489038368429,
+   "bias": 2.0658139434741996,
+   "mae_vs_flat": {
+    "n": 30,
+    "mean": -1.663015531429889,
+    "lo": -3.826673612856658,
+    "hi": 0.5655220437876423
+   },
+   "mae_vs_ridge": {
+    "n": 30,
+    "mean": -1.663015531429889,
+    "lo": -3.826673612856658,
+    "hi": 0.5655220437876423
+   },
+   "cov90": 0.9333333333333333,
+   "cov50": 0.6
+  },
+  "vs_m1": {
+   "n": 30,
+   "margin_mae_model": 19.474067712657547,
+   "margin_mae_ref": 11.263633333333335,
+   "margin_mae_model_minus_ref": {
+    "n": 30,
+    "mean": 8.210434379324218,
+    "lo": 3.98087220516327,
+    "hi": 12.169502804932621
+   },
+   "total_mae_model": 13.916473506938546,
+   "total_mae_ref": 13.62118,
+   "total_mae_model_minus_ref": {
+    "n": 30,
+    "mean": 0.29529350693854134,
+    "lo": -2.733094469917206,
+    "hi": 3.337848059289739
+   },
+   "brier_model": 0.06503109052128889,
+   "brier_ref": 0.016630828000000004,
+   "brier_model_minus_ref": {
+    "n": 30,
+    "mean": 0.048400262521288887,
+    "lo": 0.031058916552010443,
+    "hi": 0.06613381433753364
+   }
+  }
+ }
+}

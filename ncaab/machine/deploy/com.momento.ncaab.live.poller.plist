@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- MACHINE-NCAAB live ESPN observation poller (local fallback to the hz-1 unit). FILE ONLY: NOT INSTALLED, NOT LOADED (owner approval required).
+     Research only; read-only public GETs to site.api.espn.com, submits nothing. Run ONE writer per store: do not run this and the hz-1 unit on the same NCAAB_LIVE_OBS.
+     Code must be a COPY outside ~/Desktop (launchd cannot read ~/Desktop: exit 126):
+       rsync -a --delete --exclude __pycache__ ncaab/machine/live_poller/ ~/MomentoArchive/apps/ncaab-live/current/live_poller/
+       rsync -a --delete --exclude __pycache__ ncaab/machine/backend/ncaab_machine/registry.py ~/MomentoArchive/apps/ncaab-live/current/backend/ncaab_machine/registry.py   (observations() imports it)
+     Python is started directly (stdlib only; no numpy needed for the poller itself). Replace __PYTHON__ with python3.12.
+     Install (after approval):  cp this file ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.momento.ncaab.live.poller.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.momento.ncaab.live.poller</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>-m</string><string>live_poller.run</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/user/MomentoArchive/apps/ncaab-live/current</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PYTHONPATH</key><string>/Users/user/MomentoArchive/apps/ncaab-live/current:/Users/user/MomentoArchive/apps/ncaab-live/current/backend</string>
+    <key>NCAAB_LIVE_OBS</key><string>/Users/user/MomentoArchive/ncaab/machine/live_obs</string>
+    <key>PYTHONUNBUFFERED</key><string>1</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>20</integer>
+  <key>Nice</key><integer>10</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/user/MomentoArchive/ncaab/machine/live_poller.log</string>
+  <key>StandardErrorPath</key><string>/Users/user/MomentoArchive/ncaab/machine/live_poller.err.log</string>
+</dict>
+</plist>

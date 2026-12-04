@@ -31,8 +31,8 @@ from . import context as CX
 from .model import N_CLASSES, PROVISIONAL_LEAGUE, ParamTable, TeamSideParams
 
 TRAIN_SEASON = "2026-27"
-VERSION = "ncaab-estimation-1.1.0"          # 1.1.0 adds team-specific home terms + schedule covariates (inactive unless the hyper names them)
-SUPPORTED_VERSIONS = ("ncaab-estimation-1.0.0", "ncaab-estimation-1.1.0")
+VERSION = "ncaab-estimation-1.3.0"          # 1.1.0 adds team-specific home terms + schedule covariates (inactive unless the hyper names them)
+SUPPORTED_VERSIONS = ("ncaab-estimation-1.0.0", "ncaab-estimation-1.1.0", "ncaab-estimation-1.2.0", "ncaab-estimation-1.3.0")
 K_RATE = {"make2": 300.0, "make3": 250.0, "tov": 400.0, "ft_trip": 400.0, "oreb": 250.0, "ftp": 150.0}   # pseudo-events
 K_PACE = 5.0                                                                                             # games
 RATES = ("make2", "make3", "tov", "ft_trip", "oreb", "ftp")
@@ -250,7 +250,7 @@ def pace_rows_target(r: dict) -> float:
 
 
 def fit(rows: list[dict], season: str = TRAIN_SEASON, train_through: str | None = None,
-        infrastructure_validation: bool = False, hyper: dict | None = None, duration_q: dict | None = None) -> CoefficientSet:
+        infrastructure_validation: bool = False, hyper: dict | None = None, duration_q: dict | None = None, state: dict | None = None) -> CoefficientSet:
     """V1: hierarchical team offence/defence effects per rate (ridge-penalised binomial GLM, joint with a home-court term),
     a regulation-equivalent log-pace model, and league constants measured from the same rows. College 2026-27 rows only
     (standing rule); rows after `train_through` refused (PIT)."""
@@ -351,12 +351,20 @@ def fit(rows: list[dict], season: str = TRAIN_SEASON, train_through: str | None 
         team_rec[t]["pace_rel"] = (float(np.exp(a)), float(np.exp(a) * np.sqrt(cov[1 + nd + i, 1 + nd + i])))
     if duration_q:
         league["duration_q"] = {k: [float(v) for v in q] for k, q in duration_q.items()}
+    if state:                       # V1.2 state classes: logit offsets on the ft_trip / turnover shares per class + per-class duration quantiles
+        league["state"] = state
     cs = CoefficientSet(version=VERSION, season=season, train_through=train_through,
                         status="NOT_FOR_FORECASTS" if (bad and infrastructure_validation) else "FITTED",
                         league=league, teams=team_rec, home=home_fit, hyper=hyper, method="hierarchical-logit-ridge",
                         conf_of=conf_of, conf=conf_fit, home_team=ht_fit, cov=cov_fit)
-    if not (use_h or use_c):
+    if not (use_h or use_c or state):
         cs.version = "ncaab-estimation-1.0.0"          # identical model to 1.0.0: keep its fingerprints reproducible
+    elif not state:
+        cs.version = "ncaab-estimation-1.1.0"          # identical model to 1.1.0
+    elif state.get("scheme") == "v2":
+        cs.version = "ncaab-estimation-1.3.0"
+    else:
+        cs.version = "ncaab-estimation-1.2.0"
     cs.fingerprint = cs.def_hash()
     return cs
 
@@ -400,12 +408,24 @@ def _side_params(cs: CoefficientSet, off_team: str, def_team: str, draw: dict | 
                 cv += (c + float(((draw or {}).get("cov", {}) or {}).get((name, f), 0.0)) * cs_) * feats[k]
         return _sigmoid(base + eo + ed + z[0] * so + z[1] * sd + hx * (hh[0] + (z[2] if len(z) > 2 else 0.0) * hh[1] + ht) + cv)
     make2, make3, tovr, ftr, oreb, ftp = (rate(k) for k in ("make2", "make3", "tov", "ft_trip", "oreb", "ftp"))
-    t_fga = max(1.0 - ftr - tovr, 0.05)
+    sm = (L.get("state") or {}).get("shift_make", 0.0)          # V1.3 global shooting calibration (points per possession), fitted on DEV
+    if sm:
+        make2, make3 = _sigmoid(_logit(make2) + sm), _sigmoid(_logit(make3) + sm)
     P = PROVISIONAL_LEAGUE
-    return TeamSideParams(t=np.tile([t_fga, ftr, tovr], (N_CLASSES, 1)), q3=np.full(N_CLASSES, L.get("q3", P["q3"])),
-                          pm=np.tile([make2, make3], (N_CLASSES, 1)), por=oreb, ftp=ftp,
+    stt = L.get("state")
+    if stt:
+        C = len(stt["delta_ft"])
+        f = np.array([_sigmoid(_logit(ftr) + stt["delta_ft"][c] + stt.get("shift_ft", 0.0)) for c in range(C)])
+        tv = np.array([_sigmoid(_logit(tovr) + stt["delta_tov"][c] + stt.get("shift_tov", 0.0)) for c in range(C)])
+        t_mat = np.stack([np.maximum(1.0 - f - tv, 0.05), f, tv], axis=1)
+    else:
+        C = N_CLASSES
+        t_mat = np.tile([max(1.0 - ftr - tovr, 0.05), ftr, tovr], (C, 1))
+    return TeamSideParams(t=t_mat, q3=np.full(C, L.get("q3", P["q3"])),
+                          pm=np.tile([make2, make3], (C, 1)), por=oreb, ftp=ftp,
                           and1=L.get("and1", P["and1"]), p_three_shot=L.get("p_three_shot", P["p_three_shot"]),
-                          p_common_foul=L.get("p_common_foul", P["p_common_foul"]))
+                          p_common_foul=L.get("p_common_foul", P["p_common_foul"]),
+                          ftp_adj=(np.asarray(stt["ftp_adj"], float) if (stt and stt.get("ftp_adj")) else None))
 
 
 def game_table(cs: CoefficientSet, home: str, away: str, max_possession_s: float, rng: np.random.Generator | None = None,
@@ -426,7 +446,8 @@ def game_table(cs: CoefficientSet, home: str, away: str, max_possession_s: float
     hx = 0.0 if neutral else 1.0
     fh, fa = (CX.side_features(ctx, True), CX.side_features(ctx, False)) if ctx is not None else (None, None)
     sides = [_side_params(cs, home, away, draw, hx, home, fh), _side_params(cs, away, home, draw, -hx, home, fa)]
-    dq = cs.league.get("duration_q")
+    stt = cs.league.get("state")
+    dq = stt["duration_q"] if stt else cs.league.get("duration_q")
     prov = {"source": f"estimation {cs.version}", "fingerprint": cs.fingerprint, "season": cs.season,
             "train_through": cs.train_through, "status": cs.status, "epistemic_draw": rng is not None,
             "home_court": ("neutral court: no home term" if (neutral or not cs.home) else
@@ -434,7 +455,7 @@ def game_table(cs: CoefficientSet, home: str, away: str, max_possession_s: float
             "schedule_covariates": ("applied" if (cs.cov and ctx is not None) else "none"),
             "duration_quantiles": ("fitted from 2026-27 college possession timings" if dq else
                                    "PROVISIONAL league placeholders until fitted from college possession timings"),
-            "state_classes": "base only (no college state effects yet)"}
+            "state_classes": ("6 classes: defence team-fouls bucket x late (fitted 2026-27 PBP)" if stt else "base only (no college state effects yet)")}
     return ParamTable(sides, dq or PROVISIONAL_LEAGUE["duration_q"], max_possession_s, prov)
 
 

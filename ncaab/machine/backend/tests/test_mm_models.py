@@ -212,3 +212,100 @@ def test_registry_discovers_m5_to_m8_and_declares_status():
         assert r.models[m].status == "development" and r.models[m].uses_market is False
     assert r.models["M8"].reads_availability is False and r.models["M5"].reads_availability is True
     assert not [k for k in r.load_errors if k in ("m5", "m6", "m7", "m8")]
+
+
+def test_m5_heteroscedastic_sigma_lowers_probability_on_big_mismatch():
+    m5 = mod("m5")
+    h = synth(); d = h.dates()[25]
+    base = m5.Spec(variant="none", sigma_g=12.0)
+    het = m5.Spec(variant="none", sigma_g=12.0, sigma_a=168.0, sigma_k=0.09)
+    fit = m5.Fit(h.before(d), d, base)
+    g = {"gid": "X", "date": d, "home": "T1", "away": "ZZZ", "neutral": True}
+    fit.bm[fit.idx["T1"]] += 40.0                           # force a 40-point mismatch
+    a = m5.forecast_game(fit, base, None, g, 1)["p_home"]; b = m5.forecast_game(fit, het, None, g, 1)["p_home"]
+    assert 0.5 < b < a <= 1.0
+
+
+def test_calcheck_blocks_and_wilson():
+    from ncaab_machine.mm import calcheck as K
+    rng = np.random.default_rng(0)
+    p = rng.uniform(0.05, 0.95, 600); y = (rng.random(600) < p).astype(float)
+    r = K.chronological(p, y, [f"2026-11-{1 + i // 50:02d}" for i in range(600)])
+    assert r["all"]["slope_ci95"][0] < 1 < r["all"]["slope_ci95"][1] and len(r) == 3
+    assert abs(K.wilson_upper(0, 100) - 0.037) < 0.005
+
+
+def test_derived_pace_pit_and_flags():
+    from ncaab_machine.mm import derive as DV
+    h = synth(days=12)
+    d = h.dates()[6]
+    pace, info = DV.expected_pace(h, "T1", "T2", d)
+    assert 50 < pace < 90 and info["n_home"] >= 1
+    # PIT: corrupting games on/after d changes nothing
+    h2 = copy.deepcopy(h)
+    for g in h2.games:
+        if g["date"] >= d:
+            for t in g["box"]: g["box"][t]["fga"] += 30
+    assert DV.expected_pace(h2, "T1", "T2", d)[0] == pace
+    p0, i0 = DV.expected_pace(h, "T1", "UNSEEN", d)
+    assert any("PARTIAL_HISTORY_away_n0" in f for f in i0["flags"])
+    _, i1 = DV.expected_pace(h, "A", "B", "2026-10-01")
+    assert i1["flags"] == ["PACE_LEAGUE_FALLBACK"]
+
+
+def test_margin_from_p_is_monotone_antisymmetric():
+    from ncaab_machine.mm import derive as DV
+    m5 = mod("m5"); sp = m5.Spec(sigma_a=168.0, sigma_k=0.09)
+    a, b, c = (DV.margin_from_p(p, sp)[0] for p in (0.3, 0.5, 0.9))
+    assert a < b < c and abs(b) < 1e-6
+    assert abs(DV.margin_from_p(0.8, sp)[0] + DV.margin_from_p(0.2, sp)[0]) < 1e-6
+
+
+def test_partial_history_fallback_is_explicit():
+    m8 = mod("m8"); h = synth(days=12); store = D.Store(h, None)
+    g = h.on(h.dates()[2])[0]                       # teams have 2 earlier games at most
+    x, info = m8.features(store, g, "three_game_mean")
+    assert x is None and info["cold_start"] is True
+    x1, info1 = m8.features(store, g, "three_game_mean", min_games=1)
+    assert x1 is not None and info1["home"]["n_games"] < 3
+
+
+BANNED = [r"machine_validation", r"Momento-machine-v1", r"stryke-v1-dev", r"machine-stryke-v1", r"^\s*(from|import)\s+(machine|stryke|m5|m6|m7|m8|m5t|m8t)\b",
+          r"\b48(\.0)?\s*(min|\*|/)", r"MIN_CAP\s*=\s*44"]
+
+
+def test_no_nba_imports_paths_or_param_files():
+    import re
+    files = [p for m in ("m5", "m6", "m7", "m8") for p in (MACHINE / m).rglob("*") if p.is_file() and p.suffix in (".py", ".json") and "__pycache__" not in p.parts]
+    files += list((Path(__file__).resolve().parents[1] / "ncaab_machine" / "mm").glob("*.py"))
+    assert len(files) > 15
+    bad = []
+    for p in files:
+        for i, line in enumerate(p.read_text().splitlines(), 1):
+            code = line.split("#")[0]
+            for pat in BANNED:
+                if re.search(pat, code):
+                    bad.append(f"{p.name}:{i}: {pat}")
+    # the pattern list itself lives in tests (not scanned); provenance.py documents NBA origins only as prose
+    assert not bad, bad
+
+
+def test_artifacts_name_only_ncaab_inputs():
+    import json
+    for m in ("m5", "m6", "m7", "m8"):
+        txt = json.dumps(json.loads((MACHINE / m / "artifacts" / "spec.json").read_text()))
+        assert "stryke-v1" not in txt and "nba" not in txt.lower().replace("nba-", "x")
+
+
+def test_param_register_is_complete_and_borrowed_have_effect_notes():
+    from ncaab_machine.mm import provenance as PV
+    assert {v["status"] for v in PV.PARAMS.values()} <= {"FITTED", "BORROWED", "STRUCTURAL"}
+    for k, v in PV.PARAMS.items():
+        if v["status"] == "BORROWED":
+            assert "origin" in v, k
+    b = PV.training_block("2026-11-30", 800)
+    assert b["league"] == "NCAAB" and b["season"] == "2026-27" and b["nba_data_used"] is False and b["train_through"] == "2026-11-30"
+    # constants named in the register still exist in code
+    from ncaab_machine.mm import avail, derive
+    assert avail.K_MIN == 100.0 and derive.K_PACE == 5.0 and derive.LEAGUE_FALLBACK == 68.0
+    m8 = mod("m8"); assert m8.P_FLOOR == 0.005 and m8.MARGIN_COEF["dFG"] == 1.485

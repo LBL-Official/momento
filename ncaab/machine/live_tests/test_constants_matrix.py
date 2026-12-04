@@ -28,5 +28,5 @@ def test_matrix_honest_about_missing_providers():
     assert m["M2xL2"]["status"] == "NOT_RUNNABLE" and "no pregame model" in m["M2xL2"]["reason"]
     assert m["M1xL1"]["status"] == "CONTRACT_COMPATIBLE"
     m2 = MX.build(registered_models=("M1", "M2"), results={"cells": {}})
-    assert m2["M2xL1"]["status"] == "NOT_RUNNABLE" and "engine" in m2["M2xL1"]["reason"]      # L1 needs the M1 kernel inputs
+    assert m2["M2xL1"]["status"] == "CONTRACT_COMPATIBLE"      # L1 builds a moment-matched kernel for any M
     assert m2["M2xL2"]["status"] == "CONTRACT_COMPATIBLE"

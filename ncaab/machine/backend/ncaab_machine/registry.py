@@ -39,9 +39,9 @@ MODEL_IDS = tuple(f"M{i}" for i in range(1, 9))
 LIVE_IDS = tuple(f"L{i}" for i in range(1, 9))
 MACHINE_ROOT = Path(__file__).resolve().parents[2]          # ncaab/machine
 CLASSIFICATIONS = ("experimental", "retrospective_research")   # no college readiness gate yet: never "original_forecast"
-# Declared default pairings (NBA V1 §11): numbering alone proves nothing; these four have documented NBA pairings and are only
-# the STARTING candidates. A pairing is stored/evaluated only when its adapter also lists the model in `pairs_with`.
-DEFAULT_PAIRINGS = {("M1", "L1"), ("M2", "L2"), ("M3", "L3"), ("M4", "L4")}
+# Pairing table: all 64 M x L cells are candidates; numbering alone proves nothing (NBA V1 §11), so a cell is ACTIVE only when the adapter declares it,
+# and the matrix harness (matrix_run.py) can run every cell, declared or not, to measure it. A pairing is stored/evaluated only when its adapter also lists the model in `pairs_with`.
+DEFAULT_PAIRINGS = {(m, l) for m in MODEL_IDS for l in LIVE_IDS}   # all 64 cells are candidates (owner 2026-12-03); an adapter still declares `pairs_with`
 
 
 class NotEligible(Exception):

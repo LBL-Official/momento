@@ -31,7 +31,7 @@ class M1Model:
         cfg = {**SUP.DEFAULT, "n_sims": inputs.n_sims}
         g = SUP.Game(inputs.gid, inputs.home, inputs.away, inputs.tip, inputs.neutral, inputs.date_et, (inputs.availability or {}).get("venue_state"))
         try:
-            out, cs, rid = SUP.simulate_m1(sup, g, (self.loader or SUP.load_model)(), inputs.cutoff, inputs.now, cfg, None, inputs.n_sims)
+            out, cs, rid = SUP.simulate_m1(sup, g, (self.loader or SUP.load_model)(), inputs.cutoff, inputs.now, cfg, None, inputs.n_sims, seed=inputs.seed)
         except EST.EstimationError as e:
             raise NotEligible(str(e)) from None
         pts = out["points"]

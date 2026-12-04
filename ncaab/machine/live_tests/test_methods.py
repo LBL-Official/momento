@@ -149,11 +149,13 @@ def test_l6_lineup():
     weak_h = state(on_court={H: ("h6", "h5", "h4", "h3", "h6"), A: ("a1", "a2", "a3", "a4", "a5")})
     a = run("L6", snap(best, k))
     b = run("L6", snap(weak_h, k))
-    assert a.status == "DEGRADED" and "LINEUP_BETA_UNFITTED" in a.flags
+    assert a.status == "OK" and "LINEUP_BETA_UNFITTED" not in a.flags and a.extra["beta_status"].startswith("FITTED")   # the lineup coefficient is fitted (l6/fit.py)
     assert b.p_home < a.p_home
-    assert run("L6", snap(best)).error["kind"] == "NO_PLAYER_TABLE"
+    nf = run("L6", snap(best))
+    assert nf.status == "DEGRADED" and "LINEUP_NO_PLAYER_TABLE_FALLBACK_ZERO_LINEUP_EFFECT" in nf.flags and nf.p_home is not None
     unk = state(on_court={H: ("h1", "h2"), A: ("a1", "a2", "a3", "a4", "a5")})
-    assert run("L6", snap(unk, k)).error["kind"] == "LINEUP_UNKNOWN"
+    f_unk = run("L6", snap(unk, k))                                               # fill rule: unknown slots = rotation average, labelled, status DEGRADED
+    assert f_unk.status == "DEGRADED" and "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE" in f_unk.flags and f_unk.extra["filled_slots"] == 3
     trouble = state(on_court=best.on_court, player_fouls={"h1": 4})
     assert "FOUL_TROUBLE_ON_COURT" in run("L6", snap(trouble, k)).flags
 

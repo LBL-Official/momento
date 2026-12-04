@@ -253,10 +253,30 @@ def report(records: list[dict], include_private: bool = False) -> dict:
             blk[b] = {"comparison": compare(rows, b), **margin_total(rows, b)}
         if s == "sportsbook":
             blk["cover_at_forecast_line"] = cover(rows)
+        blk["quality"] = market_quality(records, s)
+        pm = [(r["bench_p"]["closing"], r["y"], r["date_et"]) for r in rows if "closing" in r["bench_p"]]
+        if pm:
+            pp, yy = np.array([x[0] for x in pm]), np.array([x[1] for x in pm])
+            blk["market_calibration_closing"] = {"n": len(pm), **forecaster_block(pp, yy), "calibration": calibration(pp, yy)}
         out["markets"][s] = blk
     if not any(v["games_with_any_snapshot"] for v in out["markets"].values()):
         out["markets_note"] = "no market snapshot attached to any scored game: comparisons are unavailable, not zero"
     return out
+
+
+def market_quality(records: list[dict], source: str) -> dict:
+    """Freshness and missing-quote counts for one market source over the scored games (spec: freshness and missing quotes shown beside every comparison)."""
+    n = len(records)
+    snaps = [((r.get("market") or {}).get(source) or {}) for r in records if r.get("outcome")]
+    ns = len(snaps)
+    miss = lambda k: sum(1 for x in snaps if not x.get(k))  # noqa: E731
+    age_f = [x["at_forecast"]["minutes_before_cutoff"] for x in snaps if x.get("at_forecast") and x["at_forecast"].get("minutes_before_cutoff") is not None]
+    age_c = [x["closing"]["minutes_before_tip"] for x in snaps if x.get("closing") and x["closing"].get("minutes_before_tip") is not None]
+    q = lambda xs, p: float(np.quantile(xs, p)) if xs else None  # noqa: E731
+    return {"scored_games": ns, "with_any_capture": sum(1 for x in snaps if x.get("n_captures")), "missing_opening": miss("opening"), "missing_at_forecast": miss("at_forecast"),
+            "missing_closing": miss("closing"), "closing_unavailable_reasons": {k: sum(1 for x in snaps if x.get("close_unavailable") == k) for k in sorted({x.get("close_unavailable") for x in snaps if x.get("close_unavailable")})},
+            "at_forecast_age_min": {"n": len(age_f), "median": q(age_f, 0.5), "p90": q(age_f, 0.9)}, "closing_age_min": {"n": len(age_c), "median": q(age_c, 0.5), "p90": q(age_c, 0.9)},
+            "opening_known_at_cutoff": sum(1 for x in snaps if (x.get("opening") or {}).get("known_at_cutoff"))}
 
 
 def _count(records, key):

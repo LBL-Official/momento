@@ -12,12 +12,12 @@ evidence (a replay or a mechanics test on a real contract). Every other cell is 
 from __future__ import annotations
 import json, pathlib
 
-PAIRS_WITH = {"L1": ("M1",), "L2": ("M1", "M2"), "L3": ("M1", "M3"), "L4": ("M1", "M4"), "L5": ("M1",), "L6": ("M1",), "L7": ("M1",), "L8": ("M1",)}
+PAIRS_WITH = {f"L{i}": tuple(f"M{j}" for j in range(1, 9)) for i in range(1, 9)}      # every cell is declared; its STATUS says what it demonstrates
 M_IDS = tuple(f"M{i}" for i in range(1, 9))
 L_IDS = tuple(f"L{i}" for i in range(1, 9))
-NEEDS = {"L1": {"engine"}, "L2": {"margin_mu", "total_mu"}, "L3": {"margin_mu", "total_mu"}, "L4": {"margin_mu", "total_mu"}, "L5": {"margin_mu", "total_mu"},
+NEEDS = {"L1": set(), "L2": {"margin_mu", "total_mu"}, "L3": {"margin_mu", "total_mu"}, "L4": {"margin_mu", "total_mu"}, "L5": {"margin_mu", "total_mu"},
          "L6": {"margin_mu", "total_mu"}, "L7": {"margin_mu", "total_mu"}, "L8": set()}
-M_PROVIDES = {"M1": {"margin_mu", "total_mu", "engine"}}                     # others: margin_mu + total_mu from the registered Forecast
+M_PROVIDES = {}      # every M reaches margin_mu / total_mu / pace through lcommon.derive when its Forecast lacks them
 DOCS = pathlib.Path(__file__).resolve().parents[1] / "docs" / "live"
 RESULTS = DOCS / "replay_results.json"
 
@@ -61,3 +61,12 @@ if __name__ == "__main__":
     from lcommon.interface import PROVIDERS      # noqa: F401
     reg = tuple(sys.argv[1].split(",")) if len(sys.argv) > 1 else ("M1",)
     print(render(build(reg)))
+
+
+def default_pairing_table(results: dict | None = None) -> dict:
+    """The default table the registry gets: cells declared to the registry (`active`) with their evidence status, and what is held back.
+    Active = PAIRS_WITH (applied via reg.allow_pairing in each lN/register.py). Status per cell from replay_results.json when present."""
+    cells = build(("M1", "M2", "M3", "M4"), results)
+    active = sorted(f"{m}x{l}" for l, ms in PAIRS_WITH.items() for m in ms)
+    return {"active": {k: {"status": cells[k]["status"], "reason": cells[k].get("reason")} for k in active},
+            "not_active": {k: v["status"] for k, v in cells.items() if k not in active}}

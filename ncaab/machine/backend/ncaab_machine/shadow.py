@@ -233,6 +233,15 @@ class ShadowCollector:
                    "margin": fc.margin or {}, "total": fc.total or {}, "uncertainty": fc.uncertainty, "not_modelled": fc.not_modelled,
                    "market": {s_: self.snapshots(g["gid"], s_, cutoff, tip) for s_ in SOURCES}, "frozen_at": now.isoformat(timespec="seconds")}
             _append(self.dir / "model_forecasts.jsonl", rec)
+            try:                                              # immutable, hash-chained copy of what was predicted (never overwritten)
+                from .prediction_store import PredictionStore
+                PredictionStore(self.dir.parent).save(
+                    gid=g["gid"], checkpoint="pregame", kind="pregame", model=g["model_id"], live=None, basis="receipt_time_recorded",
+                    snapshot_sha256=__import__("hashlib").sha256(json.dumps({k: rec[k] for k in ("gid", "model_id", "forecast_id", "cutoff", "received_at", "p_home")}, sort_keys=True).encode()).hexdigest(),
+                    payload={"p_home": rec["p_home"], "margin": rec["margin"], "total": rec["total"], "first_p_home": rec["first_p_home"], "n_forecasts_pre_tip": rec["n_forecasts_pre_tip"]},
+                    model_version=rec["model_version"], cutoff=rec["cutoff"], now=now)
+            except Exception as e:  # noqa: BLE001
+                self.integrity["prediction_store_errors"] = self.integrity.get("prediction_store_errors", 0) + 1
             n += 1
         return n
 
@@ -270,3 +279,40 @@ class ShadowCollector:
         """Joined (forecast, market, outcome) records for evaluation.py."""
         oc = self.outcomes()
         return [dict(f, outcome=oc.get(g)) for g, f in self.frozen().items()]
+
+
+def daily(data_dir: Path | None = None) -> dict:
+    """One daily shadow pass (what the launchd plist runs): ingest market snapshots, freeze every game whose tip passed, record outcomes, write the
+    day's report `<data>/shadow/daily/<UTC date>.json` (counts, market freshness, prediction-store verification). Idempotent; immutable by key."""
+    from . import evaluation as EV, supervisor as SUP
+    from .prediction_store import PredictionStore
+    sup, sh = SUP.build(data_dir=data_dir)
+    cyc = sh.cycle()
+    ps = PredictionStore(sh.dir.parent)
+    rep = EV.evaluate(sh)
+    day = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+    out = {"date": day, "cycle": cyc, "status": sh.status(), "prediction_store": ps.verify(), "eval_status": rep["status"], "scored_games": rep["population"]["with_outcome"],
+           "models_scored": {m: r["population"]["with_outcome"] for m, r in rep.get("models", {}).items()},
+           "market_quality": {s: v.get("quality") for s, v in rep.get("markets", {}).items()}}
+    d = sh.dir / "daily"
+    d.mkdir(exist_ok=True)
+    (d / f"{day}.json").write_text(json.dumps(out, indent=1, default=str))
+    return out
+
+
+def main(argv=None) -> int:
+    import argparse
+    ap = argparse.ArgumentParser(prog="ncaab_machine.shadow")
+    ap.add_argument("cmd", choices=["daily", "status"])
+    ap.add_argument("--data", default=None)
+    a = ap.parse_args(argv)
+    if a.cmd == "daily":
+        print(json.dumps(daily(Path(a.data) if a.data else None), default=str))
+    else:
+        from . import supervisor as SUP
+        print(json.dumps(SUP.build(data_dir=Path(a.data) if a.data else None)[1].status(), default=str, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

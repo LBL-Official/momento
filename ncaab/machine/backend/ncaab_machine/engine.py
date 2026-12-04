@@ -233,7 +233,7 @@ def simulate(table: ParamTable, rules: RulesEngine, start: StartState, seed: int
         per, clk = period[a], clock[a]
         off = offense[a]
         margin = sh[a] - sa[a]
-        ci = class_of(per, clk, np.abs(margin))
+        ci = table.classes(per, clk, fouls[a, 1 - off], np.where(off == 0, margin, -margin))        # base class for single-class tables (bit-identical to <= 1.1.0)
         pts = np.zeros(n, np.int64)
         term = np.full(n, -1, np.int64)
         live = np.arange(n)
@@ -257,7 +257,7 @@ def simulate(table: ParamTable, rules: RulesEngine, start: StartState, seed: int
                 and1 = np.zeros(live.size, bool)
                 and1[mf] = rr[mf, 3] < table.and1[o[mf]]
                 a1 = mf[and1[mf]]
-                ok = rr[a1, 4] < table.ftp[o[a1]]
+                ok = rr[a1, 4] < table.ftp_c[o[a1], cc[a1]]
                 pts[live[a1]] += ok
                 fouls[a[live[a1]], 1 - o[a1]] += 1                            # and-one: foul on the defence
                 xf = f[~made]
@@ -279,7 +279,7 @@ def simulate(table: ParamTable, rules: RulesEngine, start: StartState, seed: int
             if tm.size:
                 dfouls = fouls[a[live[tm]], 1 - o[tm]] + 1
                 kinds = np.array([TRIP_KINDS.index(rules.trip_kind(int(x))) for x in dfouls], np.int64)
-                p = table.ftp[o[tm]]
+                p = table.ftp_c[o[tm], cc[tm]]
                 mk = np.zeros(tm.size, np.int64)
                 fta = np.zeros(tm.size, np.int64)
                 sh_k = kinds == 0                                             # shooting foul: 2 FTs (+3rd on a three-shot trip)
@@ -315,7 +315,7 @@ def simulate(table: ParamTable, rules: RulesEngine, start: StartState, seed: int
         fouls[a[cf], 1 - off[cf]] += 1
         acc.common_fouls += np.bincount(off[cf], minlength=2)
         # --- duration and clock (bounded by the rules engine's shot clock through the table's knots)
-        d = table.duration(term, rows[:, W - 3]) * dscale[a]
+        d = table.duration(term, rows[:, W - 3], ci) * dscale[a]
         buzz = d >= clk
         diag["buzzer"] += int(buzz.sum())
         d = np.where(buzz, clk, d)

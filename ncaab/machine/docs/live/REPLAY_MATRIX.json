@@ -1,0 +1,2558 @@
+{
+ "cells": {
+  "M1xL1": {
+   "deadline": {
+    "adapter_start_p95_s": 25.27508183717727,
+    "max_s": 2.2922642499906942,
+    "on_time_share": 1.0,
+    "p50_s": 0.39401862502563745,
+    "p95_s": 0.9457996962912147,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [
+    "M1 coefficients (the paired model's own kernel)"
+   ],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.21540317391049657,
+     -0.01748089594370258
+    ],
+    "dlogloss_vs_own_pregame": -0.1295671663824855,
+    "logloss": 0.3537002587127347,
+    "logloss_pregame_of_this_M": 0.48326742509522
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M1xL2": {
+   "deadline": {
+    "adapter_start_p95_s": 0.07863618135452267,
+    "max_s": 0.4764656249899417,
+    "on_time_share": 1.0,
+    "p50_s": 0.09448325002449565,
+    "p95_s": 0.18893338760244657,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.21810408394776776,
+     -0.040877847175552
+    ],
+    "dlogloss_vs_own_pregame": -0.13468325587663618,
+    "logloss": 0.348584169218584,
+    "logloss_pregame_of_this_M": 0.48326742509522
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M1xL3": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01898896694183349,
+    "max_s": 0.000956667005084455,
+    "on_time_share": 1.0,
+    "p50_s": 0.0001178339880425483,
+    "p95_s": 0.00030676269379910077,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.21776811539194701,
+     -0.03989247055516235
+    ],
+    "dlogloss_vs_own_pregame": -0.133836021019824,
+    "logloss": 0.34943140407539613,
+    "logloss_pregame_of_this_M": 0.48326742509522
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M1xL4": {
+   "deadline": {
+    "adapter_start_p95_s": 0.014001667499542231,
+    "max_s": 0.21138437499757856,
+    "on_time_share": 1.0,
+    "p50_s": 0.03072158299619332,
+    "p95_s": 0.04897307519859168,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.21507299316225797,
+     -0.035566961162119264
+    ],
+    "dlogloss_vs_own_pregame": -0.13100999613199607,
+    "logloss": 0.3522574289632241,
+    "logloss_pregame_of_this_M": 0.48326742509522
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M1xL5": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01462142467498779,
+    "max_s": 0.0018014170054811984,
+    "on_time_share": 1.0,
+    "p50_s": 0.000200542010134086,
+    "p95_s": 0.00048773761664051564,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "market_informed_share": 0.174496644295302,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.21541318838440354,
+     -0.0463527395137126
+    ],
+    "dlogloss_vs_own_pregame": -0.14171318046022374,
+    "logloss": 0.3415542446349964,
+    "logloss_pregame_of_this_M": 0.48326742509522
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "BASKETBALL_ONLY_PASSTHROUGH": 329,
+    "CONSTANTS_PROVISIONAL": 78,
+    "DQ_UNVALUED": 5,
+    "MARKET_INFORMED": 78,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M1xL6": {
+   "deadline": {
+    "adapter_start_p95_s": 0.0122780442237854,
+    "max_s": 0.002094584022415802,
+    "on_time_share": 1.0,
+    "p50_s": 0.0007321659941226244,
+    "p95_s": 0.0013616204087156802,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.3378076062639821,
+   "derived_inputs": [],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.21977134636269285,
+     -0.04204183726818405
+    ],
+    "dlogloss_vs_own_pregame": -0.1352298161280599,
+    "logloss": 0.3480376089671603,
+    "logloss_pregame_of_this_M": 0.48326742509522
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "FOUL_TROUBLE_ON_COURT": 34,
+    "LINEUP_NO_PLAYER_TABLE_FALLBACK_ZERO_LINEUP_EFFECT": 26,
+    "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE": 125,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M1xL7": {
+   "deadline": {
+    "adapter_start_p95_s": 0.014286649227142333,
+    "max_s": 0.1452620000054594,
+    "on_time_share": 1.0,
+    "p50_s": 0.0408000840106979,
+    "p95_s": 0.07900675010459961,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.16778523489932887,
+   "derived_inputs": [],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2162813650518422,
+     -0.04543912919115077
+    ],
+    "dlogloss_vs_own_pregame": -0.1332336938013769,
+    "logloss": 0.35003373129384324,
+    "logloss_pregame_of_this_M": 0.48326742509522
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "PRIOR_ONLY": 75,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M1xL8": {
+   "deadline": {
+    "adapter_start_p95_s": 0.014104735851287839,
+    "max_s": 0.005253916024230421,
+    "on_time_share": 1.0,
+    "p50_s": 0.00027266700635664165,
+    "p95_s": 0.00120179129007738,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.14836210812674586,
+     0.0837074738521399
+    ],
+    "dlogloss_vs_own_pregame": -0.04889701106227421,
+    "logloss": 0.434370414032946,
+    "logloss_pregame_of_this_M": 0.48326742509522
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 407,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M2xL1": {
+   "deadline": {
+    "adapter_start_p95_s": 14.466228723525994,
+    "max_s": 1.0728779579803813,
+    "on_time_share": 1.0,
+    "p50_s": 0.3389427915099077,
+    "p95_s": 0.846033081090718,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 450,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [
+    "league-average kernel moment-matched to the paired model's margin/total/pace"
+   ],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.31701791008171776,
+     -0.06920448684591123
+    ],
+    "dlogloss_vs_own_pregame": -0.1977463022147718,
+    "logloss": 0.3452217936413256,
+    "logloss_pregame_of_this_M": 0.5429680958560975
+   },
+   "served": 450,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 410,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M2xL2": {
+   "deadline": {
+    "adapter_start_p95_s": 0.04376431703567503,
+    "max_s": 0.6883221660100389,
+    "on_time_share": 1.0,
+    "p50_s": 0.09767356250085868,
+    "p95_s": 0.20768620014423483,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 450,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3152373829082822,
+     -0.09391052964394561
+    ],
+    "dlogloss_vs_own_pregame": -0.2032681814103244,
+    "logloss": 0.33969991444577297,
+    "logloss_pregame_of_this_M": 0.5429680958560975
+   },
+   "served": 450,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 410,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M2xL3": {
+   "deadline": {
+    "adapter_start_p95_s": 0.02283470630645748,
+    "max_s": 0.0013354169786907732,
+    "on_time_share": 1.0,
+    "p50_s": 0.00014352098514791578,
+    "p95_s": 0.0003408252989174797,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 450,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.31537068430766896,
+     -0.09586953544395904
+    ],
+    "dlogloss_vs_own_pregame": -0.20391438863587436,
+    "logloss": 0.33905370722022304,
+    "logloss_pregame_of_this_M": 0.5429680958560975
+   },
+   "served": 450,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 410,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M2xL4": {
+   "deadline": {
+    "adapter_start_p95_s": 0.017262184619903562,
+    "max_s": 0.12829887500265613,
+    "on_time_share": 1.0,
+    "p50_s": 0.034578334001707844,
+    "p95_s": 0.05102983505203154,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 450,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3129149436022325,
+     -0.0939395819513032
+    ],
+    "dlogloss_vs_own_pregame": -0.20193249185935855,
+    "logloss": 0.3410356039967389,
+    "logloss_pregame_of_this_M": 0.5429680958560975
+   },
+   "served": 450,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 410,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M2xL5": {
+   "deadline": {
+    "adapter_start_p95_s": 0.016212666034698477,
+    "max_s": 0.0022202919935807586,
+    "on_time_share": 1.0,
+    "p50_s": 0.0002024374989559874,
+    "p95_s": 0.0005811975526739841,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 450,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "market_informed_share": 0.12666666666666668,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3143840541153443,
+     -0.09074214847280543
+    ],
+    "dlogloss_vs_own_pregame": -0.20255832594933187,
+    "logloss": 0.3404097699067655,
+    "logloss_pregame_of_this_M": 0.5429680958560975
+   },
+   "served": 450,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 410,
+    "BASKETBALL_ONLY_PASSTHROUGH": 353,
+    "CONSTANTS_PROVISIONAL": 57,
+    "DQ_UNVALUED": 7,
+    "MARKET_INFORMED": 57,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M2xL6": {
+   "deadline": {
+    "adapter_start_p95_s": 0.011772990226745605,
+    "max_s": 0.0027532079839147627,
+    "on_time_share": 1.0,
+    "p50_s": 0.0007091045117704198,
+    "p95_s": 0.0013585225504357367,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 450,
+   "degraded_share": 0.33555555555555555,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3168976637800118,
+     -0.09590941887198873
+    ],
+    "dlogloss_vs_own_pregame": -0.20490710579945695,
+    "logloss": 0.3380609900566405,
+    "logloss_pregame_of_this_M": 0.5429680958560975
+   },
+   "served": 450,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 410,
+    "DQ_UNVALUED": 7,
+    "FOUL_TROUBLE_ON_COURT": 32,
+    "LINEUP_NO_PLAYER_TABLE_FALLBACK_ZERO_LINEUP_EFFECT": 40,
+    "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE": 111,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M2xL7": {
+   "deadline": {
+    "adapter_start_p95_s": 0.015074634552001948,
+    "max_s": 0.40127104200655594,
+    "on_time_share": 1.0,
+    "p50_s": 0.04312027100240812,
+    "p95_s": 0.0881716348900226,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 450,
+   "degraded_share": 0.16666666666666666,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3108718045219309,
+     -0.10976668701530602
+    ],
+    "dlogloss_vs_own_pregame": -0.20569696204179827,
+    "logloss": 0.3372711338142992,
+    "logloss_pregame_of_this_M": 0.5429680958560975
+   },
+   "served": 450,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 410,
+    "DQ_UNVALUED": 7,
+    "PRIOR_ONLY": 75,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M2xL8": {
+   "deadline": {
+    "adapter_start_p95_s": 0.015057718753814698,
+    "max_s": 0.00735958301811479,
+    "on_time_share": 1.0,
+    "p50_s": 0.00028464599745348096,
+    "p95_s": 0.0011103936078143293,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 450,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.25233887586732123,
+     0.0024297956432171013
+    ],
+    "dlogloss_vs_own_pregame": -0.13763343527323638,
+    "logloss": 0.40533466058286105,
+    "logloss_pregame_of_this_M": 0.5429680958560975
+   },
+   "served": 450,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 410,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M3xL1": {
+   "deadline": {
+    "adapter_start_p95_s": 12.248727846145627,
+    "max_s": 2.1417190420033876,
+    "on_time_share": 1.0,
+    "p50_s": 0.4049333330040099,
+    "p95_s": 0.9662274308037011,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [
+    "league-average kernel moment-matched to the paired model's margin/total/pace"
+   ],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.35018891437811966,
+     -0.19961709493449337
+    ],
+    "dlogloss_vs_own_pregame": -0.2747316525294673,
+    "logloss": 0.2996691670934921,
+    "logloss_pregame_of_this_M": 0.5744008196229595
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 8,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M3xL2": {
+   "deadline": {
+    "adapter_start_p95_s": 0.023087489604949947,
+    "max_s": 0.5220693330047652,
+    "on_time_share": 1.0,
+    "p50_s": 0.09734102048969362,
+    "p95_s": 0.20624887949670653,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.340578920979304,
+     -0.2042148545976034
+    ],
+    "dlogloss_vs_own_pregame": -0.2717268029315382,
+    "logloss": 0.30267401669142113,
+    "logloss_pregame_of_this_M": 0.5744008196229595
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 8,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M3xL3": {
+   "deadline": {
+    "adapter_start_p95_s": 0.02886959314346313,
+    "max_s": 0.002111917012371123,
+    "on_time_share": 1.0,
+    "p50_s": 0.00012637500185519457,
+    "p95_s": 0.0003414898077608086,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.34034468714277255,
+     -0.2032128558795956
+    ],
+    "dlogloss_vs_own_pregame": -0.2709904785661905,
+    "logloss": 0.3034103410567689,
+    "logloss_pregame_of_this_M": 0.5744008196229595
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 8,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M3xL4": {
+   "deadline": {
+    "adapter_start_p95_s": 0.017991948127746578,
+    "max_s": 0.21825604100013152,
+    "on_time_share": 1.0,
+    "p50_s": 0.03100870801426936,
+    "p95_s": 0.05148457951145246,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.33818498818276,
+     -0.19943624101539764
+    ],
+    "dlogloss_vs_own_pregame": -0.2698036842146493,
+    "logloss": 0.3045971354083101,
+    "logloss_pregame_of_this_M": 0.5744008196229595
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 8,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M3xL5": {
+   "deadline": {
+    "adapter_start_p95_s": 0.0198497414588928,
+    "max_s": 0.002061458013486117,
+    "on_time_share": 1.0,
+    "p50_s": 0.00016904198855627328,
+    "p95_s": 0.00043384771706769245,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "market_informed_share": 0.0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.34034468714277255,
+     -0.2032128558795956
+    ],
+    "dlogloss_vs_own_pregame": -0.2709904785661905,
+    "logloss": 0.3034103410567689,
+    "logloss_pregame_of_this_M": 0.5744008196229595
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "BASKETBALL_ONLY_PASSTHROUGH": 414,
+    "DQ_UNVALUED": 8,
+    "POSS_LOG_INCOMPLETE_NO_PACE_UPDATE": 1,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M3xL6": {
+   "deadline": {
+    "adapter_start_p95_s": 0.011494910717010498,
+    "max_s": 0.0021603750064969063,
+    "on_time_share": 1.0,
+    "p50_s": 0.0007072705047903582,
+    "p95_s": 0.0013332806993275876,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.33480176211453744,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3423540365291952,
+     -0.20429790257067687
+    ],
+    "dlogloss_vs_own_pregame": -0.2715577520313352,
+    "logloss": 0.30284306759162416,
+    "logloss_pregame_of_this_M": 0.5744008196229595
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 8,
+    "FOUL_TROUBLE_ON_COURT": 32,
+    "LINEUP_NO_PLAYER_TABLE_FALLBACK_ZERO_LINEUP_EFFECT": 40,
+    "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE": 112,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M3xL7": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01599503755569458,
+    "max_s": 0.27284654101822525,
+    "on_time_share": 1.0,
+    "p50_s": 0.04348893748829141,
+    "p95_s": 0.07997098805935819,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.16519823788546256,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3214705183516143,
+     -0.20206218744120094
+    ],
+    "dlogloss_vs_own_pregame": -0.2596004301482485,
+    "logloss": 0.31480038947471095,
+    "logloss_pregame_of_this_M": 0.5744008196229595
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 8,
+    "PRIOR_ONLY": 75,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M3xL8": {
+   "deadline": {
+    "adapter_start_p95_s": 0.021402478218078613,
+    "max_s": 0.003934792010113597,
+    "on_time_share": 1.0,
+    "p50_s": 0.00026533351046964526,
+    "p95_s": 0.001429981243563816,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2859971686409796,
+     -0.09022246423939412
+    ],
+    "dlogloss_vs_own_pregame": -0.184863623695372,
+    "logloss": 0.3895371959275874,
+    "logloss_pregame_of_this_M": 0.5744008196229595
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 414,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M4xL1": {
+   "deadline": {
+    "adapter_start_p95_s": 6.612540853023519,
+    "max_s": 1.8967487909831107,
+    "on_time_share": 1.0,
+    "p50_s": 0.38497368749813177,
+    "p95_s": 0.9622581936637289,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [
+    "league-average kernel moment-matched to the paired model's margin/total/pace"
+   ],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.261474441965806,
+     -0.022853603970453818
+    ],
+    "dlogloss_vs_own_pregame": -0.14633772847593116,
+    "logloss": 0.3590677540989722,
+    "logloss_pregame_of_this_M": 0.5054054825749034
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M4xL2": {
+   "deadline": {
+    "adapter_start_p95_s": 0.029163169860839826,
+    "max_s": 0.3519243330229074,
+    "on_time_share": 1.0,
+    "p50_s": 0.09893777049728669,
+    "p95_s": 0.20377186690311644,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2577206093747842,
+     -0.036692541968809674
+    ],
+    "dlogloss_vs_own_pregame": -0.15213200689614914,
+    "logloss": 0.35327347567875417,
+    "logloss_pregame_of_this_M": 0.5054054825749034
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M4xL3": {
+   "deadline": {
+    "adapter_start_p95_s": 0.024959993362426727,
+    "max_s": 0.0008410419977735728,
+    "on_time_share": 1.0,
+    "p50_s": 0.00013845849025528878,
+    "p95_s": 0.0003465625981334595,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.25780597979195835,
+     -0.03617789334382947
+    ],
+    "dlogloss_vs_own_pregame": -0.15280838761565738,
+    "logloss": 0.35259709495924596,
+    "logloss_pregame_of_this_M": 0.5054054825749034
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M4xL4": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01624162197113037,
+    "max_s": 0.12369566698907875,
+    "on_time_share": 1.0,
+    "p50_s": 0.031887271004961804,
+    "p95_s": 0.049912747247435614,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.257796456887224,
+     -0.03724767501108921
+    ],
+    "dlogloss_vs_own_pregame": -0.15089297598644322,
+    "logloss": 0.35451250658846006,
+    "logloss_pregame_of_this_M": 0.5054054825749034
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M4xL5": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01698871850967407,
+    "max_s": 0.0019966670079156756,
+    "on_time_share": 1.0,
+    "p50_s": 0.00020029149891342968,
+    "p95_s": 0.0005329186533344906,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "market_informed_share": 0.17180616740088106,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2688801005649109,
+     -0.04608179912656691
+    ],
+    "dlogloss_vs_own_pregame": -0.16157716651239482,
+    "logloss": 0.34382831606250847,
+    "logloss_pregame_of_this_M": 0.5054054825749034
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "BASKETBALL_ONLY_PASSTHROUGH": 336,
+    "CONSTANTS_PROVISIONAL": 78,
+    "DQ_UNVALUED": 5,
+    "MARKET_INFORMED": 78,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M4xL6": {
+   "deadline": {
+    "adapter_start_p95_s": 0.011612248420715331,
+    "max_s": 0.0017245830094907433,
+    "on_time_share": 1.0,
+    "p50_s": 0.0006989370012888685,
+    "p95_s": 0.0012464937433833254,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.32599118942731276,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.26205094520149047,
+     -0.038640004891315735
+    ],
+    "dlogloss_vs_own_pregame": -0.15447798293734197,
+    "logloss": 0.35092749963756137,
+    "logloss_pregame_of_this_M": 0.5054054825749034
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 5,
+    "FOUL_TROUBLE_ON_COURT": 35,
+    "LINEUP_NO_PLAYER_TABLE_FALLBACK_ZERO_LINEUP_EFFECT": 33,
+    "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE": 115,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M4xL7": {
+   "deadline": {
+    "adapter_start_p95_s": 0.013280701637268064,
+    "max_s": 0.17804245799197815,
+    "on_time_share": 1.0,
+    "p50_s": 0.042836333508603275,
+    "p95_s": 0.08023336250480496,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.16740088105726872,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.24917555333564015,
+     -0.03989592648261702
+    ],
+    "dlogloss_vs_own_pregame": -0.14811207861546963,
+    "logloss": 0.35729340395943365,
+    "logloss_pregame_of_this_M": 0.5054054825749034
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 414,
+    "DQ_UNVALUED": 5,
+    "PRIOR_ONLY": 76,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M4xL8": {
+   "deadline": {
+    "adapter_start_p95_s": 0.014895510673522936,
+    "max_s": 0.005338416987797245,
+    "on_time_share": 1.0,
+    "p50_s": 0.0003254999901400879,
+    "p95_s": 0.001046762496116571,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 454,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.1747948445959986,
+     0.06592354795957048
+    ],
+    "dlogloss_vs_own_pregame": -0.06234359439829755,
+    "logloss": 0.4430618881766058,
+    "logloss_pregame_of_this_M": 0.5054054825749034
+   },
+   "served": 454,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 414,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M5xL1": {
+   "deadline": {
+    "adapter_start_p95_s": 2.4142369866370905,
+    "max_s": 1.6424525839975104,
+    "on_time_share": 1.0,
+    "p50_s": 0.3939777499763295,
+    "p95_s": 0.9792565375042611,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [
+    "league-average kernel moment-matched to the paired model's margin/total/pace"
+   ],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2549499369470344,
+     -0.01963929617029638
+    ],
+    "dlogloss_vs_own_pregame": -0.14616189828082168,
+    "logloss": 0.34659965386661734,
+    "logloss_pregame_of_this_M": 0.49276155214743905
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M5xL2": {
+   "deadline": {
+    "adapter_start_p95_s": 0.025266921520233132,
+    "max_s": 0.44167583298985846,
+    "on_time_share": 1.0,
+    "p50_s": 0.09671149999485351,
+    "p95_s": 0.20708994209999218,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2565310497864841,
+     -0.03641032812675792
+    ],
+    "dlogloss_vs_own_pregame": -0.15140122194765024,
+    "logloss": 0.34136033019978873,
+    "logloss_pregame_of_this_M": 0.49276155214743905
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M5xL3": {
+   "deadline": {
+    "adapter_start_p95_s": 0.020964062213897697,
+    "max_s": 0.0006189169944263995,
+    "on_time_share": 1.0,
+    "p50_s": 0.00012674997560679913,
+    "p95_s": 0.0003108704840997234,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2578965109228941,
+     -0.0378478895077486
+    ],
+    "dlogloss_vs_own_pregame": -0.1517931582294309,
+    "logloss": 0.34096839391800815,
+    "logloss_pregame_of_this_M": 0.49276155214743905
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M5xL4": {
+   "deadline": {
+    "adapter_start_p95_s": 0.013814926147460934,
+    "max_s": 0.07716025001718663,
+    "on_time_share": 1.0,
+    "p50_s": 0.031124875007662922,
+    "p95_s": 0.04659322929801419,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2552683703147458,
+     -0.033649576432888066
+    ],
+    "dlogloss_vs_own_pregame": -0.1502828557116784,
+    "logloss": 0.3424786964357606,
+    "logloss_pregame_of_this_M": 0.49276155214743905
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M5xL5": {
+   "deadline": {
+    "adapter_start_p95_s": 0.017930495738983136,
+    "max_s": 0.005307790997903794,
+    "on_time_share": 1.0,
+    "p50_s": 0.00020520799444057047,
+    "p95_s": 0.0006607874965993688,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "market_informed_share": 0.174496644295302,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.2645142114981798,
+     -0.05771045766826037
+    ],
+    "dlogloss_vs_own_pregame": -0.15989714640709693,
+    "logloss": 0.3328644057403421,
+    "logloss_pregame_of_this_M": 0.49276155214743905
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "BASKETBALL_ONLY_PASSTHROUGH": 329,
+    "CONSTANTS_PROVISIONAL": 78,
+    "DQ_UNVALUED": 5,
+    "MARKET_INFORMED": 78,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M5xL6": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01246880292892456,
+    "max_s": 0.0026310409884899855,
+    "on_time_share": 1.0,
+    "p50_s": 0.0007414589927066118,
+    "p95_s": 0.0012690080038737506,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.3378076062639821,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.25971891193347263,
+     -0.03765111062217735
+    ],
+    "dlogloss_vs_own_pregame": -0.15372192814792415,
+    "logloss": 0.33903962399951487,
+    "logloss_pregame_of_this_M": 0.49276155214743905
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "FOUL_TROUBLE_ON_COURT": 34,
+    "LINEUP_NO_PLAYER_TABLE_FALLBACK_ZERO_LINEUP_EFFECT": 26,
+    "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE": 125,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M5xL7": {
+   "deadline": {
+    "adapter_start_p95_s": 0.014552009105682363,
+    "max_s": 0.24295487499330193,
+    "on_time_share": 1.0,
+    "p50_s": 0.042115624994039536,
+    "p95_s": 0.08156906250223979,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.16778523489932887,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.24848920701534552,
+     -0.04359911633932871
+    ],
+    "dlogloss_vs_own_pregame": -0.1474323366429168,
+    "logloss": 0.34532921550452217,
+    "logloss_pregame_of_this_M": 0.49276155214743905
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 407,
+    "DQ_UNVALUED": 5,
+    "PRIOR_ONLY": 75,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M5xL8": {
+   "deadline": {
+    "adapter_start_p95_s": 0.015744483470916747,
+    "max_s": 0.006718290998833254,
+    "on_time_share": 1.0,
+    "p50_s": 0.00029879200155846775,
+    "p95_s": 0.001143287477316334,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 447,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.18601863948675088,
+     0.09975346593385814
+    ],
+    "dlogloss_vs_own_pregame": -0.05839113811449306,
+    "logloss": 0.434370414032946,
+    "logloss_pregame_of_this_M": 0.49276155214743905
+   },
+   "served": 447,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 407,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M6xL1": {
+   "deadline": {
+    "adapter_start_p95_s": 1.6896795511245724,
+    "max_s": 1.7420842919964343,
+    "on_time_share": 1.0,
+    "p50_s": 0.39288033300545067,
+    "p95_s": 0.9135522332100663,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [
+    "league-average kernel moment-matched to the paired model's margin/total/pace"
+   ],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3334819825911414,
+     -0.11035321751959214
+    ],
+    "dlogloss_vs_own_pregame": -0.2253912939805195,
+    "logloss": 0.43170356332047843,
+    "logloss_pregame_of_this_M": 0.6570948573009978
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M6xL2": {
+   "deadline": {
+    "adapter_start_p95_s": 0.022196590900421136,
+    "max_s": 0.40664108298369683,
+    "on_time_share": 1.0,
+    "p50_s": 0.09701970798778348,
+    "p95_s": 0.20361571639659812,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3462976747861387,
+     -0.13814201972498805
+    ],
+    "dlogloss_vs_own_pregame": -0.245630210103988,
+    "logloss": 0.41146464719701004,
+    "logloss_pregame_of_this_M": 0.6570948573009978
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M6xL3": {
+   "deadline": {
+    "adapter_start_p95_s": 0.026740527153015125,
+    "max_s": 0.0017740829789545387,
+    "on_time_share": 1.0,
+    "p50_s": 0.00014037499204277992,
+    "p95_s": 0.00034347500186413514,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.345694241896696,
+     -0.1396987219821127
+    ],
+    "dlogloss_vs_own_pregame": -0.24588958777147008,
+    "logloss": 0.41120526952952785,
+    "logloss_pregame_of_this_M": 0.6570948573009978
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M6xL4": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01821944713592527,
+    "max_s": 0.13905425000120886,
+    "on_time_share": 1.0,
+    "p50_s": 0.031557290989439934,
+    "p95_s": 0.050063499598763876,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3455641177955793,
+     -0.13421381459128917
+    ],
+    "dlogloss_vs_own_pregame": -0.24375148532293364,
+    "logloss": 0.41334337197806437,
+    "logloss_pregame_of_this_M": 0.6570948573009978
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M6xL5": {
+   "deadline": {
+    "adapter_start_p95_s": 0.013911640644073476,
+    "max_s": 0.0023731669934932142,
+    "on_time_share": 1.0,
+    "p50_s": 0.00019254200742579997,
+    "p95_s": 0.0006555913947522633,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "market_informed_share": 0.17218543046357615,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.37804113051830457,
+     -0.16110662727311406
+    ],
+    "dlogloss_vs_own_pregame": -0.273548900313094,
+    "logloss": 0.38354595698790395,
+    "logloss_pregame_of_this_M": 0.6570948573009978
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "BASKETBALL_ONLY_PASSTHROUGH": 335,
+    "CONSTANTS_PROVISIONAL": 78,
+    "DQ_UNVALUED": 7,
+    "MARKET_INFORMED": 78,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M6xL6": {
+   "deadline": {
+    "adapter_start_p95_s": 0.014647591114044184,
+    "max_s": 0.007372791005764157,
+    "on_time_share": 1.0,
+    "p50_s": 0.0007188750023487955,
+    "p95_s": 0.002420649788109585,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.2869757174392936,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3477568118582792,
+     -0.13932257391600178
+    ],
+    "dlogloss_vs_own_pregame": -0.24636266054211753,
+    "logloss": 0.41073219675888045,
+    "logloss_pregame_of_this_M": 0.6570948573009978
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "FOUL_TROUBLE_ON_COURT": 39,
+    "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE": 130,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M6xL7": {
+   "deadline": {
+    "adapter_start_p95_s": 0.013724648952484122,
+    "max_s": 0.2645099170040339,
+    "on_time_share": 1.0,
+    "p50_s": 0.041741207998711616,
+    "p95_s": 0.07736553319846279,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.16556291390728478,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3504341891047322,
+     -0.16073957924869284
+    ],
+    "dlogloss_vs_own_pregame": -0.2541938608913638,
+    "logloss": 0.40290099640963417,
+    "logloss_pregame_of_this_M": 0.6570948573009978
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "PRIOR_ONLY": 75,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M6xL8": {
+   "deadline": {
+    "adapter_start_p95_s": 0.02349988222122191,
+    "max_s": 0.003712125006131828,
+    "on_time_share": 1.0,
+    "p50_s": 0.00024175000726245344,
+    "p95_s": 0.0008061835949774824,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.334254619166752,
+     -0.07723342975514072
+    ],
+    "dlogloss_vs_own_pregame": -0.20573563260521935,
+    "logloss": 0.4513592246957786,
+    "logloss_pregame_of_this_M": 0.6570948573009978
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 413,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M7xL1": {
+   "deadline": {
+    "adapter_start_p95_s": 1.6731903791427611,
+    "max_s": 1.4055593750090338,
+    "on_time_share": 1.0,
+    "p50_s": 0.3995556249865331,
+    "p95_s": 0.9391633749939498,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [
+    "league-average kernel moment-matched to the paired model's margin/total/pace"
+   ],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3764509782329945,
+     -0.16579287896286085
+    ],
+    "dlogloss_vs_own_pregame": -0.27206651381972863,
+    "logloss": 0.4561900698308616,
+    "logloss_pregame_of_this_M": 0.7282565836505902
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M7xL2": {
+   "deadline": {
+    "adapter_start_p95_s": 0.02632009983062744,
+    "max_s": 0.414695584011497,
+    "on_time_share": 1.0,
+    "p50_s": 0.09818583400920033,
+    "p95_s": 0.19655716659617609,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3931990440738498,
+     -0.19732726647469667
+    ],
+    "dlogloss_vs_own_pregame": -0.29399469668950196,
+    "logloss": 0.4342618869610883,
+    "logloss_pregame_of_this_M": 0.7282565836505902
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M7xL3": {
+   "deadline": {
+    "adapter_start_p95_s": 0.019949805736541742,
+    "max_s": 0.0009364589932374656,
+    "on_time_share": 1.0,
+    "p50_s": 0.0001332079991698265,
+    "p95_s": 0.0003301750111859291,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3956178791602513,
+     -0.2021275694749671
+    ],
+    "dlogloss_vs_own_pregame": -0.29583744587364896,
+    "logloss": 0.43241913777694124,
+    "logloss_pregame_of_this_M": 0.7282565836505902
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M7xL4": {
+   "deadline": {
+    "adapter_start_p95_s": 0.013926863670349118,
+    "max_s": 0.11398741698940285,
+    "on_time_share": 1.0,
+    "p50_s": 0.032340832985937595,
+    "p95_s": 0.0448752581840381,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3933372754456013,
+     -0.1978804108554934
+    ],
+    "dlogloss_vs_own_pregame": -0.29361912772637716,
+    "logloss": 0.434637455924213,
+    "logloss_pregame_of_this_M": 0.7282565836505902
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M7xL5": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01584894657135009,
+    "max_s": 0.001789791975170374,
+    "on_time_share": 1.0,
+    "p50_s": 0.00020062501425854862,
+    "p95_s": 0.0007549577800091351,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "market_informed_share": 0.17218543046357615,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.4666886551993873,
+     -0.22009005645414983
+    ],
+    "dlogloss_vs_own_pregame": -0.3323198152598997,
+    "logloss": 0.39593676839069053,
+    "logloss_pregame_of_this_M": 0.7282565836505902
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "BASKETBALL_ONLY_PASSTHROUGH": 335,
+    "CONSTANTS_PROVISIONAL": 78,
+    "DQ_UNVALUED": 7,
+    "MARKET_INFORMED": 78,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M7xL6": {
+   "deadline": {
+    "adapter_start_p95_s": 0.013954269886016845,
+    "max_s": 0.007599875010782853,
+    "on_time_share": 1.0,
+    "p50_s": 0.0008380000072065741,
+    "p95_s": 0.0024874581955373273,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.2869757174392936,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.39495333894826457,
+     -0.19887382549013213
+    ],
+    "dlogloss_vs_own_pregame": -0.2959816072666973,
+    "logloss": 0.43227497638389284,
+    "logloss_pregame_of_this_M": 0.7282565836505902
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "FOUL_TROUBLE_ON_COURT": 39,
+    "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE": 130,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M7xL7": {
+   "deadline": {
+    "adapter_start_p95_s": 0.012866532802581784,
+    "max_s": 0.10121308400994167,
+    "on_time_share": 1.0,
+    "p50_s": 0.04182474999106489,
+    "p95_s": 0.07757286677951925,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.16556291390728478,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3936599949064914,
+     -0.20334177741739595
+    ],
+    "dlogloss_vs_own_pregame": -0.29773467683738164,
+    "logloss": 0.43052190681320857,
+    "logloss_pregame_of_this_M": 0.7282565836505902
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "PRIOR_ONLY": 75,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M7xL8": {
+   "deadline": {
+    "adapter_start_p95_s": 0.013012754917144773,
+    "max_s": 0.003285749990027398,
+    "on_time_share": 1.0,
+    "p50_s": 0.00027591700199991465,
+    "p95_s": 0.0009117750043515111,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.39618756953098716,
+     -0.1305159412273693
+    ],
+    "dlogloss_vs_own_pregame": -0.27689735895481166,
+    "logloss": 0.4513592246957786,
+    "logloss_pregame_of_this_M": 0.7282565836505902
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 413,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M8xL1": {
+   "deadline": {
+    "adapter_start_p95_s": 1.5733653783798205,
+    "max_s": 1.419853792001959,
+    "on_time_share": 1.0,
+    "p50_s": 0.4035094580031,
+    "p95_s": 0.9088232501992021,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [
+    "league-average kernel moment-matched to the paired model's margin/total/pace"
+   ],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3805368356614361,
+     -0.11378717944413055
+    ],
+    "dlogloss_vs_own_pregame": -0.25355495820936025,
+    "logloss": 0.43321622407057503,
+    "logloss_pregame_of_this_M": 0.6867711822799353
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M8xL2": {
+   "deadline": {
+    "adapter_start_p95_s": 0.022007155418395975,
+    "max_s": 0.2603362920053769,
+    "on_time_share": 1.0,
+    "p50_s": 0.10030704099335708,
+    "p95_s": 0.20201724198996088,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.39443286255783455,
+     -0.1486908469814345
+    ],
+    "dlogloss_vs_own_pregame": -0.27388489054290277,
+    "logloss": 0.4128862917370325,
+    "logloss_pregame_of_this_M": 0.6867711822799353
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M8xL3": {
+   "deadline": {
+    "adapter_start_p95_s": 0.021618282794952374,
+    "max_s": 0.003063292009755969,
+    "on_time_share": 1.0,
+    "p50_s": 0.0001552909961901605,
+    "p95_s": 0.00038944161497056484,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3933569340478113,
+     -0.14945872474323266
+    ],
+    "dlogloss_vs_own_pregame": -0.2741729904794774,
+    "logloss": 0.41259819180045776,
+    "logloss_pregame_of_this_M": 0.6867711822799353
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M8xL4": {
+   "deadline": {
+    "adapter_start_p95_s": 0.020387911796569822,
+    "max_s": 0.17606162501033396,
+    "on_time_share": 1.0,
+    "p50_s": 0.03459070800454356,
+    "p95_s": 0.05449036621721459,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3926187707767427,
+     -0.14541072350987186
+    ],
+    "dlogloss_vs_own_pregame": -0.27181937058594613,
+    "logloss": 0.41495181169398904,
+    "logloss_pregame_of_this_M": 0.6867711822799353
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M8xL5": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01834914684295654,
+    "max_s": 0.006421792000764981,
+    "on_time_share": 1.0,
+    "p50_s": 0.0002355000178795308,
+    "p95_s": 0.000710757996421307,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "market_informed_share": 0.17218543046357615,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.42930089969183033,
+     -0.17423509380950197
+    ],
+    "dlogloss_vs_own_pregame": -0.2956398098454865,
+    "logloss": 0.39113137243444873,
+    "logloss_pregame_of_this_M": 0.6867711822799353
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "BASKETBALL_ONLY_PASSTHROUGH": 335,
+    "CONSTANTS_PROVISIONAL": 78,
+    "DQ_UNVALUED": 7,
+    "MARKET_INFORMED": 78,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M8xL6": {
+   "deadline": {
+    "adapter_start_p95_s": 0.015728819370269764,
+    "max_s": 0.009737917018355802,
+    "on_time_share": 1.0,
+    "p50_s": 0.0007536660123150796,
+    "p95_s": 0.0022432662139181036,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.2869757174392936,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3944053152331735,
+     -0.15061428324087503
+    ],
+    "dlogloss_vs_own_pregame": -0.27511121879919753,
+    "logloss": 0.4116599634807377,
+    "logloss_pregame_of_this_M": 0.6867711822799353
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "FOUL_TROUBLE_ON_COURT": 39,
+    "LINEUP_SLOTS_FILLED_WITH_ROTATION_AVERAGE": 130,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M8xL7": {
+   "deadline": {
+    "adapter_start_p95_s": 0.014320075511932363,
+    "max_s": 0.3376159999752417,
+    "on_time_share": 1.0,
+    "p50_s": 0.04653429100289941,
+    "p95_s": 0.08594878339790737,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.16556291390728478,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.39068126897301797,
+     -0.16581207453643518
+    ],
+    "dlogloss_vs_own_pregame": -0.27762727742249116,
+    "logloss": 0.40914390485744406,
+    "logloss_pregame_of_this_M": 0.6867711822799353
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "AVAILABILITY_UNREPORTED": 413,
+    "DQ_UNVALUED": 7,
+    "PRIOR_ONLY": 75,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  },
+  "M8xL8": {
+   "deadline": {
+    "adapter_start_p95_s": 0.01891862154006958,
+    "max_s": 0.003716957988217473,
+    "on_time_share": 1.0,
+    "p50_s": 0.00035062499227933586,
+    "p95_s": 0.0011346584185957902,
+    "start_includes": "contract completion, player table, L1 kernel build"
+   },
+   "decisions_expected": 453,
+   "degraded_share": 0.0,
+   "derived_inputs": [
+    "PACE_FROM_TEAM_FORM"
+   ],
+   "exception_examples": [],
+   "exceptions": 0,
+   "games": 40,
+   "l1_kernel": [],
+   "late": 0,
+   "pit_refused": 0,
+   "scores": {
+    "ci95": [
+     -0.3844178031711676,
+     -0.0771441848805731
+    ],
+    "dlogloss_vs_own_pregame": -0.23541195758415664,
+    "logloss": 0.4513592246957786,
+    "logloss_pregame_of_this_M": 0.6867711822799353
+   },
+   "served": 453,
+   "served_share": 1.0,
+   "status": "VALIDATED_MECHANICS",
+   "top_flags": {
+    "NO_PRIOR_NO_LATENT_NO_AVAILABILITY": 413,
+    "TERMINAL": 40
+   },
+   "unavailable": {}
+  }
+ },
+ "n_cells": 64,
+ "schema": "ncaab-live-replay-matrix/1"
+}

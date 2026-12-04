@@ -5,6 +5,7 @@ subsampling; xgboost is not in the college runtime), win head = boosted classifi
 (expanding-window, chronological), margin and total heads = boosted regressors whose predictive spread = empirical out-of-fold residuals,
 model uncertainty = bootstrap ensemble spread of the calibrated win probability (NOT a confidence interval).
 
+0.2.0 adds opponent-adjusted form (anet10, anet5, amargin10: each game's net rating plus the opponent's prior mean net, PIT) - raw rolling means were blind to schedule strength.
 NOT transposed: the period-end (H2/H3 -> halftime) box-indicator cut is a LIVE cut (ticket M2-ncaab-halftime-cut); market-informed variant
 (uses_market=False; ticket M2-ncaab-market-variant).
 
@@ -21,14 +22,17 @@ from pathlib import Path
 import numpy as np
 
 from ncaab_machine import m234_common as C
+from ncaab_machine import matchup as MU
 from ncaab_machine.registry import Forecast, GameInputs, NotEligible, Unavailable
 
-VERSION = "m2-ncaab-0.1.0"
+VERSION = "m2-ncaab-0.2.0"
 MIN_TRAIN = 300           # games (cold-start filtered) before a fit is trusted
 MIN_OOF = 120
 N_BOOT = 10
 FEATURES = C.M2_FEATURES
 feat_fn = C.pregame_features
+PARAMS = {"fitted_on_ncaab_2026_27": ["boosted trees, Platt calibrator, residual quantiles, bootstrap ensemble"], "from_rules_interface": ["overtime-equivalent pace scaling (regulation minutes, OT length)"],
+          "borrowed_or_assumed": ["GBM hyper-parameters (depth 2, 80 rounds, lr 0.05: fixed a priori, NOT NBA-fit)", "rolling windows 5/10", "MIN_GAMES 3, PARTIAL_K 3", "possession estimate 0.475*FTA (Dean Oliver constant)", "regular-player threshold 15 min"]}
 GBM = dict(n_estimators=80, max_depth=2, learning_rate=0.05, subsample=0.8, min_samples_leaf=20)
 _FIT: dict = {}           # (data fingerprint, train_through) -> fitted bundle
 
@@ -123,23 +127,37 @@ class M2Model:
         if inputs.cutoff > inputs.tip:
             raise NotEligible("cutoff after tip: not a pregame forecast")
         x = C.pregame_features(hist, inputs.home, inputs.away, date, inputs.neutral, cutoff_ns)
+        rule = None
         if x is None:
-            raise Unavailable(f"COLD_START: a team has < {C.MIN_GAMES} earlier 2026-27 games (no forecast, nothing filled)")
+            rule = C.partial_rule(Path(__file__).parent)
+            if rule is None:
+                raise Unavailable(f"COLD_START: a team has < {C.MIN_GAMES} earlier 2026-27 games and no measured partial-history rule is enabled")
+            try:
+                x = C.pregame_features(hist, inputs.home, inputs.away, date, inputs.neutral, cutoff_ns, partial_k=C.PARTIAL_K)
+            except KeyError:
+                x = None
+            if x is None:
+                raise Unavailable("COLD_START: no prior available for the partial-history rule (too little 2026-27 history)")
         b = self._bundle(hist, date, cutoff_ns, inputs.seed)
         r = predict_row(b, x)
+        if rule is not None:
+            r["margin"], r["total"] = C.inflate(r["margin"], rule["margin_inflation"]), C.inflate(r["total"], rule["total_inflation"])
         gate = C.season_gate(hist)
         return Forecast(
             model_id="M2", model_version=VERSION, p_home=r["p_home"], margin=r["margin"], total=r["total"], p_ot=None,
             extras={"p_raw_uncalibrated": r["p_raw"], "features": x, "n_train": b["n_train"], "n_oof_calibration": b["n_oof"], "platt": list(b["platt"]),
-                    "train_base_rate_home": b["base_rate"]},
+                    "train_base_rate_home": b["base_rate"], "pace": x["pace_est"], "partial_history": rule is not None, "matchup": MU.snapshot(hist, inputs.home, inputs.away, date, cutoff_ns),
+                    "live_prior": C.live_prior(r["p_home"], r["margin"], r["total"], x["pace_est"], None)},
             uncertainty={"model_bootstrap_sd_p_home": r["ens_sd"], "model_bootstrap_n": len(r["ens_p"]),
                          "predictive_margin": "empirical out-of-fold residual quantiles", "predictive_total": "empirical out-of-fold residual quantiles",
                          "note": "bootstrap spread is model instability, not a confidence interval"},
-            provenance={"train_through_exclusive_et": inputs.date_et, "cutoff_utc": inputs.cutoff.isoformat(), "data_fingerprint": hist.fingerprint(),
+            provenance={**C.training_provenance(hist, inputs.date_et, {"parameters": PARAMS}), "train_through_exclusive_et": inputs.date_et, "cutoff_utc": inputs.cutoff.isoformat(), "data_fingerprint": hist.fingerprint(),
                         "season": gate["season"], "season_gate": gate["status"], "gbm": GBM, "features": list(FEATURES),
                         "availability_basis": "participation_proxy (no NCAAB pre-game injury reports exist)",
                         "availability_fp": inputs.availability_fp,
                         "code_sha": C.code_fingerprint(__file__, C.__file__.replace(".pyc", ".py")),
-                        "labels": {"status": "experimental", "out_of_sample": False, "evidence": "walk-forward dev eval only (docs/models/M2.md); no prospective record"}},
-            not_modelled=["players/rotations", "in-game state (halftime cut is a separate ticket)", "market prices", "opponent-schedule strength adjustment",
+                        "labels": {"status": "experimental", "out_of_sample": False, "evidence": "walk-forward dev eval only (docs/models/M2.md); no prospective record",
+                                   **({"partial_history": {"modes": x["partial_modes"], "rule": rule["rule"], "margin_inflation": rule["margin_inflation"], "total_inflation": rule["total_inflation"],
+                                                           "measured_on": rule["measured_on"]}} if rule is not None else {})}},
+            not_modelled=["players/rotations", "in-game state (halftime cut is a separate ticket)", "market prices", 
                           "pre-game injury reports (none exist for NCAAB)"])

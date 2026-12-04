@@ -12,10 +12,12 @@ Win calibration = Platt on expanding-window out-of-fold predictions. 2026-27 dat
 from __future__ import annotations
 
 import datetime as dt
+from pathlib import Path
 
 import numpy as np
 
 from ncaab_machine import m234_common as C
+from ncaab_machine import matchup as MU
 from ncaab_machine.registry import Forecast, GameInputs, NotEligible, Unavailable
 
 VERSION = "m3-ncaab-0.1.0-reduced"
@@ -25,6 +27,9 @@ MIN_OOF = 100
 N_ENS = 10
 N_PCA = 4
 GV = ("ortg", "drtg", "pace", "efg", "oefg", "tov", "otov", "orb", "ftr")
+PARAMS = {"fitted_on_ncaab_2026_27": ["MLP ensemble weights", "Platt calibrator", "ridge heads", "sequence standardisation", "zone PCA"],
+          "from_rules_interface": ["overtime-equivalent pace scaling"], "from_ncaab_data_geometry": ["shot zones: ESPN college court coordinates folded to the nearest basket (94 ft court)"],
+          "borrowed_or_assumed": ["sequence length 5 and PCA 4 (from the NBA M3 design, not NBA-fit)", "MLP size 8 / alpha 1.0 (a priori)", "possession constant 0.475*FTA", "zone band edges (6/12/19/26 ft; 6/14 ft lateral: a priori)"]}
 _FIT: dict = {}
 _ZONES: dict = {}
 
@@ -37,10 +42,18 @@ def _zones(hist: C.Hist):
     return _ZONES[key]
 
 
-def _seq(rows):
-    """Last SEQ games (oldest->newest) as (SEQ, len(GV)+1) with a venue flag; None if fewer than SEQ."""
+PRIOR_KEYS = ("ortg10", "drtg10", "pace10", "efg10", "oefg10", "tov10", "otov10", "orb10", "ftr10")
+
+
+def _seq(rows, prior=None):
+    """Last SEQ games (oldest->newest) as (SEQ, len(GV)+1) with a venue flag; None if fewer than SEQ. LABELLED partial rule (prior given): missing older slots are
+    filled with the cold-group prior game vector (venue 0.5) - never in the served path."""
     if len(rows) < SEQ:
-        return None
+        if prior is None:
+            return None
+        pad = np.array([[prior[k] for k in PRIOR_KEYS] + [0.5]] * (SEQ - len(rows)))
+        have = np.array([[C.game_vec(g, s)[k] for k in GV] + [1.0 if s == "h" else 0.0] for (g, s) in rows]).reshape(-1, len(GV) + 1)
+        return np.concatenate([pad, have])
     return np.array([[game_v[k] for k in GV] + [1.0 if s == "h" else 0.0] for (g, s) in rows[-SEQ:] for game_v in [C.game_vec(g, s)]])
 
 
@@ -58,13 +71,19 @@ def _zone_vec(hist, rows, team):
     return off / max(off.sum(), 1.0), dfn / max(dfn.sum(), 1.0)
 
 
-def feat_fn(hist: C.Hist, home: str, away: str, date: dt.date, neutral: bool, cutoff_ns=None):
+def feat_fn(hist: C.Hist, home: str, away: str, date: dt.date, neutral: bool, cutoff_ns=None, partial: bool = False):
     rh, ra = hist.rows_before(home, date, cutoff_ns), hist.rows_before(away, date, cutoff_ns)
-    sh, sa = _seq(rh), _seq(ra)
+    prior = C.priors(hist, date, cutoff_ns)["cold"] if partial else None
+    if partial and not prior:
+        return None
+    sh, sa = _seq(rh, prior), _seq(ra, prior)
     if sh is None or sa is None:
         return None
     zh, za = _zone_vec(hist, rh, home), _zone_vec(hist, ra, away)
-    return {"seq_h": sh, "seq_a": sa, "zone_h": np.r_[zh[0], zh[1]], "zone_a": np.r_[za[0], za[1]], "neutral": 1.0 if neutral else 0.0}
+    zv = lambda z, rows: np.r_[z[0], z[1]] if (z[0].sum() > 0 or not partial or len(rows) >= SEQ) else None      # a side with no shot data: PCA part = training mean
+    modes = [("observed" if len(r) >= SEQ else ("padded" if len(r) else "prior")) for r in (rh, ra)]
+    return {"seq_h": sh, "seq_a": sa, "zone_h": zv(zh, rh), "zone_a": zv(za, ra), "neutral": 1.0 if neutral else 0.0, "partial_modes": modes,
+            "pace_est": 0.5 * (float(np.mean(sh[:, 2])) + float(np.mean(sa[:, 2])))}
 
 
 FEATURES = tuple(f"{s}_{t}_{k}" for s in ("h", "a") for t in range(SEQ) for k in GV + ("venue",)) + tuple(f"pca{j}_{s}" for s in ("h", "a") for j in range(2 * N_PCA)) + ("neutral",)
@@ -84,7 +103,7 @@ class _Scaler:
 
     def vec(self, x):
         s = lambda q: ((q - self.mu) / self.sd).ravel()
-        zp = lambda z: np.r_[(z[:15] - self.zo_mu) @ self.po.T, (z[15:] - self.zd_mu) @ self.pd.T] / self.p_sd
+        zp = lambda z: np.zeros(2 * N_PCA) if z is None else np.r_[(z[:15] - self.zo_mu) @ self.po.T, (z[15:] - self.zd_mu) @ self.pd.T] / self.p_sd
         return np.r_[s(x["seq_h"]), s(x["seq_a"]), zp(x["zone_h"]), zp(x["zone_a"]), x["neutral"]]
 
 
@@ -168,22 +187,35 @@ class M3Model:
             raise NotEligible("cutoff after tip: not a pregame forecast")
         date = dt.date.fromisoformat(inputs.date_et); cutoff_ns = int(inputs.cutoff.timestamp() * 1e9)
         x = feat_fn(hist, inputs.home, inputs.away, date, inputs.neutral, cutoff_ns)
+        rule = None
         if x is None:
-            raise Unavailable(f"COLD_START: a team has < {SEQ} earlier 2026-27 games (the last-{SEQ} sequence does not exist; nothing filled)")
+            rule = C.partial_rule(Path(__file__).parent)
+            if rule is None:
+                raise Unavailable(f"COLD_START: a team has < {SEQ} earlier 2026-27 games and no measured partial-history rule is enabled")
+            try:
+                x = feat_fn(hist, inputs.home, inputs.away, date, inputs.neutral, cutoff_ns, partial=True)
+            except KeyError:
+                x = None
+            if x is None:
+                raise Unavailable("COLD_START: no prior available for the partial-history rule (too little 2026-27 history)")
         key = (hist.fingerprint(), inputs.date_et, VERSION)
         if key not in _FIT:
             _FIT[key] = fit_bundle(C.training_table(hist, date, feat_fn, cutoff_ns), seed=0)
             if len(_FIT) > 6:
                 _FIT.pop(next(iter(_FIT)))
         b = _FIT[key]; r = predict_row(b, x); gate = C.season_gate(hist)
+        if rule is not None:
+            r["margin"], r["total"] = C.inflate(r["margin"], rule["margin_inflation"]), C.inflate(r["total"], rule["total_inflation"])
         return Forecast(
             model_id="M3", model_version=VERSION, p_home=r["p_home"], margin=r["margin"], total=r["total"], p_ot=None,
-            extras={"p_raw_uncalibrated": r["p_raw"], "n_train": b["n_train"], "n_oof_calibration": b["n_oof"], "platt": list(b["platt"]), "architecture": "reduced",
+            extras={"p_raw_uncalibrated": r["p_raw"], "n_train": b["n_train"], "n_oof_calibration": b["n_oof"], "platt": list(b["platt"]), "architecture": "reduced", "pace": x["pace_est"], "matchup": MU.snapshot(hist, inputs.home, inputs.away, date, cutoff_ns), "partial_history": rule is not None, "live_prior": C.live_prior(r["p_home"], r["margin"], r["total"], x["pace_est"], None),
                     "substitutions": ["LSTM->MLP", "dropout-MC->bootstrap MLP ensemble", "CNN heatmap->PCA of 15 zone shares", "margin/total heads = ridge"]},
             uncertainty={"model_ensemble_sd_p_home": r["ens_sd"], "model_ensemble_n": len(r["ens_p"]), "predictive_margin": "empirical out-of-fold residual quantiles",
                          "predictive_total": "empirical out-of-fold residual quantiles", "note": "ensemble spread is instability, not a validated interval"},
-            provenance={"train_through_exclusive_et": inputs.date_et, "cutoff_utc": inputs.cutoff.isoformat(), "data_fingerprint": hist.fingerprint(), "season": gate["season"],
+            provenance={**C.training_provenance(hist, inputs.date_et, {"parameters": PARAMS}), "train_through_exclusive_et": inputs.date_et, "cutoff_utc": inputs.cutoff.isoformat(), "data_fingerprint": hist.fingerprint(), "season": gate["season"],
                         "season_gate": gate["status"], "sequence_length": SEQ, "code_sha": C.code_fingerprint(__file__),
                         "labels": {"status": "experimental", "out_of_sample": False, "architecture": "reduced (not the paper's LSTM+CNN)",
-                                   "evidence": "walk-forward dev eval only (docs/models/M3.md)"}},
+                                   "evidence": "walk-forward dev eval only (docs/models/M3.md)",
+                                   **({"partial_history": {"modes": x["partial_modes"], "rule": rule["rule"], "margin_inflation": rule["margin_inflation"], "total_inflation": rule["total_inflation"],
+                                                           "measured_on": rule["measured_on"]}} if rule is not None else {})}},
             not_modelled=["players/lineups/injuries (no input)", "in-game state", "market prices", "CNN shot-map embedding", "LSTM sequence dynamics", "opponent-schedule strength"])

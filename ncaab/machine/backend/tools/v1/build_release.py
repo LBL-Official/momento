@@ -8,10 +8,12 @@ from ncaab_machine import estimation as E, pace as P
 dev = json.loads((pathlib.Path.home() / "MomentoArchive/ncaab/machine/v1/dev_tuning.json").read_text())
 ver = sys.argv[1] if len(sys.argv) > 1 else "1.0.0"
 tau = dev["tau"]
+stt = (json.loads((pathlib.Path.home() / ("MomentoArchive/ncaab/machine/v1/state_fit_v2.json" if ver >= "1.3.0" else "MomentoArchive/ncaab/machine/v1/state_fit.json")).read_text())
+       if ver >= "1.2.0" else None)
 ctxt = json.loads((pathlib.Path.home() / "MomentoArchive/ncaab/machine/v1/dev_tuning_ctx.json").read_text()) if ver != "1.0.0" else None
 spec = {
  "id": f"ncaab-machine-mcs1/{ver}", "family": "ncaab-machine-mcs1", "version": ver,
- "title": f"MACHINE-NCAAB MCS 1, release {ver} (NCAAB SM V1 " + ("model)" if ver == "1.0.0" else "home/away model)"),
+ "title": f"MACHINE-NCAAB MCS 1, release {ver} (NCAAB SM V1 " + ("model)" if ver == "1.0.0" else ("home/away model)" if ver == "1.1.0" else ("home/away model + NCAAB state classes)" if ver == "1.2.0" else "home/away model + late-by-lead state classes, FT% by state, PPP calibration)"))),
  "status": "research-candidate", "released": "2026-12-02",
  "description": ("Team-level possession Monte Carlo (ncaab-machine-kernel-0.1.0) on hierarchical college team + conference effects fitted on 2026-27 "
                  "data only, with a fitted 2026-27 home-court term, college possession-duration quantiles measured from 2026-27 "
@@ -20,9 +22,10 @@ spec = {
                  "chronological evaluation block was scored; see ncaab/machine/docs/V1_MODEL_REPORT.md."),
  "kernel": {"behaviour": "ncaab-machine-kernel-0.1.0"},
  "settings": {
-  "estimator": {"version": ("ncaab-estimation-1.0.0" if ver == "1.0.0" else E.VERSION), "method": "hierarchical-logit-ridge (binomial GLM, Gaussian priors, joint home term, Laplace posterior sds)"},
+  "estimator": {"version": ("ncaab-estimation-1.0.0" if ver == "1.0.0" else ("ncaab-estimation-1.1.0" if ver == "1.1.0" else ("ncaab-estimation-1.2.0" if ver == "1.2.0" else E.VERSION))), "method": "hierarchical-logit-ridge (binomial GLM, Gaussian priors, joint home term, Laplace posterior sds)"},
   "hyper": {"tau_off": tau, "tau_def": tau, "tau_pace": dev["tau_pace"], "tau_home": 0.5, "tau_drift": dev["tau_drift"], "block_days": dev["block_days"], "tau_conf": dev["tau_conf"],
             **({"tau_hteam": ctxt["tau_hteam"], "tau_cov": ctxt["tau_cov"]} if ctxt else {})},
+  **({"state_classes": {k: stt[k] for k in ("scheme", "classes", "delta_ft", "delta_tov", "ftp_adj", "duration_q", "shift_ft", "shift_tov", "shift_make", "n_per_class", "rate_all") if k in stt}} if stt else {}),
   "league_constants": "measured per refit from the training rows: league rates (latest-block level), q3, and1, p_three_shot, p_common_foul (upper bound: includes offensive fouls), pace level",
   "duration_q": dev["duration_q"],
   "pace": {"version": P.PACE_VERSION, "K_TEAM": P.K_TEAM, "K_LEAGUE": P.K_LEAGUE, "F_MOD": P.F_MOD, "F_REG": P.F_REG, "SD_LOG_RESIDUAL": P.SD_LOG_RESIDUAL,
@@ -39,7 +42,7 @@ spec = {
                        "(rest, back-to-back, games in last 7 d, away travel, time-zone shift) for both teams, point-in-time from the schedule; "
                        "neutral-site games pass neutral=True and still carry context; no neutral-court forecast for an ordinary game"} if ctxt else {})},
  "defaults": {"n_sims": 10000},
- **({"supersedes": "ncaab-machine-mcs1/1.0.0"} if ver != "1.0.0" else {}),
+ **({"supersedes": ("ncaab-machine-mcs1/1.0.0" if ver == "1.1.0" else "ncaab-machine-mcs1/1.1.0")} if ver != "1.0.0" else {}),
  "evidence": {"dev_tuning": "~/MomentoArchive/ncaab/machine/v1/dev_tuning.json", "n_dev_games": dev["n_dev_games"], "dev_last": dev["dev_last"],
               "report": "ncaab/machine/docs/V1_MODEL_REPORT.md"},
 }

@@ -144,6 +144,7 @@ class LiveMethod:
         except Unavailable as e:
             out = LiveForecast(self.id, self.version, STATUS_UNAVAILABLE, error={"kind": e.kind, "reason": e.reason})
         out.snapshot_sha256 = snap.sha256
+        out.extra.setdefault("training_data", training_data(self.id, getattr(self, "variant", None)))
         out.runtime_s = time.perf_counter() - t0
         out.deadline = budget.report(out.runtime_s)
         if out.status != STATUS_UNAVAILABLE and out.p_home is not None and not (math.isfinite(out.p_home) and 0.0 <= out.p_home <= 1.0):
@@ -167,3 +168,25 @@ def register_provider(m_id: str, fn, *, label: str = ""):
 
 def sha(obj) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+
+
+def training_data(method_id: str, variant: str | None = None) -> dict:
+    """Provenance of what the method's parameters were trained on: NCAAB (ESPN men's college) 2026-27 play-by-play only. See docs/NCAAB_VS_NBA.md."""
+    import json, pathlib
+    base = {"league": "ncaab-m", "season": "2026-27", "source": "STRYKE-NCAAB plays/games/player_game (ESPN men's college PBP)", "foreign_league_data": False}
+    try:
+        from .core import constants
+        c = constants()
+        base["constants"] = {"train_through": c["fit_games_through"], "id": c["constants_id"], "n_games": c["n_games"], "n_possessions": c["n_possessions_pbp"]}
+    except Exception:          # noqa: BLE001
+        base["constants"] = None
+    root = pathlib.Path(__file__).resolve().parents[1]
+    extra = {"L6": ("l6/artifacts/l6_beta.json", "fit_games_through"), "L8": ("l8/artifacts/l8_models.json", "fit_games_through")}.get(method_id)
+    if extra and (root / extra[0]).exists():
+        j = json.loads((root / extra[0]).read_text())
+        base["method_fit"] = {"artifact": extra[0], "train_through": j.get(extra[1])}
+        if method_id == "L8" and j.get("overlay"):
+            base["method_fit"]["overlay_through"] = j["overlay_games"][1]
+    elif method_id in ("L6", "L8"):
+        base["method_fit"] = None
+    return base

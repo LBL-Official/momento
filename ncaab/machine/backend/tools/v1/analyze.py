@@ -70,6 +70,7 @@ def block(sub, tag):
                                        "model_minus_market": boot(both[mcol] - both[kcol]), "market_minus_flat": boot(both[kcol] - both[fcol])}
     # point errors + coverage
     o["total_bias"] = float((sub.m_total - (sub.act_home + sub.act_away)).mean()); o["margin_bias"] = float((sub.m_margin - (sub.act_home - sub.act_away)).mean())
+    o["total_mae_mean"] = float((sub.m_total - (sub.act_home + sub.act_away)).abs().mean()); o["margin_mae_mean"] = float((sub.m_margin - (sub.act_home - sub.act_away)).abs().mean())
     o["total_rmse_mean"] = float(np.sqrt(((sub.m_total - (sub.act_home + sub.act_away)) ** 2).mean()))
     o["margin_rmse_mean"] = float(np.sqrt(((sub.m_margin - (sub.act_home - sub.act_away)) ** 2).mean()))
     cov = {}

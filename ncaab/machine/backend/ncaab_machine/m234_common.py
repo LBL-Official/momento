@@ -169,6 +169,31 @@ def load_history(db: Path | None = None, season: str = SEASON, *, infra_only: bo
 FORM_NAMES = ("net10", "net5", "ortg10", "drtg10", "pace10", "efg10", "oefg10", "tov10", "otov10", "orb10", "ftr10", "fg3r10", "margin10")
 
 
+_STRUCT: dict = {}
+
+
+def structure() -> dict:
+    """NCAAB game structure read from the rules interface (ncaab_machine.rules.active_rules = ncaab/rules): period lengths, number of regulation periods,
+    overtime length, bonus state per team-foul count, which periods reset team fouls. No literal NBA (or hard-coded NCAA) timing lives in the models."""
+    if not _STRUCT:
+        from ncaab_machine import rules as RU
+        r = RU.active_rules()
+        n_reg = int(round(r.regulation_end_s() / r.period_length_s(1)))
+        _STRUCT.update({"n_reg": n_reg, "reg_len": float(r.period_length_s(1)), "ot_len": float(r.period_length_s(n_reg + 1)), "game_s": float(r.regulation_end_s()),
+                        "bonus": [r.trip_kind(n) for n in range(0, 21)], "reset": {p: bool(r.team_fouls_reset(p)) for p in range(2, 13)}, "describe": r.describe()})
+    return _STRUCT
+
+
+def training_provenance(hist: "Hist", train_before: str, extra: dict | None = None) -> dict:
+    """Training-data provenance stamped on EVERY forecast: NCAAB play-by-play / box data, season, train_through (exclusive ET date), game count, rules."""
+    d = structure()["describe"]
+    return {"training_data": {"league": "ncaab", "source": "STRYKE-NCAAB store (ESPN college play-by-play + box scores)", "season": hist.season,
+                              "train_before_et_exclusive": train_before, "n_completed_games_in_history": len(hist.games), "data_fingerprint": hist.fingerprint(),
+                              "nba_data_used": False, "nba_fitted_parameters_used": False},
+            "rules": {"rules_version": d.get("rules_version"), "status": d.get("status"), "n_regulation_periods": d.get("n_regulation_periods"), "period_s": d.get("period_s"),
+                      "ot_s": d.get("ot_s"), "bonus": d.get("bonus"), "foul_out": d.get("foul_out"), "shot_clock_s": d.get("shot_clock_s")}, **(extra or {})}
+
+
 def _side(g: G, side: str):
     return (g.bh, g.ba, g.hp, g.ap) if side == "h" else (g.ba, g.bh, g.ap, g.hp)
 
@@ -177,16 +202,17 @@ def game_vec(g: G, side: str) -> dict:
     """Per-game per-team rates (this team's perspective), from FINAL box totals of g. Regulation-equivalent pace."""
     b, o, pts, opts = _side(g, side)
     pos = g.poss
-    ot = max(g.periods - 2, 0)
-    return {"ortg": 100.0 * pts / pos, "drtg": 100.0 * opts / pos, "pace": pos * 40.0 / (40.0 + 5.0 * ot),
+    ot = max(g.periods - structure()["n_reg"], 0)
+    reg_min, ot_min = structure()["game_s"] / 60.0, structure()["ot_len"] / 60.0
+    return {"ortg": 100.0 * pts / pos, "drtg": 100.0 * opts / pos, "pace": pos * reg_min / (reg_min + ot_min * ot),
             "efg": (b["fgm"] + 0.5 * b["fg3m"]) / max(b["fga"], 1), "oefg": (o["fgm"] + 0.5 * o["fg3m"]) / max(o["fga"], 1),
             "tov": b["tov"] / pos, "otov": o["tov"] / pos, "orb": b["oreb"] / max(b["oreb"] + o["dreb"], 1), "ftr": b["fta"] / max(b["fga"], 1),
             "fg3r": b["fg3a"] / max(b["fga"], 1), "margin": float(pts - opts), "pts": float(pts), "opts": float(opts)}
 
 
-def team_form(rows: list[tuple[G, str]]) -> dict | None:
+def team_form(rows: list[tuple[G, str]], min_games: int = MIN_GAMES) -> dict | None:
     """Rolling-form vector from a team's EARLIER games (oldest first). None = cold start (< MIN_GAMES): never filled."""
-    if len(rows) < MIN_GAMES:
+    if len(rows) < min_games:
         return None
     vs = [game_vec(g, s) for (g, s) in rows]
     w10, w5 = vs[-10:], vs[-5:]
@@ -195,6 +221,24 @@ def team_form(rows: list[tuple[G, str]]) -> dict | None:
          "pace10": m(w10, "pace"), "efg10": m(w10, "efg"), "oefg10": m(w10, "oefg"), "tov10": m(w10, "tov"), "otov10": m(w10, "otov"),
          "orb10": m(w10, "orb"), "ftr10": m(w10, "ftr"), "fg3r10": m(w10, "fg3r"), "margin10": m(w10, "margin"), "n_games": float(len(vs))}
     return f
+
+
+def adjusted_form(hist: "Hist", team: str, rows: list[tuple[G, str]], date: dt.date, cutoff_ns: int | None = None) -> dict:
+    """Opponent-adjusted rolling form (PIT). Each of the team's last games has its net rating reduced by the opponent's mean net rating over the
+    opponent's games dated before `date` EXCLUDING that game (an opponent with no other game counts as 0 = league average). One pass, no fitted parameters.
+    Fixes the schedule-strength blindness of raw rolling means (a +57 win over a weak team is not a strong rating)."""
+    def net(g, s):
+        v = game_vec(g, s)
+        return v["ortg"] - v["drtg"], v["margin"]
+    adj_n, adj_m = [], []
+    for (g, s) in rows[-10:]:
+        opp = g.away if s == "h" else g.home
+        orows = [(og, os_) for (og, os_) in hist.rows_before(opp, date, cutoff_ns) if og.gid != g.gid]
+        o_net = float(np.mean([net(og, os_)[0] for og, os_ in orows])) if orows else 0.0
+        o_mar = float(np.mean([net(og, os_)[1] for og, os_ in orows])) if orows else 0.0
+        n_, m_ = net(g, s)
+        adj_n.append(n_ + o_net); adj_m.append(m_ + o_mar)       # opponent's net is how good the opponent is: beating a strong opponent raises the rating
+    return {"anet10": float(np.mean(adj_n)), "anet5": float(np.mean(adj_n[-5:])), "amargin10": float(np.mean(adj_m))}
 
 
 def rest_days(rows: list[tuple[G, str]], date: dt.date) -> float:
@@ -239,23 +283,118 @@ def miss_shares(hist: Hist, team: str, date: dt.date) -> dict:
 
 
 # ----------------------------------------------------------------------------------------------------------- pregame feature vector (M2)
-M2_FEATURES = tuple(f"d_{k}" for k in FORM_NAMES) + ("s_pace10", "s_ortg10", "s_drtg10", "d_rest", "neutral", "d_miss_last", "d_miss_2plus", "min_games")
+ADJ_NAMES = ("anet10", "anet5", "amargin10")
+M2_FEATURES = tuple(f"d_{k}" for k in FORM_NAMES) + tuple(f"d_{k}" for k in ADJ_NAMES) + ("s_pace10", "s_ortg10", "s_drtg10", "d_rest", "neutral", "d_miss_last", "d_miss_2plus", "min_games")
 
 
-def pregame_features(hist: Hist, home: str, away: str, date: dt.date, neutral: bool, cutoff_ns: int | None = None, *, with_avail: bool = True) -> dict | None:
-    rh, ra = hist.rows_before(home, date, cutoff_ns), hist.rows_before(away, date, cutoff_ns)
-    fh, fa = team_form(rh), team_form(ra)
-    if fh is None or fa is None:
+_LF: dict = {}
+PARTIAL_K = 3.0
+MIN_COLD_TEAMS = 8
+
+
+def _full_form(hist: Hist, team: str, rows, date, cutoff_ns, min_games=1) -> dict | None:
+    f = team_form(rows, min_games)
+    if f is None:
         return None
-    x = {f"d_{k}": fh[k] - fa[k] for k in FORM_NAMES}
+    f.update(adjusted_form(hist, team, rows, date, cutoff_ns))
+    return f
+
+
+def priors(hist: Hist, date: dt.date, cutoff_ns: int | None = None) -> dict:
+    """PIT priors as of `date`: `league` = mean form of teams with >= MIN_GAMES earlier games; `cold` = mean form of teams with 1..MIN_GAMES-1 earlier games
+    (in December these are almost all non-D1 / sparsely observed sides, so the prior adapts to who is actually unseen). `cold` needs >= MIN_COLD_TEAMS teams,
+    else the league mean is used and `cold_kind` says so. Used only by the labelled partial-history rule."""
+    key = (id(hist), date, cutoff_ns)
+    if key not in _LF:
+        full: dict[str, list] = {}; cold: dict[str, list] = {}; nc = 0
+        for t in hist.log:
+            rows = hist.rows_before(t, date, cutoff_ns)
+            if not rows:
+                continue
+            f = _full_form(hist, t, rows, date, cutoff_ns)
+            tgt = full if len(rows) >= MIN_GAMES else cold
+            nc += 0 if len(rows) >= MIN_GAMES else 1
+            for k, v in f.items():
+                tgt.setdefault(k, []).append(v)
+        league = {k: float(np.mean(v)) for k, v in full.items()}
+        if nc >= MIN_COLD_TEAMS:
+            _LF[key] = {"league": league, "cold": {k: float(np.mean(v)) for k, v in cold.items()}, "cold_kind": "cold_group_mean", "n_cold_teams": nc}
+        else:
+            _LF[key] = {"league": league, "cold": league, "cold_kind": "league_mean", "n_cold_teams": nc}
+        if len(_LF) > 40:
+            _LF.pop(next(iter(_LF)))
+    return _LF[key]
+
+
+def league_form(hist: Hist, date: dt.date, cutoff_ns: int | None = None) -> dict:
+    return priors(hist, date, cutoff_ns)["league"]
+
+
+def partial_form(hist: Hist, team: str, rows, date, cutoff_ns, k: float = PARTIAL_K) -> tuple[dict, str]:
+    """Form of one side under the LABELLED partial-history rule. n >= MIN_GAMES: observed (identical to the served rule). 1 <= n < MIN_GAMES: observed form shrunk
+    toward the cold-group prior by w = n / (n + k) ('shrunk'). n = 0: the cold-group prior itself ('prior'). Never silent: the mode is returned and carried to the output."""
+    n = len(rows)
+    if n >= MIN_GAMES:
+        return _full_form(hist, team, rows, date, cutoff_ns, MIN_GAMES), "observed"
+    pr = priors(hist, date, cutoff_ns); mu = pr["cold"]
+    if n == 0:
+        f = dict(mu); f["n_games"] = 0.0
+        return f, "prior"
+    f = _full_form(hist, team, rows, date, cutoff_ns, 1); w = n / (n + k)
+    for key in list(f):
+        if key != "n_games" and key in mu:
+            f[key] = w * f[key] + (1 - w) * mu[key]
+    return f, "shrunk"
+
+
+def pregame_features(hist: Hist, home: str, away: str, date: dt.date, neutral: bool, cutoff_ns: int | None = None, *, with_avail: bool = True,
+                     partial_k: float | None = None) -> dict | None:
+    """partial_k=None (served rule): both teams need >= MIN_GAMES earlier games, else None. partial_k=k (LABELLED partial-history rule, `partial_form`): a side with
+    fewer games is shrunk toward the cold-group prior (0 games = the prior). The result carries `partial_history`=1 and `partial_modes`. Full-history games are identical."""
+    rh, ra = hist.rows_before(home, date, cutoff_ns), hist.rows_before(away, date, cutoff_ns)
+    partial, modes = 0.0, ("observed", "observed")
+    if partial_k is None:
+        fh, fa = team_form(rh), team_form(ra)
+        if fh is None or fa is None:
+            return None
+        fh.update(adjusted_form(hist, home, rh, date, cutoff_ns)); fa.update(adjusted_form(hist, away, ra, date, cutoff_ns))
+    else:
+        (fh, mh_), (fa, ma_) = partial_form(hist, home, rh, date, cutoff_ns, partial_k), partial_form(hist, away, ra, date, cutoff_ns, partial_k)
+        modes = (mh_, ma_); partial = 0.0 if modes == ("observed", "observed") else 1.0
+    x = {f"d_{k}": fh[k] - fa[k] for k in FORM_NAMES + ADJ_NAMES}
     x.update({"s_pace10": fh["pace10"] + fa["pace10"], "s_ortg10": fh["ortg10"] + fa["ortg10"], "s_drtg10": fh["drtg10"] + fa["drtg10"],
-              "d_rest": rest_days(rh, date) - rest_days(ra, date), "neutral": 1.0 if neutral else 0.0, "min_games": min(fh["n_games"], fa["n_games"])})
+              "d_rest": rest_days(rh, date) - rest_days(ra, date), "neutral": 1.0 if neutral else 0.0, "min_games": min(fh["n_games"], fa["n_games"]), "partial_history": partial,
+              "partial_modes": list(modes), "pace_est": 0.5 * (fh["pace10"] + fa["pace10"])})
     if with_avail:
         mh, ma = miss_shares(hist, home, date), miss_shares(hist, away, date)
         x["d_miss_last"], x["d_miss_2plus"] = mh["miss_last"] - ma["miss_last"], mh["miss_2plus"] - ma["miss_2plus"]
     else:
         x["d_miss_last"] = x["d_miss_2plus"] = 0.0
     return x
+
+
+# ----------------------------------------------------------------------------------------------------------- live hand-off + partial rule config
+def live_prior(p_home: float, margin: dict, total: dict, pace: float | None, p_ot: float | None = None) -> dict:
+    """One consumable block for the live adapters (L1..L8): everything an in-game update needs from a pregame forecast, no model internals.
+    pace = expected possessions per team in regulation (mean of both teams' rolling pace; None only if unknown)."""
+    mu_m, mu_t = float(margin["mean"]), float(total["mean"])
+    return {"contract": "ncaab-live-prior/1.0", "p_home": float(p_home), "mu_margin": mu_m, "sd_margin": float(margin["sd"]), "mu_total": mu_t, "sd_total": float(total["sd"]),
+            "mu_home_points": (mu_t + mu_m) / 2.0, "mu_away_points": (mu_t - mu_m) / 2.0, "pace_poss_per_team": None if pace is None else float(pace), "p_ot": p_ot,
+            "margin_q": {k: margin[k] for k in ("q05", "q25", "q50", "q75", "q95") if k in margin}, "total_q": {k: total[k] for k in ("q05", "q25", "q50", "q75", "q95") if k in total}}
+
+
+def partial_rule(model_dir: str) -> dict | None:
+    """The measured partial-history rule of a model (`<model dir>/partial_rule.json`: uncertainty inflation measured on refused games). None = not enabled."""
+    p = Path(model_dir) / "partial_rule.json"
+    return json.loads(p.read_text()) if p.exists() else None
+
+
+def inflate(dist: dict, factor: float) -> dict:
+    """Widen a predictive distribution around its mean by `factor` (a measured ratio of fallback to served residual spread)."""
+    m = dist["mean"]
+    out = {k: (m + (v - m) * factor if k.startswith("q") else v) for k, v in dist.items()}
+    out["sd"] = dist["sd"] * factor
+    return out
 
 
 def training_table(hist: Hist, before: dt.date, feat_fn, cutoff_ns: int | None = None) -> dict:

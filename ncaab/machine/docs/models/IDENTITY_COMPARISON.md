@@ -16,7 +16,7 @@ seed 20261203) is entirely below 0 **and** the test survives Holm-Bonferroni ove
 
 | model | log loss | Brier | accuracy | calibration slope |
 |---|---|---|---|---|
-| M5 | **0.5208** | 0.1795 | 0.697 | 1.08 |
+| M5 (1.1.0) | **0.5231** | 0.1799 | 0.697 | 1.07 |
 | M1 | 0.5369 | 0.1854 | 0.696 | 1.19 |
 | ELO | 0.5930 | 0.2025 | 0.682 | 0.82 |
 | M6 | 0.6172 | 0.2116 | 0.653 | 0.69 |
@@ -24,17 +24,17 @@ seed 20261203) is entirely below 0 **and** the test survives Holm-Bonferroni ove
 | M7 | 0.6376 | 0.2194 | 0.641 | 0.59 |
 | FLAT | 0.7145 | 0.2532 | 0.641 | -0.14 |
 
-On the 676 games M5 scores 0.4512 (M1 0.4661, Elo 0.5440, flat 0.6500, market on its 281: 0.4767; M5 on those 281: 0.5007, M1 0.5015).
+On the 676 games M5 scores 0.4544 (M1 0.4661, Elo 0.5440, flat 0.6500, market on its 281: 0.4767; M5 on those 281: 0.5042, M1 0.5015). Numbers are for M5 1.1.0 (heteroscedastic sigma, see CALIBRATION.md); 1.0.0 scored 0.4512 on the 676 and 0.5208 on the 585.
 (The 585 are harder than the 676: cold-start games are mismatches against unseen opponents.)
 
 ## Paired log-loss differences (model minus benchmark; negative = model better) and verdict
 
 | pair | mean diff | 95% CI | verdict (V1 rule) |
 |---|---|---|---|
-| M5 vs ELO | -0.072 | [-0.105, -0.039] | **BETTER** (survives Holm) |
-| M5 vs FLAT | -0.194 | [-0.242, -0.147] | **BETTER** (survives Holm) |
-| M5 vs MARKET (n=281) | +0.024 | [-0.008, +0.054] | no difference detected |
-| M5 vs M1 (reference) | -0.016 | [-0.030, -0.001] | nominal only, not in a family, no claim |
+| M5 vs ELO | -0.070 | [-0.102, -0.037] | **BETTER** (survives Holm) |
+| M5 vs FLAT | -0.192 | [-0.239, -0.144] | **BETTER** (survives Holm) |
+| M5 vs MARKET (n=281) | +0.028 | [-0.005, +0.058] | no difference detected |
+| M5 vs M1 (reference) | -0.014 | [-0.029, +0.002] | no difference detected |
 | M6 vs ELO | +0.024 | [-0.016, +0.067] | no difference detected |
 | M6 vs FLAT | -0.097 | [-0.142, -0.050] | BETTER (survives Holm) |
 | M6 vs MARKET | +0.146 | [+0.081, +0.216] | WORSE |
@@ -53,17 +53,17 @@ Holm-adjusted p (family 1): M5 vs ELO 0.004, M5 vs FLAT 0.004, M6/M8/M7 vs FLAT 
 
 | | margin | total |
 |---|---|---|
-| M5 | **7.61** | **10.07** |
+| M5 | **7.57** | **10.07** |
 | M1 | 7.75 | 10.14 |
 | M8 (refit margin branch) | 8.86 | not modelled |
 | ELO | 10.48 | not modelled |
 | FLAT | 12.29 | 10.94 |
 
-On the 281 line games: margin CRPS M5 7.31, M1 7.36, market 7.03; total M5 9.61, M1 10.10, market 9.70. M5 total bias -0.9 points (M1 +4.5: the November
+On the 281 line games: margin CRPS M5 7.29, M1 7.36, market 7.03; total M5 9.61, M1 10.10, market 9.70. M5 total bias -0.9 points (M1 +4.5: the November
 scoring-level drift is why the registered M5 level window matters; DEV picked the all-games window, so M5's lower bias is not from the recency window).
 
 ## What this does and does not show
-* **M5 beats a simple team-rating baseline and flat** (rule met). It is **not shown better than the market** and the M1 difference is nominal. The Elo baseline has
+* **M5 beats a simple team-rating baseline and flat** (rule met). It is **not shown better than the market** and the difference from M1 is within noise. The Elo baseline has
   no conference structure while M5 and M1 do, so "beats Elo" partly means "conference structure helps early in the season".
 * **M6, M7, M8 add nothing over Elo** on 585 games and lose clearly to the market. They are sample-starved reproductions, not evidence about the NBA-published methods.
 * M7 raw (0.620) beats its Platt-calibrated output (0.638) and M8's raw logit (0.617) beats its Platt + floored headline (0.633): Platt fitted on 100-300 OOF

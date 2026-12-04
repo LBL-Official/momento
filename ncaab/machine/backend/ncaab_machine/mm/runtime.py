@@ -40,3 +40,40 @@ def artifact(model_dir: str, name: str) -> dict:
 
 def game_dict(inputs) -> dict:
     return {"gid": inputs.gid, "date": inputs.date_et, "home": inputs.home, "away": inputs.away, "neutral": bool(inputs.neutral)}
+
+
+def load_model_module(m: str):
+    """Import ncaab/machine/<m>/model.py by path (same package naming as registry.discover), for cross-model team-level derivations."""
+    import importlib, importlib.util, sys
+    name = f"ncaab_ext_{m}"
+    if name not in sys.modules:
+        d = MACHINE / m
+        spec = importlib.util.spec_from_file_location(name, d / "__init__.py", submodule_search_locations=[str(d)])
+        pm = importlib.util.module_from_spec(spec); sys.modules[name] = pm; spec.loader.exec_module(pm)
+    return importlib.import_module(f"{name}.model")
+
+
+def m5_team_level(hist, date: str, g: dict):
+    """-> (spec, M5 Fit as of `date`, dict of team-level total / pace for the live contract). Shared per-date cache with M5 itself."""
+    m5 = load_model_module("m5")
+    d = artifact("m5", "spec.json"); d.pop("selection", None)
+    spec = m5.Spec(**d)
+    fit = cached_fit(("M5", date, spec.fingerprint()), lambda: m5.Fit(hist.before(date), date, spec))
+    mm_, mv, tm, tv = fit.contrast(g["home"], g["away"], g["neutral"])
+    import math
+    return spec, fit, {"total_mean": float(tm), "total_sd": math.sqrt(max(tv, 0.0) + spec.sigma_t ** 2), "margin_base": float(mm_)}
+
+
+def live_fields(hist, inputs_date: str, g: dict) -> dict:
+    """Derived total / pace (and the document stub the live contract reads) for a model that has no total / pace of its own."""
+    from . import derive as DV
+    pace, pinfo = DV.expected_pace(hist, g["home"], g["away"], inputs_date)
+    try:
+        spec, fit, tl = m5_team_level(hist, inputs_date, g)
+    except Exception as e:  # noqa: BLE001  (no M5 fit possible: say so, no total)
+        return {"spec": None, "pace": pace, "pace_info": pinfo, "total": None, "reason": f"M5 team-level total unavailable: {str(e)[:80]}"}
+    return {"spec": spec, "pace": pace, "pace_info": pinfo, "total": tl, "reason": None}
+
+
+def pace_document(pace: float, info: dict) -> dict:
+    return {"provenance": {"pace_estimate": {"target_team_possessions_per_regulation": float(pace), "basis": info.get("basis", "league_fallback"), "flags": info.get("flags", [])}}}

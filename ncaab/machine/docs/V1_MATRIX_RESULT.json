@@ -1,0 +1,1878 @@
+{
+ "contract": "ncaab-matrix/1.0",
+ "run_id": "20261204T040008Z",
+ "games": [
+  "401906774",
+  "401906806",
+  "401906853",
+  "401909495",
+  "401909505",
+  "401909775",
+  "401911027",
+  "401911279",
+  "401911379",
+  "401915941",
+  "401916291",
+  "401916319",
+  "401917676",
+  "401918996",
+  "401919829",
+  "401919850",
+  "401920546",
+  "401920819",
+  "401920949",
+  "401921142",
+  "401921223",
+  "401921666",
+  "401921707",
+  "401921709",
+  "401921710",
+  "401922231",
+  "401923262",
+  "401923395",
+  "401924267",
+  "401924859",
+  "401924877",
+  "401925014",
+  "401926061",
+  "401927398",
+  "401928348",
+  "401928358",
+  "401928835",
+  "401928859",
+  "401929035",
+  "401929285"
+ ],
+ "n_games": 40,
+ "deadline_s": 105.0,
+ "summary": {
+  "RUNS": 52,
+  "PARTIAL": 4,
+  "SILENT": 0,
+  "ERROR": 0,
+  "NO_PREGAME": 8,
+  "NO_OBS": 0,
+  "NOT_REGISTERED": 0,
+  "NOT_RUN": 0
+ },
+ "cells_total": 64,
+ "cells_declared": 64,
+ "cells_serving": 56,
+ "cells": {
+  "M1xL1": {
+   "m": "M1",
+   "l": "L1",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 306,
+   "n_rejected": 115,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 1.9565,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 21.615275
+   }
+  },
+  "M1xL2": {
+   "m": "M1",
+   "l": "L2",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 310,
+   "n_rejected": 111,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.2827,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 1.1787500000000002
+   }
+  },
+  "M1xL3": {
+   "m": "M1",
+   "l": "L3",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 360,
+   "n_rejected": 51,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0148,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.10329999999999999
+   }
+  },
+  "M1xL4": {
+   "m": "M1",
+   "l": "L4",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 368,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.1805,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.464325
+   }
+  },
+  "M1xL5": {
+   "m": "M1",
+   "l": "L5",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 360,
+   "n_rejected": 51,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.013,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.1121
+   }
+  },
+  "M1xL6": {
+   "m": "M1",
+   "l": "L6",
+   "declared": true,
+   "status": "PARTIAL",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 6,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0068,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.120025
+   }
+  },
+  "M1xL7": {
+   "m": "M1",
+   "l": "L7",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 323,
+   "n_rejected": 95,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.2238,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.6013249999999999
+   }
+  },
+  "M1xL8": {
+   "m": "M1",
+   "l": "L8",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 368,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0109,
+    "p95_s_max_over_games": 0.0002,
+    "over_105s": 0,
+    "mean_game_total_s": 0.11495000000000002
+   }
+  },
+  "M2xL1": {
+   "m": "M2",
+   "l": "L1",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 311,
+   "n_rejected": 109,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 2.5814,
+    "p95_s_max_over_games": 0.0002,
+    "over_105s": 0,
+    "mean_game_total_s": 17.377100000000002
+   }
+  },
+  "M2xL2": {
+   "m": "M2",
+   "l": "L2",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 318,
+   "n_rejected": 101,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.5495,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 1.2018
+   }
+  },
+  "M2xL3": {
+   "m": "M2",
+   "l": "L3",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 360,
+   "n_rejected": 49,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0221,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.09927499999999999
+   }
+  },
+  "M2xL4": {
+   "m": "M2",
+   "l": "L4",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 368,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.1526,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.45012500000000005
+   }
+  },
+  "M2xL5": {
+   "m": "M2",
+   "l": "L5",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 360,
+   "n_rejected": 49,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0039,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.097525
+   }
+  },
+  "M2xL6": {
+   "m": "M2",
+   "l": "L6",
+   "declared": true,
+   "status": "PARTIAL",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 6,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0058,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.10005000000000001
+   }
+  },
+  "M2xL7": {
+   "m": "M2",
+   "l": "L7",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 321,
+   "n_rejected": 96,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.3291,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.5854250000000001
+   }
+  },
+  "M2xL8": {
+   "m": "M2",
+   "l": "L8",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 368,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0068,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.10427499999999998
+   }
+  },
+  "M3xL1": {
+   "m": "M3",
+   "l": "L1",
+   "declared": true,
+   "status": "NO_PREGAME",
+   "served": 0,
+   "total": 40,
+   "runnable_games": 0,
+   "game_status": {
+    "SERVED": 0,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 40,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 0,
+   "n_rejected": 0,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 0,
+    "max_s": null,
+    "p95_s_max_over_games": null,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0
+   }
+  },
+  "M3xL2": {
+   "m": "M3",
+   "l": "L2",
+   "declared": true,
+   "status": "NO_PREGAME",
+   "served": 0,
+   "total": 40,
+   "runnable_games": 0,
+   "game_status": {
+    "SERVED": 0,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 40,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 0,
+   "n_rejected": 0,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 0,
+    "max_s": null,
+    "p95_s_max_over_games": null,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0
+   }
+  },
+  "M3xL3": {
+   "m": "M3",
+   "l": "L3",
+   "declared": true,
+   "status": "NO_PREGAME",
+   "served": 0,
+   "total": 40,
+   "runnable_games": 0,
+   "game_status": {
+    "SERVED": 0,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 40,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 0,
+   "n_rejected": 0,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 0,
+    "max_s": null,
+    "p95_s_max_over_games": null,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0
+   }
+  },
+  "M3xL4": {
+   "m": "M3",
+   "l": "L4",
+   "declared": true,
+   "status": "NO_PREGAME",
+   "served": 0,
+   "total": 40,
+   "runnable_games": 0,
+   "game_status": {
+    "SERVED": 0,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 40,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 0,
+   "n_rejected": 0,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 0,
+    "max_s": null,
+    "p95_s_max_over_games": null,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0
+   }
+  },
+  "M3xL5": {
+   "m": "M3",
+   "l": "L5",
+   "declared": true,
+   "status": "NO_PREGAME",
+   "served": 0,
+   "total": 40,
+   "runnable_games": 0,
+   "game_status": {
+    "SERVED": 0,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 40,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 0,
+   "n_rejected": 0,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 0,
+    "max_s": null,
+    "p95_s_max_over_games": null,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0
+   }
+  },
+  "M3xL6": {
+   "m": "M3",
+   "l": "L6",
+   "declared": true,
+   "status": "NO_PREGAME",
+   "served": 0,
+   "total": 40,
+   "runnable_games": 0,
+   "game_status": {
+    "SERVED": 0,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 40,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 0,
+   "n_rejected": 0,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 0,
+    "max_s": null,
+    "p95_s_max_over_games": null,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0
+   }
+  },
+  "M3xL7": {
+   "m": "M3",
+   "l": "L7",
+   "declared": true,
+   "status": "NO_PREGAME",
+   "served": 0,
+   "total": 40,
+   "runnable_games": 0,
+   "game_status": {
+    "SERVED": 0,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 40,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 0,
+   "n_rejected": 0,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 0,
+    "max_s": null,
+    "p95_s_max_over_games": null,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0
+   }
+  },
+  "M3xL8": {
+   "m": "M3",
+   "l": "L8",
+   "declared": true,
+   "status": "NO_PREGAME",
+   "served": 0,
+   "total": 40,
+   "runnable_games": 0,
+   "game_status": {
+    "SERVED": 0,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 40,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 0,
+   "n_rejected": 0,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 0,
+    "max_s": null,
+    "p95_s_max_over_games": null,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0
+   }
+  },
+  "M4xL1": {
+   "m": "M4",
+   "l": "L1",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 309,
+   "n_rejected": 111,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 2.1091,
+    "p95_s_max_over_games": 0.0002,
+    "over_105s": 0,
+    "mean_game_total_s": 6.235000000000001
+   }
+  },
+  "M4xL2": {
+   "m": "M4",
+   "l": "L2",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 319,
+   "n_rejected": 100,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.3832,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 1.225775
+   }
+  },
+  "M4xL3": {
+   "m": "M4",
+   "l": "L3",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 360,
+   "n_rejected": 49,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0086,
+    "p95_s_max_over_games": 0.0,
+    "over_105s": 0,
+    "mean_game_total_s": 0.10149999999999999
+   }
+  },
+  "M4xL4": {
+   "m": "M4",
+   "l": "L4",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 368,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0781,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.44042499999999996
+   }
+  },
+  "M4xL5": {
+   "m": "M4",
+   "l": "L5",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 360,
+   "n_rejected": 49,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0115,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0962
+   }
+  },
+  "M4xL6": {
+   "m": "M4",
+   "l": "L6",
+   "declared": true,
+   "status": "PARTIAL",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 6,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0086,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.105725
+   }
+  },
+  "M4xL7": {
+   "m": "M4",
+   "l": "L7",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 320,
+   "n_rejected": 98,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.1287,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.5817249999999999
+   }
+  },
+  "M4xL8": {
+   "m": "M4",
+   "l": "L8",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 368,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0048,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.10245
+   }
+  },
+  "M5xL1": {
+   "m": "M5",
+   "l": "L1",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 299,
+   "n_rejected": 122,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 2.361,
+    "p95_s_max_over_games": 0.0002,
+    "over_105s": 0,
+    "mean_game_total_s": 6.20595
+   }
+  },
+  "M5xL2": {
+   "m": "M5",
+   "l": "L2",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 314,
+   "n_rejected": 106,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.4321,
+    "p95_s_max_over_games": 0.0002,
+    "over_105s": 0,
+    "mean_game_total_s": 1.23125
+   }
+  },
+  "M5xL3": {
+   "m": "M5",
+   "l": "L3",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 360,
+   "n_rejected": 51,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.003,
+    "p95_s_max_over_games": 8.499999999999659e-05,
+    "over_105s": 0,
+    "mean_game_total_s": 0.11497500000000001
+   }
+  },
+  "M5xL4": {
+   "m": "M5",
+   "l": "L4",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 368,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.1688,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.45105000000000006
+   }
+  },
+  "M5xL5": {
+   "m": "M5",
+   "l": "L5",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 360,
+   "n_rejected": 51,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0027,
+    "p95_s_max_over_games": 0.0,
+    "over_105s": 0,
+    "mean_game_total_s": 0.09777500000000001
+   }
+  },
+  "M5xL6": {
+   "m": "M5",
+   "l": "L6",
+   "declared": true,
+   "status": "PARTIAL",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 6,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.052,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.1022
+   }
+  },
+  "M5xL7": {
+   "m": "M5",
+   "l": "L7",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 321,
+   "n_rejected": 96,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.2554,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.5858000000000001
+   }
+  },
+  "M5xL8": {
+   "m": "M5",
+   "l": "L8",
+   "declared": true,
+   "status": "RUNS",
+   "served": 40,
+   "total": 40,
+   "runnable_games": 40,
+   "game_status": {
+    "SERVED": 40,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 0,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 368,
+   "n_rejected": 40,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 19246,
+    "max_s": 0.0043,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.1035
+   }
+  },
+  "M6xL1": {
+   "m": "M6",
+   "l": "L1",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 292,
+   "n_rejected": 59,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 1.9721,
+    "p95_s_max_over_games": 0.0002,
+    "over_105s": 0,
+    "mean_game_total_s": 5.447775
+   }
+  },
+  "M6xL2": {
+   "m": "M6",
+   "l": "L2",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 293,
+   "n_rejected": 58,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.3622,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 1.0901
+   }
+  },
+  "M6xL3": {
+   "m": "M6",
+   "l": "L3",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0022,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.08820000000000001
+   }
+  },
+  "M6xL4": {
+   "m": "M6",
+   "l": "L4",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.1405,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.39699999999999996
+   }
+  },
+  "M6xL5": {
+   "m": "M6",
+   "l": "L5",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0025,
+    "p95_s_max_over_games": 0.0,
+    "over_105s": 0,
+    "mean_game_total_s": 0.086075
+   }
+  },
+  "M6xL6": {
+   "m": "M6",
+   "l": "L6",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.044,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.09395
+   }
+  },
+  "M6xL7": {
+   "m": "M6",
+   "l": "L7",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 297,
+   "n_rejected": 54,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.2264,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.51115
+   }
+  },
+  "M6xL8": {
+   "m": "M6",
+   "l": "L8",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0104,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.088875
+   }
+  },
+  "M7xL1": {
+   "m": "M7",
+   "l": "L1",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 288,
+   "n_rejected": 63,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 1.937,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 5.4116
+   }
+  },
+  "M7xL2": {
+   "m": "M7",
+   "l": "L2",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 296,
+   "n_rejected": 55,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.5466,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 1.083425
+   }
+  },
+  "M7xL3": {
+   "m": "M7",
+   "l": "L3",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0105,
+    "p95_s_max_over_games": 0.0002,
+    "over_105s": 0,
+    "mean_game_total_s": 0.09442500000000001
+   }
+  },
+  "M7xL4": {
+   "m": "M7",
+   "l": "L4",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.1449,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.37835
+   }
+  },
+  "M7xL5": {
+   "m": "M7",
+   "l": "L5",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.007,
+    "p95_s_max_over_games": 0.0,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0824
+   }
+  },
+  "M7xL6": {
+   "m": "M7",
+   "l": "L6",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0042,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0867
+   }
+  },
+  "M7xL7": {
+   "m": "M7",
+   "l": "L7",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 296,
+   "n_rejected": 56,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.1563,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.494925
+   }
+  },
+  "M7xL8": {
+   "m": "M7",
+   "l": "L8",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0036,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.08785000000000001
+   }
+  },
+  "M8xL1": {
+   "m": "M8",
+   "l": "L1",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 285,
+   "n_rejected": 66,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 1.1828,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 5.247
+   }
+  },
+  "M8xL2": {
+   "m": "M8",
+   "l": "L2",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 294,
+   "n_rejected": 57,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.3915,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 1.066
+   }
+  },
+  "M8xL3": {
+   "m": "M8",
+   "l": "L3",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0017,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.097525
+   }
+  },
+  "M8xL4": {
+   "m": "M8",
+   "l": "L4",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.181,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.3926
+   }
+  },
+  "M8xL5": {
+   "m": "M8",
+   "l": "L5",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0321,
+    "p95_s_max_over_games": 0.0,
+    "over_105s": 0,
+    "mean_game_total_s": 0.08680000000000002
+   }
+  },
+  "M8xL6": {
+   "m": "M8",
+   "l": "L6",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0067,
+    "p95_s_max_over_games": 0.0,
+    "over_105s": 0,
+    "mean_game_total_s": 0.0889
+   }
+  },
+  "M8xL7": {
+   "m": "M8",
+   "l": "L7",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 298,
+   "n_rejected": 53,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.1417,
+    "p95_s_max_over_games": 0.0001,
+    "over_105s": 0,
+    "mean_game_total_s": 0.500375
+   }
+  },
+  "M8xL8": {
+   "m": "M8",
+   "l": "L8",
+   "declared": true,
+   "status": "RUNS",
+   "served": 34,
+   "total": 40,
+   "runnable_games": 34,
+   "game_status": {
+    "SERVED": 34,
+    "SILENT": 0,
+    "NO_OBS": 0,
+    "NO_PREGAME": 6,
+    "NOT_REGISTERED": 0,
+    "ERROR": 0
+   },
+   "n_forecasts": 315,
+   "n_rejected": 34,
+   "errors": [],
+   "n_errors": 0,
+   "deadline": {
+    "n_updates": 16550,
+    "max_s": 0.0026,
+    "p95_s_max_over_games": 0.0,
+    "over_105s": 0,
+    "mean_game_total_s": 0.084125
+   }
+  }
+ },
+ "registry": {
+  "models": [
+   "M1",
+   "M2",
+   "M3",
+   "M4",
+   "M5",
+   "M6",
+   "M7",
+   "M8"
+  ],
+  "live": [
+   "L1",
+   "L2",
+   "L3",
+   "L4",
+   "L5",
+   "L6",
+   "L7",
+   "L8"
+  ],
+  "load_errors": []
+ }
+}

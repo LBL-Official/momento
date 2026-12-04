@@ -111,8 +111,8 @@ class Stack:
         return {"p_raw": raw, "p": cal, "base_sd": Z.std(1), **{f"base_{b}": Z[:, i] for i, b in enumerate(BASES)}}
 
 
-def features(store: D.Store, g: dict, avail: bool = True):
-    b, info = store.game_blocks(g, WINDOW)
+def features(store: D.Store, g: dict, avail: bool = True, min_games: int | None = None):
+    b, info = store.game_blocks(g, WINDOW if min_games is None else (WINDOW[0], WINDOW[1], min_games))
     if b is None:
         return None, info
     x = list(D.diff20(b)) + [b["rest_h"], b["rest_a"], float(b["nmin"])]

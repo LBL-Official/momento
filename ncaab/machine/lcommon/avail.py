@@ -11,8 +11,24 @@ uses it is flagged INJURY_VALUE_PROVISIONAL. Foul trouble (4 fouls) is carried a
 from __future__ import annotations
 from .interface import AvailItem
 
-BETA_BOX = 0.5          # PROVISIONAL, UNFITTED: team points per 40 min per unit of (player game-score/40 above replacement)
+BETA_DEFAULT = 0.5          # PROVISIONAL, UNFITTED: team points per 40 min per unit of (player game-score/40 above replacement)
 REPLACEMENT_GMSC40 = 6.0
+BETA_BOX = BETA_DEFAULT      # overwritten by the fitted lineup coefficient when l6/artifacts/l6_beta.json exists (see beta())
+
+
+def beta() -> float:
+    import json, pathlib
+    f = pathlib.Path(__file__).resolve().parents[1] / "l6" / "artifacts" / "l6_beta.json"
+    if f.exists() and BETA_BOX == BETA_DEFAULT:
+        return float(json.loads(f.read_text())["beta"])
+    return BETA_BOX
+
+
+def beta_status() -> str:
+    import pathlib
+    f = pathlib.Path(__file__).resolve().parents[1] / "l6" / "artifacts" / "l6_beta.json"
+    return "FITTED_ON_2026-27_DEV_LINEUP_SEGMENTS" if f.exists() else "PROVISIONAL_UNFITTED"
+
 
 
 def game_score40(pts, fgm, fga, ftm, fta, oreb, dreb, stl, ast, blk, pf, tov, minutes) -> float:
@@ -22,8 +38,8 @@ def game_score40(pts, fgm, fga, ftm, fta, oreb, dreb, stl, ast, blk, pf, tov, mi
 
 def value_from_box(gmsc40_prior: float, minutes_prior: float) -> float:
     """PROVISIONAL, UNFITTED map: points per 40 lost when the player is absent = BETA_BOX x (his prior-games game-score/40 above replacement)
-    x his share of 40 minutes, floored at 0. Built only from games before the decision (PIT) by the caller."""
-    return max(0.0, BETA_BOX * (gmsc40_prior - REPLACEMENT_GMSC40) * min(minutes_prior / 40.0, 1.0))
+    x his share of 40 minutes, floored at 0 (beta from beta()). Built only from games before the decision (PIT) by the caller."""
+    return max(0.0, beta() * (gmsc40_prior - REPLACEMENT_GMSC40) * min(minutes_prior / 40.0, 1.0))
 
 
 def margin_shift(snap, rem_frac: float) -> tuple[float, list]:

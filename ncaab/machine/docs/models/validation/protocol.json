@@ -1,0 +1,55 @@
+{
+ "checkpoints": {
+  "first_2H_media_timeout": "same",
+  "halftime": "defined by the supervisor checkpoint snapshots (SM_V1_SPEC section 2); not yet available to this session",
+  "pregame": "cutoff = min(now, tip); SM forecast made from games dated before the ET date; market = Kalshi mid of the last bar ending at the forecast cutoff (matched) and the last 1-minute bar before tip (reference)"
+ },
+ "data_cutoff": "STRYKE-NCAAB store copy from hz-1, snapshot 2026-12-01 14:42 ET-date rule; Kalshi quotes: v1/compare/kalshi_quotes.jsonl (public candles)",
+ "feature_schema_artifacts_sha256": {
+  "m5/spec.json": "2e9ac0af4892b6dabee41e29dd9cae665a88f3cf96ff11cccc0b45996030a0d2",
+  "m6/spec.json": "5f590be36e1b9d6c93d2ee5cdd3c8ee97f880ed985c33e1992cfdf8318a69dbc",
+  "m7/spec.json": "d8a1468c49cb2b2e4cf26c65f914c44209344362ff2444e1dee9c137853d4536",
+  "m8/spec.json": "8a14c8ee35982fb12cb10c593f59306e1f42a50516e3af58da451933a05bcd6b"
+ },
+ "frozen_at": "2026-12-04 (before any SEALED_TEST score exists; no sealed game is in the store copy)",
+ "league": "NCAAB men's D-I",
+ "models": {
+  "M1": "ncaab-machine-mcs1/1.1.0",
+  "M5": "ncaab-m5-eb-avail-1.1.0",
+  "M6": "ncaab-m6-stack-avail-1.0.0",
+  "M7": "ncaab-m7-rf-avail-1.0.0",
+  "M8": "ncaab-m8-refit-1.0.0",
+  "baseline": "margin Elo (k, hfa chosen on DEV)",
+  "blend": "logit(p)=a*logit(p_M5)+b*logit(p_kalshi_at_forecast)+c, L2 logistic fit on DEV games only"
+ },
+ "predictions_retention": "predictions_exposed_test_matched.csv and pregame_results.json are written once, sha256 in MANIFEST.sha256 and made read-only; corrections are new files with a new suffix, never overwrites",
+ "scoring_protocol": {
+  "independence": "M1/M5-M8 take no market input (uses_market false, tested); the blend is the only market-informed forecast and is labelled",
+  "margin_total": "MAE, bias, Gaussian CRPS (M1: its ensemble CRPS from the stored run), 50%/90% coverage and mean 90% width",
+  "matching": "every comparison on the same games (and, at checkpoints, the same checkpoints/strikes/timestamps); independent SM additionally reported on its full sample",
+  "uncertainty": "paired game-level bootstrap, 2000 resamples, seed 20261203, percentile 95% CI; Holm over named families",
+  "weights": "game-balanced (pregame has one row per game; ladder metrics must weight each game equally across strikes)",
+  "winner": "Brier, log loss (clip 1e-6), calibration slope, ECE10"
+ },
+ "sealed_test_rule": "no hyper-parameter, feature, calibrator or blend change after this freeze may be justified by SEALED_TEST scores; a change creates a new model version and starts a new forward window",
+ "season": "2026-27",
+ "split_rules": "chronological by ET date; all snapshots, strikes and both team rows of a game stay in one block; ratings, imputations, feature transforms, calibrators and blend weights use only games dated before the forecast ET date; TRAIN+DEV tune, EXPOSED_TEST was scored once already (retrospective), SEALED_TEST is scored only forward after this freeze",
+ "splits": {
+  "DEV": [
+   "2026-11-11",
+   "2026-11-17"
+  ],
+  "EXPOSED_TEST": [
+   "2026-11-18",
+   "2026-11-30"
+  ],
+  "SEALED_TEST": [
+   "2026-12-02",
+   "open"
+  ],
+  "TRAIN": [
+   "2026-11-01",
+   "2026-11-10"
+  ]
+ }
+}

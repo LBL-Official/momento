@@ -54,9 +54,8 @@ def reg_with(*items):
 
 def test_registry_validation_and_pairings():
     r = reg_with(FakeModel("M2"), FakeModel("M5"), FakeLive("L2", ("M2",)), FakeLive("L6", ("M5",)))
-    assert r.active_pairings() == [("M2", "L2")]                           # M5xL6 declared by adapter but not in the pairing table
-    r.allow_pairing("M5", "L6")
-    assert ("M5", "L6") in r.active_pairings()
+    assert r.active_pairings() == [("M2", "L2"), ("M5", "L6")]             # every cell is a candidate; the adapter's pairs_with decides
+    assert ("M5", "L2") not in r.active_pairings()                         # L2 does not declare M5
     with pytest.raises(ValueError):
         r.add_model(FakeModel("M9"))
     with pytest.raises(TypeError):
@@ -193,3 +192,21 @@ def test_live_report_scores_checkpoints_vs_kalshi():
     cp = rep["checkpoints"]["50%"]
     assert cp["n"] == 60 and cp["brier"] == pytest.approx(0.04) and cp["vs_kalshi"]["verdict"] == "better"
     assert EV.live_report([], {}, []) == {}
+
+
+def test_freeze_writes_immutable_prediction_store_and_daily_report(tmp_path, cs, monkeypatch):
+    from ncaab_machine.prediction_store import PredictionStore
+    monkeypatch.setenv("NCAAB_WATCH_EVERY_CYCLE", "1")
+    sup, prov, clock = make(tmp_path, cs, TIP - dt.timedelta(hours=12))
+    sup.registry = reg_with(FakeModel("M2", p=0.7))
+    sh = ShadowCollector(prov, tmp_path, sources=[], clock=clock).attach(sup)
+    sup.cycle()
+    clock.t = TIP + dt.timedelta(minutes=5)
+    assert sh.cycle()["models_frozen"] == 2                          # M1 + M2
+    ps = PredictionStore(tmp_path)
+    r = ps.get("g1", "pregame", "pregame", "M2", None, "receipt_time_recorded")
+    assert r["original"] and r["payload"]["p_home"] == 0.7 and ps.verify()["ok"] and ps.verify()["n"] == 2
+    assert sh.cycle()["models_frozen"] == 0 and ps.verify()["n"] == 2   # frozen once: nothing re-saved
+    rep = __import__("ncaab_machine.evaluation", fromlist=["x"]).evaluate(sh)
+    q = rep["markets"]["kalshi"]["quality"]
+    assert q["scored_games"] == 0 and q["missing_closing"] == 0

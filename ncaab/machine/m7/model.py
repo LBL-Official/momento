@@ -25,8 +25,9 @@ def _c(b: dict) -> dict:
     return {"fg_pct": b["FG%"], "ft_pct": b["FT%"], "fg3_pct": b["3P%"], "ast_pg": b["AST"], "reb_pg": b["TRB"]}
 
 
-def features(store: D.Store, g: dict, variant: str, avail: bool = True):
+def features(store: D.Store, g: dict, variant: str, avail: bool = True, min_games: int | None = None):
     kind, L, mg, rep = VARIANTS[variant]
+    mg = mg if min_games is None else min_games
     b, info = store.game_blocks(g, (kind, L, mg))
     if b is None:
         return None, info

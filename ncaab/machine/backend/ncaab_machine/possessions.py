@@ -31,17 +31,26 @@ def parse_game(plays: list[dict], home_id: str, away_id: str) -> dict:
     cnt = {t: dict(fg2a=0, fg2m=0, fg3a=0, fg3m=0, fta=0, ftm=0, ft_trips=0, tov=0, oreb_cont=0, and1=0, ft1of1=0,
                    trips3=0, poss=0, term_fga=0, made_fg=0, ft_miss_oreb=0, pf=0, tov_foul=0) for t in (home_id, away_id)}
     poss: list[tuple] = []
+    ext: list[dict] = []                 # per-possession STATE at its start (period, clock, home margin, defence team fouls) for state-effect fits
+    tf = {home_id: 0, away_id: 0}        # team fouls in the current half (reset at the half, carried into OT: NCAA rule)
+    score = [0, 0]                       # latest (home, away) score seen
+    st = {"clock": REG_START, "margin": 0, "fouls": dict(tf)}
     start = REG_START
+    trip_ref = None
     cur_period = 1
     pending = None            # ("fgmiss", team, clock) | ("ftmiss", team, final: bool) | ("madefg", team, clock)
     pend_clock = None
 
     def close(team, outcome, clock, period):
-        nonlocal start
+        nonlocal start, st
         d = start - clock
         if d < 0:
             d = 0.0
         poss.append((team, outcome, float(d), period))
+        opp = away_id if team == home_id else home_id
+        ext.append({"team": team, "outcome": outcome, "dur": float(d), "period": period, "start_clock": st["clock"],
+                    "margin_off": (st["margin"] if team == home_id else -st["margin"]), "def_fouls": st["fouls"][opp], "off_fouls": st["fouls"][team]})
+        st = {"clock": clock, "margin": score[0] - score[1], "fouls": dict(tf)}
         cnt[team]["poss"] += 1
         if outcome == "fga":
             cnt[team]["term_fga"] += 1
@@ -58,6 +67,11 @@ def parse_game(plays: list[dict], home_id: str, away_id: str) -> dict:
             pending = None
             cur_period = per
             start = REG_START if per <= 2 else OT_START
+            if per == 2:
+                tf = {home_id: 0, away_id: 0}
+            st = {"clock": start, "margin": score[0] - score[1], "fouls": dict(tf)}
+        if p.get("home_score") is not None and p.get("away_score") is not None:
+            score[0], score[1] = int(p["home_score"]), int(p["away_score"])
         if tm not in cnt and tt not in ("Dead Ball Rebound",):
             if tt in SHOT_TYPES or tt in ("MadeFreeThrow", "Lost Ball Turnover", "Offensive Rebound", "Defensive Rebound"):
                 continue                      # an unknown team id: skip the play rather than guess
@@ -96,9 +110,13 @@ def parse_game(plays: list[dict], home_id: str, away_id: str) -> dict:
                     if n == 3:
                         c["trips3"] += 1
                     close(tm, "ft_trip", clk, per)
+                    trip_ref = ext[-1]; trip_ref["fta"] = 0; trip_ref["ftm"] = 0
+                if trip_ref is not None and trip_ref["team"] == tm:
+                    trip_ref["fta"] += 1; trip_ref["ftm"] += int(made)
                 pending = ("ftmiss", tm, k == n) if not made else None
         elif tt == "PersonalFoul" and tm in cnt:
             cnt[tm]["pf"] += 1                  # fouls COMMITTED by this team (counts offensive fouls too)
+            tf[tm] += 1
         elif tt == "Lost Ball Turnover" and tm in cnt:
             cnt[tm]["tov"] += 1
             if "foul" in (p.get("text") or "").lower():
@@ -121,4 +139,4 @@ def parse_game(plays: list[dict], home_id: str, away_id: str) -> dict:
         # all other plays (subs, fouls, timeouts, steals, blocks, jump balls, challenges) do not move the state
     if pending and pending[0] == "fgmiss":
         close(pending[1], "fga", pending[2], cur_period)
-    return {"teams": cnt, "poss": poss}
+    return {"teams": cnt, "poss": poss, "poss_ext": ext}

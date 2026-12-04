@@ -144,6 +144,8 @@ class LiveRunner:
         self.dir = sup.dir / "live"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.done_games: set[str] = set()
+        self.errors: dict = {}                       # (gid, 'MxL') -> last error text (an adapter failure never stops the other pairings)
+        self.timings: dict = {}                      # 'MxL' -> [seconds per call of _run_pair]
 
     def _file(self, gid, m, l) -> Path:
         return self.dir / f"{gid}.{m}x{l}.jsonl"
@@ -172,14 +174,57 @@ class LiveRunner:
                 pub = published(self.sup, r["gid"], m, as_of=tip)
                 if pub is None:
                     continue
-                n += self._run_pair(r["gid"], m, l, pub, tip, now)
+                import time as _t
+                t0 = _t.time()
+                st = self.run_cell(r["gid"], m, l, now)
+                n += st["n_forecasts"]
+                self.timings.setdefault(f"{m}x{l}", []).append(_t.time() - t0)
         return {"live_forecasts": n, "pairings": [f"{m}x{l}" for m, l in pairs]}
 
-    def _run_pair(self, gid, m, l, pub, tip, now) -> int:
+    def run_cell(self, gid: str, m: str, l: str, now, write: bool = True) -> dict:
+        """One (game, M x L) cell. Never raises. Returns {status, n_forecasts, n_updates, update_s: [seconds per adapter.update], error, n_obs}.
+        status: NO_PREGAME (no published forecast of M) | NOT_REGISTERED (adapter/model missing) | ERROR | NO_OBS | SILENT (updates, 0 forecasts) | SERVED."""
+        import time as _t
+        st = {"gid": gid, "cell": f"{m}x{l}", "status": "SERVED", "n_forecasts": 0, "n_updates": 0, "update_s": [], "n_obs": 0, "error": None, "total_s": 0.0}
+        t0 = _t.time()
+        try:
+            if l not in self.registry.live or m not in self.registry.models and m != "M1":
+                st["status"] = "NOT_REGISTERED"
+                return st
+            row = self.sup.db.execute("SELECT tip FROM forecasts WHERE gid=? LIMIT 1", [gid]).fetchone()
+            tip = dt.datetime.fromisoformat(row["tip"]) if row else None
+            pub = published(self.sup, gid, m, as_of=tip) if tip else None
+            if pub is None:
+                st["status"] = "NO_PREGAME"
+                return st
+            import os as _os, signal as _sg, threading as _th
+            lim = float(_os.environ.get("NCAAB_CELL_TIMEOUT_S", "300"))
+            use_alarm = lim > 0 and _th.current_thread() is _th.main_thread() and hasattr(_sg, "setitimer")
+            if use_alarm:                       # a cell that exceeds the wall limit is an ERROR for that game, never a hung harness
+                def _boom(signum, frame):
+                    raise TimeoutError(f"cell wall time exceeded {lim:.0f}s")
+                old = _sg.signal(_sg.SIGALRM, _boom)
+                _sg.setitimer(_sg.ITIMER_REAL, lim)
+            try:
+                self._run_pair(gid, m, l, pub, tip, now, st)
+            finally:
+                if use_alarm:
+                    _sg.setitimer(_sg.ITIMER_REAL, 0)
+                    _sg.signal(_sg.SIGALRM, old)
+            st["status"] = "NO_OBS" if st["n_obs"] == 0 else ("SERVED" if st.get("n_emitted", 0) > 0 else "SILENT")
+        except Exception as e:  # noqa: BLE001
+            st["status"], st["error"] = "ERROR", f"{type(e).__name__}: {str(e)[:200]}"
+            self.errors[(gid, f"{m}x{l}")] = st["error"]
+        st["total_s"] = round(_t.time() - t0, 3)
+        return st
+
+    def _run_pair(self, gid, m, l, pub, tip, now, st=None) -> int:
+        import time as _t
+        st = st if st is not None else {"n_forecasts": 0, "n_updates": 0, "update_s": [], "n_obs": 0}
         adapter = self.registry.live[l]
         fc = load_forecast(self.sup, pub["forecast_id"])
-        home, away = self.sup.db.execute("SELECT home, away FROM triggers WHERE gid=? LIMIT 1", [gid]).fetchone()
-        inp = GameInputs(gid=gid, home=home, away=away, tip=tip, date_et="", neutral=False, cutoff=dt.datetime.fromisoformat(pub["cutoff"]), now=now,
+        home, away, date_et, neutral = self.sup.db.execute("SELECT home, away, game_date_et, coalesce(neutral, 0) FROM triggers WHERE gid=? LIMIT 1", [gid]).fetchone()
+        inp = GameInputs(gid=gid, home=home, away=away, tip=tip, date_et=date_et or "", neutral=bool(neutral), cutoff=dt.datetime.fromisoformat(pub["cutoff"]), now=now,
                          seed=seed_for(gid, m + l, pub["cutoff"]), availability_fp=pub["availability_fp"] or "", provider=self.sup.provider)
         state = adapter.start(inp, fc)
         f = self._file(gid, m, l)
@@ -191,17 +236,25 @@ class LiveRunner:
                 break                                                        # never an observation from the future
             if obs.kind not in adapter.needs_kinds and obs.kind != "final":
                 continue
+            st["n_obs"] += 1
+            t1 = _t.time()
             state, lf = adapter.update(state, obs)
+            st["update_s"].append(round(_t.time() - t1, 4))
+            st["n_updates"] += 1
             final = final or obs.kind == "final"
+            if lf is not None and (lf.received_ns != obs.received_ns or not (0.0 < lf.p_home < 1.0)):
+                st["n_rejected"] = st.get("n_rejected", 0) + 1               # an adapter may not restamp or emit junk
+                continue
+            if lf is not None:
+                st["n_emitted"] = st.get("n_emitted", 0) + 1
             if lf is not None and lf.received_ns > last:
-                if lf.received_ns != obs.received_ns or not (0.0 < lf.p_home < 1.0):
-                    continue                                                 # an adapter may not restamp or emit junk
                 rec = dataclasses.asdict(lf) | {"pairing": f"{m}x{l}", "adapter_version": adapter.version, "model_version": fc.model_version,
                                                 "obs_state": {"period": obs.period, "clock_s": obs.clock_s, "home": obs.home_score, "away": obs.away_score},
                                                 "obs_source": obs.payload.get("source")}
                 with f.open("a") as fh:
                     fh.write(json.dumps(rec, default=float, sort_keys=True) + "\n")
                 wrote += 1
+                st["n_forecasts"] += 1
         if final:
             self.done_games.add(gid)
         return wrote

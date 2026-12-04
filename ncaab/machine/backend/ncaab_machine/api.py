@@ -230,3 +230,12 @@ def kalshi_game(gid: str, max_points: int = 600) -> dict:
     if not rows and mp is None:
         raise HTTPException(404, f"no Kalshi data or mapping for game {gid}")
     return out
+
+
+@app.get("/api/matrix")
+def matrix(run_id: str | None = None) -> dict:
+    """The 8x8 M x L matrix from the latest (or given) matrix run: per-cell status (RUNS / PARTIAL / SILENT / ERROR / NO_PREGAME / NO_OBS /
+    NOT_REGISTERED / NOT_RUN), served/total games, errors, deadline stats (105 s). Produced by tools/matrix_run.py; this route only reads."""
+    from . import matrix_run as MR
+    sup, _ = _runtime()
+    return MR.aggregate(sup.dir, run_id=run_id)

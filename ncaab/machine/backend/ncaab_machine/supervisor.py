@@ -172,12 +172,12 @@ class StrykeDbProvider:
         """Live-state observations in receipt order. RECONSTRUCTED from stored `plays` (STRYKE-NCAAB polls ESPN once a day, so
         wallclock_ns is coarse/batched for most games): flagged `source: stryke_plays_reconstructed`. A real live poller replaces this."""
         from .registry import Observation
-        rows = self._q("SELECT wallclock_ns, period, clock_seconds, home_score, away_score, type_text, text, team_id FROM plays "
+        rows = self._q("SELECT wallclock_ns, period, clock_seconds, home_score, away_score, type_text, text, team_id, seq, play_id, athlete_id_1, scoring, score_value FROM plays "
                        "WHERE game_id = ? AND wallclock_ns IS NOT NULL AND wallclock_ns > ? ORDER BY wallclock_ns, seq", [gid, since_ns])
         out = []
-        for w, per, clk, hs, as_, tt, tx, tm in rows:
+        for w, per, clk, hs, as_, tt, tx, tm, sq, pid, a1, sc, sv in rows:
             kind = "timeout" if "timeout" in str(tt).lower() else ("final" if str(tt).lower() in ("end game", "end of game") else "score_state")
-            out.append(Observation(gid, int(w), per, clk, int(hs or 0), int(as_ or 0), None, kind, {"type": tt, "text": tx, "team_id": tm,
+            out.append(Observation(gid, int(w), per, clk, int(hs or 0), int(as_ or 0), None, kind, {"type": tt, "text": tx, "team_id": tm, "seq": sq, "play_id": pid, "athlete_id_1": a1, "scoring": sc, "score_value": sv,
                                                                                                    "source": "stryke_plays_reconstructed"}))
         return out
 
@@ -230,7 +230,7 @@ _FIT_CACHE: dict = {}
 
 
 def simulate_m1(sup, game: Game, bundle: Bundle | None, cutoff: dt.datetime, now: dt.datetime, cfg: dict, lines: dict | None,
-                n_sims: int | None = None):
+                n_sims: int | None = None, seed: int | None = None):
     """One M1 pregame run. With a named release (cfg['release']) and a STRYKE-NCAAB store (provider.db): coefficients are refit from the
     completed 2026-27 games strictly before min(game ET date, cutoff ET date) (releases.fit_from_store; PIT), the schedule context is built
     from those rows for the actual venue, and the run goes through releases.run_game with the game's real neutral flag. Otherwise the v0
@@ -252,11 +252,11 @@ def simulate_m1(sup, game: Game, bundle: Bundle | None, cutoff: dt.datetime, now
         cs, rows, _st = _FIT_CACHE[key]
         ctx = CX.game_context(CX.History(rows), game.home, game.away, date_et, game.venue_state, game.neutral) if spec["settings"].get("requires_context") else None
         out = RL.run_game(spec, cs, (bundle.rules if bundle else active_rules()), game.home, game.away, neutral=game.neutral, cutoff=cutoff.isoformat(),
-                          game_date_et=date_et, gid=game.gid, n_sims=n, spread_lines=sl, total_lines=tl, now=now, context=ctx)
+                          game_date_et=date_et, gid=game.gid, n_sims=n, seed=seed, spread_lines=sl, total_lines=tl, now=now, context=ctx)
         return out, cs, rid
     if bundle is None:
         raise EST.EstimationError("no fitted 2026-27 coefficient set / active release (AWAITING_DATA)")
-    out = runner.simulate_game(bundle.cs, bundle.rules, game.home, game.away, gid=game.gid, n_sims=n, cutoff=cutoff.isoformat(), game_date_et=date_et,
+    out = runner.simulate_game(bundle.cs, bundle.rules, game.home, game.away, gid=game.gid, n_sims=n, seed=seed, cutoff=cutoff.isoformat(), game_date_et=date_et,
                                epistemic=bool(cfg["epistemic"]), spread_lines=sl, total_lines=tl, now=now, neutral=game.neutral)
     return out, bundle.cs, bundle.release_id
 
@@ -437,7 +437,8 @@ class Supervisor:
         game = game_of(tr, tip)
         fp, detail = self.provider.availability(game, cutoff)            # inputs known at the cutoff only
         lines = self.line_fn(game.gid, cutoff) if self.line_fn else None
-        out, cs_used, release_id = simulate_m1(self, game, bundle, cutoff, now, cfg, lines)
+        from . import multi as _mu
+        out, cs_used, release_id = simulate_m1(self, game, bundle, cutoff, now, cfg, lines, seed=_mu.seed_for(game.gid, "M1", cutoff.isoformat()))
         stored_at = self.clock()
         if stored_at >= tip:                                             # finished after tip: the run is not a pre-tip forecast
             raise RuntimeError("run finished after tip; discarded (never published)")
