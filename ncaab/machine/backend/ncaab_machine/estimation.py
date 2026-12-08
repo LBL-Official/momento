@@ -32,7 +32,7 @@ from .model import N_CLASSES, PROVISIONAL_LEAGUE, ParamTable, TeamSideParams
 
 TRAIN_SEASON = "2026-27"
 VERSION = "ncaab-estimation-1.3.0"          # 1.1.0 adds team-specific home terms + schedule covariates (inactive unless the hyper names them)
-SUPPORTED_VERSIONS = ("ncaab-estimation-1.0.0", "ncaab-estimation-1.1.0", "ncaab-estimation-1.2.0", "ncaab-estimation-1.3.0")
+SUPPORTED_VERSIONS = ("ncaab-estimation-1.0.0", "ncaab-estimation-1.1.0", "ncaab-estimation-1.2.0", "ncaab-estimation-1.3.0", "ncaab-estimation-1.4.0")
 K_RATE = {"make2": 300.0, "make3": 250.0, "tov": 400.0, "ft_trip": 400.0, "oreb": 250.0, "ftp": 150.0}   # pseudo-events
 K_PACE = 5.0                                                                                             # games
 RATES = ("make2", "make3", "tov", "ft_trip", "oreb", "ftp")
@@ -408,7 +408,7 @@ def _side_params(cs: CoefficientSet, off_team: str, def_team: str, draw: dict | 
                 cv += (c + float(((draw or {}).get("cov", {}) or {}).get((name, f), 0.0)) * cs_) * feats[k]
         return _sigmoid(base + eo + ed + z[0] * so + z[1] * sd + hx * (hh[0] + (z[2] if len(z) > 2 else 0.0) * hh[1] + ht) + cv)
     make2, make3, tovr, ftr, oreb, ftp = (rate(k) for k in ("make2", "make3", "tov", "ft_trip", "oreb", "ftp"))
-    sm = (L.get("state") or {}).get("shift_make", 0.0)          # V1.3 global shooting calibration (points per possession), fitted on DEV
+    sm = (L.get("state") or {}).get("shift_make", 0.0) + L.get("level_shift_make", 0.0)   # V1.3 DEV calibration + V1.4 trailing scoring level
     if sm:
         make2, make3 = _sigmoid(_logit(make2) + sm), _sigmoid(_logit(make3) + sm)
     P = PROVISIONAL_LEAGUE

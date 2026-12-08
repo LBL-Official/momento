@@ -8,12 +8,12 @@ Edits (same play id, changed text/score/clock) and removals are appended as `rev
 `observations(path)` replays the file as registry.Observation objects (payload carries athlete_id_1, seq, scoring, score_value).
 """
 from __future__ import annotations
-import gzip, hashlib, json, pathlib, sys, time, urllib.error, urllib.request, datetime as dt
+import gzip, hashlib, json, os, pathlib, sys, time, urllib.error, urllib.request, datetime as dt
 
-BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball"
+BASE = os.environ.get("NCAAB_ESPN_BASE", "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball")   # override only for the local replay server in tests
 UA = "momento-ncaab-live/0.2"
-MIN_GAP_S = 0.45                         # same politeness ceiling as stryke/http.py (~2.2 req/s process-wide)
-LIVE_POLL_S, STOPPAGE_POLL_S, DISCOVERY_S, PRE_POLL_S = 4.0, 6.0, 60.0, 20.0   # ESPN edge cache is max-age 4-10 s: polling faster than ~4 s re-reads the same bytes
+MIN_GAP_S = float(os.environ.get("NCAAB_MIN_GAP_S", 0.45))                         # same politeness ceiling as stryke/http.py (~2.2 req/s process-wide)
+LIVE_POLL_S, STOPPAGE_POLL_S, DISCOVERY_S, PRE_POLL_S = (float(os.environ.get(k, v)) for k, v in (("NCAAB_LIVE_POLL_S", 4.0), ("NCAAB_STOPPAGE_POLL_S", 6.0), ("NCAAB_DISCOVERY_S", 60.0), ("NCAAB_PRE_POLL_S", 20.0)))   # ESPN edge cache is max-age 4-10 s: polling faster than ~4 s re-reads the same bytes
 PRE_LEAD_S = 600                           # a game is watched from tip-10 min so the first plays are stamped
 
 
@@ -65,6 +65,7 @@ class GameLog:
         self.nrev: dict[str, int] = {}
         self.prev_poll_ns = 0
         self.plays_sha = None
+        self.lineup_teams: set[str] = set()      # teams whose starters are already stored (one immutable row each)
         self.validators: dict[str, str] = {}     # ETag / Last-Modified of the last 200 (ESPN sends neither today; used if it ever does)
         if self.path.exists():
             for line in self.path.read_text().splitlines():
@@ -78,6 +79,8 @@ class GameLog:
                 elif k == "revision":
                     self.latest[r["play_id"]] = dict(r)
                     self.nrev[r["play_id"]] = r.get("rev", self.nrev.get(r["play_id"], 0) + 1)
+                elif k == "lineup":
+                    self.lineup_teams.add(str(r["team_id"]))
                 elif k == "removed" and r["play_id"] in self.seen:
                     self.seen[r["play_id"]]["removed"] = True
                 elif k == "restored" and r["play_id"] in self.seen:
@@ -174,6 +177,23 @@ def fetch(url: str):
     return f.json(), f.sent_ns, f.recv_ns
 
 
+def parse_starters(doc: dict) -> dict[str, list[str]]:
+    """team_id -> starter athlete ids from the summary box score (`starter` flag); teams with no flagged starters are omitted."""
+    out = {}
+    for t in ((doc.get("boxscore") or {}).get("players") or []):
+        tid = str((t.get("team") or {}).get("id") or "")
+        ids = []
+        for st in t.get("statistics") or []:
+            for a in st.get("athletes") or []:
+                if a.get("starter"):
+                    aid = str((a.get("athlete") or {}).get("id") or "")
+                    if aid and aid not in ids:
+                        ids.append(aid)
+        if tid and ids:
+            out[tid] = ids
+    return out
+
+
 def _http_date_ns(v):
     try:
         import email.utils
@@ -219,6 +239,12 @@ def poll_once(gid: str, log: GameLog, fetch_fn=None, root: pathlib.Path | None =
     else:
         log.prev_poll_ns = f.recv_ns
     row["new_plays"] = n
+    new_lu = [{"row": "lineup", "team_id": tid, "starters": ids, "request_sent_ns": f.sent_ns, "receipt_ns": f.recv_ns}
+              for tid, ids in parse_starters(doc).items() if tid not in log.lineup_teams]
+    if new_lu:                                   # first sight only: later summaries never rewrite a stored lineup
+        log._append(log.path, new_lu)
+        log.lineup_teams |= {r["team_id"] for r in new_lu}
+    row["lineups"] = len(new_lu)
     log.record_poll(row)
     if root is not None and (ty.get("completed") or not (root / f"{gid}.first.json.gz").exists()):
         # one full raw response when we first see the game and one at the final (box score, rosters, starters); never overwritten
@@ -260,16 +286,110 @@ def observations(path):
     return out
 
 
+def lineups(path) -> list[dict]:
+    """Stored starter rows {team_id, starters, request_sent_ns, receipt_ns} in file order (registry kinds have no 'lineup', so they are not emitted as Observations)."""
+    return [r for r in (json.loads(x) for x in pathlib.Path(path).read_text().splitlines() if x.strip()) if r.get("row") == "lineup"]
+
+
+def finished_root(root) -> pathlib.Path:
+    """Where finished games are archived (NCAAB_LIVE_OBS_FINISHED, default <root>/../live_obs_finished): readable on demand (API), never scanned by the live loop."""
+    env = os.environ.get("NCAAB_LIVE_OBS_FINISHED")
+    return pathlib.Path(env) if env else pathlib.Path(root).parent / "live_obs_finished"
+
+
+def is_final(root, gid: str) -> bool:
+    """True when the poller stored the game's final response (`<gid>.final.json.gz`, written after the last plays are appended) or its `<gid>.done` marker."""
+    r = pathlib.Path(root)
+    return (r / f"{gid}.final.json.gz").exists() or (r / f"{gid}.done").exists() or (finished_root(r) / f"{gid}.jsonl").exists()
+
+
+def parse_rows(rows: list[dict], gid: str) -> list:
+    """Observations from already-parsed `play` rows (same mapping as `observations`)."""
+    bk = str(pathlib.Path(__file__).resolve().parents[1] / "backend")
+    if bk not in sys.path:
+        sys.path.insert(0, bk)
+    from ncaab_machine.registry import Observation
+    out = []
+    for r in rows:
+        tl = str(r["type_text"]).lower()
+        kind = "timeout" if "timeout" in tl else ("final" if tl in ("end game", "end of game") else "score_state")
+        out.append(Observation(gid, r["receipt_ns"], r["period"], r["clock_seconds"], int(r["home_score"] or 0), int(r["away_score"] or 0),
+                               r.get("wallclock_ns"), kind, {"type": r["type_text"], "text": r["text"], "team_id": r["team_id"], "athlete_id_1": r["athlete_id_1"], "seq": r["seq"],
+                                                             "scoring": r["scoring"], "score_value": r["score_value"], "source": "live_poller", "prev_poll_ns": r["prev_poll_ns"],
+                                                             "request_sent_ns": r.get("request_sent_ns"), "play_id": r["play_id"]}))
+    return out
+
+
+def archive_finished(root, older_than_h: float, now: float | None = None) -> list[str]:
+    """Move the files of games that are final AND untouched for `older_than_h` hours into finished_root(root) (poller side; one writer). Returns the moved gids.
+    A game whose files are still being appended (mtime) is never moved. Off unless the caller asks (NCAAB_ARCHIVE_FINISHED_H > 0)."""
+    import shutil
+    root = pathlib.Path(root)
+    dst = finished_root(root)
+    now = now if now is not None else time.time()
+    moved = []
+    for f in sorted(root.glob("*.final.json.gz")):
+        gid = f.name.split(".")[0]
+        parts = [p for p in root.glob(f"{gid}.*") if p.is_file()]
+        if not parts or any(now - p.stat().st_mtime < older_than_h * 3600 for p in parts):
+            continue
+        dst.mkdir(parents=True, exist_ok=True)
+        for p in parts:
+            shutil.move(str(p), str(dst / p.name))
+        moved.append(gid)
+    return moved
+
+
 class LiveObsProvider:
-    """Drop-in for supervisor.Provider.observations: the live store when the game has a file, else `fallback` (e.g. StrykeDbProvider, reconstructed)."""
+    """Drop-in for supervisor.Provider.observations: the live store when the game has a file, else `fallback` (e.g. StrykeDbProvider, reconstructed).
+    A game archived by the poller (finished_root) is still readable by `observations` (on demand, e.g. the API) but is never listed for the live loop (`is_final`)."""
     def __init__(self, root: pathlib.Path | None = None, fallback=None):
         self.root, self.fallback = pathlib.Path(root) if root else obs_root(), fallback
 
-    def observations(self, gid: str, since_ns: int):
+    def __getattr__(self, name):                      # everything else (slate, availability, db, final, ...) is the wrapped provider's
+        if name in ("root", "fallback") or self.__dict__.get("fallback") is None:
+            raise AttributeError(name)
+        return getattr(self.fallback, name)
+
+    def _path(self, gid: str):
         f = self.root / f"{gid}.jsonl"
         if f.exists():
+            return f
+        g = finished_root(self.root) / f"{gid}.jsonl"
+        return g if g.exists() else None
+
+    def is_final(self, gid: str) -> bool:
+        return is_final(self.root, gid)
+
+    def signature(self, gid: str):
+        """(size, mtime_ns) of the game's live file, None when there is none: lets the live loop skip a game whose feed has not changed since the last pass."""
+        f = self._path(gid)
+        if f is None:
+            return None
+        st = f.stat()
+        return (st.st_size, st.st_mtime_ns)
+
+    def observations(self, gid: str, since_ns: int):
+        f = self._path(gid)
+        if f is not None:
             return [o for o in observations(f) if o.received_ns > since_ns]
         return self.fallback.observations(gid, since_ns) if self.fallback else []
+
+    def tail(self, gid: str, offset: int):
+        """(new observations, new offset): only the COMPLETE lines appended after byte `offset` of the game's file (a half-written last line is left for the next call).
+        Incremental reading for the live loop: cost is proportional to what is new, not to the file. None when the game has no file."""
+        f = self._path(gid)
+        if f is None:
+            return None
+        with f.open("rb") as fh:
+            fh.seek(offset)
+            data = fh.read()
+        end = data.rfind(b"\n")
+        if end < 0:
+            return [], offset
+        rows = [json.loads(x) for x in data[: end + 1].splitlines() if x.strip()]
+        plays = sorted((r for r in rows if r.get("row") == "play"), key=lambda r: (r["receipt_ns"], r["seq"]))
+        return parse_rows(plays, gid), offset + end + 1
 
 
 def _event_dates(now: dt.datetime) -> list[str]:
@@ -312,6 +432,12 @@ def run_forever(max_games: int | None = None, only: set[str] | None = None, stop
             except Exception as e:      # noqa: BLE001
                 print("discovery failed", repr(e), file=sys.stderr)
             last_disc = now
+            try:                                                           # additive, off by default (NCAAB_ARCHIVE_FINISHED_H > 0): finished games leave the scanned directory
+                h = float(os.environ.get("NCAAB_ARCHIVE_FINISHED_H", "0"))
+                if h > 0:
+                    archive_finished(root, h)
+            except Exception as e:      # noqa: BLE001
+                print("archive_finished failed", repr(e), file=sys.stderr)
         n = max(len(due), 1)
         for gid, t in sorted(due.items(), key=lambda kv: kv[1]):
             if t > now:
@@ -328,6 +454,10 @@ def run_forever(max_games: int | None = None, only: set[str] | None = None, stop
                 if r["final"] or gid in finishing:
                     due.pop(gid, None)
                     finishing.discard(gid)
+                    try:                                                  # additive: a tiny done marker, so no reader has to guess that a game is over
+                        (root / f"{gid}.done").write_text(str(time.time_ns()))
+                    except OSError:
+                        pass
             except Exception as e:      # noqa: BLE001
                 print("poll failed", gid, repr(e), file=sys.stderr)
                 log.record_poll({"row": "poll", "request_sent_ns": time.time_ns(), "receipt_ns": None, "http_status": None, "error": repr(e)[:200]})

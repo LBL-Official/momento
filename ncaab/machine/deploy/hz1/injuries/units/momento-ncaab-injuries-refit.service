@@ -1,0 +1,16 @@
+[Unit]
+Description=NCAAB injuries: weekly CANDIDATE refit of P(plays | status) from the STRYKE snapshot (writes a candidate file only; never applied automatically)
+
+[Service]
+Type=oneshot
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+IOSchedulingClass=idle
+MemoryHigh=1200M
+MemoryMax=1600M
+TimeoutStartSec=20min
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONPATH=/opt/momento/ncaab-machine/current
+ExecStart=/opt/momento/ncaab-machine/venv/bin/python -m ncaab.injuries.refit --stryke-db /var/lib/momento/ncaab/machine/stryke-snapshot/db/ncaab_stryke.duckdb --db /var/lib/momento/ncaab/injuries/injuries.sqlite --out-dir /var/lib/momento/ncaab/injuries/calibration

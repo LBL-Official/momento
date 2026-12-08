@@ -1,0 +1,10 @@
+# OPTIONAL (live filters on the public page): reverse proxy for the loopback API. Needs an owner-approved DNS name + TLS;
+# GET-only, rate-limited, nothing but /api/features/*, /api/players*, /api/teams/*.
+# ncaab-api.momentosystems.com {
+#     @ro method GET HEAD
+#     handle @ro {
+#         @api path /api/features/player/* /api/features/definitions* /api/features/coverage /api/players* /api/teams/*
+#         reverse_proxy @api 127.0.0.1:3011
+#     }
+#     respond 404
+# }

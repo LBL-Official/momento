@@ -59,6 +59,6 @@ hz-1: copy the repo `ncaab/machine/{live_poller,backend/ncaab_machine/registry.p
 copy-out-of-`~/Desktop` command). Run exactly one writer per store. The test store `~/MomentoArchive/ncaab/machine/live_obs_test/` is disposable.
 
 ## Open items
-* Starting lineups: `first.json.gz` holds the box-score starters; no `lineup` row is parsed yet (needed by L6).
+* Starting lineups: done. First sight of box-score `starter` flags appends one immutable `lineup` row per team (`team_id`, `starters`, `request_sent_ns`, `receipt_ns`) to `<gid>.jsonl`; read with `poller.lineups(path)`. Not emitted as an `Observation` (registry kinds have no `lineup`; registry.py untouched). Starters appear in the summary only around tip, so a game first seen late may have none until they show; none is fabricated.
 * ESPN may rate-limit or change the schema: a schema change shows as `error` poll rows, never as fabricated data.
 * Poll cadence vs slate size: on a 60-game evening the per-game interval is ~27 s; the 0.45 s ceiling is the constraint, raising it is an owner decision (ESPN's public API has no documented limit).

@@ -22,6 +22,35 @@ from .deadline import Budget, COMPUTE_DEADLINE_S
 from . import core, playertable as PT, derive as DV
 
 
+class _LRU:
+    """Tiny bounded cache (explicit size; oldest entry out). Stops the per-game inputs of `start` and the live refits from being recomputed for every pairing and from growing without bound."""
+    def __init__(self, size: int):
+        self.size, self.d = int(size), {}
+
+    def get(self, key, make):
+        if key in self.d:
+            v = self.d.pop(key)
+            self.d[key] = v
+            return v
+        v = make()
+        self.d[key] = v
+        while len(self.d) > self.size:
+            self.d.pop(next(iter(self.d)))
+        return v
+
+    def __len__(self):
+        return len(self.d)
+
+
+_TABLE_CACHE = _LRU(256)     # (db, date_et, home, away) -> playertable.build result
+_FORM_CACHE = _LRU(256)      # (db, date_et, home, away) -> derive.team_form result
+_LIVE_FIT = _LRU(3)          # (release id, db, date) -> (CoefficientSet, rows, stats): its own cache, so the live path never thrashes the supervisor's one-entry _FIT_CACHE
+
+
+def cache_sizes() -> dict:
+    return {"table": len(_TABLE_CACHE), "form": len(_FORM_CACHE), "fit": len(_LIVE_FIT)}
+
+
 @dataclass
 class AState:
     builder: Builder
@@ -77,12 +106,12 @@ class WrappedAdapter:
         table = {}
         if have_db and inputs.date_et:
             try:
-                table = PT.build(db, inputs.date_et, [inputs.home, inputs.away])
+                table = _TABLE_CACHE.get((str(db), inputs.date_et, inputs.home, inputs.away), lambda: PT.build(db, inputs.date_et, [inputs.home, inputs.away]))
             except Exception:           # noqa: BLE001
                 table = {}
         if have_db and inputs.date_et:        # an M that left out margin / total / pace gets them from team form, recorded in provenance
             try:
-                form = DV.team_form(db, inputs.date_et, [inputs.home, inputs.away])
+                form = _FORM_CACHE.get((str(db), inputs.date_et, inputs.home, inputs.away), lambda: DV.team_form(db, inputs.date_et, [inputs.home, inputs.away]))
             except Exception:           # noqa: BLE001
                 form = {}
             DV.complete(k, form, inputs.home, inputs.away)
@@ -100,14 +129,14 @@ class WrappedAdapter:
         items = tuple(PT.items_from_signals((inputs.availability or {}).get("players", []), table, int(inputs.cutoff.timestamp() * 1e9)))
         return AState(Builder(inputs.gid, inputs.home, inputs.away), k, items, player_table=table)
 
-    def update(self, state: AState, obs):
-        from .registry_shim import LiveForecastOut
+    def _ingest(self, state: AState, obs):
+        """Feed one observation to the state (builder, market list, per-game flags). Returns (trigger or None, is_market). No snapshot, no method call."""
         p = obs.payload or {}
         if obs.kind == "market":                               # a timestamped quote: kept for L5, never a game event
             from .interface import MarketObs
             if p.get("p_home") is not None:
                 state.market.append(MarketObs(obs.received_ns, float(p["p_home"]), p.get("venue", "kalshi"), p.get("contract", ""), p.get("spread")))
-            return state, None
+            return None, True
         row = {"seq": p.get("seq", state.n_seen), "period": obs.period, "clock_seconds": obs.clock_s, "type_text": p.get("type") or "",
                "text": p.get("text"), "team_id": p.get("team_id"), "athlete_id_1": p.get("athlete_id_1"), "scoring": p.get("scoring"),
                "score_value": p.get("score_value"), "home_score": obs.home_score, "away_score": obs.away_score, "receipt_ns": obs.received_ns}
@@ -117,7 +146,6 @@ class WrappedAdapter:
             row["score_value"] = (obs.home_score + obs.away_score) - (prev.home + prev.away) if row["scoring"] else 0
         state.builder.feed(row)
         state.n_seen += 1
-        st = state.builder.snapshot()
         trig = None
         if not state.tip_done:
             state.tip_done, trig = True, "TIP"
@@ -127,8 +155,20 @@ class WrappedAdapter:
             state.halftime_done, trig = True, "HALFTIME"
         elif obs.kind == "final":
             trig = "FINAL"
-        if trig is None:
+        return trig, False
+
+    def fast_forward(self, state: AState, obs) -> AState:
+        """State-only update: what `update` does to the state, WITHOUT freezing a snapshot or running the method. Used to rebuild a pairing after a restart for observations
+        whose forecasts are already stored (append-only file): the state (builder, flags, market) ends identical to a full replay; no forecast is recomputed."""
+        self._ingest(state, obs)
+        return state
+
+    def update(self, state: AState, obs):
+        from .registry_shim import LiveForecastOut
+        trig, is_market = self._ingest(state, obs)
+        if is_market or trig is None:
             return state, None
+        st = state.builder.snapshot()
         try:
             snap = freeze(st, state.contract, obs.received_ns, avail=state.avail, market=tuple(state.market), constants_id=_cid())
         except PitViolation:                  # an input from the future relative to this observation: refuse, never publish
@@ -166,10 +206,7 @@ def _m1_engine(inputs, pregame):
     db = getattr(inputs.provider, "db", None)
     before = min(inputs.date_et, inputs.cutoff.astimezone(dt.timezone.utc).date().isoformat()) if inputs.date_et else inputs.cutoff.date().isoformat()
     key = (rid, str(db), before)
-    if key not in SUP._FIT_CACHE:
-        SUP._FIT_CACHE.clear()
-        SUP._FIT_CACHE[key] = RL.fit_from_store(spec, db, before, cache=None)
-    cs = SUP._FIT_CACHE[key][0]
+    cs = _LIVE_FIT.get(key, lambda: RL.fit_from_store(spec, db, before, cache=None))[0]
     rules = RU.active_rules()
     table = EST.game_table(cs, inputs.home, inputs.away, rules.max_possession_s(), neutral=inputs.neutral)
     pe = EST.expected_pace(cs, inputs.home, inputs.away)
@@ -186,7 +223,4 @@ def _league_cs(inputs, db):
     spec = RL.load("ncaab-machine-mcs1/1.0.0")
     before = min(inputs.date_et, inputs.cutoff.astimezone(dt.timezone.utc).date().isoformat())
     key = ("ncaab-machine-mcs1/1.0.0", str(db), before)
-    if key not in SUP._FIT_CACHE:
-        SUP._FIT_CACHE.clear()
-        SUP._FIT_CACHE[key] = RL.fit_from_store(spec, db, before, cache=None)
-    return SUP._FIT_CACHE[key][0]
+    return _LIVE_FIT.get(key, lambda: RL.fit_from_store(spec, db, before, cache=None))[0]

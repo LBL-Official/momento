@@ -1,0 +1,20 @@
+{
+ "ablation_mapping": "1 team strength+pace = M5 availability-off (pregame); 2 roster/minutes proxy = M5 recency availability; 3 matchup = M2/M3/M4 pregame (closest available arms, not an additive ablation of M5); 4 live pace/efficiency = M5xL3 vs M5 pregame carried forward; 5 foul/FT and 6 endgame: NOT RUN (L6 lineup/foul method and an endgame variant are not in the export)",
+ "applies_to": "supervisor holdout replay batch (141 games, 2026-11-28..11-30, all inside EXPOSED_TEST), predictions.jsonl hash-chain as exported 2026-12-04",
+ "baseline": "opponent-adjusted Elo (DEV-fitted k, hfa). At checkpoints: final margin ~ N(margin_now + r*Elo_margin, sd_ck), final total ~ N(total_now + r*mean_total_TRAIN+DEV, sd_ck), r = remaining regulation fraction (halftime 0.5, media_2h clock/2400); sd_ck fitted on TRAIN+DEV games' own checkpoints only",
+ "blend": "pregame only, weights frozen from pregame_results.json (fit on DEV)",
+ "breakdown_definitions": {
+  "bonus_state": "any team with >= 7 team fouls in the half at the checkpoint",
+  "close_blowout": "|margin_now| <= 5 / >= 15 at the checkpoint (state-based)",
+  "slow_fast_first_half": "terciles of (first-half or checkpoint points scored so far) minus half of the pregame M5 total, tercile edges from the 141 games' states (state-based, no outcome)"
+ },
+ "frozen_at": "2026-12-04, before any checkpoint-level score was computed",
+ "market": "Kalshi mid matched at pregame cutoff (at_forecast); the closing mid is a reference; NO Kalshi quote exists at halftime/media_2h, so the market arm and the SM-market blend are pregame-only; a stale pregame Kalshi mid is shown at checkpoints only as a labelled reference",
+ "metrics": "unchanged from protocol.json; plus for live arms: paired difference vs the SAME model's pregame forecast carried forward (regression check)",
+ "primary_arms": {
+  "all_other_arms": "reported for transparency, no selection of a 'best' cell on these games",
+  "independent_SM_checkpoints": "M5xL2 and M1xL2 (lowest-numbered adapter; declared without looking at any outcome)",
+  "independent_SM_pregame": "M5 1.1.0 (headline) and M1"
+ },
+ "unchanged": "protocol.json (splits, scoring protocol, seed 20261203, 2000 resamples)"
+}

@@ -77,3 +77,66 @@ class Direct:
             pick = self.ot[rng.integers(0, len(self.ot), tie.sum())]
             oh[tie], oa[tie] = pick[:, 0], pick[:, 1]
         return hr, ar, oh, oa
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+# HALF_PERSIST (added 2026-12-03; the variants above are unchanged) and PRIOR_ONLY (reference with the same residual machinery).
+# Mean of the remaining total / margin = team-form prior x time left + persistence x (what has happened so far minus the prior's expectation so far).
+# resid_so_far = score_so_far - prior * elapsed / 2400; the rate is carried over the time left: x = resid_so_far * rem / max(elapsed, 1200)
+# (at halftime x = resid_so_far, so the coefficient is directly the 2H-on-1H persistence; earlier checkpoints are shrunk by the 1200 s floor).
+# Coefficients (total, margin) and a prior-scaled offset are fitted by least squares on DEV only. No team-specific or market input.
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------
+def persist_terms(d):
+    rem, el = d["rem_s"].to_numpy(float), d["elapsed_s"].to_numpy(float)
+    pt, pm = d["prior_total"].to_numpy(float), d["prior_margin"].to_numpy(float)
+    base_t, base_m = pt * rem / 2400.0, pm * rem / 2400.0
+    scale = rem / np.maximum(el, 1200.0)
+    x_t = (d["total"].to_numpy(float) - pt * el / 2400.0) * scale
+    x_m = (d["margin"].to_numpy(float) - pm * el / 2400.0) * scale
+    return base_t, base_m, x_t, x_m, rem / 2400.0
+
+
+class PriorOnly(Direct):
+    """Remaining mean = prior x time left (no fitted coefficients); residuals resampled as in the other variants."""
+    @classmethod
+    def fit(cls, d, variant="PRIOR_ONLY", l2=0.0):
+        m = cls._with_resid(d, cls("PRIOR_ONLY", [0], [0], {}, np.zeros((0, 2)), l2, {}))
+        return m
+
+    @staticmethod
+    def _with_resid(d, m):
+        mh, ma = m.mean(d)
+        rh, ra = d["home_rem"].to_numpy(float) - mh, d["away_rem"].to_numpy(float) - ma
+        b = np.searchsorted(BUCKETS, d["elapsed_s"].to_numpy(float), side="right") - 1
+        m.resid = {int(k): np.column_stack([rh[b == k], ra[b == k]]) for k in range(len(BUCKETS) - 1) if (b == k).sum() >= 30}
+        tied = d[d["reg_tied"]].drop_duplicates("game_id")
+        m.ot = np.column_stack([tied["ot_home"], tied["ot_away"]]).astype(float)
+        m.meta = {"n_rows": int(len(d)), "n_games": int(d["game_id"].nunique()), "train_through": str(d["date"].max()), "n_ot_games": int(len(m.ot))}
+        return m
+
+    def mean(self, d):
+        bt, bm, _, _, _ = persist_terms(d)
+        return (bt + bm) / 2.0, (bt - bm) / 2.0
+
+
+class HalfPersist(PriorOnly):
+    def __init__(self, coef, *a):
+        super().__init__("HALF_PERSIST", [0], [0], {}, np.zeros((0, 2)), 0.0, {})
+        self.coef = dict(coef)          # b_total, b_margin, c_total, c_margin
+
+    @classmethod
+    def fit(cls, d, variant="HALF_PERSIST", l2=0.0, floor_rows=None):
+        bt, bm, xt, xm, r = persist_terms(d)
+        yt = (d["home_rem"] + d["away_rem"]).to_numpy(float) - bt
+        ym = (d["home_rem"] - d["away_rem"]).to_numpy(float) - bm
+        sol = lambda x, y: np.linalg.lstsq(np.column_stack([x, r]), y, rcond=None)[0]      # noqa: E731
+        (b_t, c_t), (b_m, c_m) = sol(xt, yt), sol(xm, ym)
+        m = cls({"b_total": float(b_t), "b_margin": float(b_m), "c_total": float(c_t), "c_margin": float(c_m)})
+        return cls._with_resid(d, m)
+
+    def mean(self, d):
+        bt, bm, xt, xm, r = persist_terms(d)
+        c = self.coef
+        t = bt + c["b_total"] * xt + c["c_total"] * r
+        mg = bm + c["b_margin"] * xm + c["c_margin"] * r
+        return (t + mg) / 2.0, (t - mg) / 2.0

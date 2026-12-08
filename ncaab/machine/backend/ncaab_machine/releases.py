@@ -105,8 +105,18 @@ def fit_for_release(spec: dict, rows: list[dict], train_through: str | None = No
     """The release's estimator on 2026-27 rows (PIT: rows after train_through refused)."""
     from . import estimation as EST
     s = spec["settings"]
-    return EST.fit(rows, season=s["train_season"], train_through=train_through, hyper=s["hyper"], duration_q=s["duration_q"],
-                   state=s.get("state_classes"))
+    cs = EST.fit(rows, season=s["train_season"], train_through=train_through, hyper=s["hyper"], duration_q=s["duration_q"],
+                 state=s.get("state_classes"))
+    lv = s.get("level")
+    if lv:                                      # V1.4: trailing league scoring level, calibrated through the kernel at fit time (point-in-time: rows < cutoff)
+        from . import level as LV, rules as RU
+        as_of = (max(str(r["date"])[:10] for r in rows) if train_through is None else train_through)
+        as_of = (__import__("datetime").date.fromisoformat(as_of) + __import__("datetime").timedelta(days=1)).isoformat()   # include train_through day itself
+        info = LV.calibrate_level(cs, RU.active_rules(), rows, as_of, lv["half_life_days"], n_sims=int(lv.get("calibration_sims", 12000)), min_weight=float(lv.get("min_effective_team_games", 150)))
+        cs.league["level_shift_make"] = float(info["shift"]); cs.league["level_info"] = {k: (float(v) if isinstance(v, (int, float)) else v) for k, v in info.items()}
+        cs.version = "ncaab-estimation-1.4.0"
+        cs.fingerprint = cs.def_hash()
+    return cs
 
 
 def run_game(spec: dict, cs, rules, home: str, away: str, *, neutral: bool, cutoff: str, game_date_et: str, gid: str | None = None,
@@ -124,6 +134,8 @@ def run_game(spec: dict, cs, rules, home: str, away: str, *, neutral: bool, cuto
                                game_date_et=game_date_et, epistemic=bool(s["epistemic"]), spread_lines=spread_lines,
                                total_lines=total_lines, calibrate_clock=True, now=now, neutral=neutral, return_samples=return_samples, context=context)
     out["provenance"]["release"] = record(spec)
+    if cs is not None and cs.league.get("level_info"):                 # 1.4.0: the trailing scoring level this run used (target ppp, shift, weight)
+        out["provenance"]["scoring_level"] = {**cs.league["level_info"], "shift_make": cs.league.get("level_shift_make", 0.0)}
     out["provenance"]["effective_config"]["release"] = spec["id"]
     out["provenance"]["effective_config"]["release_spec_sha256"] = spec["spec_sha256"]
     return out

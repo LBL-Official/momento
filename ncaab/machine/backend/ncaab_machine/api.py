@@ -43,7 +43,16 @@ def load_coefficients() -> EST.CoefficientSet | None:
 
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "league": "ncaab", "version": __version__}
+    """Always answers (it reads one small file; never the supervisor / a replay). `last_cycle_ts` / `cycle_age_s` / `stale` (> 180 s) / `rss_mb` describe the RUNTIME loop
+    (heartbeat file written by multi.LiveRunner), `api_rss_mb` this process. stale=None: the runtime has not written a heartbeat (yet)."""
+    out = {"ok": True, "league": "ncaab", "version": __version__}
+    try:
+        from . import livehealth
+        out.update(livehealth.read(config.data_dir()))
+        out["api_rss_mb"] = livehealth.rss_mb()
+    except Exception as e:  # noqa: BLE001
+        out["health_error"] = f"{type(e).__name__}: {str(e)[:120]}"
+    return out
 
 
 @app.get("/api/status")
@@ -163,6 +172,9 @@ def supervisor_triggers(limit: int = 200) -> dict:
 
 @app.post("/api/supervisor/cycle")
 def supervisor_cycle() -> dict:
+    import os
+    if os.environ.get("NCAAB_API_READONLY") == "1":          # hz-1: the runtime unit is the only writer of the data dir
+        raise HTTPException(403, "API is read-only on this host (NCAAB_API_READONLY=1); the runtime unit runs the cycles")
     sup, shadow = _runtime()
     return {"supervisor": sup.cycle(), "shadow": shadow.cycle()}
 
@@ -239,3 +251,64 @@ def matrix(run_id: str | None = None) -> dict:
     from . import matrix_run as MR
     sup, _ = _runtime()
     return MR.aggregate(sup.dir, run_id=run_id)
+
+@app.get("/api/live")
+def live_status() -> dict:
+    """Live observation feed health: per game the stamps of the newest play / poll (live_poller store, NCAAB_LIVE_OBS) and the number of stored live forecasts per pairing."""
+    import os, time as _t
+    from live_poller import poller as PL
+    root = Path(os.environ.get("NCAAB_LIVE_OBS", "")) if os.environ.get("NCAAB_LIVE_OBS") else None
+    games = {}
+    if root and root.is_dir():
+        for pf in sorted(root.glob("*.polls.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:60]:
+            last = None
+            with pf.open("rb") as fh:                         # the tail only (a polls file is one row per request: thousands of rows on a long game)
+                fh.seek(0, 2)
+                fh.seek(max(0, fh.tell() - 4096))
+                lines = fh.read().decode("utf-8", "replace").splitlines()[-3:]
+            for line in lines:
+                try:
+                    if line.strip():
+                        last = json.loads(line)
+                except ValueError:
+                    continue
+            if last:
+                games[pf.name.split(".")[0]] = {"last_poll_receipt_ns": last.get("receipt_ns"), "http_status": last.get("http_status"), "game_state": last.get("game_state"),
+                                                 "period": last.get("period"), "display_clock": last.get("display_clock"), "age_s": round(_t.time() - pf.stat().st_mtime, 1)}
+    return {"live_obs_dir": str(root) if root else None, "games": games}
+
+
+@app.get("/api/live/{gid}")
+def live_game(gid: str) -> dict:
+    """Everything the site needs for a live game: receipt-stamped live forecasts per M x L pairing (append-only, `received_ns` = receipt of the observation they were computed from),
+    the observation feed state (latest play, poll stamps, provider lag bound) and the pregame forecasts they started from."""
+    import os
+    from . import multi
+    sup, _ = _runtime()
+    recs = multi.LiveRunner(sup).records(gid)
+    pairings: dict = {}
+    for r in recs:
+        pairings.setdefault(r["pairing"], []).append(r)
+    feed = {"source": "none"}
+    d = os.environ.get("NCAAB_LIVE_OBS")
+    if d:                                                       # a finished game the poller archived (live_obs_finished) is still served: ONE game per request, never a scan
+        from live_poller import poller as PL
+        d = next((str(x) for x in (Path(d), PL.finished_root(d)) if (x / f"{gid}.jsonl").exists()), None)
+    if d and (Path(d) / f"{gid}.jsonl").exists():
+        from live_poller import poller as PL
+        obs = PL.observations(Path(d) / f"{gid}.jsonl")
+        polls = [json.loads(x) for x in (Path(d) / f"{gid}.polls.jsonl").read_text().splitlines() if x.strip()] if (Path(d) / f"{gid}.polls.jsonl").exists() else []
+        ok = [p for p in polls if p.get("http_status") == 200]
+        feed = {"source": "live_poller", "n_observations": len(obs), "n_polls": len(polls), "n_poll_errors": len(polls) - len(ok),
+                "last_poll_receipt_ns": ok[-1]["receipt_ns"] if ok else None, "last_game_state": ok[-1].get("game_state") if ok else None,
+                "last_observation": ({"received_ns": obs[-1].received_ns, "period": obs[-1].period, "clock_s": obs[-1].clock_s, "home": obs[-1].home_score, "away": obs[-1].away_score,
+                                      "type": obs[-1].payload.get("type"), "source_event_ns": obs[-1].source_event_ns, "prev_poll_ns": obs[-1].payload.get("prev_poll_ns")} if obs else None)}
+    if not recs and feed["source"] == "none":
+        raise HTTPException(404, f"no live data for game {gid}")
+    out = {"gid": gid, "feed": feed, "pairings": {k: {"n": len(v), "latest": v[-1], "series": v} for k, v in sorted(pairings.items())}}
+    try:    # additive (docs/SITE_EXPORT_SCHEMA.md "checkpoints"): halftime + first-2H-media-timeout rows of the hash-chained store, lcommon/live_checkpoints.py
+        from lcommon import live_checkpoints as LC
+        out["checkpoints"] = LC.api_block(sup.dir, gid, final=(feed.get("last_game_state") == "post"))
+    except Exception as e:  # noqa: BLE001
+        out["checkpoints"] = {"schema": "ncaab-live-checkpoints/1.0", "game_id": gid, "status": "ERROR", "error": f"{type(e).__name__}: {str(e)[:200]}"}
+    return out

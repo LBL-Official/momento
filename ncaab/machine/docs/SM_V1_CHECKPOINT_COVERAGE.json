@@ -5,7 +5,7 @@
  "seasons": {
   "2026-27": {
    "games_with_plays": 1633,
-   "seconds": 5,
+   "seconds": 3,
    "ALL": {
     "coverage": {
      "n": 1633,
@@ -17,7 +17,7 @@
      "overtime": 68,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 67,
+     "score_viol_games": 633,
      "games_with_null_wallclock": 0,
      "halftime_pct": 100.0,
      "media_2h_pct": 99.57
@@ -54,6 +54,18 @@
       "mae": 5.571947852760736,
       "within_3": 32.27
      },
+     "possessions_box_convention_from_plays": {
+      "n": 1630,
+      "mean_minus_box": -0.014493865030674846,
+      "mae": 0.08026073619631902,
+      "within_1": 99.57,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 1630,
+      "exact": 95.58,
+      "mae": 0.06503067484662577
+     },
      "fouls": {
       "n": 1630,
       "exact": 79.57,
@@ -77,7 +89,7 @@
      "overtime": 68,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 52,
+     "score_viol_games": 518,
      "games_with_null_wallclock": 0,
      "halftime_pct": 100.0,
      "media_2h_pct": 99.77
@@ -114,6 +126,18 @@
       "mae": 5.266382649109217,
       "within_3": 34.86
      },
+     "possessions_box_convention_from_plays": {
+      "n": 1291,
+      "mean_minus_box": 0.03609604957397366,
+      "mae": 0.04074360960495739,
+      "within_1": 99.77,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 1291,
+      "exact": 95.43,
+      "mae": 0.0627420604182804
+     },
      "fouls": {
       "n": 1291,
       "exact": 78.47,
@@ -137,7 +161,7 @@
      "overtime": 0,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 15,
+     "score_viol_games": 114,
      "games_with_null_wallclock": 0,
      "halftime_pct": 100.0,
      "media_2h_pct": 98.82
@@ -174,6 +198,18 @@
       "mae": 6.74992603550296,
       "within_3": 22.19
      },
+     "possessions_box_convention_from_plays": {
+      "n": 338,
+      "mean_minus_box": -0.2077662721893491,
+      "mae": 0.23143491124260354,
+      "within_1": 98.82,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 338,
+      "exact": 96.15,
+      "mae": 0.07396449704142012
+     },
      "fouls": {
       "n": 338,
       "exact": 83.73,
@@ -197,7 +233,7 @@
      "overtime": 0,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 0,
+     "score_viol_games": 1,
      "games_with_null_wallclock": 0,
      "halftime_pct": 100.0,
      "media_2h_pct": 100.0
@@ -234,6 +270,18 @@
       "mae": 1.8999999999999773,
       "within_3": 100.0
      },
+     "possessions_box_convention_from_plays": {
+      "n": 1,
+      "mean_minus_box": 0.0,
+      "mae": 0.0,
+      "within_1": 100.0,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 1,
+      "exact": 100.0,
+      "mae": 0.0
+     },
      "fouls": {
       "n": 1,
       "exact": 100.0,
@@ -249,7 +297,7 @@
   },
   "2025-26": {
    "games_with_plays": 6275,
-   "seconds": 19,
+   "seconds": 12,
    "ALL": {
     "coverage": {
      "n": 6275,
@@ -261,7 +309,7 @@
      "overtime": 326,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 334,
+     "score_viol_games": 2358,
      "games_with_null_wallclock": 0,
      "halftime_pct": 99.98,
      "media_2h_pct": 99.59
@@ -298,6 +346,18 @@
       "mae": 5.081590691743704,
       "within_3": 36.79
      },
+     "possessions_box_convention_from_plays": {
+      "n": 6274,
+      "mean_minus_box": 0.041640102008288174,
+      "mae": 0.11279088300924452,
+      "within_1": 99.22,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 6274,
+      "exact": 96.78,
+      "mae": 0.05148230793751992
+     },
      "fouls": {
       "n": 6274,
       "exact": 77.49,
@@ -321,7 +381,7 @@
      "overtime": 324,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 307,
+     "score_viol_games": 2157,
      "games_with_null_wallclock": 0,
      "halftime_pct": 99.98,
      "media_2h_pct": 99.55
@@ -358,6 +418,18 @@
       "mae": 4.909507839721255,
       "within_3": 37.7
      },
+     "possessions_box_convention_from_plays": {
+      "n": 5740,
+      "mean_minus_box": 0.060858013937282227,
+      "mae": 0.1037761324041812,
+      "within_1": 99.27,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 5740,
+      "exact": 96.95,
+      "mae": 0.04790940766550523
+     },
      "fouls": {
       "n": 5740,
       "exact": 77.63,
@@ -381,7 +453,7 @@
      "overtime": 2,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 27,
+     "score_viol_games": 201,
      "games_with_null_wallclock": 0,
      "halftime_pct": 100.0,
      "media_2h_pct": 100.0
@@ -417,6 +489,18 @@
       "mean_replay_minus_box": -5.994335205992508,
       "mae": 6.931320224719101,
       "within_3": 26.97
+     },
+     "possessions_box_convention_from_plays": {
+      "n": 534,
+      "mean_minus_box": -0.16493445692883899,
+      "mae": 0.20969101123595504,
+      "within_1": 98.69,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 534,
+      "exact": 94.94,
+      "mae": 0.0898876404494382
      },
      "fouls": {
       "n": 534,
@@ -477,7 +561,7 @@
   },
   "2024-25": {
    "games_with_plays": 6135,
-   "seconds": 16,
+   "seconds": 9,
    "ALL": {
     "coverage": {
      "n": 6135,
@@ -489,7 +573,7 @@
      "overtime": 320,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 202,
+     "score_viol_games": 1032,
      "games_with_null_wallclock": 2798,
      "halftime_pct": 99.79,
      "media_2h_pct": 99.66
@@ -526,6 +610,18 @@
       "mae": 5.156608773646445,
       "within_3": 35.49
      },
+     "possessions_box_convention_from_plays": {
+      "n": 6132,
+      "mean_minus_box": -2.756033920417482,
+      "mae": 2.7939334637964777,
+      "within_1": 52.07,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 6132,
+      "exact": 95.04,
+      "mae": 0.08936725375081539
+     },
      "fouls": {
       "n": 6132,
       "exact": 80.12,
@@ -549,7 +645,7 @@
      "overtime": 320,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 192,
+     "score_viol_games": 998,
      "games_with_null_wallclock": 2526,
      "halftime_pct": 99.79,
      "media_2h_pct": 99.66
@@ -586,6 +682,18 @@
       "mae": 5.004770755885998,
       "within_3": 36.36
      },
+     "possessions_box_convention_from_plays": {
+      "n": 5649,
+      "mean_minus_box": -2.652898743140379,
+      "mae": 2.692976633032395,
+      "within_1": 53.46,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 5649,
+      "exact": 95.31,
+      "mae": 0.08125331917153479
+     },
      "fouls": {
       "n": 5649,
       "exact": 79.34,
@@ -609,7 +717,7 @@
      "overtime": 0,
      "dups_games": 0,
      "clock_viol_games": 0,
-     "score_viol_games": 10,
+     "score_viol_games": 34,
      "games_with_null_wallclock": 272,
      "halftime_pct": 99.79,
      "media_2h_pct": 99.59
@@ -645,6 +753,18 @@
       "mean_replay_minus_box": -5.839803312629399,
       "mae": 6.932453416149069,
       "within_3": 25.26
+     },
+     "possessions_box_convention_from_plays": {
+      "n": 483,
+      "mean_minus_box": -3.9622670807453417,
+      "mae": 3.974689440993789,
+      "within_1": 35.82,
+      "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"
+     },
+     "fouls_personal_plus_technical_rows": {
+      "n": 483,
+      "exact": 91.93,
+      "mae": 0.18426501035196688
      },
      "fouls": {
       "n": 483,

@@ -1,0 +1,11 @@
+[Unit]
+Description=STRYKE-NCAAB features build, after the nightly load (daily timer) and after the evening unit
+
+[Timer]
+OnCalendar=*-*-* 11:30:00 UTC
+OnCalendar=*-*-* 06:30:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target

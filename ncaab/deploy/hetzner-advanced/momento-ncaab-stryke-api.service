@@ -1,0 +1,25 @@
+[Unit]
+Description=STRYKE-NCAAB API (read-only research service: advanced player stats, loopback :3011; payload cache + startup precompute); never trades, touches no capture/NBA STRYKE/MACHINE/bot unit
+After=network-online.target momento-ncaab-stryke-daily.service
+
+[Service]
+Type=simple
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=10
+CPUQuota=100%
+MemoryHigh=1000M
+MemoryMax=1400M
+MemorySwapMax=256M
+OOMScoreAdjust=500
+Restart=on-failure
+RestartSec=10
+Environment=HOME=/var/lib/momento/ncaab
+Environment=PYTHONPATH=/opt/momento/ncaab-src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=NCAAB_STRYKE_DATA=/var/lib/momento/ncaab/stryke
+Environment=NCAAB_FEATURES_MEM=700MB
+Environment=NCAAB_WARM_ON_START=1
+ExecStart=/opt/momento/ncaab-venv/bin/python -m uvicorn ncaab.stryke.api.app:app --host 127.0.0.1 --port 3011 --workers 1

@@ -1,0 +1,24 @@
+[Unit]
+Description=NCAAB injuries/availability LISTING collector (Covers.com page every 300 s with ETag, RotoWire-CBB via Bluesky every 60 s, ESPN rosters daily); GET-only, public pages, receipt-time-stamped; research only
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=25%
+MemoryHigh=200M
+MemoryMax=300M
+MemorySwapMax=0
+OOMScoreAdjust=700
+Restart=always
+RestartSec=30
+Environment=HOME=/var/lib/momento/ncaab
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/momento/ncaab-machine/current
+ExecStart=/opt/momento/ncaab-machine/venv/bin/python -m ncaab.injuries.run daemon --db /var/lib/momento/ncaab/injuries/injuries.sqlite

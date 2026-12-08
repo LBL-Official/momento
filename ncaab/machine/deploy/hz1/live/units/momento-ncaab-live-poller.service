@@ -1,0 +1,28 @@
+[Unit]
+Description=NCAAB live ESPN PBP observation poller: receipt-stamped, append-only, read-only public GETs (<= ~2 req/s), feeds the SM V1 live loop; research only, submits nothing
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+IOSchedulingClass=idle
+CPUQuota=30%
+MemoryHigh=150M
+MemoryMax=250M
+MemorySwapMax=0
+OOMScoreAdjust=700
+Restart=always
+RestartSec=20
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/momento/ncaab/machine/live_obs
+Environment=HOME=/var/lib/momento/ncaab
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONPATH=/opt/momento/ncaab-machine/current:/opt/momento/ncaab-machine/current/ncaab/machine/backend:/opt/momento/ncaab-machine/current/ncaab/machine
+Environment=NCAAB_LIVE_OBS=/var/lib/momento/ncaab/machine/live_obs
+ExecStart=/opt/momento/ncaab-machine/venv/bin/python -m live_poller.run

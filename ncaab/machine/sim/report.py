@@ -34,6 +34,23 @@ def half_residuals(df: pd.DataFrame) -> pd.DataFrame:
     return x
 
 
+def fouls_at_media(df: pd.DataFrame) -> pd.DataFrame:
+    """Team fouls (home, away) at the media_2h checkpoint: the first 2H segment starting at or before the checkpoint clock."""
+    seg = pd.read_parquet(D + "segments.parquet")
+    s2 = seg[seg.period == 2][["game_id", "start_clock", "off_home", "off_tf", "def_tf"]]
+    s2 = s2.assign(htf=np.where(s2.off_home == 1, s2.off_tf, s2.def_tf), atf=np.where(s2.off_home == 1, s2.def_tf, s2.off_tf))
+    g = {k: v for k, v in s2.groupby("game_id")}
+    out = []
+    for r in df.itertuples():
+        x = g.get(r.gid)
+        y = x[x.start_clock <= r.clock].head(1) if x is not None else None
+        out.append((float(y.htf.iloc[0]), float(y.atf.iloc[0])) if y is not None and len(y) else (np.nan, np.nan))
+    df = df.copy()
+    df["htf"], df["atf"] = zip(*out) if out else ([], [])
+    df["bonus"] = np.fmax(df.htf, df.atf)
+    return df
+
+
 def table(x: pd.DataFrame, label="") -> dict:
     if not len(x):
         return {"n": 0}
@@ -81,6 +98,10 @@ def main(eval_path, dev_path=None, out=None):
             rep["slices"][cp] = {"slow_half(lowest pace tercile)": table(x[x.r_pace <= thr["pace"][0]]), "fast_half(top pace tercile)": table(x[x.r_pace >= thr["pace"][1]]),
                                  "cold_half(lowest eff tercile)": table(x[x.r_eff <= thr["eff"][0]]), "hot_half(top eff tercile)": table(x[x.r_eff >= thr["eff"][1]]),
                                  "close(|margin|<=5)": table(x[x.margin0.abs() <= 5]), "blowout(|margin|>=15)": table(x[x.margin0.abs() >= 15])}
+    m = fouls_at_media(ev[ev.cp == "media_2h"])
+    rep["slices"]["media_2h"]["bonus: either team >=7 fouls"] = table(m[m.bonus >= 7])
+    rep["slices"]["media_2h"]["bonus: both teams 4-6 fouls"] = table(m[(m.htf.between(4, 6)) & (m.atf.between(4, 6))])
+    rep["slices"]["media_2h"]["bonus: neither team >=4 fouls"] = table(m[m.bonus < 4])
     if out:
         json.dump(rep, open(out, "w"), indent=1)
     return rep

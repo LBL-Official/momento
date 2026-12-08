@@ -14,6 +14,16 @@ from ..store.db import open_db
 
 app = FastAPI(title="STRYKE-NCAAB", version=__version__)
 
+from . import features as _features  # noqa: E402  advanced player stats (/api/features/*, /api/players, /api/teams)
+app.include_router(_features.router)
+
+
+@app.on_event("startup")
+def _warm_on_start():
+    import os
+    if os.environ.get("NCAAB_WARM_ON_START", "1") == "1" and (data_root() / "features" / "derived.duckdb").exists():
+        _features.start_background_warm()
+
 
 def _q(sql: str, params: list | None = None) -> list[dict]:
     if not db_path().exists():

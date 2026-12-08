@@ -39,6 +39,8 @@ def paths_from_arrays(start_home: int, start_away: int, rem_home, rem_away, ot_h
         raise ValueError("negative points after the snapshot")
     H, A = start_home + rh + oh, start_away + ra + oa
     n_ot = ((start_home + rh) == (start_away + ra)).astype(int)          # overtime exists only on paths tied after regulation (1+ periods; period count not needed)
+    if (H == A).any():
+        raise ValueError("a path ends tied after the last overtime: not a legal final score (the simulator must resolve every overtime)")
     if ((oh + oa > 0) & (n_ot == 0)).any():
         raise ValueError("overtime points on a path that is not tied after regulation")
     return {"H": H.astype(np.int64), "A": A.astype(np.int64), "ot_h": oh.astype(np.int64), "ot_a": oa.astype(np.int64), "n_ot": n_ot, "start": (start_home, start_away), "n": n,

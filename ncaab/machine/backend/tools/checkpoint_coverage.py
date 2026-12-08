@@ -43,6 +43,14 @@ for season in a.seasons:
         if pp:
             d = [x - y for x, y in pp]
             rec["possessions"] = {"n": len(pp), "mean_replay_minus_box": sum(d) / len(d), "mae": sum(abs(x) for x in d) / len(d), "within_3": pct(sum(abs(x) <= 3 for x in d), len(d))}
+        pc = [(r["poss_conv"], r["poss_box"]) for r in rs if "poss_conv" in r]
+        if pc:
+            d2 = [x - y for x, y in pc]
+            rec["possessions_box_convention_from_plays"] = {"n": len(pc), "mean_minus_box": sum(d2) / len(d2), "mae": sum(abs(x) for x in d2) / len(d2), "within_1": pct(sum(abs(x) <= 1 for x in d2), len(d2)),
+                                                           "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"}
+        pr = [(r["pf_rows"], r["pf_box"]) for r in rs if "pf_box" in r]
+        if pr:
+            rec["fouls_personal_plus_technical_rows"] = {"n": len(pr), "exact": pct(sum(x == y for x, y in pr), len(pr)), "mae": sum(abs(x - y) for x, y in pr) / len(pr)}
         ff = [(r["pf_replay"], r["pf_box"]) for r in rs if "pf_box" in r]
         if ff:
             rec["fouls"] = {"n": len(ff), "exact": pct(sum(x == y for x, y in ff), len(ff)), "mae": sum(abs(x - y) for x, y in ff) / len(ff)}

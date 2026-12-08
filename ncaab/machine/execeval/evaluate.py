@@ -7,7 +7,7 @@ import duckdb, numpy as np, pandas as pd
 ap = argparse.ArgumentParser()
 ap.add_argument("exec_dir"); ap.add_argument("--band", nargs=2, type=float, default=[60, 70]); ap.add_argument("--end", default="prev", choices=["prev", "seen"])
 ap.add_argument("--buy", type=int, default=63); ap.add_argument("--sell", type=int, default=69); ap.add_argument("--out", default="primary"); ap.add_argument("--lot", type=int, default=100)
-ap.add_argument("--min-date", default="0000"); a = ap.parse_args()
+ap.add_argument("--latency-s", type=float, default=0.0); ap.add_argument("--min-date", default="0000"); a = ap.parse_args()
 X = pathlib.Path(a.exec_dir); BUY, SELL = a.buy * 100, a.sell * 100; LOT_H = a.lot * 100            # prices e4, quantities hundredths of a contract
 W = [w for w in json.load(open(X / "windows.json")) if w["halftime_ns"] and w["media_ns"] and w["media_ns"] > w["halftime_ns"]]
 
@@ -93,7 +93,7 @@ res = []
 for g in W:
     day = pd.Timestamp(g["halftime_ns"], unit="ns").strftime("%Y-%m-%d")
     if day < a.min_date: continue
-    T0 = g["halftime_ns"]; T1 = (g["media_prev_poll_ns"] if a.end == "prev" and g["media_prev_poll_ns"] else g["media_ns"])
+    T0 = g["halftime_ns"] + int(a.latency_s * 1e9); T1 = (g["media_prev_poll_ns"] if a.end == "prev" and g["media_prev_poll_ns"] else g["media_ns"])
     if T1 <= T0: continue
     hr0 = pd.Timestamp(T0, unit="ns").strftime("%Y-%m-%d_%H")
     fin = (g["fin_home"], g["fin_away"]) if g["fin_home"] is not None and g["fin_away"] is not None else None

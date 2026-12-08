@@ -13,6 +13,13 @@
    "release": "1.1.0",
    "sha256": "115e9a8f18dc61bd59b7cec867f94ef38dc18120b0d6f5a72f1d01481b090c5c",
    "train_through": "2026-11-30"
+  },
+  "1.4.0-train-through-2026-11-30.json": {
+   "fingerprint": "b94fe262fa8ddade",
+   "n_team_rows": 3264,
+   "release": "1.4.0",
+   "sha256": "082adfbf6d0b84e865f042f5ae05e0c027b43b96d20d7a15b1cc0a860ab3ad96",
+   "train_through": "2026-11-30"
   }
  },
  "family": "ncaab-machine-mcs1",
@@ -40,6 +47,12 @@
    "kernel_behaviour": "ncaab-machine-kernel-0.1.0",
    "released": "2026-12-02",
    "spec_sha256": "b2bf8102b08b7edbe85d7fc172249f52057c6b02e7ab75fab4cb3135270e49f9",
+   "status": "research-candidate"
+  },
+  "1.4.0": {
+   "kernel_behaviour": "ncaab-machine-kernel-0.1.0",
+   "released": "2026-12-02",
+   "spec_sha256": "febbad6b07761872ca8959cf4bd7be349eb870b1a604dffef4966112d9d222cb",
    "status": "research-candidate"
   }
  },

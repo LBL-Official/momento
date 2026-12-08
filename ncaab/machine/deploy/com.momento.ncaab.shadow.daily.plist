@@ -1,22 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- NCAAB SM V1 daily shadow pass: ingest market snapshots, freeze pregame forecasts of games whose tip passed (immutable, hash-chained prediction store),
-     record outcomes, write <data>/shadow/daily/<date>.json. FILE ONLY: NOT INSTALLED, NOT LOADED (owner approval first). Research only; submits nothing.
-     It does NOT create forecasts: pregame runs come from the supervisor (com.momento.ncaab.machine.runtime, or the hz-1 unit). Run this agent only on the host
-     that owns the data dir (one writer). Code must be a copy outside ~/Desktop (launchd exit 126). Replace __PYTHON__ with a venv python (numpy pandas pyarrow
-     duckdb scikit-learn pyyaml).  Install after approval: cp to ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) <file> -->
+<!-- NCAAB SM V1 launchd agent (installed 2026-12-04 with the owner's approval). Template copy; see ncaab/machine/docs/V1_RUNTIME.md for stop/uninstall. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.momento.ncaab.shadow.daily</string>
   <key>ProgramArguments</key>
-  <array><string>__PYTHON__</string><string>-m</string><string>ncaab_machine.shadow</string><string>daily</string></array>
-  <key>WorkingDirectory</key><string>/Users/user/MomentoArchive/apps/ncaab-machine/current/backend</string>
+  <array><string>/Users/user/MomentoArchive/apps/ncaab-machine/venv/bin/python</string><string>-m</string><string>ncaab_machine.shadow</string><string>daily</string></array>
+  <key>WorkingDirectory</key><string>/Users/user/MomentoArchive/apps/ncaab-machine/current/ncaab/machine/backend</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PYTHONPATH</key><string>/Users/user/MomentoArchive/apps/ncaab-machine/current/backend:/Users/user/MomentoArchive/apps/ncaab-machine/current</string>
-    <key>NCAAB_MACHINE_DATA</key><string>/Users/user/MomentoArchive/ncaab/machine</string>
+    <key>PYTHONPATH</key><string>/Users/user/MomentoArchive/apps/ncaab-machine/current:/Users/user/MomentoArchive/apps/ncaab-machine/current/ncaab/machine/backend:/Users/user/MomentoArchive/apps/ncaab-machine/current/ncaab/machine</string>
+    <key>NCAAB_MACHINE_DATA</key><string>/Users/user/MomentoArchive/ncaab/machine/runtime</string>
     <key>NCAAB_STRYKE_DATA</key><string>/Users/user/MomentoArchive/ncaab/stryke</string>
+    <key>NCAAB_STORE_REFRESH</key><string>1</string>
     <key>PYTHONUNBUFFERED</key><string>1</string>
+    <key>OMP_NUM_THREADS</key><string>1</string>
   </dict>
   <key>StartCalendarInterval</key>
   <array>
@@ -25,7 +23,7 @@
   </array>
   <key>Nice</key><integer>15</integer>
   <key>ProcessType</key><string>Background</string>
-  <key>StandardOutPath</key><string>/Users/user/MomentoArchive/ncaab/machine/shadow_daily.log</string>
-  <key>StandardErrorPath</key><string>/Users/user/MomentoArchive/ncaab/machine/shadow_daily.err.log</string>
+  <key>StandardOutPath</key><string>/Users/user/MomentoArchive/ncaab/machine/runtime_logs/shadow_daily.log</string>
+  <key>StandardErrorPath</key><string>/Users/user/MomentoArchive/ncaab/machine/runtime_logs/shadow_daily.err.log</string>
 </dict>
 </plist>

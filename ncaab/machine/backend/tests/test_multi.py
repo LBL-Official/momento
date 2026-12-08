@@ -210,3 +210,22 @@ def test_freeze_writes_immutable_prediction_store_and_daily_report(tmp_path, cs,
     rep = __import__("ncaab_machine.evaluation", fromlist=["x"]).evaluate(sh)
     q = rep["markets"]["kalshi"]["quality"]
     assert q["scored_games"] == 0 and q["missing_closing"] == 0
+
+
+def test_export_upcoming_lists_all_models_with_status_or_reason(tmp_path, cs, monkeypatch):
+    import importlib.util, json as _j  # noqa: E401
+    spec = importlib.util.spec_from_file_location("export_upcoming", __file__.replace("tests/test_multi.py", "tools/export_upcoming.py"))
+    eu = importlib.util.module_from_spec(spec); spec.loader.exec_module(eu)  # noqa: E702
+    monkeypatch.setenv("NCAAB_WATCH_EVERY_CYCLE", "1")
+    sup, prov, clock = make(tmp_path, cs, TIP - dt.timedelta(hours=12))
+    sup.registry = reg_with(FakeModel("M2", p=0.7), FakeModel("M5", fail="unavailable"))
+    sup.cycle()
+    out = tmp_path / "exp"
+    r = eu.build(tmp_path, None, out, now=TIP - dt.timedelta(hours=11))
+    assert r["games"] == 1
+    d = _j.loads((out / "upcoming" / "g1.json").read_text())
+    assert d["game"]["phase"] == "upcoming" and d["forecasts"]["M2"]["status"] == "ok" and d["forecasts"]["M2"]["p_home"] == 0.7
+    assert d["forecasts"]["M5"]["status"] == "unavailable" and "no player data" in d["forecasts"]["M5"]["reason"]
+    assert d["forecasts"]["M1"]["status"] == "ok" and d["forecasts"]["M3"]["status"] == "not_run" and d["n_models_ok"] == 2
+    idx = _j.loads((out / "upcoming_index.json").read_text())
+    assert idx["n_games"] == 1 and idx["games"][0]["models"]["M5"] == "unavailable"

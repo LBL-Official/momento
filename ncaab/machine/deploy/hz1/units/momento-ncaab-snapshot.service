@@ -1,0 +1,19 @@
+[Unit]
+Description=NCAAB SM V1: atomic snapshot of the STRYKE-NCAAB store (read-only copy for the runtime; never opens the live store while the build writes it)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+IOSchedulingClass=idle
+MemoryHigh=900M
+MemoryMax=1200M
+TimeoutStartSec=30min
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONPATH=/opt/momento/ncaab-machine/current:/opt/momento/ncaab-machine/current/ncaab/machine/backend
+ExecStart=/opt/momento/ncaab-machine/venv/bin/python /opt/momento/ncaab-machine/current/ncaab/machine/deploy/hz1/snapshot_store.py --wait-s 600
+# exit 2 = busy/retry (timer fires again); exit 1 = failed check, current snapshot kept
+SuccessExitStatus=0 2

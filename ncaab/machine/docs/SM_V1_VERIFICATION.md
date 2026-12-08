@@ -78,3 +78,14 @@ Replayed state / play-derived counts against `games`, `team_game`, `player_game`
 - **No forward evidence yet**: live receipt times (store has none; `pit_basis: recorded` untested on real rows), live media timeout timing, corrections after the fact.
 - **Depends on unavailable inputs**: recorded first-receipt times, half-by-half box splits, pre-tip starters (thin on 6 games), a ground-truth possession count.
 - Not done: the chronological evaluation / holdout figures vs saved predictions (spec §8 "displayed figures match saved predictions") belong to the m5678 and site sessions; I verified the replay-to-store path for pregame only. Simulator-sourced ladder paths were not re-derived here: ladder invariants were checked on independently generated paths, plus the live session's own test.
+
+## 5. Re-run on the latest code (2026-12-04)
+
+`tests/verify_sm_v1`: **132 pass, 13 fail, 1 skipped** (was 106/39/1). The code-level defects F1-F8 now pass, including swapped/stale checkpoint scores, snapshot hash, receipt basis, M1 seed, `reconcile()`, unmapped fouls, and the ladder tie check. The 13 remaining failures are all in `test_reconciliation_all.py` and are **data findings in the ESPN feed or box score**, not code defects. Same game ids as section 3:
+- final / last-play score != games: 401911255, 401911334, 401919014, 401920887, 401924949, 401925889, 401926838, 401928999 (8); scoring-play sum != games: 401911334, 401924949, 401926838 (3); no closing `End Game`: 12 games (list in section 3).
+- play counts vs box: FGA 7, FTA 2, OREB 4, TOV 11 games.
+- PersonalFoul + Technical vs box pf: 72 games; sum(player_fouls) vs foul rows: 19 games (unattributed fouls, section 3).
+- minutes outside +-3: 15 games; null minutes: 51 games.
+- replay possessions outside 10 % of the box formula: 37 games. Per `SM_V1_RECONCILIATION_NOTES.md` the Builder's `poss_n` is a different definition (about -3.8 per game); the box-convention count on the play rows reconciles (within 1 in 99.6 %). My test still compares `poss_n`, so it will keep failing by definition until it is repointed at `possessions_box_convention`.
+
+**Not yet done (usage limit reached):** invariants for the new pieces: possession simulator paths (`ncaab/machine/sim`, `sim/api.py::ladder_inputs`), timeout-state forecast (live), strength snapshots PIT (`strength.py`: sealed sha256 per as-of date must not include games on or after the date), ensemble held-out dates. The tests are not written.

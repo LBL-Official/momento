@@ -19,10 +19,12 @@ Reconciliation (ALL games):
 - scoring_play_sum_vs_games: {"n": 1633, "match": 1631, "pct": 99.88}
 - halftime_consistent: {"n": 1633, "match": 1632, "pct": 99.94}
 - possessions: {"n": 1630, "mean_replay_minus_box": -3.794279141104294, "mae": 5.571947852760736, "within_3": 32.27}
+- possessions_box_convention_from_plays: {"n": 1630, "mean_minus_box": -0.014493865030674846, "mae": 0.08026073619631902, "within_1": 99.57, "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"}
+- fouls_personal_plus_technical_rows: {"n": 1630, "exact": 95.58, "mae": 0.06503067484662577}
 - fouls: {"n": 1630, "exact": 79.57, "mae": 0.32085889570552145}
 - minutes_box_200_rule: {"n": 1631, "both_teams_within_1_min": 1525, "pct": 93.5}
 
-Event quality: games with duplicate plays 0, clock-order violations 0, score-order violations 67, games with plays lacking wallclock 0 (they cannot be receipt-replayed).
+Event quality: games with duplicate plays 0, clock-order violations 0, score-order violations 633, games with plays lacking wallclock 0 (they cannot be receipt-replayed).
 
 ## 2025-26 — 6275 completed games with plays
 
@@ -41,10 +43,12 @@ Reconciliation (ALL games):
 - scoring_play_sum_vs_games: {"n": 6275, "match": 6260, "pct": 99.76}
 - halftime_consistent: {"n": 6275, "match": 6275, "pct": 100.0}
 - possessions: {"n": 6274, "mean_replay_minus_box": -2.9738683455530768, "mae": 5.081590691743704, "within_3": 36.79}
+- possessions_box_convention_from_plays: {"n": 6274, "mean_minus_box": 0.041640102008288174, "mae": 0.11279088300924452, "within_1": 99.22, "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"}
+- fouls_personal_plus_technical_rows: {"n": 6274, "exact": 96.78, "mae": 0.05148230793751992}
 - fouls: {"n": 6274, "exact": 77.49, "mae": 0.3917755817660185}
 - minutes_box_200_rule: {"n": 6275, "both_teams_within_1_min": 6265, "pct": 99.84}
 
-Event quality: games with duplicate plays 0, clock-order violations 0, score-order violations 334, games with plays lacking wallclock 0 (they cannot be receipt-replayed).
+Event quality: games with duplicate plays 0, clock-order violations 0, score-order violations 2358, games with plays lacking wallclock 0 (they cannot be receipt-replayed).
 
 ## 2024-25 — 6135 completed games with plays
 
@@ -63,8 +67,10 @@ Reconciliation (ALL games):
 - scoring_play_sum_vs_games: {"n": 6135, "match": 5290, "pct": 86.23}
 - halftime_consistent: {"n": 6122, "match": 6122, "pct": 100.0}
 - possessions: {"n": 6132, "mean_replay_minus_box": -3.2400236464448793, "mae": 5.156608773646445, "within_3": 35.49}
+- possessions_box_convention_from_plays: {"n": 6132, "mean_minus_box": -2.756033920417482, "mae": 2.7939334637964777, "within_1": 52.07, "note": "same formula on plays vs on box counts: differences are play/box count mismatches only"}
+- fouls_personal_plus_technical_rows: {"n": 6132, "exact": 95.04, "mae": 0.08936725375081539}
 - fouls: {"n": 6132, "exact": 80.12, "mae": 0.337573385518591}
 - minutes_box_200_rule: {"n": 6133, "both_teams_within_1_min": 6117, "pct": 99.74}
 
-Event quality: games with duplicate plays 0, clock-order violations 0, score-order violations 202, games with plays lacking wallclock 2798 (they cannot be receipt-replayed).
+Event quality: games with duplicate plays 0, clock-order violations 0, score-order violations 1032, games with plays lacking wallclock 2798 (they cannot be receipt-replayed).
 

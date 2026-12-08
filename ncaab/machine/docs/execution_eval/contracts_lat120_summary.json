@@ -1,0 +1,266 @@
+{
+ "games_with_window": 657,
+ "contracts": 1314,
+ "games_hour_pulled": 657,
+ "games_any_state_ok": 464,
+ "games_both_state_ok": 458,
+ "games_any_rows_in_window": 655,
+ "games_any_trades_in_window": 627,
+ "state_ok_contracts": 922,
+ "state_age_s_median": 2.0979472075,
+ "state_age_s_p90": 18.39896773289999,
+ "win_min_median": 20.188283227016665,
+ "depth_at_T0_contracts": {
+  "bid_qty_med": 4803.455,
+  "ask_qty_med": 9077.115,
+  "d3_bid_med": 12374.53,
+  "d3_ask_med": 25176.2,
+  "bid_qty_ge_100": 0.9088937093275488,
+  "ask_qty_ge_100": 0.9338394793926247
+ },
+ "eligible": 86,
+ "eligible_games": 86,
+ "eligible_by_date": {
+  "2026-11-03": 8,
+  "2026-11-04": 2,
+  "2026-11-05": 1,
+  "2026-11-06": 6,
+  "2026-11-07": 8,
+  "2026-11-08": 8,
+  "2026-11-09": 2,
+  "2026-11-10": 1,
+  "2026-11-11": 7,
+  "2026-11-12": 8,
+  "2026-11-29": 7,
+  "2026-11-30": 1,
+  "2026-12-01": 3,
+  "2026-12-02": 10,
+  "2026-12-03": 11,
+  "2026-12-04": 3
+ },
+ "mid0_buckets_all_state_ok": {
+  "(0, 40]": 414,
+  "(40, 50]": 52,
+  "(50, 55]": 24,
+  "(55, 60]": 24,
+  "(60, 70]": 85,
+  "(70, 75]": 32,
+  "(75, 80]": 38,
+  "(80, 101]": 253
+ },
+ "touch_naive": {
+  "eligible_touch_63_any": 0.7558139534883721,
+  "eligible_touch_69_any": 0.8255813953488372,
+  "eligible_touch_both": 0.5930232558139535,
+  "eligible_won": 0.6071428571428571,
+  "n_won_known": 84
+ },
+ "models": {
+  "C": {
+   "n": 86,
+   "entry": 62,
+   "entry_rate": [
+    0.7209302325581395,
+    0.6182520968201863,
+    0.8047145466946218
+   ],
+   "entry_marketable": 26,
+   "round_trip": 30,
+   "round_trip_rate_of_eligible": [
+    0.3488372093023256,
+    0.25653531818332953,
+    0.45406645204338053
+   ],
+   "exit_rate_given_entry": [
+    0.4838709677419355,
+    0.3640965420650529,
+    0.6055275253938182
+   ],
+   "entry_only": 32,
+   "entry_wait_s_median": 778.2600257925001,
+   "exit_wait_s_median": 300.2726379115,
+   "per_game_net_c_flat_at_window_end_taker": [
+    -4.278953488372093,
+    -7.220154069767441,
+    -1.6343779069767441
+   ],
+   "per_game_net_c_hold_to_settlement": [
+    1.474186046511629,
+    -4.703915697674418,
+    7.4648052325581435
+   ],
+   "per_round_trip_net_c": [
+    5.170333333333333,
+    4.99,
+    5.343508333333334
+   ],
+   "round_trip_gross_c_mean": 6.5,
+   "round_trip_fees_c_mean": 1.329666666666666,
+   "per_entry_only_flat_net_c": [
+    -16.346874999999997,
+    -21.5273984375,
+    -11.329148437499997
+   ],
+   "per_entry_only_hold_net_c": [
+    -0.8853124999999986,
+    -19.489749999999994,
+    14.808937500000004
+   ],
+   "p_loss_entry_only_flat": 0.9375
+  },
+  "Q": {
+   "n": 86,
+   "entry": 62,
+   "entry_rate": [
+    0.7209302325581395,
+    0.6182520968201863,
+    0.8047145466946218
+   ],
+   "entry_marketable": 26,
+   "round_trip": 30,
+   "round_trip_rate_of_eligible": [
+    0.3488372093023256,
+    0.25653531818332953,
+    0.45406645204338053
+   ],
+   "exit_rate_given_entry": [
+    0.4838709677419355,
+    0.3640965420650529,
+    0.6055275253938182
+   ],
+   "entry_only": 32,
+   "entry_wait_s_median": 778.2600257925001,
+   "exit_wait_s_median": 300.2726379115,
+   "per_game_net_c_flat_at_window_end_taker": [
+    -4.278953488372093,
+    -7.288715116279068,
+    -1.6358808139534864
+   ],
+   "per_game_net_c_hold_to_settlement": [
+    1.474186046511629,
+    -5.005505813953487,
+    7.625404069767444
+   ],
+   "per_round_trip_net_c": [
+    5.170333333333333,
+    4.989666666666668,
+    5.342666666666667
+   ],
+   "round_trip_gross_c_mean": 6.5,
+   "round_trip_fees_c_mean": 1.329666666666666,
+   "per_entry_only_flat_net_c": [
+    -16.346874999999997,
+    -21.904375,
+    -11.4584375
+   ],
+   "per_entry_only_hold_net_c": [
+    -0.8853124999999986,
+    -19.6115859375,
+    14.839375
+   ],
+   "p_loss_entry_only_flat": 0.9375
+  },
+  "O": {
+   "n": 86,
+   "entry": 65,
+   "entry_rate": [
+    0.7558139534883721,
+    0.6553692879036904,
+    0.834381562481877
+   ],
+   "entry_marketable": 26,
+   "round_trip": 41,
+   "round_trip_rate_of_eligible": [
+    0.47674418604651164,
+    0.37445361147407896,
+    0.5810235839454149
+   ],
+   "exit_rate_given_entry": [
+    0.6307692307692307,
+    0.5092359303460251,
+    0.7377077781093274
+   ],
+   "entry_only": 24,
+   "entry_wait_s_median": 397.668168725,
+   "exit_wait_s_median": 354.009849338,
+   "per_game_net_c_flat_at_window_end_taker": [
+    -2.45093023255814,
+    -5.038840116279069,
+    -0.14616279069767446
+   ],
+   "per_game_net_c_hold_to_settlement": [
+    3.3880232558139536,
+    -2.0107819767441852,
+    8.513188953488378
+   ],
+   "per_round_trip_net_c": [
+    5.1814634146341465,
+    5.043414634146341,
+    5.3134146341463415
+   ],
+   "round_trip_gross_c_mean": 6.487804878048781,
+   "round_trip_fees_c_mean": 1.306341463414634,
+   "per_entry_only_flat_net_c": [
+    -17.634166666666665,
+    -22.999791666666667,
+    -12.641260416666665
+   ],
+   "per_entry_only_hold_net_c": [
+    3.288750000000004,
+    -17.544999999999998,
+    20.0575
+   ],
+   "p_loss_entry_only_flat": 1.0
+  }
+ },
+ "cohorts": {
+  "C:marketable_at_T0": {
+   "n": 26,
+   "entry": 26,
+   "round_trip": 13,
+   "entry_only": 13,
+   "per_game_net_c_flat": [
+    -5.629615384615386,
+    -11.171153846153844,
+    -0.6264038461538457
+   ],
+   "round_trip_net_c_mean": 5.118461538461539
+  },
+  "C:resting_bid": {
+   "n": 60,
+   "entry": 36,
+   "round_trip": 17,
+   "entry_only": 19,
+   "per_game_net_c_flat": [
+    -3.6936666666666667,
+    -7.109945833333334,
+    -0.7775916666666657
+   ],
+   "round_trip_net_c_mean": 5.21
+  },
+  "O:marketable_at_T0": {
+   "n": 26,
+   "entry": 26,
+   "round_trip": 17,
+   "entry_only": 9,
+   "per_game_net_c_flat": [
+    -4.088461538461538,
+    -9.750528846153847,
+    1.0892403846153844
+   ],
+   "round_trip_net_c_mean": 5.141176470588235
+  },
+  "O:resting_bid": {
+   "n": 60,
+   "entry": 39,
+   "round_trip": 24,
+   "entry_only": 15,
+   "per_game_net_c_flat": [
+    -1.7413333333333332,
+    -4.616570833333335,
+    0.7030875000000009
+   ],
+   "round_trip_net_c_mean": 5.21
+  }
+ }
+}

@@ -93,3 +93,13 @@ The sign and size are stable; the optimistic model is never significantly positi
 Pull + filter (read-only, run on hz-1 under `nice`/`ionice` inside a 700 MB / 50 % CPU scope; `hz_filter.py` copies one hour of `topbook`/`trades` from the Storage Box, keeps only the listed tickers and times, deletes the copy), then locally:
 `python execeval/windows.py RAW windows.json` -> `make_jobs.py` -> `hz_filter.py` (on hz-1) -> `run_all.sh EXEC_DIR 0000` -> `extras.py EXEC_DIR`. Local data: `~/MomentoArchive/ncaab/machine/exec_eval/` (1.9 GB filtered parquet, `eval.duckdb`, per-contract CSVs).
 Side effect on hz-1: a transient `/var/tmp/ncaab-evalpull/` (filtered parquet + logs, 1.9 GB) existed during the run and was removed afterwards (the local copy is complete: 335 files); no service touched. The filter ran at load average ~5 on 4 cores without any collector error visible to it; the owner may prefer to do future pulls from the Storage Box directly.
+
+## Latency sensitivity (added 2026-12-04)
+`evaluate.py --latency-s N`: orders go live at `T0+N` s; eligibility (mid 60-70c) and the entry/exit state are taken from the book at `T0+N`; window end unchanged (primary rules, end=prev). N=0 reproduces the primary table. Net c/contract per eligible game, 95 % game-bootstrap CI.
+| latency | eligible | C round trip | O round trip | C flat | O flat | C hold | O hold |
+|---|---|---|---|---|---|---|---|
+| 0 s | 83 | 37 % | 48 % | -3.68 (-6.65, -1.12) | -2.19 (-4.68, +0.16) | +2.25 (-3.95, +8.12) | +2.58 (-2.97, +7.70) |
+| 30 s | 85 | 36 % | 49 % | -3.77 (-6.67, -1.15) | -2.02 (-4.65, +0.25) | +1.87 (-4.34, +7.66) | +2.63 (-2.83, +7.82) |
+| 60 s | 86 | 37 % | 50 % | -3.78 (-6.63, -1.26) | -2.09 (-4.65, +0.17) | +0.74 (-5.46, +6.64) | +1.92 (-3.87, +7.06) |
+| 120 s | 86 | 35 % | 48 % | -4.28 (-7.22, -1.63) | -2.45 (-5.04, -0.15) | +1.47 (-4.70, +7.46) | +3.39 (-2.01, +8.51) |
+Latency up to two minutes does not change the conclusion: the flat result stays negative and the hold result stays indistinguishable from zero. Summaries: `docs/execution_eval/contracts_lat{0,30,60,120}_summary.json`. The second-timeout variant was not run.

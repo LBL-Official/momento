@@ -1,0 +1,15 @@
+[Unit]
+Description=NCAAB SM V1: export stored pregame forecasts of upcoming games (all models, status or reason) for the site/publisher; read-only on the runtime data
+
+[Service]
+Type=oneshot
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+IOSchedulingClass=idle
+MemoryMax=600M
+TimeoutStartSec=5min
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONPATH=/opt/momento/ncaab-machine/current:/opt/momento/ncaab-machine/current/ncaab/machine/backend:/opt/momento/ncaab-machine/current/ncaab/machine
+ExecStart=/opt/momento/ncaab-machine/venv/bin/python /opt/momento/ncaab-machine/current/ncaab/machine/backend/tools/export_upcoming.py --data /var/lib/momento/ncaab/machine/runtime --store /var/lib/momento/ncaab/machine/stryke-snapshot --out /var/lib/momento/ncaab/machine/export/site/v1

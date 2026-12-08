@@ -1,0 +1,27 @@
+[Unit]
+Description=NCAAB SM V1 API on 127.0.0.1:3111 (read-only view of the runtime data: forecasts, runs, matrix, evaluation, kalshi); research only
+After=momento-ncaab-machine-runtime.service
+
+[Service]
+Type=simple
+User=momento
+Group=momento
+Slice=momento-apps.slice
+Nice=19
+CPUQuota=100%
+MemoryHigh=700M
+MemoryMax=1000M
+Restart=always
+RestartSec=10
+Environment=HOME=/var/lib/momento/ncaab
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=OMP_NUM_THREADS=1
+Environment=PYTHONPATH=/opt/momento/ncaab-machine/current:/opt/momento/ncaab-machine/current/ncaab/machine/backend:/opt/momento/ncaab-machine/current/ncaab/machine
+Environment=NCAAB_MACHINE_DATA=/var/lib/momento/ncaab/machine/runtime
+Environment=NCAAB_STRYKE_DATA=/var/lib/momento/ncaab/machine/stryke-snapshot
+Environment=NCAAB_ARCHIVE_ROOT=/var/lib/momento/archive-scratch/2026-27
+Environment=NCAAB_SCHEDULE_FROM_REGISTRY=1
+# live poller store (one writer: the poller); read-only here; absent file = reconstructed plays
+Environment=NCAAB_LIVE_OBS=/var/lib/momento/ncaab/machine/live_obs
+Environment=NCAAB_API_READONLY=1
+ExecStart=/opt/momento/ncaab-machine/venv/bin/python -m uvicorn ncaab_machine.api:app --host 127.0.0.1 --port 3111

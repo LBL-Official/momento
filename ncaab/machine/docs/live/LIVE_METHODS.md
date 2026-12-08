@@ -1,7 +1,7 @@
 # NCAAB live (in-game update) methods L1-L8
 
 Status 2026-12-03: **EXPERIMENTAL / research only**. Submits nothing, touches no bot, no NBA package, nothing is deployed (hz-1 untouched, no service
-installed). Code: `ncaab/machine/{lcommon,l1..l8}/`, tests `ncaab/machine/live_tests/`, replay evidence `REPLAY_2026-12-03.md` (this folder).
+installed). Code: `ncaab/machine/{lcommon,l1..l8,ldirect}/`, tests `ncaab/machine/live_tests/` (64 pass), evidence in this folder.
 
 ## What exists
 
@@ -58,3 +58,14 @@ Declared pairings (`lcommon.matrix.PAIRS_WITH`): M1xL1..L8 and the NBA-default d
   with real receipt stamps is a supervisor blocker (see below). Kalshi quotes carry the collector's own wall clock.
 * Fit partitions (declared before any result): **DEV = 2026-27 games <= 2026-11-17** (league constants, drift, L8 model; L8 overlay on DEV after 2026-11-10),
   **EVAL = >= 2026-11-18** (replay only, never fitted on). The same cut the model sibling fixed for V1. No 2025-26 or earlier data is used anywhere.
+
+
+## Status update (2026-12-03, end of session)
+* **All 64 M x L cells** are declared to the registry (`matrix.PAIRS_WITH`) and replayed: 64/64 VALIDATED_MECHANICS on 40 real games per model, 28,888/28,888 decisions, 0 exceptions, 0 late, slowest decision 2.3 s. Mechanics only, not skill: `REPLAY_MATRIX.md` / `.json` (caveats per cell: L6 29-34 % self-declared degraded, L7 17 % prior-only, L5 market-informed 17 %, derived total/pace for M2-M8).
+* **Any M feeds any L**: `adapter.contract_from_forecast` (margin / total / pace from the Forecast, `extras.pace`, `extras.live_prior`), gaps derived from team form (`derive.py`, recorded). **L1 for M2-M8** runs on a league-average kernel moment-matched to the M's moments (`kernel.py`).
+* **L6**: on-court five from the feed prefix (96 % of non-tip decisions complete), lineup coefficient fitted on DEV (beta 0.23, CI 0.10-0.36); labelled fallbacks for unknown slots and for teams without a player table.
+* **NCAAB-only** audit and parameter provenance: `../NCAAB_VS_NBA.md`; test `live_tests/test_no_nba.py`; every forecast carries `training_data`.
+* **Direct remaining-score model, settlement ladder, first-2H-timeout forecast**: `DIRECT_AND_LADDER.md`. The ladder accepts any simulator's paths (`ladder.paths_from_arrays`, `paths_from_sim`; a path tied after the last overtime is rejected).
+* **Decision chain** (hash-chained, insert-only, 90 s / play-resume deadline, missed-opportunity rows): `lcommon/chain.py`.
+* Poller design: `LIVE_POLLER_SPEC.md` (code superseded by the exec-live session, which owns the poller).
+* Open: persistence priors into the direct model, latent posterior into the simulator's Tilt, chain run on replay games (workers launched; results will land as `DIRECT_PERSISTENCE.md`, `SIM_LADDER_COMPARISON.md`, `CHAIN_REPLAY_2026-12-03.md`).

@@ -60,3 +60,22 @@ def test_provider_refuses_oracle():
         def __init__(self): pass
     try: Stub().min_share_distribution("A", "2026-12-01", method="oracle_realised_five"); assert False
     except ValueError: pass
+
+
+def test_returning_minutes_roles():
+    rows = []
+    for a, t, m in [("r", "A", 30.0), ("x", "A", 20.0), ("t", "B", 25.0)]:
+        for g in range(2): rows.append(dict(season="2025-26", game_id=f"o{g}{t}", team_id=t, athlete_id=a, name=a, starter=True, dnp=False, minutes=m, pf=1.0, pts=5.0, date=f"2026-01-0{g+1}", periods=2))
+    pg = pd.DataFrame(rows)
+    ro = pd.DataFrame([dict(season="2026-27", team_id="A", athlete_id=a, name=a, class_year=c, experience_years=1) for a, c in [("r", "Junior"), ("t", "Senior"), ("f", "Freshman")]])
+    out = P.returning_minutes(pg, ro, "2026-27")["A"]
+    assert abs(out["ret_same_team"] - 30 / 200) < 1e-9 and abs(out["ret_incl_transfers"] - 55 / 200) < 1e-9 and out["n_freshmen"] == 1 and out["n_transfers_with_record"] == 1
+
+
+def test_provider_outputs_p_start_summing_to_five():
+    pg = synth(); ro = pd.DataFrame(columns=["season", "team_id", "athlete_id", "name", "class_year", "experience_years", "fetched_at_ns"])
+    class Stub(P.RosterMinutesProvider):
+        def __init__(self): self.db = None; self.pg, self.ro, self.tg = pg.assign(date=pg.date), ro, pd.DataFrame(columns=["season", "date", "periods"]); self.season = "2026-27"; self._cache = {}
+    out = Stub().min_share_distribution("A", "2026-11-30", game_id="u", n_sims=60)
+    ps = [p["p_start"] for p in out["players"]]; assert abs(sum(ps) - 5) < 1e-6 and max(ps) <= 1
+    assert out["team"]["sum_check_max_abs_err"] < 1e-9

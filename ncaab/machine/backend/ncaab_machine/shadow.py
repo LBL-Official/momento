@@ -265,6 +265,15 @@ class ShadowCollector:
         return n
 
     def cycle(self) -> dict:
+        import fcntl
+        with open(self.dir / ".lock", "a") as lk:             # one shadow writer at a time (the runtime loop and the daily job both call this)
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            try:
+                return self._cycle()
+            finally:
+                fcntl.flock(lk, fcntl.LOCK_UN)
+
+    def _cycle(self) -> dict:
         now = self.clock()
         return {"market_rows": self.ingest(now), "frozen": self.freeze(now), "models_frozen": self.freeze_models(now), "outcomes": self.collect_outcomes(now)}
 
@@ -286,12 +295,19 @@ def daily(data_dir: Path | None = None) -> dict:
     day's report `<data>/shadow/daily/<UTC date>.json` (counts, market freshness, prediction-store verification). Idempotent; immutable by key."""
     from . import evaluation as EV, supervisor as SUP
     from .prediction_store import PredictionStore
+    refresh = None
+    if os.environ.get("NCAAB_STORE_REFRESH") == "1":          # best effort: a failed refresh keeps the current store and is reported
+        try:
+            from . import store_refresh as SR
+            refresh = SR.refresh()
+        except Exception as e:  # noqa: BLE001
+            refresh = {"status": "failed", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
     sup, sh = SUP.build(data_dir=data_dir)
     cyc = sh.cycle()
     ps = PredictionStore(sh.dir.parent)
     rep = EV.evaluate(sh)
     day = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
-    out = {"date": day, "cycle": cyc, "status": sh.status(), "prediction_store": ps.verify(), "eval_status": rep["status"], "scored_games": rep["population"]["with_outcome"],
+    out = {"date": day, "store_refresh": refresh, "cycle": cyc, "status": sh.status(), "prediction_store": ps.verify(), "eval_status": rep["status"], "scored_games": rep["population"]["with_outcome"],
            "models_scored": {m: r["population"]["with_outcome"] for m, r in rep.get("models", {}).items()},
            "market_quality": {s: v.get("quality") for s, v in rep.get("markets", {}).items()}}
     d = sh.dir / "daily"

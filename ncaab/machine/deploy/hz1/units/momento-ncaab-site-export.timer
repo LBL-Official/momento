@@ -1,0 +1,10 @@
+[Unit]
+Description=NCAAB SM V1 site export daily, after the afternoon snapshot
+
+[Timer]
+OnCalendar=*-*-* 17:00:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

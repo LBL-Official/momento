@@ -32,7 +32,7 @@ corrected archive does not establish what the live application knew. Status: BUI
 ## 4. Models and live methods
 | Component | NCAAB status | Notes |
 |---|---|---|
-| M1 MACHINE core (release `ncaab-machine-mcs1/1.1.0`, home/away + schedule context) | BUILT | refit per game, train_through enforced; NCAAB-vs-NBA audit IN PROGRESS |
+| M1 MACHINE core (release `ncaab-machine-mcs1/1.4.0` = 1.1.0 home/away + schedule context + trailing league scoring level; adopted 2026-12-04, see models/M1_MODEL_CARD.md) | BUILT | refit per game, train_through enforced; NCAAB-vs-NBA audit IN PROGRESS |
 | M2 / M3 / M4 | BUILT (partial-history rule, `live_prior` hand-off) | cold start excludes many early-season games; M3 needs >=5 prior games |
 | M5 strength model | BUILT | best Brier in the Nov comparison, not distinguishable from M1 |
 | M6 / M7 / M8 | BUILT | worse than M1/M2/M4/M5 on the mature set; M8 flagged overconfident |

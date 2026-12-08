@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from . import history as H
-from .model import MinutesModel, simulate_team, METHODS
+from .model import MinutesModel, simulate_team, METHODS, Logit, design
 
 DEFAULT_METHOD = "prior_five"
 
@@ -41,6 +41,9 @@ class RosterMinutesProvider:
             pper = self.tg[(self.tg.season == self.season) & (self.tg.date < date_et)].periods.fillna(2).to_numpy()
             ot_p = np.array([(pper <= 2).mean(), (pper == 3).mean(), (pper >= 4).mean()]) if len(pper) else np.array([0.93, 0.06, 0.01])
             m = MinutesModel(method).fit(tr, float(oo.y_min.sum()) / max(len(ge), 1) if len(ge) else 0.0, ot_p)
+            # P(starts) for L6 / substitution-aware sims: previous five + start history + minutes features, fit on rows before the cutoff only
+            trp = tr[tr.n_tg >= 1]
+            m.start_model = Logit(3.0).fit(design(trp, "start_history"), trp["y_start"].to_numpy(float))
             self._cache[key] = (m, int(len(tr)), str(tr.date.max()))
         return self._cache[key]
 
@@ -71,7 +74,8 @@ class RosterMinutesProvider:
         cond = np.where(p > 0.01, E / np.maximum(p, 0.01), 0.0)         # minutes given the player plays (approx.)
         foul4 = 1 - _pois_cdf(3, pf_rate * np.clip(cond, 0, 45))
         order = np.argsort(-E)
-        players = [dict(athlete_id=str(g.athlete_id.iloc[i]), name=g.name.iloc[i], p_play=float(p[i]), e_minutes=float(E[i]), minutes_q10=float(q[0, i]), minutes_q50=float(q[1, i]),
+        ps = m.start_model.predict(design(g, "start_history")); ps = np.clip(ps * (5.0 / max(ps.sum(), 1e-9)), 0, 1)     # normalised to five starters
+        players = [dict(athlete_id=str(g.athlete_id.iloc[i]), p_start=float(ps[i]), name=g.name.iloc[i], p_play=float(p[i]), e_minutes=float(E[i]), minutes_q10=float(q[0, i]), minutes_q50=float(q[1, i]),
                         minutes_q90=float(q[2, i]), e_share=float(share[:, i].mean()), share_q10=float(np.quantile(share[:, i], .1)), share_q90=float(np.quantile(share[:, i], .9)),
                         p_foul_trouble_4pf=float(foul4[i]), pf_per40=float(g.pf40.iloc[i]), on_roster=bool(g.on_roster.iloc[i]), n_prior_team_games=int(g.n_tg.iloc[i]),
                         role=("freshman" if g.fresh.iloc[i] else "transfer_in" if g.transfer_in.iloc[i] else "returner" if g.ps_mpg_same.iloc[i] > 0 else "no_prior_record"),
@@ -81,7 +85,7 @@ class RosterMinutesProvider:
                     bench_depth_eff_players=eff_n, top5_share=float(np.sort(share.mean(0))[::-1][:5].sum()), bench_6_10_share=float(np.sort(share.mean(0))[::-1][5:10].sum()),
                     expected_minutes_missing=float(((1 - p) * np.clip(g.mpg_played.to_numpy(), 0, 40) * (g.played_share.to_numpy())).sum()),
                     foul_trouble_exposure_top8=float(np.sort(foul4)[::-1][:8].sum()))
-        inputs = dict(cutoff_date_et=date_et, latest_box_date_used=last_train, roster_snapshot_fetched_at_ns=int(self.ro.fetched_at_ns.max()) if "fetched_at_ns" in self.ro else None,
+        inputs = dict(cutoff_date_et=date_et, latest_box_date_used=last_train, roster_snapshot_fetched_at_ns=(int(self.ro.fetched_at_ns.max()) if "fetched_at_ns" in self.ro and self.ro.fetched_at_ns.notna().any() else None),
                       n_train_rows=n_train, sigma=m.sigma, oop_minutes_per_game=m.oop_per_game, listing_overrides=listing_n,
                       starter_source={"verified_pretip_five": False, "used": ("previous_game_box_starters" if method != "team_only" else "none")})
         out = dict(schema="ncaab-roster-minutes/1", available=True, team_id=str(team_id), game_id=str(game_id), method=method, n_sims=n_sims, seed=seed, inputs=inputs, team=team, players=players)

@@ -50,7 +50,7 @@ from .rules import RulesEngine, active_rules
 ET = ZoneInfo("America/New_York")
 DEFAULT = {"interval_s": 60, "horizon_days": 1, "pregame_offsets_min": [720], "lineup_watch": True, "lineup_poll_min": 5,
            "lineup_freeze_min": 5, "max_retries": 3, "retry_backoff_min": [5, 15, 45], "max_per_cycle": 2, "n_sims": 10_000,
-           "epistemic": True, "season": "2026-27", "release": "ncaab-machine-mcs1/1.1.0"}
+           "epistemic": True, "season": "2026-27", "release": "ncaab-machine-mcs1/1.4.0"}   # 1.4.0 = 1.1.0 + trailing league scoring level (adopted 2026-12-04); 1.1.0 / 1.0.0 stay selectable via supervisor_config.json
 SCHEMA = [
     """CREATE TABLE IF NOT EXISTS triggers (
         trigger_id TEXT PRIMARY KEY, dedup_key TEXT UNIQUE, gid TEXT, home TEXT, away TEXT, tip TEXT, game_date_et TEXT,
@@ -172,6 +172,13 @@ class StrykeDbProvider:
         """Live-state observations in receipt order. RECONSTRUCTED from stored `plays` (STRYKE-NCAAB polls ESPN once a day, so
         wallclock_ns is coarse/batched for most games): flagged `source: stryke_plays_reconstructed`. A real live poller replaces this."""
         from .registry import Observation
+        lo = os.environ.get("NCAAB_LIVE_OBS")
+        if lo and (Path(lo) / f"{gid}.jsonl").exists():             # true-live poller store: receipt times RECORDED (live_poller/poller.py); preferred over reconstruction
+            try:
+                import live_poller.poller as LP
+                return [o for o in LP.observations(Path(lo) / f"{gid}.jsonl") if o.received_ns > since_ns]
+            except ImportError:
+                pass
         rows = self._q("SELECT wallclock_ns, period, clock_seconds, home_score, away_score, type_text, text, team_id, seq, play_id, athlete_id_1, scoring, score_value FROM plays "
                        "WHERE game_id = ? AND wallclock_ns IS NOT NULL AND wallclock_ns > ? ORDER BY wallclock_ns, seq", [gid, since_ns])
         out = []
@@ -275,7 +282,7 @@ class Supervisor:
         self.market_fn = market_fn                  # (gid, as_of) -> {'sportsbook':..,'kalshi':..} known at as_of
         self.line_fn = line_fn                      # (gid, as_of) -> {"spread_home","total"} from the shadow market log (known at cutoff)
         self._settings = {**DEFAULT, **(settings or {})}
-        self.db = sqlite3.connect(self.dir / "supervisor.sqlite", check_same_thread=False)
+        self.db = sqlite3.connect(self.dir / "supervisor.sqlite", check_same_thread=False, timeout=60)
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         self.last_poll: dict[str, float] = {}
@@ -502,7 +509,15 @@ class Supervisor:
 def build(provider: InputsProvider | None = None, data_dir: Path | None = None):
     """Supervisor + ShadowCollector sharing one data dir and one provider (the process the plist / systemd unit runs)."""
     from .shadow import ShadowCollector
-    provider = provider or StrykeDbProvider()
+    if provider is None:
+        if os.environ.get("NCAAB_SCHEDULE_FROM_REGISTRY") == "1":     # schedule from the archive registry (hz-1): true T-12 h runs, see schedule_registry.py
+            from .schedule_registry import RegistryScheduleProvider
+            provider = RegistryScheduleProvider()
+        else:
+            provider = StrykeDbProvider()
+    if os.environ.get("NCAAB_LIVE_OBS"):                                 # real receipt-stamped live observations (live_poller) instead of the reconstructed daily plays
+        from live_poller.poller import LiveObsProvider
+        provider = LiveObsProvider(Path(os.environ["NCAAB_LIVE_OBS"]), provider)
     shadow = ShadowCollector(provider, data_dir)
     sup = Supervisor(provider, data_dir, line_fn=shadow.line_at, market_fn=shadow.market_at)
     return sup, shadow.attach(sup)
@@ -518,16 +533,29 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"supervisor": sup.status(), "shadow": shadow.status()}, indent=1, default=str))
         return 0
     from .multi import LiveRunner
-    live = LiveRunner(sup)
+    live = LiveRunner(sup, runtime=True)          # runtime=True: heartbeat file (/api/health), systemd watchdog, one log line per live cycle (docs/live/RUNTIME_STALL_FIX.md)
+    try:    # additive: live checkpoint forecasts (halftime / first 2H media timeout), lcommon/live_checkpoints.py; NCAAB_CHECKPOINTS=0 disables
+        from lcommon.live_checkpoints import install as _install_checkpoints
+        _install_checkpoints(live, thread=False if a.cmd == "once" else None)       # `once`: wrap the cycle; `run`: own thread (a long cycle cannot delay a checkpoint)
+    except Exception as e:  # noqa: BLE001  (never stops the runtime)
+        print("checkpoint hook not installed:", repr(e), file=sys.stderr, flush=True)
 
     def once():
         print(json.dumps({"supervisor": sup.cycle(), "live": live.cycle(), "shadow": shadow.cycle()}, default=str), flush=True)
     if a.cmd == "once":
         once()
         return 0
+    live_every = float(os.environ.get("NCAAB_LIVE_EVERY_S", "10"))        # live pairings are re-evaluated this often (cheap: a game whose feed is unchanged is skipped); the full cycle keeps interval_s
+    last_full = 0.0
     while True:                                                           # `run`: launchd KeepAlive / systemd Restart=always
-        once()
-        time.sleep(max(5, int(sup.config()["interval_s"])))
+        if time.time() - last_full >= max(5, int(sup.config()["interval_s"])):
+            once()
+            last_full = time.time()
+        else:
+            n = live.cycle()
+            if n.get("live_forecasts"):
+                print(json.dumps({"live": n}, default=str), flush=True)
+        time.sleep(max(2.0, live_every))
 
 
 if __name__ == "__main__":

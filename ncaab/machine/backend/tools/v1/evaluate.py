@@ -20,7 +20,9 @@ rules = RU.active_rules()
 rows = CX.add_context(team_rows()); g = games()
 ctx_of = {(r['game_id'], r['team']): r['ctx'] for r in rows}; lines = pd.read_parquet(PREP / "lines.parquet")
 g["tip_utc"] = pd.to_datetime(g["tip_utc"], utc=True)
-ev = g[g.date > DEV_LAST].sort_values(["date", "tip_utc"]).head(MAXG)
+import os
+FROM = os.environ.get("EVAL_FROM")          # rolling-origin variant: every date >= FROM, each forecast from games strictly before its date
+ev = (g[g.date >= FROM] if FROM else g[g.date > DEV_LAST]).sort_values(["date", "tip_utc"]).head(MAXG)
 print("eval games", len(ev), ev.date.min(), ev.date.max(), "specsha", spec["spec_sha256"][:12], flush=True)
 out_rows = []
 t0 = time.time()
@@ -55,5 +57,5 @@ for d, gd in ev.groupby("date"):
     print(d, len(gd), "games", round(time.time() - t0), "s", flush=True)
 EV = ROOT / "eval"; EV.mkdir(exist_ok=True)
 df = pd.DataFrame(out_rows)
-df.to_pickle(EV / ("eval_games.pkl" if VER == "1.0.0" else f"eval_games_{VER}.pkl"))
+df.to_pickle(EV / (f"rolling_{VER}.pkl" if FROM else ("eval_games.pkl" if VER == "1.0.0" else f"eval_games_{VER}.pkl")))
 print("saved", len(df))

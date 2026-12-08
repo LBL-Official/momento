@@ -68,3 +68,35 @@ def test_live_provider_prefers_store_else_fallback(tmp_path):
 def test_event_dates_cover_us_evening():
     import datetime as dt
     assert "20261203" in PL._event_dates(dt.datetime(2026, 12, 4, 3, 55, tzinfo=dt.timezone.utc))
+
+
+def test_lineup_row_once_and_not_an_observation(tmp_path):
+    d = doc([P(0)])
+    d["boxscore"] = {"players": [{"team": {"id": "10"}, "statistics": [{"athletes": [
+        {"starter": True, "athlete": {"id": "a1"}}, {"starter": False, "athlete": {"id": "a2"}}, {"starter": True, "athlete": {"id": "a3"}}]}]},
+        {"team": {"id": "20"}, "statistics": [{"athletes": [{"starter": False, "athlete": {"id": "b1"}}]}]}]}
+    log = PL.GameLog(tmp_path / "g.jsonl")
+    PL.poll_once("g", log, lambda u: F(d, 1, 2))
+    PL.poll_once("g", log, lambda u: F(d, 3, 4))
+    lu = PL.lineups(tmp_path / "g.jsonl")
+    assert lu == [{"row": "lineup", "team_id": "10", "starters": ["a1", "a3"], "request_sent_ns": 1, "receipt_ns": 2}]
+    assert len(PL.observations(tmp_path / "g.jsonl")) == 1
+    PL.poll_once("g", PL.GameLog(tmp_path / "g.jsonl"), lambda u: F(d, 5, 6))      # reload: still one row
+    assert len(PL.lineups(tmp_path / "g.jsonl")) == 1
+
+
+def test_live_provider_delegates_other_attributes_and_signature_changes(tmp_path):
+    class FB:
+        db = "the-db"
+        def slate(self, now, h): return ["g"]
+        def observations(self, gid, since_ns): return []
+    prov = PL.LiveObsProvider(tmp_path, FB())
+    assert prov.db == "the-db" and prov.slate(None, 1) == ["g"] and prov.signature("g1") is None
+    log = PL.GameLog(tmp_path / "g1.jsonl")
+    PL.poll_once("g1", log, lambda u: F(doc([P(0)]), 1, 2))
+    s1 = prov.signature("g1")
+    PL.poll_once("g1", log, lambda u: F(doc([P(0), P(1)]), 3, 4))
+    assert s1 is not None and prov.signature("g1") != s1
+    import pytest
+    with pytest.raises(AttributeError):
+        PL.LiveObsProvider(tmp_path).nothing

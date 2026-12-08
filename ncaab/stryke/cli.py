@@ -37,6 +37,16 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("export")
     sub.add_parser("daily")
     sub.add_parser("status")
+    p = sub.add_parser("features-build")          # derive lineups / possessions / shots (copy-on-write, atomic swap)
+    p.add_argument("--season", default="2026-27")
+    p.add_argument("--full", action="store_true", help="re-derive every game (default: only new games)")
+    p.add_argument("--limit", type=int, default=None)
+    p = sub.add_parser("features-warm")           # precompute every rotation player's payload for the current data version
+    p.add_argument("--season", default="2026-27")
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--max-players", type=int, default=None)
+    p.add_argument("--no-filters", action="store_true")
+    sub.add_parser("features-status")
     a = ap.parse_args(argv)
 
     if a.cmd == "ingest-season":
@@ -94,6 +104,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"injuries feed failed (non-fatal): {e}")
         derive_from_box(season=CURRENT_SEASON)
         out = export()
+    elif a.cmd == "features-build":
+        from .features.derive import build
+        out = build((a.season,), only_new=not a.full, limit=a.limit)
+    elif a.cmd == "features-warm":
+        from .features import service as FS
+        from .features.scope import Scope
+        out = FS.precompute(Scope(season=a.season), force=a.force, max_players=a.max_players, filters=[None] if a.no_filters else None)
+    elif a.cmd == "features-status":
+        from .features import cache as CA, db as FDB
+        out = {"data_version": FDB.derived_version(), "cache": CA.stats()}
     elif a.cmd == "status":
         from .config import data_root, db_path
         from .store.db import open_db

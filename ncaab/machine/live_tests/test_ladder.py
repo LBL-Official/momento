@@ -57,14 +57,15 @@ def test_ladder_accepts_any_simulators_paths_and_rejects_illegal():
     import pytest
     rng = np.random.default_rng(1)
     rh, ra = rng.integers(25, 50, 2000), rng.integers(25, 50, 2000)
-    P = LD.paths_from_arrays(31, 29, rh, ra, poss_per_path=65.0, ppp=[1.05, 1.0])
-    P2 = LD.paths_from_arrays(31, 29, rh, ra)
+    tie = (31 + rh) == (29 + ra)
+    oh, oa = np.where(tie, 6, 0), np.where(tie, 4, 0)
+    P = LD.paths_from_arrays(31, 29, rh, ra, oh, oa, poss_per_path=65.0, ppp=[1.05, 1.0])
     lad = LD.ladder(P, 1200.0, 1200.0, [130.5, 145.5, 150.5])
     assert all(v for v in lad["checks"].values() if v is not None)
     with pytest.raises(ValueError):
-        LD.paths_from_arrays(31, 29, rh.astype(float), ra)
+        LD.paths_from_arrays(31, 29, rh.astype(float), ra, oh, oa)
     with pytest.raises(ValueError):
-        LD.paths_from_arrays(31, 29, -rh, ra)
+        LD.paths_from_arrays(31, 29, -rh, ra, oh, oa)
     with pytest.raises(ValueError):
         LD.paths_from_arrays(31, 29, np.full(3, 40), np.full(3, 38), ot_home=np.array([5, 5, 5]), ot_away=np.array([3, 3, 3]))
 

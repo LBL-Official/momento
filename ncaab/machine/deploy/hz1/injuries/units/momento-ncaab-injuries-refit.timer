@@ -1,0 +1,10 @@
+[Unit]
+Description=NCAAB injuries weekly candidate refit (Sunday 07:00 UTC)
+
+[Timer]
+OnCalendar=Sun *-*-* 07:00:00 UTC
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

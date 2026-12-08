@@ -1,0 +1,16 @@
+[Unit]
+Description=NCAAB SM V1 store snapshot after the 14:40 UTC daily build and the 01:10 / 03:40 / 05:50 UTC sweeps (idempotent: unchanged source = no-op)
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+OnCalendar=*-*-* 02:30:00 UTC
+OnCalendar=*-*-* 04:10:00 UTC
+OnCalendar=*-*-* 06:20:00 UTC
+OnCalendar=*-*-* 15:10:00 UTC
+OnCalendar=*-*-* 15:40:00 UTC
+OnCalendar=*-*-* 16:30:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

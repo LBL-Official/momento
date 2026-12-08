@@ -7,7 +7,7 @@ from helpers import *
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FILES = [p for d in ["lcommon", "l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "live_poller"] for p in (ROOT / d).rglob("*.py")]
 STD = set(__import__("sys").stdlib_module_names)
-ALLOWED = STD | {"numpy", "duckdb", "pandas", "scipy", "lcommon", "l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "live_poller", "ncaab_machine", "ncaab", "common", "helpers", "pytest"}
+ALLOWED = STD | {"numpy", "duckdb", "pandas", "scipy", "lcommon", "ldirect", "sim", "l1", "l2", "l3", "l4", "l5", "l6", "l7", "l8", "live_poller", "ncaab_machine", "ncaab", "common", "helpers", "pytest"}
 FORBIDDEN_NAMES = ("machine_live", "mcs2", "mxl", "ltensor", "timeoutflow", "ingame_chain", "momento-nba", "nba_")
 
 

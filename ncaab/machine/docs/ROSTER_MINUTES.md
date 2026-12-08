@@ -84,6 +84,11 @@ Eval 2025-11-24..12-31 (dev window 11-17..23 chose the interval scale 0.65 for 8
 Same conclusion in a larger independent season: starter history from the box score does not beat team-only minutes history; only the realised five helps. Out-of-pool minutes MAE is 1.7 here (no roster snapshot, so new players are unexplained until they appear). Downstream team-score test not run for 2025-26 (no saved M1 per-game means).
 
 
+## Carry-over input for team strength (`provider.returning_minutes`)
+`returning_minutes(pg, ro, season)` -> per roster team `ret_same_team` (last-season minutes/game of players back with the same team / 200; mean 0.265 over the 361 roster teams),
+`ret_incl_transfers` (adds incoming transfers at former-team minutes/game; mean 0.635), transfer/freshman counts. Cached `returning_minutes_2026-27.json`. strength_eval's 0.13 is the same
+quantity averaged over ALL teams with 2025-26 minutes (teams without a roster get 0); the definitions agree, the populations differ. Consumed by `strength.fit_ratings(ret=...)`.
+
 ## Failure modes / limits (read before using)
 1. No verified pre-tip five anywhere; "prior five" is the previous game's box starters (known at the cutoff, but a coach change, injury or senior night breaks it: top-5-hit 0.85).
 2. Interval scale: the raw sigma (fitted on log minutes given the realised played set, then combined with Bernoulli play draws) over-covers (93% at multiplier 1.0 on the dev window). The multiplier 0.5 was chosen on 2026-11-11..17 to hit 80% and gave 79.3% on the test window; it was the LOWEST value in the 2026-27 dev grid (0.5-1.0), so a lower value might fit as well. Intervals are right on average, not calibrated per player type.

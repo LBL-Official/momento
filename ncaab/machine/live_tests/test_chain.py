@@ -54,3 +54,16 @@ def test_late_compute_and_play_resumed_are_missed_rows(tmp_path):
     assert {r["body"]["miss_reason"] for r in rows} <= {"LATE_COMPUTE", "PLAY_RESUMED"}
     ch2, rows2 = run(tmp_path / "b", runtime_fn=lambda s: 50.0, g={"resume_gap_s": 20})    # play resumes 20 s after the trigger: a 50 s forecast is too late
     assert rows2[0]["body"]["miss_reason"] == "PLAY_RESUMED"
+
+
+def test_chain_replay_summary_and_rerun_appends_nothing(tmp_path):
+    """The replay-script path on one scripted game, run twice: second pass appends nothing; summary reports reconstructed receipts."""
+    from lcommon.chain_replay import summarize
+    P = plays_with_two_timeouts()
+    ch = Chain(tmp_path / "chain.jsonl")
+    for _ in range(2):
+        record_game(ch, P, "g1", H, A, contract(), methods=("L3", "L8"))
+    ch = Chain(tmp_path / "chain.jsonl")
+    s = summarize(ch)
+    assert s["rows"] == 2 and s["games_with_first_2h_row"] == 1 and s["pit_basis"] == {"reconstructed": 2} and s["verify"]["ok"]
+    assert len((tmp_path / "chain.jsonl").read_text().splitlines()) == 2

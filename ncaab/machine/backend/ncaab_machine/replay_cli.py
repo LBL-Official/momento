@@ -29,13 +29,13 @@ def _jsonable(o):
 
 
 def replay_game(store: Path, gid: str, models: list[str] | None = None, lives: list[str] | None = None, basis: str = "event_time", n_sims: int = 2000,
-                cutoff_h: float = 12.0, save: bool = False, data_dir: Path | None = None) -> dict:
+                cutoff_h: float = 12.0, save: bool = False, data_dir: Path | None = None, with_path: bool = False, registry=None, provider=None, live_models: list[str] | None = None) -> dict:
     from . import checkpoints as CP, multi, registry as REG, supervisor as SUP
     db = Path(store) / "db" / "ncaab_stryke.duckdb"
     os.environ.setdefault("NCAAB_STRYKE_DATA", str(store))
-    prov = SUP.StrykeDbProvider(db)
+    prov = provider or SUP.StrykeDbProvider(db)
     game, plays = CP.load_game(db, gid)
-    reg = REG.get()
+    reg = registry or REG.get()
     models = models or ["M1"]
     lives = lives or []
     cutoff = game["tip"] - dt.timedelta(hours=cutoff_h)
@@ -63,35 +63,39 @@ def replay_game(store: Path, gid: str, models: list[str] | None = None, lives: l
     plays_d, _ = CP.dedup_order(plays)
     ident = CP.identify(plays_d)
     obs_all = prov.observations(gid, 0)
+    trig_of = {c: (ident[c]["seq"] if snaps[c]["status"] == "ok" else None) for c in ("halftime", "media_2h")}
     for mid, fc in pre.items():
-        for lid in lives:
+        for lid in (lives if (not live_models or mid in live_models) else []):
             if lid not in reg.live:
                 out["live"][f"{mid}x{lid}"] = {"status": "NOT_REGISTERED"}
                 continue
-            res = {}
-            for c in ("halftime", "media_2h"):
-                if snaps[c]["status"] != "ok":
-                    res[c] = {"status": "unavailable", "reason": snaps[c].get("reason")}
-                    continue
-                trig_seq = ident[c]["seq"]
+            res = {c: ({"status": "unavailable", "reason": snaps[c].get("reason")} if trig_of[c] is None else {"status": "none", "reason": "adapter published no forecast at this play"})
+                   for c in ("halftime", "media_2h")}
+            path = []
+            try:
+                ad = reg.live[lid]
                 inp = REG.GameInputs(gid=gid, home=game["home"], away=game["away"], tip=game["tip"], date_et=game["date_et"], neutral=game["neutral"], cutoff=cutoff, now=game["tip"],
                                      seed=multi.seed_for(gid, mid + lid, cutoff.isoformat()), availability_fp=fp, availability=det, provider=prov)
-                try:
-                    ad = reg.live[lid]
-                    st = ad.start(inp, fc)
-                    got = None
-                    for o in obs_all:
-                        if (o.payload or {}).get("seq") is not None and int(o.payload["seq"]) > trig_seq:
-                            break
-                        if o.kind not in ad.needs_kinds and o.kind != "final":
-                            continue
-                        st, lf = ad.update(st, o)
-                        if lf is not None and (o.payload or {}).get("seq") == trig_seq:
-                            got = lf
-                    res[c] = ({"status": "ok", "forecast": _jsonable(dataclasses.asdict(got)) if dataclasses.is_dataclass(got) else _jsonable(vars(got))} if got
-                              else {"status": "none", "reason": "adapter published no forecast at this play"})
-                except Exception as e:  # noqa: BLE001
-                    res[c] = {"status": "error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+                st = ad.start(inp, fc)
+                for o in obs_all:                                      # ONE ordered pass: a forecast at play k only ever saw plays <= k
+                    if o.kind not in ad.needs_kinds and o.kind != "final":
+                        continue
+                    st, lf = ad.update(st, o)
+                    sq = (o.payload or {}).get("seq")
+                    if lf is None:
+                        continue
+                    d = _jsonable(dataclasses.asdict(lf)) if dataclasses.is_dataclass(lf) else _jsonable(vars(lf))
+                    for c in ("halftime", "media_2h"):
+                        if trig_of[c] is not None and sq == trig_of[c]:
+                            res[c] = {"status": "ok", "forecast": d}
+                    path.append({"seq": sq, "period": o.period, "clock_s": o.clock_s, "home": o.home_score, "away": o.away_score, "event_ns": o.received_ns,
+                                 "p_home": d.get("p_home"), "margin_mean": d.get("margin_mean"), "total_mean": d.get("total_mean")})
+            except Exception as e:  # noqa: BLE001
+                for c in res:
+                    if res[c]["status"] != "ok":
+                        res[c] = {"status": "error", "reason": f"{type(e).__name__}: {str(e)[:200]}"}
+            if with_path:
+                res["path"] = {"note": "every forecast the adapter published over the full replay; each uses only plays up to its own seq (event-time basis; receipt times reconstructed)", "points": path}
             out["live"][f"{mid}x{lid}"] = res
     if save:
         from .prediction_store import PredictionStore
@@ -102,7 +106,7 @@ def replay_game(store: Path, gid: str, models: list[str] | None = None, lives: l
                 saved.append(ps.save(gid=gid, checkpoint="pregame", kind="pregame", model=mid, live=None, basis=basis, snapshot_sha256=snaps["pregame"]["sha256"],
                                      payload={k: f[k] for k in ("p_home", "margin", "total", "p_ot")}, model_version=f["model_version"], cutoff=out["cutoff"])["id"])
         for pair, res in out["live"].items():
-            for c, r in res.items() if isinstance(res, dict) and "status" not in res else []:
+            for c, r in ({k: v for k, v in res.items() if k in ("halftime", "media_2h")} if isinstance(res, dict) and "status" not in res else {}).items():
                 if r.get("status") == "ok":
                     m, l = pair.split("x")
                     saved.append(ps.save(gid=gid, checkpoint=c, kind="live", model=m, live=l, basis=basis, snapshot_sha256=snaps[c]["sha256"], payload=r["forecast"],
@@ -135,7 +139,7 @@ def main(argv=None) -> int:
     for m, f in r["forecasts"].items():
         print(f"  pregame {m}: " + (f"p_home {f['p_home']:.3f} margin {f['margin']['mean']:.1f} total {(f['total'] or {}).get('mean', float('nan')):.1f}" if f["status"] == "ok" else f"{f['status']}: {f.get('reason')}"))
     for pair, res in r["live"].items():
-        for c, x in (res.items() if "status" not in res else []):
+        for c, x in ({k: v for k, v in res.items() if k in ("halftime", "media_2h")} if "status" not in res else {}).items():
             fc = x.get("forecast") or {}
             print(f"  live {pair} @ {c}: {x['status']} " + (f"p_home {fc.get('p_home'):.3f}" if fc.get("p_home") is not None else (x.get('reason') or '')))
     if "saved_ids" in r:

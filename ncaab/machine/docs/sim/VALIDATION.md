@@ -6,27 +6,27 @@ Tables fitted on 2026-27 DEV (games <= 2026-11-17, 956 games). Contract = prior-
 
 | checkpoint | n | bias (actual-sim) | RMSE | CRPS | z sd | cov 50/80/90 | sim sd | actual sd | margin z sd | margin cov80 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| pregame | 308 | 1.81 ± 0.99 | 17.47 | 9.83 | 1.10 | 0.45/0.80/0.87 | 15.8 | 17.4 | 1.03 | 0.81 |
-| halftime | 308 | 0.87 ± 0.68 | 11.98 | 6.68 | 1.12 | 0.46/0.78/0.88 | 10.7 | 12.0 | 1.04 | 0.81 |
-| media_2h | 308 | 0.98 ± 0.61 | 10.77 | 6.05 | 1.13 | 0.45/0.76/0.88 | 9.5 | 10.7 | 0.99 | 0.80 |
+| pregame | 615 | 2.06 ± 0.68 | 17.06 | 9.60 | 1.07 | 0.48/0.79/0.87 | 15.9 | 16.9 | 1.00 | 0.82 |
+| halftime | 615 | 1.45 ± 0.48 | 11.87 | 6.67 | 1.10 | 0.46/0.78/0.87 | 10.8 | 11.8 | 1.01 | 0.81 |
+| media_2h | 612 | 1.33 ± 0.43 | 10.59 | 5.97 | 1.11 | 0.45/0.77/0.88 | 9.5 | 10.5 | 0.99 | 0.79 |
 
-Including overtime ('fin'): pregame: bias 2.83, CRPS 10.21, z sd 1.13; halftime: bias 1.85, CRPS 7.33, z sd 1.18; media_2h: bias 1.96, CRPS 6.73, z sd 1.20.
+Including overtime ('fin'): pregame: bias 3.15, CRPS 10.16, z sd 1.12; halftime: bias 2.50, CRPS 7.43, z sd 1.18; media_2h: bias 2.39, CRPS 6.79, z sd 1.20.
 
 ## Winner and overtime
 
 | checkpoint | winner Brier | winner log loss | sim P(OT) | observed OT |
 |---|---|---|---|---|
-| pregame | 0.187 | 0.550 | 0.023 | 0.062 |
-| halftime | 0.126 | 0.396 | 0.025 | 0.062 |
-| media_2h | 0.111 | 0.340 | 0.025 | 0.062 |
+| pregame | 0.186 | 0.549 | 0.024 | 0.063 |
+| halftime | 0.130 | 0.397 | 0.025 | 0.063 |
+| media_2h | 0.113 | 0.345 | 0.025 | 0.064 |
 
 ## Totals ladder (5 strikes per game around the simulated mean, same paths)
 
 | checkpoint | strikes scored | Brier | mean abs gap, probability-binned (pp) |
 |---|---|---|---|
-| pregame | 1540 | 0.2141 | 5.4 |
-| halftime | 1540 | 0.1866 | 3.1 |
-| media_2h | 1540 | 0.1799 | 4.5 |
+| pregame | 3075 | 0.2139 | 5.5 |
+| halftime | 3075 | 0.1902 | 4.8 |
+| media_2h | 3060 | 0.1805 | 5.6 |
 
 ## Slow / cold half and close / blowout tails (terciles of the first-half residual set on DEV)
 
@@ -34,18 +34,21 @@ DEV tercile cuts: pace residual [-0.09054437112175066, -0.009388402818035843], e
 
 | checkpoint | slice | n | bias | z sd | cov80 | cov90 | CRPS | actual sd | sim sd | margin bias | margin cov80 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| halftime | slow_half(lowest pace tercile) | 89 | -1.51 ± 1.38 | 1.22 | 0.75 | 0.83 | 7.32 | 13.0 | 10.7 | -0.86 | 0.83 |
-| halftime | fast_half(top pace tercile) | 103 | 3.32 ± 1.17 | 1.10 | 0.74 | 0.91 | 6.85 | 11.8 | 10.8 | 0.45 | 0.80 |
-| halftime | cold_half(lowest eff tercile) | 99 | 0.44 ± 1.26 | 1.17 | 0.80 | 0.88 | 6.94 | 12.5 | 10.8 | 0.24 | 0.83 |
-| halftime | hot_half(top eff tercile) | 142 | 1.29 ± 0.95 | 1.06 | 0.79 | 0.89 | 6.39 | 11.4 | 10.7 | -0.73 | 0.80 |
-| halftime | close(|margin|<=5) | 99 | 0.42 ± 1.34 | 1.23 | 0.73 | 0.85 | 7.38 | 13.3 | 10.8 | -0.83 | 0.82 |
-| halftime | blowout(|margin|>=15) | 79 | 0.49 ± 1.19 | 0.99 | 0.80 | 0.92 | 5.97 | 10.6 | 10.7 | 1.61 | 0.73 |
-| media_2h | slow_half(lowest pace tercile) | 89 | -0.57 ± 1.28 | 1.26 | 0.70 | 0.84 | 6.85 | 12.1 | 9.5 | 0.54 | 0.76 |
-| media_2h | fast_half(top pace tercile) | 103 | 3.06 ± 0.97 | 1.02 | 0.77 | 0.89 | 5.77 | 9.8 | 9.5 | 0.39 | 0.83 |
-| media_2h | cold_half(lowest eff tercile) | 99 | 0.61 ± 1.14 | 1.19 | 0.76 | 0.85 | 6.37 | 11.4 | 9.5 | 0.93 | 0.78 |
-| media_2h | hot_half(top eff tercile) | 142 | 1.17 ± 0.83 | 1.03 | 0.79 | 0.91 | 5.56 | 9.8 | 9.5 | -0.70 | 0.78 |
-| media_2h | close(|margin|<=5) | 87 | 0.16 ± 1.20 | 1.17 | 0.72 | 0.87 | 6.32 | 11.2 | 9.5 | -0.21 | 0.84 |
-| media_2h | blowout(|margin|>=15) | 97 | 1.29 ± 0.92 | 0.96 | 0.78 | 0.95 | 5.17 | 9.1 | 9.4 | 0.89 | 0.74 |
+| halftime | slow_half(lowest pace tercile) | 174 | -0.83 ± 0.92 | 1.13 | 0.77 | 0.86 | 6.86 | 12.1 | 10.7 | -1.12 | 0.84 |
+| halftime | fast_half(top pace tercile) | 198 | 3.27 ± 0.85 | 1.11 | 0.76 | 0.88 | 6.88 | 11.9 | 10.8 | 0.84 | 0.77 |
+| halftime | cold_half(lowest eff tercile) | 186 | 0.60 ± 0.86 | 1.09 | 0.80 | 0.89 | 6.54 | 11.7 | 10.8 | 0.78 | 0.83 |
+| halftime | hot_half(top eff tercile) | 277 | 1.86 ± 0.71 | 1.09 | 0.78 | 0.87 | 6.65 | 11.7 | 10.7 | -0.55 | 0.78 |
+| halftime | close(|margin|<=5) | 216 | 0.88 ± 0.87 | 1.19 | 0.73 | 0.85 | 7.24 | 12.9 | 10.8 | -0.57 | 0.82 |
+| halftime | blowout(|margin|>=15) | 156 | 1.29 ± 0.85 | 0.99 | 0.83 | 0.92 | 6.01 | 10.6 | 10.7 | 1.69 | 0.74 |
+| media_2h | slow_half(lowest pace tercile) | 173 | 0.18 ± 0.87 | 1.20 | 0.72 | 0.85 | 6.46 | 11.4 | 9.5 | -0.42 | 0.77 |
+| media_2h | fast_half(top pace tercile) | 197 | 2.65 ± 0.73 | 1.08 | 0.76 | 0.88 | 5.97 | 10.3 | 9.6 | 0.49 | 0.81 |
+| media_2h | cold_half(lowest eff tercile) | 184 | 0.72 ± 0.77 | 1.11 | 0.80 | 0.88 | 5.89 | 10.5 | 9.5 | 0.85 | 0.78 |
+| media_2h | hot_half(top eff tercile) | 276 | 1.35 ± 0.62 | 1.07 | 0.78 | 0.88 | 5.80 | 10.3 | 9.5 | -0.56 | 0.76 |
+| media_2h | close(|margin|<=5) | 184 | 0.52 ± 0.78 | 1.12 | 0.76 | 0.88 | 6.01 | 10.6 | 9.6 | -0.38 | 0.84 |
+| media_2h | blowout(|margin|>=15) | 186 | 1.62 ± 0.67 | 0.97 | 0.80 | 0.94 | 5.25 | 9.2 | 9.4 | 0.89 | 0.73 |
+| media_2h | bonus: either team >=7 fouls | 5 | 9.82 ± 4.67 | 1.47 | 0.40 | 0.60 | 9.29 | 10.4 | 7.6 | 3.29 | 0.80 |
+| media_2h | bonus: both teams 4-6 fouls | 14 | 3.73 ± 2.23 | 0.95 | 0.79 | 0.93 | 5.20 | 8.4 | 9.0 | -2.95 | 0.86 |
+| media_2h | bonus: neither team >=4 fouls | 463 | 1.11 ± 0.50 | 1.12 | 0.76 | 0.87 | 6.08 | 10.7 | 9.6 | -0.23 | 0.78 |
 
 ## Endgame dynamics on real states: first 2H segment with <= 600 s left (EVAL games, 677 states, league-neutral teams, no contract)
 
